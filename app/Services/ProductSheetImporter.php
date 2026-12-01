@@ -164,12 +164,15 @@ class ProductSheetImporter
      */
     public function plan(array $rows, bool $overwrite = false, bool $overwritePrices = false): array
     {
+        // Batch exact-match lookups for this read-only preview. The write path
+        // still matches against current database state for each row.
+        $matches = $this->previewMatches($rows);
         $planned = [];
         $seen    = [];
         $counts  = ['create' => 0, 'update' => 0, 'unchanged' => 0, 'total' => 0, 'warnings' => 0];
 
-        foreach ($rows as $row) {
-            [$product, $matchedBy] = $this->match($row);
+        foreach ($rows as $index => $row) {
+            [$product, $matchedBy] = $matches[$index];
 
             $attributes = $this->attributesFor($row, $product, $overwrite, $overwritePrices);
             $action     = $product === null ? 'create' : ($attributes === [] ? 'unchanged' : 'update');
@@ -479,6 +482,67 @@ class ProductSheetImporter
         $byName = Product::whereRaw('LOWER(TRIM(name)) = ?', [Str::lower(trim($row['name']))])->first();
 
         return [$byName, $byName ? 'name' : null];
+    }
+
+    /**
+     * Bulk-load exact SKU/name candidates for a read-only plan. Preserve the
+     * same precedence as match(): explicit choice, then SKU, then name.
+     * Where database collation may compare differently (accents, Unicode,
+     * or ambiguous duplicates), fall back to the original database lookup.
+     */
+    private function previewMatches(array $rows): array
+    {
+        $ids = [];
+        $skus = [];
+        $names = [];
+        foreach ($rows as $row) {
+            if (! empty($row['product_id'])) $ids[] = (int) $row['product_id'];
+            if (filled($row['sku'])) $skus[] = (string) $row['sku'];
+            if (! empty($row['force_new']) && blank($row['sku'])) continue;
+            $names[] = Str::lower(trim($row['name']));
+        }
+
+        $byId = collect();
+        $bySku = collect();
+        $byName = collect();
+        foreach (array_chunk(array_values(array_unique($ids)), 400) as $chunk) {
+            $byId = $byId->union(Product::whereKey($chunk)->get()->keyBy('id'));
+        }
+        foreach (array_chunk(array_values(array_unique($skus)), 400) as $chunk) {
+            $bySku = $bySku->merge(Product::whereIn('sku', $chunk)->get());
+        }
+        $bySku = $bySku->unique('id')->groupBy(fn ($p) => Str::lower((string) $p->sku));
+        foreach (array_chunk(array_values(array_unique($names)), 400) as $chunk) {
+            $byName = $byName->merge(Product::whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(name))'), $chunk)->get());
+        }
+        $byName = $byName->unique('id')->groupBy(fn ($p) => Str::lower(trim((string) $p->name)));
+
+        $matches = [];
+        foreach ($rows as $index => $row) {
+            if (! empty($row['product_id']) && $chosen = $byId->get((int) $row['product_id'])) {
+                $matches[$index] = [$chosen, 'your choice'];
+                continue;
+            }
+            if (! empty($row['force_new']) && blank($row['sku'])) {
+                $matches[$index] = [null, null];
+                continue;
+            }
+            if (filled($row['sku'])) {
+                $candidates = $bySku->get(Str::lower((string) $row['sku']), collect());
+                // An absent SKU may match under a database-specific collation;
+                // preserve original matching in this less common case.
+                if ($candidates->count() !== 1) {
+                    $matches[$index] = $this->match($row);
+                    continue;
+                }
+                $matches[$index] = [$candidates->first(), 'sku'];
+                continue;
+            }
+            $candidates = $byName->get(Str::lower(trim($row['name'])), collect());
+            $matches[$index] = $candidates->count() === 1
+                ? [$candidates->first(), 'name'] : $this->match($row);
+        }
+        return $matches;
     }
 
     /**

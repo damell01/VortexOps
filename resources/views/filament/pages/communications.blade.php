@@ -62,12 +62,12 @@
     @else
         <section class="vxc-announcements" aria-label="Announcements">
             <div class="vxc-section-head"><div><h2>Team announcements</h2><p>Keep your team informed with important updates.</p></div><x-filament::button icon="heroicon-o-plus" wire:click="newAnnouncement">New announcement</x-filament::button></div>
-            <div class="vxc-notice-tools"><div class="vxc-filter-pills" role="group" aria-label="Announcement filter">@foreach (['all' => 'All', 'draft' => 'Drafts', 'scheduled' => 'Scheduled', 'active' => 'Active'] as $key => $label)<button type="button" wire:click="$set('announcementFilter', '{{ $key }}')" aria-pressed="{{ $announcementFilter === $key ? 'true' : 'false' }}">{{ $label }}</button>@endforeach</div><label class="vxc-search"><x-filament::icon icon="heroicon-o-magnifying-glass" /><input type="search" wire:model.live.debounce.300ms="announcementSearch" placeholder="Search announcements…" aria-label="Search announcements"></label></div>
+            <div class="vxc-notice-tools"><div class="vxc-filter-pills" role="group" aria-label="Announcement filter">@foreach (['all' => 'All', 'draft' => 'Drafts', 'scheduled' => 'Scheduled', 'active' => 'Active', 'paused' => 'Paused'] as $key => $label)<button type="button" wire:click="$set('announcementFilter', '{{ $key }}')" aria-pressed="{{ $announcementFilter === $key ? 'true' : 'false' }}">{{ $label }}</button>@endforeach</div><label class="vxc-search"><x-filament::icon icon="heroicon-o-magnifying-glass" /><input type="search" wire:model.live.debounce.300ms="announcementSearch" placeholder="Search announcements…" aria-label="Search announcements"></label></div>
             <div class="vxc-notice-columns"><span>Announcement</span><span>Audience & schedule</span><span>Status</span><span>Actions</span></div>
             @forelse ($announcements as $item)
                 <article class="vxc-announcement" wire:key="announcement-{{ $item->id }}"><div class="vxc-notice-title"><span class="vxc-avatar"><x-filament::icon icon="heroicon-o-megaphone" /></span><div><h3>{{ $item->title }}</h3><p>{{ \Illuminate\Support\Str::limit($item->body, 110) }}</p></div></div><div class="vxc-announcement-meta"><span>{{ $item->audience === 'all' ? 'Everyone' : ($item->audience === 'roles' ? 'Selected roles' : 'Selected people') }} · {{ $audienceCounts[$item->id] }} intended recipients</span><span>{{ \App\Support\BusinessTime::local($item->starts_at)->format('M j, g:i a') }} → {{ \App\Support\BusinessTime::local($item->ends_at)->format('M j, g:i a T') }}</span></div><span class="vxc-badge vxc-status-{{ $item->status }}">{{ $item->phase() }}</span><div class="vxc-actions">
-                    @if ($item->is_preview)
-                        <button type="button" wire:click="editAnnouncement({{ $item->id }})" class="vxc-text-button">Edit</button>
+                    <button type="button" wire:click="editAnnouncement({{ $item->id }})" class="vxc-text-button">Edit</button>
+                    @if ($item->is_preview && $item->status !== 'paused')
                         @if ($item->ends_at->isFuture() && $item->status !== 'archived')
                             @if ($item->status !== 'published')
                                 <button type="button" wire:click="publishPreview({{ $item->id }})" wire:loading.attr="disabled" class="vxc-text-button">Preview</button>
@@ -75,7 +75,12 @@
                             <button type="button" wire:click="publishAnnouncement({{ $item->id }})" wire:confirm="Publish this announcement to the selected audience?" wire:loading.attr="disabled" class="vxc-text-button">Publish</button>
                         @endif
                     @endif
-                    @if ($item->status === 'published')
+                    @if ($item->status === 'published' && $item->ends_at->isFuture())
+                        <button type="button" wire:click="pauseAnnouncement({{ $item->id }})" wire:loading.attr="disabled" class="vxc-text-button">Pause</button>
+                    @elseif ($item->status === 'paused' && $item->ends_at->isFuture())
+                        <button type="button" wire:click="resumeAnnouncement({{ $item->id }})" wire:loading.attr="disabled" class="vxc-text-button">Resume</button>
+                    @endif
+                    @if (in_array($item->status, ['published', 'paused'], true))
                         <button type="button" wire:click="archiveAnnouncement({{ $item->id }})" wire:loading.attr="disabled" class="vxc-text-button">Stop</button>
                     @endif
                     <button type="button" wire:click="deleteAnnouncement({{ $item->id }})" wire:confirm="Permanently delete this announcement? Any messages already sent will remain with recipients." wire:loading.attr="disabled" class="vxc-text-button">Delete</button>
@@ -190,7 +195,7 @@
                 <x-filament::button type="button" color="gray" x-show="step > 1" x-cloak x-on:click="goTo(step - 1)">Back</x-filament::button>
                 <div class="vxc-actions">
                     <x-filament::button type="submit" x-show="step < 3">Continue</x-filament::button>
-                    <x-filament::button type="button" color="gray" x-show="step === 3" x-cloak wire:click="saveAnnouncement" wire:loading.attr="disabled" wire:target="saveAnnouncement,saveAndPublishAnnouncement">Save draft</x-filament::button>
+                    <x-filament::button type="button" color="gray" x-show="step === 3" x-cloak wire:click="saveAnnouncement" wire:loading.attr="disabled" wire:target="saveAnnouncement,saveAndPublishAnnouncement">{{ $announcementId ? 'Save changes' : 'Save draft' }}</x-filament::button>
                     <x-filament::button type="button" x-show="step === 3" x-cloak wire:click="saveAndPublishAnnouncement" wire:confirm="Publish this announcement to the selected audience?" wire:loading.attr="disabled" wire:target="saveAnnouncement,saveAndPublishAnnouncement">Save &amp; publish</x-filament::button>
                 </div>
             </div>

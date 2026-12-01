@@ -38,7 +38,7 @@
         <table class="data">
             <thead><tr>
                 <th>SKU</th><th style="width:23%">Item Name</th><th>Category</th>
-                <th class="text-right">Unit Cost</th><th class="text-right">Avg Cost</th>
+                <th class="text-right">Current Avg Cost</th>
                 <th class="text-center">Qty</th><th class="text-right">Value</th><th style="width:18%">Locations</th>
             </tr></thead>
             <tbody>
@@ -48,8 +48,7 @@
                         <td class="sku">{{ $item->sku }}</td>
                         <td><strong>{{ $item->name }}</strong></td>
                         <td>{{ $item->category ?? '—' }}</td>
-                        <td class="text-right">${{ number_format((float)$item->unit_cost, 2) }}</td>
-                        <td class="text-right">${{ number_format((float)$item->costBasis(), 2) }}</td>
+                        <td class="text-right">{{ $item->costBasis() === null ? 'Unknown' : '$'.number_format($item->costBasis(), 2) }}</td>
                         <td class="text-center">{{ number_format($totalQty, 2) }}</td>
                         <td class="text-right">${{ number_format(($totalQty * ($item->costBasis() ?? 0)), 2) }}</td>
                         <td>{{ $item->stock->pluck('location.name')->unique()->join(', ') ?: '—' }}</td>

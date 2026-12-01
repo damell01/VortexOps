@@ -158,7 +158,7 @@
             </div>
 
             <div class="vx-payroll-search"><input type="search" wire:model.live.debounce.300ms="queue_search" placeholder="Search shows or streamers…" aria-label="Search payroll shows"><span class="vxw-meta">{{ $totalFilteredShows }} matching shows</span></div>
-            <div class="vxw-rows vx-payroll-show-cards" wire:loading.class="opacity-60" wire:target="setWorkflow,goToQueuePage" style="transition:opacity 150ms">
+            <div class="vxw-rows vx-payroll-show-cards" wire:loading.class="opacity-60" wire:target="setWorkflow,goToQueuePage,assignStreamerToShow" style="transition:opacity 150ms">
                 @forelse($shows as $show)
                     @php
                         $state = $show->getAttribute('workflow_state');
@@ -208,7 +208,7 @@
                             <div class="w-full sm:w-auto">
                                 @if($show->streamers->isEmpty())
                                     <select class="vxw-select" style="min-width:180px" aria-label="Assign a streamer to {{ $show->title }}"
-                                        wire:change="assignStreamerToShow({{ $show->id }}, $event.target.value)">
+                                        wire:change="assignStreamerToShow({{ $show->id }}, $event.target.value)" wire:loading.attr="disabled" wire:target="assignStreamerToShow">
                                         <option value="">Assign streamer…</option>
                                         @foreach($this->streamerOptions() as $streamerId => $streamerName)<option value="{{ $streamerId }}">{{ $streamerName }}</option>@endforeach
                                     </select>
@@ -246,7 +246,7 @@
                         <nav class="vxw-pager" aria-label="Show pages">
                             <button type="button" class="vxw-page" wire:click="goToQueuePage({{ $page - 1 }})" wire:loading.attr="disabled" wire:target="goToQueuePage" @disabled($page <= 1) aria-label="Previous page">‹</button>
                             @for($p = max(1, $page - 1); $p <= min($lastPage, $page + 1); $p++)
-                                <button type="button" @class(['vxw-page', 'is-active' => $p === $page]) wire:click="goToQueuePage({{ $p }})" @if($p === $page) aria-current="page" @endif>{{ $p }}</button>
+                                <button type="button" @class(['vxw-page', 'is-active' => $p === $page]) wire:click="goToQueuePage({{ $p }})" wire:loading.attr="disabled" wire:target="goToQueuePage" @if($p === $page) aria-current="page" @endif>{{ $p }}</button>
                             @endfor
                             <button type="button" class="vxw-page" wire:click="goToQueuePage({{ $page + 1 }})" wire:loading.attr="disabled" wire:target="goToQueuePage" @disabled($page >= $lastPage) aria-label="Next page">›</button>
                         </nav>

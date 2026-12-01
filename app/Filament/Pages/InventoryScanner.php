@@ -1862,7 +1862,7 @@ class InventoryScanner extends Page
                 'type' => 'no_cost',
                 'title' => 'Missing Cost Data',
                 'message' => $unitCost > 0
-                    ? 'No receiving history yet — the cost shown is the List Unit Cost ($' . number_format($unitCost, 2) . '), not a real average. Receive items to calculate one.'
+                    ? 'No receiving history yet — the displayed legacy cost is provisional ($' . number_format($unitCost, 2) . '), not a real average. Receive items to calculate one.'
                     : 'This item has stock but no cost history. Receive items to calculate average cost.',
                 'severity' => 'warning',
             ];
@@ -1954,7 +1954,7 @@ class InventoryScanner extends Page
             // was why this card could show "$0.00" for an item whose Edit page
             // showed a real List Unit Cost.
             'avg_cost'         => (float) ($item->costBasis() ?? 0),
-            'item_cost'        => (float) ($item->unit_cost ?? 0),
+            'item_cost'        => (float) ($item->costBasis() ?? 0),
             'sale_price'       => (float) ($item->sale_price ?? 0),
             'total_qty'        => (float) $totalQty,
             'inventory_value'  => (float) $inventoryValue,

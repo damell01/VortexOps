@@ -13,15 +13,12 @@ trait HasAverageCostAdjustment
 {
     public function canAdjustAverageCost(): bool
     {
-        return InventoryItemResource::canEdit($this->record)
-            && ! \App\Support\InventoryVisibility::isLimited(auth()->user());
+        return \App\Services\InventoryAverageCostAdjustment::canAdjust($this->record);
     }
 
     public function averageCostAdjustmentPreview(): array
     {
-        $this->record->refresh();
-        return ['cost' => $this->record->costBasis(),
-            'quantity' => (float) $this->record->stock()->sum('quantity')];
+        return app(\App\Services\InventoryAverageCostAdjustment::class)->preview($this->record);
     }
 
     protected function adjustAverageCostAction(): Action

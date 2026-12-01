@@ -82,8 +82,10 @@ final class WhatnotApiShipmentImporter
         $rank = ['pending' => 0, 'label_created' => 1, 'packed' => 2, 'shipped' => 3, 'in_transit' => 4, 'delivered' => 5, 'returned' => 6];
         $changed = 0;
         foreach ($orders as $order) {
-            $update = array_filter($fields, fn ($v, $k) => (string) $order->{$k} !== (string) $v, ARRAY_FILTER_USE_BOTH);
-            if ($status !== null && (in_array($status, ['failed', 'cancelled'], true)
+            $probe = clone $order;
+            $probe->forceFill($fields);
+            $update = array_intersect_key($fields, $probe->getDirty());
+            if ($status !== null && $status !== $order->shipping_status && (in_array($status, ['failed', 'cancelled'], true)
                 || $order->shipping_status === null
                 || ($rank[$status] ?? 0) > ($rank[$order->shipping_status] ?? -1))) {
                 $update['shipping_status'] = $status;

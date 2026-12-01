@@ -30,6 +30,7 @@ trait HasAverageCostAdjustment
                 ->label('Adjust Average Cost')->icon('heroicon-o-calculator')->color('warning')
                 ->visible(fn () => $this->canAdjustAverageCost())
                 ->modalHeading('Adjust average cost')
+                ->modalWidth('lg')
                 ->modalDescription('Revalues the stock currently on hand, not the stock count or selling price. Active lot costs are corrected; historical movements are not rewritten. A reason and before/after values are recorded.')
                 ->modalSubmitActionLabel('Apply cost correction')
                 ->fillForm(function (): array {

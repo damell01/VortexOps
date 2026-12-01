@@ -68,25 +68,7 @@ function stamp(card, now = false) {
 }
 function stampAll() { document.querySelectorAll('[data-vx-stamp-key]').forEach((c) => stamp(c)); }
 
-// ── Rows leave a queue with a short slide instead of vanishing ───────────
-let actionAt = 0, leaving = 0, leavingReset = null;
-function exitable(el) {
-    return el instanceof HTMLElement && (el.matches('tr.fi-ta-row') || el.hasAttribute('data-vx-exit'));
-}
-function slideOut(el, skip) {
-    if (!on() || el.dataset.vxLeaving || Date.now() - actionAt > 3000 || !exitable(el)) return;
-    const r = el.getBoundingClientRect();
-    if (r.bottom < 0 || r.top > innerHeight) return;
-    // A whole page of rows changing (a filter, a new page) isn't something leaving.
-    leaving++;
-    clearTimeout(leavingReset);
-    leavingReset = setTimeout(() => { leaving = 0; }, 50);
-    if (leaving > 3) return;
-    skip();
-    el.dataset.vxLeaving = '1';
-    el.classList.add('vx-row-out');
-    setTimeout(() => el.remove(), 260);
-}
+// Livewire owns operational rows. Never defer removal or retain stale action controls.
 
 // ── A queue that just emptied: a ball rolls in and someone settles down ──
 const SLEEPY = ['snorlax', 'slowpoke', 'jigglypuff', 'wooloo', 'umbreon', 'eevee'];
@@ -124,40 +106,31 @@ function watchQueues(fromCommit) {
     });
 }
 
-// ── Totals tick to their new value after a save ──────────────────────────
+// Highlight updated values without replacing server-rendered numbers or markup.
 const NUMS = '[data-vx-num], .fi-wi-stats-overview-stat-value, .vxr-stat-value';
-const NUM = /^(-|−)?(\$)?([\d,]+)(\.\d+)?(%)?$/;
-function parse(text) {
-    const m = text.trim().match(NUM);
-    return m ? { m, v: parseFloat(m[3].replace(/,/g, '') + (m[4] || '')) * (m[1] ? -1 : 1) } : null;
+const previousValues = new WeakMap();
+const highlightTimers = new WeakMap();
+function rememberNums() {
+    document.querySelectorAll(NUMS).forEach(el => previousValues.set(el, el.textContent.trim()));
 }
-function rememberNums() { document.querySelectorAll(NUMS).forEach((el) => { el.dataset.vxNumWas = el.textContent.trim(); }); }
 function nudgeNums() {
-    document.querySelectorAll(NUMS).forEach((el) => {
-        const was = el.dataset.vxNumWas, text = el.textContent.trim();
-        el.dataset.vxNumWas = text;
+    document.querySelectorAll(NUMS).forEach(el => {
+        const text = el.textContent.trim(), was = previousValues.get(el);
+        previousValues.set(el, text);
         if (was === undefined || was === text || !on()) return;
-        const a = parse(was), b = parse(text);
-        if (!a || !b || !isFinite(a.v) || !isFinite(b.v)) return;
-        const dp = b.m[4] ? b.m[4].length - 1 : 0;
-        const fmt = (v) => (v < 0 ? '-' : '') + (b.m[2] || '') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp }) + (b.m[5] || '');
-        const start = performance.now(), ms = 450;
+        clearTimeout(highlightTimers.get(el));
         el.classList.add('vx-num-nudge');
-        const step = (t) => {
-            const k = Math.min(1, (t - start) / ms), e = 1 - Math.pow(1 - k, 3);
-            if (k < 1) el.textContent = fmt(a.v + (b.v - a.v) * e);
-            if (k < 1) requestAnimationFrame(step); else { el.textContent = text; el.dataset.vxNumWas = text; el.classList.remove('vx-num-nudge'); }
-        };
-        requestAnimationFrame(step);
+        highlightTimers.set(el, setTimeout(() => {
+            el.classList.remove('vx-num-nudge');
+            highlightTimers.delete(el);
+        }, 450));
     });
 }
 
 document.addEventListener('livewire:init', () => {
-    window.Livewire?.hook?.('commit', ({ commit, succeed }) => {
-        if ((commit?.calls || []).some((c) => !/^[$_]/.test(c.method))) actionAt = Date.now();
+    window.Livewire?.hook?.('commit', ({ succeed }) => {
         succeed(() => queueMicrotask(() => { nudgeNums(); watchQueues(true); stampAll(); }));
     });
-    window.Livewire?.hook?.('morph.removing', ({ el, skip }) => slideOut(el, skip));
 });
 function boot() { rememberNums(); watchQueues(false); stampAll(); }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true }); else boot();

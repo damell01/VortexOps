@@ -141,7 +141,7 @@ class ContainerBreakdownService
                 continue;
             }
 
-            $childCost = (float) ($line->childItem->average_cost ?: $line->childItem->unit_cost ?: 0);
+            $childCost = (float) ($line->childItem->costBasis() ?? 0);
 
             $weights[$line->getKey()] = ['qty' => $qty, 'weight' => $qty * $childCost];
         }
@@ -173,6 +173,6 @@ class ContainerBreakdownService
     /** What one container is carried at — its average, or the price paid. */
     private function containerUnitCost(Product $container): float
     {
-        return (float) ($container->average_cost ?: $container->unit_cost ?: 0);
+        return (float) ($container->costBasis() ?? 0);
     }
 }

@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\InventoryLot;
+use App\Models\InventoryStock;
+use App\Models\Product;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+
+class InventoryAverageCostAdjustment
+{
+    public function adjust(Product $item, float $cost, string $reason, ?float $expectedCost, float $expectedQuantity): array
+    {
+        abort_unless(\App\Filament\Resources\InventoryItemResource::canEdit($item)
+            && ! \App\Support\InventoryVisibility::isLimited(auth()->user()), 403);
+
+        $reason = trim($reason);
+        if (! is_finite($cost) || $cost < 0 || $cost > 999999.9999 || $reason === '' || mb_strlen($reason) > 500) {
+            throw new RuntimeException('Enter a valid nonnegative cost and a reason (up to 500 characters).');
+        }
+        $cost = round($cost, 4);
+
+        return DB::transaction(function () use ($item, $cost, $reason, $expectedCost, $expectedQuantity) {
+            $stocks = InventoryStock::where('inventory_item_id', $item->id)->orderBy('id')->lockForUpdate()->get();
+            $lots = InventoryLot::where('product_id', $item->id)->where('status', InventoryLot::STATUS_ACTIVE)
+                ->where('remaining_quantity', '>', 0)->orderBy('received_at')->orderBy('id')->lockForUpdate()->get();
+            $item = Product::query()->lockForUpdate()->findOrFail($item->id);
+            $quantity = round((float) $stocks->sum('quantity'), 2);
+            $old = $item->costBasis();
+            if ($quantity !== round($expectedQuantity, 2) || ($old === null) !== ($expectedCost === null)
+                || ($old !== null && abs($old - $expectedCost) > 0.00005)) {
+                throw new RuntimeException('Stock or cost changed since you opened this form. Reopen it and review the new values.');
+            }
+            if ($quantity <= 0 || $stocks->contains(fn ($stock) => (float) $stock->quantity < 0)) {
+                throw new RuntimeException('This adjustment requires positive stock and no negative location counts.');
+            }
+            $covered = round((float) $lots->sum('remaining_quantity'), 2);
+            if ($covered > $quantity) {
+                throw new RuntimeException('Lot quantities exceed stock on hand. Reconcile inventory before adjusting cost.');
+            }
+            $before = $lots->map(fn ($lot) => ['id' => $lot->id, 'remaining_quantity' => (float) $lot->remaining_quantity,
+                'unit_cost' => (float) $lot->unit_cost])->all();
+
+            // Revalue only lots still on hand. Historical movements and depleted lots remain untouched.
+            foreach ($lots as $lot) {
+                $lot->update(['unit_cost' => $cost]);
+            }
+            $gap = round($quantity - $covered, 2);
+            $newLot = null;
+            if ($gap > 0) {
+                $newLot = app(InventoryLotService::class)->open($item, $gap, $cost, [
+                    'source' => InventoryLot::SOURCE_ADJUSTMENT, 'received_by' => auth()->id(),
+                ]);
+            }
+            app(InventoryLotService::class)->recompute($item);
+
+            $summary = ['previous_cost' => $old, 'new_cost' => $cost, 'quantity' => $quantity,
+                'previous_value' => $old === null ? null : round($old * $quantity, 2),
+                'new_value' => round($cost * $quantity, 2), 'reason' => $reason,
+                'lots_before' => $before, 'added_coverage_lot_id' => $newLot?->id];
+            activity('inventory')->performedOn($item)->causedBy(auth()->user())
+                ->event('average_cost_adjusted')->withProperties($summary)->log('Inventory average cost adjusted');
+            return $summary;
+        }, 3);
+    }
+}

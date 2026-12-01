@@ -38,7 +38,7 @@
                 <div class="vx-chatify-empty-pane" x-show="expanded && !selected" x-cloak><span class="vx-chatify-head-icon" aria-hidden="true"><x-filament::icon icon="heroicon-o-chat-bubble-left-right" /></span><strong>Pick a conversation</strong><small>Or start a new one with the pencil above.</small></div>
                 <div class="vx-chatify-conversation" x-show="selected" x-cloak x-effect="selected?.id; $el.classList.remove('vxm-slide'); void $el.offsetWidth; if(selected) $el.classList.add('vxm-slide')">
                     <div class="vx-chatify-conversation-head">
-                        <button type="button" class="vx-chatify-back" x-on:click="selected=null; messages=[]; error=''" aria-label="Back to conversations"><x-filament::icon icon="heroicon-o-arrow-left" /></button>
+                        <button type="button" class="vx-chatify-back" x-on:click="if(!sending){selected=null; messages=[]; error=''; editingMessage=null; messageRequestId++; messagesLoading=false}" aria-label="Back to conversations"><x-filament::icon icon="heroicon-o-arrow-left" /></button>
                         <span class="vx-chatify-native-avatar" :class="selected?.attributes?.conversation_type==='group' ? 'is-group' : ''"><span x-show="selected?.attributes?.conversation_type!=='group'" x-text="initials(selected ? label(selected) : '')"></span><span x-show="selected?.attributes?.conversation_type==='group'"><x-filament::icon icon="heroicon-o-user-group" /></span><i class="vx-chatify-online" x-show="selected && isOnline(selected)"></i></span>
                         <div class="vx-chatify-convo-title"><strong x-text="selected ? label(selected) : ''"></strong><small x-text="selected ? subtitle(selected) : ''"></small></div>
                         <div class="vx-chatify-convo-actions">
@@ -94,7 +94,7 @@
                             <button type="button" class="vx-chatify-emoji-button" x-on:click="emojiOpen=!emojiOpen" :aria-expanded="String(emojiOpen)" title="Emoji" aria-label="Add an emoji"><x-filament::icon icon="heroicon-o-face-smile" /></button>
                             <div class="vx-chatify-emoji-menu" x-show="emojiOpen" x-cloak role="listbox" aria-label="Emoji"><template x-for="e in emojiSet" :key="e"><button type="button" role="option" x-on:click="insertEmoji(e)" x-text="e"></button></template></div>
                         </div>
-                        <textarea x-ref="composerInput" rows="1" x-model="draft" x-on:input="updateMentionQuery();notifyTyping()" :placeholder="selected && selected.attributes?.conversation_type!=='group' ? 'Message '+label(selected).split(' ')[0]+'…' : 'Write a message…'" aria-label="Message" maxlength="10000" x-on:keydown.enter="if(!$event.shiftKey && !$event.isComposing){$event.preventDefault();mentionQuery=null;send()}" x-on:keydown.escape="mentionQuery=null"></textarea>
+                        <textarea x-ref="composerInput" rows="1" x-model="draft" x-on:input="updateMentionQuery();notifyTyping()" :placeholder="selected && selected.attributes?.conversation_type!=='group' ? 'Message '+label(selected).split(' ')[0]+'…' : 'Write a message…'" aria-label="Message" maxlength="10000" x-on:keydown.enter="if(!matchMedia('(pointer: coarse)').matches && !$event.shiftKey && !$event.isComposing){$event.preventDefault();mentionQuery=null;send()}" x-on:keydown.escape="mentionQuery=null"></textarea>
                         <button type="submit" :class="{'vxm-whoosh': whoosh}" :disabled="sending || (editingMessage ? !draft.trim() : (!draft.trim() && !files.length))"><x-filament::icon icon="heroicon-o-paper-airplane" /><span x-text="sending ? (editingMessage ? 'Saving…' : 'Sending…') : (editingMessage ? 'Save edit' : 'Send')"></span></button>
                     </form>
                 </div>
@@ -548,7 +548,7 @@
                             if(options.method && options.method !== 'GET') headers['X-CSRF-TOKEN']=document.querySelector('meta[name="csrf-token"]')?.content || '';
                             const response=await fetch(this.base+path,{credentials:'same-origin',...options,headers});
                             const data=await response.json().catch(()=>({}));
-                            if(!response.ok) throw new Error(data.message || 'Messaging error HTTP '+response.status);
+                            if(!response.ok) throw new Error(response.status===419?'Your session expired. Refresh and sign in before retrying.':response.status===403?'You no longer have access to this conversation.':data.message || 'Messaging error HTTP '+response.status);
                             return data;
                         },
                         items(data) {return Array.isArray(data?.data?.data) ? data.data.data : Array.isArray(data?.data) ? data.data : Array.isArray(data?.results) ? data.results : [];},
@@ -643,11 +643,11 @@
                         },
                         async load() {
                             if(this.loading) return;
-                            this.loading=true;this.error='';
+                            this.loading=true;
                             try {const list=this.items(await this.api('/conversations?per_page=50')).filter(t=>!this.isSelfChat(t));this.notifyNewUnread(list);this.threads=list;this.loaded=true;this.lastInboxRefresh=Date.now();try{sessionStorage.setItem('vx-chat-inbox-'+this.myId,JSON.stringify(list.slice(0,50)))}catch(e){}}
                             catch(e) {this.error=e.message;} finally {this.loading=false;}
                         },
-                        async openThread(t) {this.unreadAtOpen=this.unread(t);this.firstUnreadId=null;this.presence={read:[],typing:[]};this.reactionPickerId=null;this.mentionQuery=null;this.groupMembers=[];this.showMembers=false;this.selected=t;if(t?.attributes?.conversation_type==='group')this.loadMentionMembers(t.id);this.copiedConversation=false;this.messageRequestId++;this.messagePageSignature=null;this.messages=[];this.messagesLoading=false;this.olderPage=1;this.hasOlder=false;this.historySearching=false;this.replyTo=null;this.messageSearch='';this.searchResults=[];this.searchRequestId++;this.lastMessageId=null;this.error='';this.files.forEach(file=>this.releaseFile(file));this.files=[];this.draft='';this.showNew=false;await this.loadMessages();},
+                        async openThread(t) {if(this.sending)return;this.editingMessage=null;this.unreadAtOpen=this.unread(t);this.firstUnreadId=null;this.presence={read:[],typing:[]};this.reactionPickerId=null;this.mentionQuery=null;this.groupMembers=[];this.showMembers=false;this.selected=t;if(t?.attributes?.conversation_type==='group')this.loadMentionMembers(t.id);this.copiedConversation=false;this.messageRequestId++;this.messagePageSignature=null;this.messages=[];this.messagesLoading=false;this.olderPage=1;this.hasOlder=false;this.historySearching=false;this.replyTo=null;this.messageSearch='';this.searchResults=[];this.searchRequestId++;this.lastMessageId=null;this.error='';this.files.forEach(file=>this.releaseFile(file));this.files=[];this.draft='';this.showNew=false;await this.loadMessages();},
                         pageInfo(data, count, page) {
                             const meta=data?.meta || data?.data?.meta || {};
                             const links=data?.links || data?.data?.links || {};
@@ -674,6 +674,7 @@
                                 // message-tree reconciliation when the server page has not changed.
                                 const signature=JSON.stringify(list);
                                 if(!firstLoad && signature===this.messagePageSignature && !this.pending.some(p=>p.conversationId===id)) {
+                                    if(this.open && document.visibilityState==='visible' && list.length && !this.lastReadId){this.api('/conversations/'+encodeURIComponent(id)+'/read',{method:'POST'}).then(()=>{if(String(this.selected?.id)===id)this.lastReadId=id+':'+String(list.at(-1)?.id || '')}).catch(()=>{});}
                                     this.pollCount++;
                                     if(this.pollCount%6===0)this.loadReactionBatch(list);
                                     return;
@@ -699,9 +700,8 @@
                                     this.lastMessageId=this.messages.at(-1)?.id;
                                 });
                                 if(firstLoad)this.loadPresence(id);
-                                this.error='';
-                                const newest=String(this.messages.at(-1)?.id || '');
-                                if(document.visibilityState==='visible' && newest && this.lastReadId!==id+':'+newest){this.lastReadId=id+':'+newest;this.api('/conversations/'+encodeURIComponent(id)+'/read',{method:'POST'}).catch(()=>{this.lastReadId=null});}
+                                const newest=String(list.at(-1)?.id || '');
+                                if(this.open && document.visibilityState==='visible' && newest && this.lastReadId!==id+':'+newest){this.lastReadId=id+':'+newest;this.api('/conversations/'+encodeURIComponent(id)+'/read',{method:'POST'}).catch(()=>{this.lastReadId=null});}
                             } catch(e) {
                                 if(requestId===this.messageRequestId)this.error=e.message;
                             } finally {
@@ -955,7 +955,7 @@
                                     temp={id:'tmp-'+Date.now()+'-'+Math.random().toString(36).slice(2,6),type:'message',_pending:true,conversationId:String(conversationId),
                                         attributes:{body:text,created_at:new Date().toISOString(),user_id:this.myId},relationships:{sender:{data:{id:String(this.myId)}}}};
                                     this.pending=[...this.pending,temp];this.messages=[...this.messages,temp];this.freshIds=[...this.freshIds,temp.id];
-                                    this.draft='';this.replyTo=null;this.sending=false;
+                                    this.draft='';this.replyTo=null;
                                     this.$nextTick(()=>{const pane=this.$refs.messagePane;if(pane)pane.scrollTop=pane.scrollHeight;});
                                 }
                                 this.whoosh=true;setTimeout(()=>{this.whoosh=false},600);
@@ -963,7 +963,7 @@
                                 try {
                                     await this.api('/conversations/'+encodeURIComponent(conversationId)+'/messages',{method:'POST',body});
                                 } catch(e) {
-                                    if(temp){this.pending=this.pending.filter(p=>p.id!==temp.id);this.messages=this.messages.map(m=>m.id===temp.id?{...m,_pending:false,_failed:true}:m);if(!this.draft)this.draft=text;}
+                                    if(temp){this.pending=this.pending.filter(p=>p.id!==temp.id);this.messages=this.messages.map(m=>m.id===temp.id?{...m,_pending:false,_failed:true}:m);if(String(this.selected?.id)===String(conversationId) && !this.draft)this.draft=text;}
                                     throw e;
                                 }
                                 this.signalChatUpdate(conversationId);
@@ -1114,7 +1114,7 @@
                             this.load();if(this.selected)this.loadMessages();
                             this.startPolling();
                         },
-                        close() {this.open=false;this.showNew=false;this.preview=null;if(this.timer){clearInterval(this.timer);this.timer=null;}if(this.presenceTimer){clearInterval(this.presenceTimer);this.presenceTimer=null;}},
+                        close() {if(this.sending)return;this.open=false;this.showNew=false;this.preview=null;if(this.timer){clearInterval(this.timer);this.timer=null;}if(this.presenceTimer){clearInterval(this.presenceTimer);this.presenceTimer=null;}},
                         trackViewport() {
                             const viewport = window.visualViewport;
                             if (!viewport || this.onViewport) return;

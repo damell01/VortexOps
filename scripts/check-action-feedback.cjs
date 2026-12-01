@@ -14,7 +14,8 @@ request('assignSelectedShows');slow();assert.ok(w.document.querySelector('[role=
 succeed({json:{components:[]}});assert.equal(w.document.querySelector('[role=status]'),null);
 request('save');fail({status:419});assert.ok(w.document.querySelector('[role=alert]').textContent.includes('session expired'));
 w.document.querySelector('button').click();assert.equal(w.document.querySelector('[role=alert]'),null);
-request('save');respond({status:500});assert.ok(w.document.querySelector('[role=alert]').textContent.includes('went wrong'));fail({status:500});
+request('save');respond({status:500});assert.ok(w.document.querySelector('[role=alert]').textContent.includes('could not be confirmed'));fail({status:500});
 w.document.querySelector('button').click();
-request('save');w.document.dispatchEvent(new w.Event('livewire:navigating'));assert.equal(w.document.querySelector('[role=status]'),null);
+request('save');const staleSlow=slow;const staleFail=fail;w.document.dispatchEvent(new w.Event('livewire:navigating'));staleSlow();staleFail({status:500});assert.equal(w.document.querySelector('[role=status]'),null);assert.equal(w.document.querySelector('[role=alert]'),null);
+request('save');const firstSlow=slow;request('save');fail({status:419});firstSlow();assert.ok(w.document.querySelector('[role=alert]').textContent.includes('session expired'));
 w.close();console.log('Action feedback checks passed');

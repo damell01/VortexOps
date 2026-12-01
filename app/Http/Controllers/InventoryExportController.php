@@ -33,9 +33,9 @@ class InventoryExportController extends Controller
                         'Name' => $item->name,
                         'Category' => $item->category ?? '—',
                         'Unit Cost' => $item->unit_cost,
-                        'Avg Cost' => $item->average_cost,
+                        'Avg Cost' => $item->costBasis(),
                         'Total Stock' => $item->stock->sum('quantity') ?? 0,
-                        'Total Value' => (($item->stock->sum('quantity') ?? 0) * ($item->average_cost ?? 0)),
+                        'Total Value' => (($item->stock->sum('quantity') ?? 0) * ($item->costBasis() ?? 0)),
                         'Locations' => $item->stock->pluck('location.name')->unique()->join(', ') ?: '—',
                     ]);
                 }

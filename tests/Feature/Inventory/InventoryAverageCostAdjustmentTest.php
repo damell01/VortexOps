@@ -53,4 +53,34 @@ class InventoryAverageCostAdjustmentTest extends TestCase
         $this->assertEquals(10, $item->fresh()->totalQuantity());
         $this->assertEquals(20, InventoryLot::where('product_id', $item->id)->value('unit_cost'));
     }
+    public function test_standard_admin_can_adjust_cost_but_cannot_revalue_hidden_stock(): void
+    {
+        $this->enableAdminModules();
+        $admin = User::factory()->create();
+        $admin->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+        $this->actingAs($admin);
+        $item = InventoryItem::create(['name' => 'Admin cost correction', 'is_active' => true]);
+        $location = InventoryLocation::create(['name' => 'Main Warehouse', 'type' => 'main_storage', 'status' => 'active']);
+        app(InventoryService::class)->addStock($item, $location, 10, 'opening', 'Receipt', 20);
+        \App\Support\InventoryVisibility::flushMemo();
+        $this->assertTrue(InventoryAverageCostAdjustment::canAdjust($item));
+        $service = app(InventoryAverageCostAdjustment::class);
+        $this->assertEquals(10, $service->preview($item)['quantity']);
+        $service->adjust($item, 15, 'Verified cost', 20, 10);
+        $this->assertEquals(15, $item->fresh()->costBasis());
+
+        \App\Models\Setting::set('inventory_hidden_admins:'.$location->id, json_encode([$admin->id]));
+        \App\Support\InventoryVisibility::flushMemo();
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $service->adjust($item, 12, 'Restricted stock', 15, 10);
+    }
+
+    public function test_fulfillment_only_role_cannot_adjust_average_cost(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('fulfillment_admin', 'web'));
+        $this->actingAs($user);
+        $item = InventoryItem::create(['name' => 'Restricted correction', 'is_active' => true]);
+        $this->assertFalse(InventoryAverageCostAdjustment::canAdjust($item));
+    }
 }

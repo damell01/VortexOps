@@ -1824,3 +1824,89 @@ html, body { overflow-x: clip !important; }
 html body .fi-modal-window:has(.vx-stock-history) { max-height: min(88dvh, calc(100dvh - 24px)) !important; }
 html body .fi-modal-window:has(.vx-stock-history) .fi-modal-content { overflow-x: hidden !important; overscroll-behavior: contain; }
 html:has(.fi-modal.fi-modal-open .vx-stock-history), body:has(.fi-modal.fi-modal-open .vx-stock-history) { overflow: hidden !important; }
+
+
+/* Form affordances: native controls do not inherit Filament's input-wrapper
+   ring. Tailwind border-color utilities alone also leave border-width at 0.
+   Keep framework-owned compound controls, toggles and file pickers intact. */
+:root {
+  --vx-control-border: #858b99;
+  --vx-control-hover: #626b7a;
+  --vx-control-bg: #ffffff;
+  --vx-control-focus: #7c3aed;
+  --vx-control-disabled: #f3f4f6;
+}
+.dark {
+  --vx-control-border: #64748b;
+  --vx-control-hover: #94a3b8;
+  --vx-control-bg: #1e293b;
+  --vx-control-focus: #c4b5fd;
+  --vx-control-disabled: #182234;
+}
+:where(.fi-main, .fi-modal, .fi-simple-main, .vx-quick-stock-modal)
+  :is(input:not([type]), input[type="text"], input[type="number"], input[type="email"],
+      input[type="password"], input[type="search"], input[type="tel"], input[type="url"],
+      input[type="date"], input[type="datetime-local"], input[type="time"], input[type="month"],
+      input[type="week"], select, textarea):not(
+        .fi-input, .fi-select-input, .fi-input-wrp *, .fi-select *, .fi-fo-rich-editor *,
+        .fi-fo-key-value *, .choices *, .ts-wrapper *, .tox *, .tiptap *,
+        .sr-only, .hidden, [hidden], .vx-borderless-control
+      ) {
+  border: 1px solid var(--vx-control-border);
+  border-radius: 9px;
+  background-color: var(--vx-control-bg);
+  padding: 8px 12px;
+  min-height: 40px;
+  box-sizing: border-box;
+}
+:where(.fi-main, .fi-modal, .fi-simple-main, .vx-quick-stock-modal)
+  :is(input:not([type]), input[type="text"], input[type="number"], input[type="email"],
+      input[type="password"], input[type="search"], input[type="tel"], input[type="url"],
+      input[type="date"], input[type="datetime-local"], input[type="time"], input[type="month"],
+      input[type="week"], select, textarea):not(
+        .fi-input, .fi-select-input, .fi-input-wrp *, .fi-select *, .fi-fo-rich-editor *,
+        .fi-fo-key-value *, .choices *, .ts-wrapper *, .tox *, .tiptap *,
+        .sr-only, .hidden, [hidden], .vx-borderless-control
+      ):hover:not(:disabled):not([readonly]) {
+  border-color: var(--vx-control-hover);
+}
+:where(.fi-main, .fi-modal, .fi-simple-main, .vx-quick-stock-modal)
+  :is(input:not([type]), input[type="text"], input[type="number"], input[type="email"],
+      input[type="password"], input[type="search"], input[type="tel"], input[type="url"],
+      input[type="date"], input[type="datetime-local"], input[type="time"], input[type="month"],
+      input[type="week"], select, textarea):not(
+        .fi-input, .fi-select-input, .fi-input-wrp *, .fi-select *, .fi-fo-rich-editor *,
+        .fi-fo-key-value *, .choices *, .ts-wrapper *, .tox *, .tiptap *,
+        .sr-only, .hidden, [hidden], .vx-borderless-control
+      ):focus-visible {
+  border-color: var(--vx-control-focus);
+  outline: 2px solid var(--vx-control-focus);
+  outline-offset: 2px;
+}
+:where(.fi-main, .fi-modal, .fi-simple-main, .vx-quick-stock-modal)
+  :is(input, select, textarea):not(.fi-input, .fi-select-input, .fi-input-wrp *, .fi-select *, .vx-borderless-control)
+:disabled { cursor: not-allowed; }
+.fi-input-wrp {
+  border: 1px solid var(--vx-control-border);
+}
+.fi-input-wrp:focus-within {
+  border-color: var(--vx-control-focus);
+}
+.fi-input-wrp.fi-invalid,
+:where(.fi-main, .fi-modal, .vx-quick-stock-modal) :is(input,select,textarea)[aria-invalid="true"] {
+  border-color: #dc2626;
+}
+.dark .fi-input-wrp.fi-invalid,
+.dark :where(.fi-main, .fi-modal, .vx-quick-stock-modal) :is(input,select,textarea)[aria-invalid="true"] {
+  border-color: #f87171;
+}
+.vx-quick-stock-modal :is(input:not([type="file"]),select,textarea) {
+  border: 1px solid var(--vx-control-border);
+  padding: 10px 12px;
+  min-height: 44px;
+}
+.vx-quick-stock-modal select { cursor: pointer; }
+.vx-quick-stock-modal textarea { resize: vertical; }
+@media (max-width: 640px) {
+  .vx-quick-stock-modal :is(input:not([type="file"]),select,textarea) { font-size: 16px; }
+}

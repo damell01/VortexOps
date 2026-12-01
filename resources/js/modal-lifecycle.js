@@ -21,7 +21,7 @@
 
 // The mobile drawer also owns a focus trap and scroll lock. Treat it as
 // an open dialog so late-loading cleanup never dispatches Escape into it.
-const OPEN_MODAL = '.fi-modal.fi-modal-open, .fi-modal-window, .vx-mobile-menu-sheet, .vx-mobile-picker-sheet, .vxr-drawer, .vx-ps-modal, .vx-scan-sheet, .vx-camera-scanner-open [x-data="cameraScanner()"], [data-vx-dialog]';
+const OPEN_MODAL = '.fi-modal.fi-modal-open, .fi-modal-window, .vx-mobile-menu-sheet, .vx-mobile-picker-sheet, .vxr-drawer, .vx-ps-modal, .vx-scan-sheet, .vx-quick-stock-modal, .vx-camera-scanner-open [x-data="cameraScanner()"], [data-vx-dialog]';
 
 // Track Filament's explicit modal lifecycle, including its opening frame.
 // A navigation can discard a component without sending an unmount event.

@@ -116,12 +116,12 @@
                     $scheduled = $tab === 'upcoming';
                     $pay = $show->payouts;
                     [$state, $tone, $action, $solid] = match (true) {
-                        $scheduled => [$show->show_date?->isToday() ? 'Today' : 'Scheduled', 'violet', null, false],
                         $entry?->status === 'changes_requested' => ['Needs changes', 'rose', 'Fix report', false],
                         $filed && $entry->status === 'admin_approved' => ['Approved', 'green', 'View report', false],
                         $filed => ['Submitted', 'blue', 'View report', false],
                         ! ShowReportingGoLive::covers($show->show_date) => ['Previous show', 'gray', 'View show', false],
                         $entry && ($items > 0 || $entry->draft_saved_at) => ['Draft', 'amber', 'Continue report', false],
+                        $scheduled => [$show->show_date?->isToday() ? 'Today' : 'Scheduled', 'violet', 'Log hours & items', true],
                         default => ['Not started', 'rose', 'Log hours & items', true],
                     };
                     $saved = $entry && ! $filed ? ($entry->draft_saved_at ?? ($items > 0 ? $entry->updated_at : null)) : null;
@@ -135,7 +135,6 @@
                         </div>
                         <span class="vsh-pill vsh-{{ $tone }}">{{ $state }}</span>
                     </div>
-                    @unless ($scheduled)
                     @php
                         $gross = (float) ($show->gross_revenue ?? 0);
                         $net = $show->completed_earnings ?? $show->whatnot_net;
@@ -152,14 +151,13 @@
                         @endif
                     </dl>
                     <p class="vsh-counts"><span>Items logged <b>{{ number_format($items) }}</b></span><span aria-hidden="true">·</span><span>Giveaways <b>{{ number_format($gives) }}</b></span>@if ($saved)<span class="vsh-saved">Saved {{ $saved->diffForHumans() }}</span>@endif</p>
-                    @endunless
                     @if ($action)
                         <a href="{{ $url }}" @class(['vsh-btn', 'is-solid' => $solid])>
                             <x-filament::icon :icon="$solid ? 'heroicon-o-list-bullet' : ($filed ? 'heroicon-o-eye' : 'heroicon-o-document-text')" class="h-5 w-5" />
                             {{ $action }}
                         </a>
                     @else
-                        <p class="vsh-later">{{ $show->start_time ? 'Starts ' . $show->start_time->format('g:i A') . ' · ' : '' }}Your report opens once the show airs.</p>
+                        <p class="vsh-later">{{ $show->start_time ? 'Starts ' . $show->start_time->format('g:i A') . ' · ' : '' }}Open your report to log items and hours.</p>
                     @endif
                     @if ($entry?->hasPendingRevisionRequest())
                         <p class="vsh-asked"><x-heroicon-m-chat-bubble-left-ellipsis class="h-4 w-4 shrink-0" /> You asked to reopen this. An admin will reply.</p>

@@ -1,4 +1,4 @@
-<div wire:poll.visible.30s class="vxc-banners">
+<div wire:poll.30s class="vxc-banners">
     @foreach ($banners as $banner)
         <aside class="vxc-banner vxc-tone-{{ $banner->tone }}" wire:key="preview-banner-{{ $banner->id }}" role="status">
             <x-filament::icon icon="heroicon-o-megaphone" />

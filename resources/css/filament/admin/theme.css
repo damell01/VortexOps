@@ -1774,28 +1774,9 @@ html, body { max-width: 100%; overflow-x: clip; }
 .fi-layout, .fi-main-ctn, .fi-main, .fi-page, .fi-page-content {
   min-width: 0; max-width: 100%;
 }
-/* Inventory history: one viewport-safe layout, retaining the established stacking order. */
+/* Stock history shares the global modal shell below; only its width differs. */
 .vx-stock-history { min-width:0; overflow-wrap:anywhere; }
-html:has(.fi-modal.fi-modal-open .vx-stock-history),
-body:has(.fi-modal.fi-modal-open .vx-stock-history) { overflow:hidden !important; }
-body:has(.fi-modal.fi-modal-open .vx-stock-history) :is(.fi-topbar-ctn,.fi-topbar) { z-index:0 !important; }
-.fi-modal:has(.vx-stock-history) { z-index:2147482500 !important; }
-.fi-modal:has(.vx-stock-history) .fi-modal-window-ctn {
-  position:fixed !important; inset:0 !important; width:100% !important;
-  height:100dvh !important; box-sizing:border-box; padding:12px !important;
-  align-items:center !important; justify-content:center !important;
-  overflow:hidden !important; z-index:2147482501 !important;
-}
-html body .fi-modal-window:has(.vx-stock-history) {
-  width:min(90rem,100%) !important; max-width:100% !important;
-  max-height:min(88dvh,calc(100dvh - 24px)) !important; margin:0 !important;
-  display:flex !important; flex-direction:column !important; overflow:hidden !important;
-}
-html body .fi-modal-window:has(.vx-stock-history) .fi-modal-content {
-  flex:1 1 auto; min-height:0; max-height:none !important;
-  overflow-y:auto !important; overflow-x:hidden !important; overscroll-behavior:contain;
-}
-.fi-modal-window:has(.vx-stock-history) :is(.fi-modal-header,.fi-modal-footer) { flex:0 0 auto; }
+.fi-modal-window:has(.vx-stock-history) { width:min(90rem,100%) !important; max-width:100% !important; }
 .fi-main-ctn, .fi-main, .fi-page, .fi-page-content, .fi-topbar-ctn { box-sizing:border-box; min-width:0 !important; max-width:100% !important; }
 html, body { overflow-x:clip !important; }
 
@@ -1970,4 +1951,43 @@ html, body { overflow-x:clip !important; }
   :where(.fi-main,.fi-modal-window,.vx-quick-stock-modal) :is(.fi-btn,.vxw-btn,.vx-action) { min-height:44px; }
   :where(.fi-main,.fi-modal-window,.vx-quick-stock-modal) :is(input[type="text"],input[type="number"],input[type="search"],input[type="email"],select,textarea):not(.sr-only,[hidden],.fi-fo-rich-editor *) { font-size:16px; }
   .fi-modal-footer .fi-modal-footer-actions { flex-wrap:wrap; gap:8px; }
+}
+
+/* Shared modal layer. The navbar must never cover an active dialog, even
+   when the dialog is inside a lower stacking context. Keep Filament's
+   own transitions, focus trapping, and nested action order. */
+body:has(.fi-modal.fi-modal-open) :is(.fi-topbar-ctn,.vx-tabbar):not(:has(.fi-modal.fi-modal-open)) {
+  z-index:0 !important;
+}
+.fi-modal.fi-modal-open { z-index:1000 !important; }
+.fi-modal.fi-modal-open .fi-modal-window-ctn {
+  position:fixed !important;
+  inset:0 !important;
+  width:100% !important;
+  height:100dvh !important;
+  max-height:100dvh !important;
+  box-sizing:border-box;
+  overflow-y:auto !important;
+  overscroll-behavior:contain;
+}
+.fi-modal.fi-modal-open:not(.fi-modal-slide-over):not(.fi-no-database) .fi-modal-window-ctn:not(:has(.fi-modal-slide-over)) {
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)) !important;
+}
+.fi-modal.fi-modal-open:not(.fi-no-database) .fi-modal-window:not(.fi-modal-slide-over) {
+  max-height:calc(100dvh - max(12px,env(safe-area-inset-top)) - max(12px,env(safe-area-inset-bottom))) !important;
+  margin-block:0 !important;
+  display:flex !important;
+  flex-direction:column !important;
+  min-height:0;
+}
+.fi-modal.fi-modal-open .fi-modal-window .fi-modal-content {
+  flex:1 1 auto;
+  min-height:0;
+  max-height:none !important;
+  overflow-y:auto !important;
+  overscroll-behavior:contain;
+}
+.fi-modal.fi-modal-open .fi-modal-window :is(.fi-modal-header,.fi-modal-footer) { flex:0 0 auto; }
+@media(max-width:767px) {
+  .fi-modal.fi-modal-open:not(.fi-no-database) .fi-modal-window:not(.fi-modal-slide-over) { max-width:100% !important; margin-inline:0 !important; }
 }

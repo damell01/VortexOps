@@ -204,14 +204,19 @@ class TeamCommunications
 
             // Pilot acknowledgments must never count toward real employee delivery.
             $record->acknowledgments()->delete();
-            $record->update(['is_preview' => false, 'status' => 'published', 'published_at' => now()]);
+            $record->update(['is_preview' => false, 'status' => 'published', 'published_at' => now(), 'tracked_delivery' => true]);
             $record->recipients()->chunkById(100, function ($recipients) use ($record) {
+                $rows = [];
                 foreach ($recipients as $recipient) {
-                    $recipient->notify((new TeamAnnouncementAlert($record))
-                        ->delay($record->starts_at->isFuture() ? $record->starts_at : now())
-                        ->afterCommit());
+                    foreach ((new TeamAnnouncementAlert($record))->via($recipient) as $channel) {
+                        $rows[] = ['announcement_id' => $record->id, 'user_id' => $recipient->id,
+                            'channel' => $channel === \App\Notifications\Channels\AnnouncementPush::class ? 'push' : $channel,
+                            'status' => 'pending', 'created_at' => now(), 'updated_at' => now()];
+                    }
                 }
+                if ($rows) DB::table('team_announcement_deliveries')->insertOrIgnore($rows);
             });
+            $this->queuePendingDeliveries($record);
         });
     }
 
@@ -235,9 +240,21 @@ class TeamCommunications
             if ($record->status !== 'paused' || $record->ends_at->lte(now())) {
                 throw ValidationException::withMessages(['announcement' => 'Only paused announcements with a future end time can resume.']);
             }
-            // Resume the banner without re-sending already delivered notifications.
             $record->update(['status' => 'published']);
+            // Legacy announcements have no delivery ledger; never guess which emails already went out.
+            if ($record->tracked_delivery) $this->queuePendingDeliveries($record);
         });
+    }
+
+    private function queuePendingDeliveries(TeamAnnouncement $record): void
+    {
+        $when = $record->starts_at->isFuture() ? $record->starts_at : now();
+        DB::table('team_announcement_deliveries')->where('announcement_id', $record->id)
+            ->where('status', 'pending')->chunkById(100, function ($rows) use ($when) {
+                foreach ($rows as $row) {
+                    \App\Jobs\DeliverTrackedAnnouncement::dispatch($row->id)->delay($when)->afterCommit();
+                }
+            });
     }
 
     public function archive(User $user, int $id): void

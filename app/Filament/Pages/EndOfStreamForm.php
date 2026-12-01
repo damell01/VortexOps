@@ -402,6 +402,9 @@ class EndOfStreamForm extends Page implements HasForms
     public function addManualLineItem(string $name, int $quantity = 1, ?float $unitCost = null, string $disposition = 'sold'): void
     {
         $entry = $this->editableEntry(); $name = trim($name); if (! $entry || $name === '') return;
+        if ($unitCost !== null && (! is_finite($unitCost) || $unitCost < 0)) {
+            Notification::make()->title('Enter a valid nonnegative item cost')->warning()->send(); return;
+        }
         $disposition = array_key_exists($disposition, StreamerLogItem::DISPOSITIONS) ? $disposition : 'sold';
         $entry->items()->create(['inventory_item_id' => null, 'item_name' => $name, 'quantity' => max(1, $quantity), 'disposition' => $disposition, 'unit_cost' => $unitCost]);
         $this->syncProductCost(); $this->touchDraft();
@@ -426,9 +429,16 @@ class EndOfStreamForm extends Page implements HasForms
     }
     public function setLineCost(int $lineId, float|int|string|null $unitCost): void
     {
-        $unitCost = is_numeric($unitCost) ? round((float) $unitCost, 2) : null; // blank: back to the inventory cost
         $line = $this->editableEntry()?->items()->find($lineId); if (! $line) return;
-        $line->update(['unit_cost' => ($unitCost !== null && $unitCost >= 0) ? $unitCost : null]); $this->syncProductCost(); $this->touchDraft();
+        // Only an explicitly empty field resets the override. Invalid values leave the saved cost intact.
+        if ($unitCost === null || (is_string($unitCost) && trim($unitCost) === '')) {
+            $unitCost = null;
+        } elseif (! is_numeric($unitCost) || ! is_finite((float) $unitCost) || (float) $unitCost < 0) {
+            Notification::make()->title('Enter a valid nonnegative item cost')->body('The previous cost has been kept.')->warning()->send(); return;
+        } else {
+            $unitCost = round((float) $unitCost, 2);
+        }
+        $line->update(['unit_cost' => $unitCost]); $this->syncProductCost(); $this->touchDraft();
     }
     public function clearLineCost(int $lineId): void { $this->setLineCost($lineId, null); }
 

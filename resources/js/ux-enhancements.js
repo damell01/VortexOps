@@ -8,7 +8,7 @@ document.addEventListener('keydown', (e) => {
     const isInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
 
     // Cmd+Shift+S or Ctrl+Shift+S: Quick search
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 's') {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
         const searchBtn = document.querySelector('[data-global-search-trigger]');
         searchBtn?.click();
@@ -21,15 +21,13 @@ document.addEventListener('keydown', (e) => {
     }
 
     // Cmd+E or Ctrl+E: Quick actions
-    if ((e.ctrlKey || e.metaKey) && e.key === 'e') {
+    if (!isInput && (e.ctrlKey || e.metaKey) && e.key === 'e') {
         e.preventDefault();
         document.dispatchEvent(new CustomEvent('toggle-quick-actions'));
     }
 
     // Escape: Close modals/dropdowns
-    if (e.key === 'Escape') {
-        closeAllModals();
-    }
+    // Dialogs own Escape handling; do not dismiss unrelated or nested dialogs.
 });
 
 // ── Toast Notifications ──────────────────────────────────────────────
@@ -54,6 +52,8 @@ window.showToast = function(message, type = 'info', duration = 3000) {
 
     const toast = document.createElement('div');
     toast.id = id;
+    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    toast.setAttribute('aria-atomic', 'true');
     toast.className = `rounded-lg border px-4 py-3 flex items-center gap-2 animate-in slide-in-from-top-4 ${colors[type] || colors.info}`;
     const icon = document.createElement('span');
     icon.className = 'font-bold text-lg';
@@ -111,7 +111,7 @@ function showKeyboardShortcuts() {
     console.log(helpText);
     console.groupEnd();
 
-    showToast('Press ? for keyboard shortcuts', 'info', 5000);
+    window.showToast('Ctrl/⌘+Shift+S: search · Ctrl/⌘+E: quick actions · Esc: close active dialog', 'info', 8000);
 }
 
 // ── Loading State Feedback ─────────────────────────────────────────
@@ -168,10 +168,7 @@ window.addEventListener('popstate', endNavigatingState);
 // And once on load, so a tab that is already stuck recovers by itself.
 endNavigatingState();
 
-// ── Scroll-to-top on navigation ────────────────────────────────────
-document.addEventListener('livewire:navigated', () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-});
+// Let Livewire restore scroll position on history navigation.
 
 // ── Form dirty state warning ───────────────────────────────────────
 let formDirty = false;
@@ -182,8 +179,8 @@ document.addEventListener('input', (e) => {
     }
 });
 
-document.addEventListener('submit', () => {
-    formDirty = false;
+document.addEventListener('submit', (event) => {
+    if (event.target.matches?.('form[data-unsaved-warning]:not([wire\\\\:submit])')) formDirty = false;
 });
 
 window.addEventListener('beforeunload', (e) => {

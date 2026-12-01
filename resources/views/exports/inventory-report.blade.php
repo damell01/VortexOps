@@ -49,9 +49,9 @@
                         <td><strong>{{ $item->name }}</strong></td>
                         <td>{{ $item->category ?? '—' }}</td>
                         <td class="text-right">${{ number_format((float)$item->unit_cost, 2) }}</td>
-                        <td class="text-right">${{ number_format((float)$item->average_cost, 2) }}</td>
+                        <td class="text-right">${{ number_format((float)$item->costBasis(), 2) }}</td>
                         <td class="text-center">{{ number_format($totalQty, 2) }}</td>
-                        <td class="text-right">${{ number_format(($totalQty * ($item->average_cost ?? 0)), 2) }}</td>
+                        <td class="text-right">${{ number_format(($totalQty * ($item->costBasis() ?? 0)), 2) }}</td>
                         <td>{{ $item->stock->pluck('location.name')->unique()->join(', ') ?: '—' }}</td>
                     </tr>
                 @endforeach

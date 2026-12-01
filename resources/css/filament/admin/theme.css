@@ -1766,3 +1766,33 @@ html body .fi-modal.fi-no-database .fi-modal-window .fi-no-notification{margin:0
     .fi-sc-wizard .fi-sc-wizard-header-step:not(.fi-active) .fi-sc-wizard-header-step-text { display: none; }
     .fi-sc-wizard .fi-sc-wizard-header-step-description { font-size: .75rem; }
 }
+
+
+/* Stock history: keep the dialog above the sticky application navigation.
+   Clip document overflow, not the individual horizontally scrollable tables. */
+html, body { max-width: 100%; overflow-x: clip; }
+.fi-layout, .fi-main-ctn, .fi-main, .fi-page, .fi-page-content {
+  min-width: 0; max-width: 100%;
+}
+.fi-modal:has(.vx-stock-history) { z-index: 1000 !important; }
+.fi-modal:has(.vx-stock-history) .fi-modal-window-ctn {
+  z-index: 1001 !important;
+}
+.fi-modal-window:has(.vx-stock-history) {
+  width: min(56rem, calc(100vw - 32px)) !important;
+  max-width: calc(100vw - 32px) !important;
+  max-height: calc(100dvh - 32px) !important;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+.fi-modal-window:has(.vx-stock-history) .fi-modal-content {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  overflow-x: hidden; overscroll-behavior: contain;
+}
+.fi-modal-window:has(.vx-stock-history) :is(.fi-modal-header, .fi-modal-footer) {
+  flex: 0 0 auto;
+}
+.vx-stock-history { min-width: 0; overflow-wrap: anywhere; }
+body:has(.fi-modal.fi-modal-open .vx-stock-history) .fi-topbar-ctn {
+  z-index: 0 !important;
+}

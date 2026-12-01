@@ -37,8 +37,7 @@ class SnapshotInventoryValue extends Command
     {
         $query = DB::table('inventory_stock')
             ->join('products', 'inventory_stock.inventory_item_id', '=', 'products.id')
-            ->whereNotNull('products.average_cost')
-            ->where('products.average_cost', '>', 0);
+            ;
 
         if ($channelId) {
             $query->join('inventory_locations', 'inventory_locations.id', '=', 'inventory_stock.inventory_location_id')
@@ -46,7 +45,7 @@ class SnapshotInventoryValue extends Command
         }
 
         $totals = $query->selectRaw(
-            'SUM(inventory_stock.quantity * products.average_cost) as total_value, ' .
+            'SUM(inventory_stock.quantity * COALESCE(' . \App\Models\Product::costBasisSql() . ', 0)) as total_value, ' .
             'SUM(inventory_stock.quantity) as total_quantity, ' .
             'COUNT(DISTINCT products.id) as total_items'
         )->first();

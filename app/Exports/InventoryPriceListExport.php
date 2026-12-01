@@ -24,18 +24,17 @@ class InventoryPriceListExport extends DefaultValueBinder implements FromQuery, 
     }
     public function headings(): array
     {
-        return ['SKU', 'Product', 'Category', 'Unit Cost', 'Cost Basis', 'Sale Price', 'On Hand', 'Status', 'Added On'];
+        return ['SKU', 'Product', 'Category', 'Current Avg Cost', 'Target Selling Price', 'On Hand', 'Status', 'Added On'];
     }
     public function map($item): array
     {
         return [$item->sku, $item->name, $item->category,
-            $item->unit_cost === null ? null : (float) $item->unit_cost,
             $item->costBasis(), $item->sale_price === null ? null : (float) $item->sale_price,
             (float) ($item->stock_sum_quantity ?? 0), $item->is_active ? 'Active' : 'Inactive', $item->created_at?->format('Y-m-d')];
     }
     public function columnFormats(): array
     {
-        return ['D' => NumberFormat::FORMAT_CURRENCY_USD_SIMPLE, 'E' => NumberFormat::FORMAT_CURRENCY_USD_SIMPLE, 'F' => NumberFormat::FORMAT_CURRENCY_USD_SIMPLE, 'G' => '0.##'];
+        return ['D' => NumberFormat::FORMAT_CURRENCY_USD_SIMPLE, 'E' => NumberFormat::FORMAT_CURRENCY_USD_SIMPLE, 'F' => '0.##'];
     }
     public function bindValue(Cell $cell, mixed $value): bool
     {

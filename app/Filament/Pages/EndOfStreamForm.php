@@ -417,7 +417,7 @@ class EndOfStreamForm extends Page implements HasForms
     {
         $unitCost = is_numeric($unitCost) ? round((float) $unitCost, 2) : null; // blank: back to the inventory cost
         $line = $this->editableEntry()?->items()->find($lineId); if (! $line) return;
-        $line->update(['unit_cost' => ($unitCost !== null && $unitCost > 0) ? $unitCost : null]); $this->syncProductCost(); $this->touchDraft();
+        $line->update(['unit_cost' => ($unitCost !== null && $unitCost >= 0) ? $unitCost : null]); $this->syncProductCost(); $this->touchDraft();
     }
     public function clearLineCost(int $lineId): void { $this->setLineCost($lineId, null); }
 

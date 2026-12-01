@@ -123,6 +123,17 @@ class EndOfStreamForm extends Page implements HasForms
         if ($this->showInventoryPicker) $this->showManualItemForm = false;
     }
 
+    public function closeBrowse(): void
+    {
+        $this->showInventoryPicker = false;
+    }
+
+    public function openBrowse(): void
+    {
+        $this->showInventoryPicker = true;
+        $this->showManualItemForm = false;
+    }
+
     public function scanIntoPicker(string $code): void
     {
         $code = trim($code);

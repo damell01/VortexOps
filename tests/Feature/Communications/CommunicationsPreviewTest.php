@@ -73,7 +73,7 @@ class CommunicationsPreviewTest extends TestCase
             $this->actingAs($user);
             $this->assertFalse(Communications::canAccess());
             Livewire::test(Communications::class)->assertForbidden();
-            Livewire::test(AnnouncementPreview::class)->assertForbidden();
+            Livewire::test(AnnouncementPreview::class)->assertStatus(200);
             $this->get(Communications::getUrl(panel: 'admin'))->assertForbidden();
         }
     }
@@ -124,14 +124,14 @@ class CommunicationsPreviewTest extends TestCase
 
         $url = route('communications.announcements.acknowledge', $announcement);
         $this->actingAs(User::factory()->create());
-        Livewire::test(AnnouncementPreview::class)->assertForbidden();
+        Livewire::test(AnnouncementPreview::class)->assertStatus(200);
         $this->postJson($url)->assertForbidden();
 
         $this->actingAs($this->person);
         Livewire::test(AnnouncementPreview::class)
             ->assertSee('Live update for one person')
             ->assertDontSee('Private admin preview')
-            ->call('acknowledge', $announcement->id)
+            ->call('acknowledge', $announcement->id, $announcement->fresh()->acknowledgmentToken())
             ->assertSee('Acknowledged')
             ->call('dismiss', $announcement->id)
             ->assertDontSee('Live update for one person');
@@ -293,15 +293,49 @@ class CommunicationsPreviewTest extends TestCase
         $this->assertCount(0, $this->service->banners($this->owner));
     }
 
-    public function test_announcement_editor_round_trips_dates_and_edits_return_to_draft(): void
+    public function test_announcement_editor_round_trips_dates_and_preserves_published_status(): void
     {
         $a = $this->draft();
         $this->service->publishPreview($this->owner, $a->id);
         Livewire::test(Communications::class)->call('changeTab', 'announcements')->call('editAnnouncement', $a->id)
             ->assertSet('announcement.starts_at', '2026-10-20T10:00')->assertSet('announcement.ends_at', '2026-10-20T12:00')
             ->set('announcement.title', 'Edited update')->call('saveAnnouncement')->assertHasNoErrors()->assertSee('Edited update');
-        $this->assertSame('draft', $a->fresh()->status);
-        $this->assertCount(0, $this->service->banners($this->owner));
+        $this->assertSame('published', $a->fresh()->status);
+        $this->assertCount(1, $this->service->banners($this->owner));
+    }
+
+    public function test_banner_only_publish_pause_resume_and_content_version(): void
+    {
+        $data = [
+            'title' => 'Safety update', 'body' => 'Original notice', 'tone' => 'info',
+            'audience' => 'users', 'user_ids' => [$this->person->id], 'role_ids' => [],
+            'show_banner' => true, 'in_app_requested' => false, 'email_requested' => false,
+            'push_requested' => false, 'dismissible' => true,
+            'starts_at' => '2026-10-20T10:00', 'ends_at' => '2026-10-20T12:00',
+        ];
+        $a = $this->service->saveAnnouncement($this->owner, $data);
+        $this->service->publishAnnouncement($this->owner, $a->id);
+        $token = $a->fresh()->acknowledgmentToken();
+        $url = route('communications.announcements.acknowledge', $a);
+        $this->actingAs($this->person);
+        $this->postJson($url, ['version' => $token])->assertOk();
+        $this->postJson($url, ['version' => $token])->assertOk();
+        $this->assertSame(1, $a->acknowledgments()->count());
+        $this->actingAs($this->owner);
+        $this->service->pauseAnnouncement($this->owner, $a->id);
+        $this->assertCount(0, $this->service->banners($this->person));
+        $this->service->saveAnnouncement($this->owner, array_replace($data, ['ends_at' => '2026-10-20T13:00']), $a->id);
+        $this->assertSame('paused', $a->fresh()->status);
+        $this->assertSame(1, $a->acknowledgments()->count());
+        $this->service->resumeAnnouncement($this->owner, $a->id);
+        $this->assertCount(1, $this->service->banners($this->person));
+        $this->assertSame($token, $a->fresh()->acknowledgmentToken());
+        $this->service->saveAnnouncement($this->owner, array_replace($data, ['body' => 'Revised notice']), $a->id);
+        $this->assertSame(0, $a->acknowledgments()->count());
+        $this->actingAs($this->person);
+        $this->postJson($url, ['version' => $token])->assertStatus(409);
+        $this->postJson($url, ['version' => $a->fresh()->acknowledgmentToken()])->assertOk();
+        $this->assertSame(1, $a->acknowledgments()->count());
     }
 
     public function test_invalid_schedules_and_empty_targeted_audiences_cannot_be_saved(): void
@@ -433,6 +467,6 @@ class CommunicationsPreviewTest extends TestCase
         $this->actingAs($staff);
         $this->assertFalse(TeamCommunications::canAccess($staff));
         $this->assertStringNotContainsString('vx-chatify-shell', view('filament.components.global-communications-widget')->render());
-        Livewire::test(AnnouncementPreview::class)->assertForbidden();
+        Livewire::test(AnnouncementPreview::class)->assertStatus(200);
     }
 }

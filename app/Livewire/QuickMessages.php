@@ -45,6 +45,8 @@ class QuickMessages extends Component
         app(TeamCommunications::class)->conversation($this->authorizeOwner(), $id);
         $this->conversationId = $id;
         $this->body = '';
+        $this->attachments = [];
+        $this->creating = false;
         $this->clientKey = (string) Str::uuid();
         $this->open = true;
         $this->resetValidation();
@@ -55,6 +57,8 @@ class QuickMessages extends Component
         $this->authorizeOwner();
         $this->conversationId = null;
         $this->body = '';
+        $this->attachments = [];
+        $this->resetValidation();
     }
 
     public function updatedSelectedRoles(): void
@@ -62,7 +66,7 @@ class QuickMessages extends Component
         $this->authorizeOwner();
         $this->selectedRoles = array_values(array_unique(array_filter(array_map('strval', $this->selectedRoles))));
         $roleIds = \Spatie\Permission\Models\Role::query()->where('guard_name', 'web')->whereIn('name', $this->selectedRoles)->pluck('id');
-        $ids = User::query()->whereKeyNot(auth()->id())->whereHas('roles', fn ($query) => $query->whereIn('roles.id', $roleIds))->pluck('id')->all();
+        $ids = TeamCommunications::previewRecipients(User::query())->whereKeyNot(auth()->id())->whereHas('roles', fn ($query) => $query->whereIn('roles.id', $roleIds))->pluck('id')->all();
         $this->members = array_values(array_unique(array_merge(array_map('intval', $this->members), $ids)));
     }
 
@@ -109,6 +113,7 @@ class QuickMessages extends Component
         $this->body = '';
         $this->attachments = [];
         $this->clientKey = (string) Str::uuid();
+        $this->resetValidation();
         $this->dispatch('quick-message-sent');
     }
 
@@ -120,9 +125,17 @@ class QuickMessages extends Component
         $selected = $this->conversationId ? $service->conversation($actor, $this->conversationId) : null;
         $messages = $selected?->messages()->with(['sender:id,name', 'attachments'])->latest('id')->limit(40)->get()->reverse();
 
-        $people = $this->creating ? User::query()->whereKeyNot($actor->id)->when(trim($this->peopleSearch) !== '', fn ($q) => $q->where('name', 'like', '%'.addcslashes(mb_substr(trim($this->peopleSearch), 0, 100), '%_\\\\').'%'))->orderBy('name')->limit(40)->get(['id', 'name']) : collect();
+        if ($this->open && $selected && $messages->isNotEmpty()) {
+            $newest = (int) $messages->max('id');
+            \Illuminate\Support\Facades\DB::table('team_conversation_members')
+                ->where('conversation_id', $selected->id)->where('user_id', $actor->id)
+                ->where(fn ($q) => $q->whereNull('last_read_message_id')->orWhere('last_read_message_id', '<', $newest))
+                ->update(['last_read_message_id' => $newest]);
+        }
+
+        $people = $this->creating ? TeamCommunications::previewRecipients(User::query())->whereKeyNot($actor->id)->when(trim($this->peopleSearch) !== '', fn ($q) => $q->where('name', 'like', '%'.addcslashes(mb_substr(trim($this->peopleSearch), 0, 100), '%_\\\\').'%'))->orderBy('name')->limit(40)->get(['id', 'name']) : collect();
         $roles = $this->creating ? \Spatie\Permission\Models\Role::query()->where('guard_name', 'web')->orderBy('name')->get(['id', 'name']) : collect();
-        $selectedPeople = $this->creating && count($this->members) ? User::query()->whereIn('id', $this->members)->get(['id', 'name']) : collect();
+        $selectedPeople = $this->creating && count($this->members) ? TeamCommunications::previewRecipients(User::query())->whereIn('id', $this->members)->get(['id', 'name']) : collect();
         return view('livewire.quick-messages', compact('threads', 'selected', 'messages', 'people', 'roles', 'selectedPeople'));
     }
 }

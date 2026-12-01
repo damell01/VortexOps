@@ -153,7 +153,7 @@
                             </label>
                             <label>
                                 <span class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Unit cost</span>
-                                <input type="number" min="0" step="0.01" inputmode="decimal" wire:model="manualUnitCost" placeholder="item average"
+                                <input type="number" min="0" step="0.01" inputmode="decimal" wire:model="manualUnitCost" placeholder="Actual purchase cost"
                                     class="min-h-11 w-full rounded-lg border-gray-300 text-base tabular-nums dark:border-gray-600 dark:bg-gray-800 sm:text-sm" />
                             </label>
                             <label>
@@ -530,7 +530,7 @@
                     </div>
                     <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
                         <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-800"><div class="text-[9px] uppercase tracking-wide text-gray-500 sm:text-xs sm:normal-case sm:tracking-normal">On hand</div><div class="mt-0.5 text-xl font-semibold">{{ number_format((float)$result['total_qty']) }}</div></div>
-                        <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-800"><div class="text-[9px] uppercase tracking-wide text-gray-500 sm:text-xs sm:normal-case sm:tracking-normal">Item Cost</div><div class="mt-0.5 truncate text-base font-semibold sm:text-xl">${{ number_format((float)$result['item_cost'], 2) }}</div></div>
+                        <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-800"><div class="text-[9px] uppercase tracking-wide text-gray-500 sm:text-xs sm:normal-case sm:tracking-normal">Current Avg Cost</div><div class="mt-0.5 truncate text-base font-semibold sm:text-xl">${{ number_format((float)$result['avg_cost'], 2) }}</div></div>
                         <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-800"><div class="text-[9px] uppercase tracking-wide text-gray-500 sm:text-xs sm:normal-case sm:tracking-normal">Sale price</div><div class="mt-0.5 truncate text-base font-semibold sm:text-xl">{{ $result['sale_price'] > 0 ? '$' . number_format((float)$result['sale_price'], 2) : '—' }}</div></div>
                         
                     </div>

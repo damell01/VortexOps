@@ -162,7 +162,7 @@ class TeamCommunications
         return DB::transaction(function () use ($id, $user, $data) {
             $record = $id
                 ? TeamAnnouncement::where(fn ($q) => $q->where('is_preview', true)->orWhereNotNull('published_at'))->lockForUpdate()->findOrFail($id)
-                : new TeamAnnouncement(['created_by' => $user->id, 'is_preview' => true]);
+                : new TeamAnnouncement(['created_by' => $user->id, 'is_preview' => true, 'status' => 'draft']);
             $record->fill($data);
             $materialChange = $record->isDirty(['title', 'body', 'tone', 'audience', 'role_ids', 'user_ids', 'show_banner']);
             $record->save();
@@ -202,6 +202,8 @@ class TeamCommunications
                 throw ValidationException::withMessages(['announcement' => 'Select at least one delivery channel before publishing.']);
             }
 
+            // Pilot acknowledgments must never count toward real employee delivery.
+            $record->acknowledgments()->delete();
             $record->update(['is_preview' => false, 'status' => 'published', 'published_at' => now()]);
             $record->recipients()->chunkById(100, function ($recipients) use ($record) {
                 foreach ($recipients as $recipient) {

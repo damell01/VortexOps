@@ -51,6 +51,11 @@ final class WhatnotApiReadOnlySync
     {
         $encoded = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         $hash = hash('sha256', $encoded);
+        $existing = DB::table('whatnot_api_snapshots')->where('whatnot_channel_id', $channelId)
+            ->where('resource', $resource)->where('payload_sha256', $hash)->value('id');
+        if ($existing !== null) {
+            return ['id' => (int) $existing, 'saved' => false, 'sha256' => $hash];
+        }
         $inserted = DB::table('whatnot_api_snapshots')->insertOrIgnore([
             'whatnot_channel_id' => $channelId,
             'resource' => $resource,
@@ -60,7 +65,7 @@ final class WhatnotApiReadOnlySync
             'created_at' => now(),
             'updated_at' => now(),
         ]);
-        WhatnotApiSyncAudit::create([
+        if ($inserted > 0) WhatnotApiSyncAudit::create([
             'whatnot_channel_id' => $channelId,
             'resource' => $resource,
             'status' => 'captured',

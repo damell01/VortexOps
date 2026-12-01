@@ -13,7 +13,7 @@ class InventoryMovement extends Model
 
     protected $fillable = [
         'inventory_item_id', 'lot_id', 'from_location_id', 'to_location_id',
-        'quantity', 'quantity_before', 'quantity_after', 'unit_cost', 'movement_type',
+        'quantity', 'quantity_before', 'quantity_after', 'unit_cost', 'reference_unit_cost', 'movement_type',
         'reason', 'reference_type', 'reference_id', 'created_by',
     ];
 
@@ -22,6 +22,7 @@ class InventoryMovement extends Model
         'quantity_before' => 'decimal:2',
         'quantity_after' => 'decimal:2',
         'unit_cost' => 'decimal:2',
+        'reference_unit_cost' => 'decimal:4',
     ];
 
     protected static function booted(): void
@@ -68,6 +69,11 @@ class InventoryMovement extends Model
                 ->first();
 
             if (! $existing) {
+                return true;
+            }
+
+            if ($existing->unit_cost !== $movement->unit_cost
+                || ($existing->quantity_before === null) !== ($movement->quantity_before === null)) {
                 return true;
             }
 

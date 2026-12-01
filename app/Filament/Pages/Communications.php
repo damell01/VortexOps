@@ -50,7 +50,13 @@ class Communications extends Page
         abort_unless(static::canAccess(), 403);
         return auth()->user();
     }
-    public function mount(): void { $this->actor(); $this->clientKey = (string) Str::uuid(); $this->resetAnnouncement(); }
+    public function mount(): void
+    {
+        $this->actor();
+        $this->tab = request()->query('tab') === 'announcements' ? 'announcements' : 'messages';
+        $this->clientKey = (string) Str::uuid();
+        $this->resetAnnouncement();
+    }
     public function hydrate(): void { $this->actor(); }
     public function changeTab(string $tab): void
     {
@@ -94,7 +100,7 @@ class Communications extends Page
     {
         $this->actor();
         $this->announcementId = null;
-        $this->announcement = ['title' => '', 'body' => '', 'tone' => 'info', 'audience' => 'all', 'role_ids' => [], 'user_ids' => [], 'show_banner' => true, 'in_app_requested' => true, 'dismissible' => true, 'email_requested' => false, 'push_requested' => false,
+        $this->announcement = ['title' => '', 'body' => '', 'tone' => 'info', 'audience' => 'all', 'role_ids' => [], 'user_ids' => [], 'show_banner' => true, 'in_app_requested' => true, 'dismissible' => true, 'email_requested' => true, 'push_requested' => false,
             'starts_at' => BusinessTime::local()->format('Y-m-d\TH:i'), 'ends_at' => BusinessTime::local()->addDay()->format('Y-m-d\TH:i')];
         $this->resetValidation();
     }
@@ -131,6 +137,13 @@ class Communications extends Page
         Notification::make()->title('Admin pilot preview activated')->body('The banner follows its schedule and is visible only to eligible pilot accounts.')->success()->send();
         $this->dispatch('announcement-preview-changed');
     }
+    public function publishAnnouncement(int $id): void
+    {
+        app(TeamCommunications::class)->publishAnnouncement($this->actor(), $id);
+        Notification::make()->title('Announcement published')->body('Delivery follows the start time and selected channels.')->success()->send();
+        $this->dispatch('announcement-preview-changed');
+    }
+
     public function archiveAnnouncement(int $id): void
     {
         app(TeamCommunications::class)->archive($this->actor(), $id);
@@ -194,7 +207,7 @@ class Communications extends Page
         $audienceCounts = collect();
         if ($showAnnouncements) {
             $announcementSearch = mb_substr(trim($this->announcementSearch), 0, 100);
-            $announcements = TeamAnnouncement::where('is_preview', true)
+            $announcements = TeamAnnouncement::where(fn ($query) => $query->where('is_preview', true)->orWhereNotNull('published_at'))
                 ->when($announcementSearch !== '', fn ($q) => $q->where(fn ($s) => $s
                     ->where('title', 'like', '%'.addcslashes($announcementSearch, '%_\\').'%')
                     ->orWhere('body', 'like', '%'.addcslashes($announcementSearch, '%_\\').'%')))

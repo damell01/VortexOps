@@ -29,7 +29,7 @@ class NavVisibility
     ];
 
     public const ALWAYS_AVAILABLE = [
-        // Owner-only preview, deliberately absent from non-owner role settings.
+        // Communications uses its own access checks for the owner and eligible admins.
         \App\Filament\Pages\Communications::class,
         \App\Filament\Pages\HelpCenter::class,
         \App\Filament\Pages\DashboardImproved::class,

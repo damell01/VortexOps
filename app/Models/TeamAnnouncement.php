@@ -16,11 +16,19 @@ class TeamAnnouncement extends Model
         return $this->hasMany(\App\Models\TeamAnnouncementAcknowledgment::class, 'announcement_id');
     }
 
+    public function recipients(): \Illuminate\Database\Eloquent\Builder
+    {
+        return User::query()
+            ->when($this->audience === 'users', fn ($query) => $query->whereIn('id', $this->user_ids ?? []))
+            ->when($this->audience === 'roles', fn ($query) => $query->whereHas('roles', fn ($roles) => $roles
+                ->whereIn('roles.id', $this->role_ids ?? [])->where('guard_name', 'web')));
+    }
+
     public function phase(): string
     {
         if ($this->status === 'draft') return 'Draft';
         if ($this->status === 'archived') return 'Archived';
         if ($this->ends_at->lte(now())) return 'Expired';
-        return $this->starts_at->gt(now()) ? 'Scheduled' : 'Active preview';
+        return $this->starts_at->gt(now()) ? 'Scheduled' : ($this->is_preview ? 'Active preview' : 'Published');
     }
 }

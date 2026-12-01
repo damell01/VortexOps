@@ -674,14 +674,19 @@ class ReceivingService
                 ['inventory_item_id' => $item->id, 'inventory_location_id' => $location->id],
                 ['quantity' => 0]
             );
+            $stock = InventoryStock::lockForUpdate()->findOrFail($stock->id);
+            $before = (float) $stock->quantity;
             $stock->increment('quantity', $totalQty);
 
             // Bulk-insert movement records (movements are the audit trail)
-            InventoryMovement::insert($cases->map(fn ($case) => [
+            InventoryMovement::insert($cases->values()->map(fn ($case, $index) => [
                 'inventory_item_id' => $item->id,
                 'from_location_id'  => null,
                 'to_location_id'    => $location->id,
                 'quantity'          => $qty,
+                'quantity_before'   => $before + $qty * $index,
+                'quantity_after'    => $before + $qty * ($index + 1),
+                'unit_cost'         => $totalUnitCost,
                 'movement_type'     => 'opening',
                 'reason'            => "Received via pallet #{$line->pallet_id}, line #{$line->line_number}" . ($allocatedExtraCost > 0 ? " (shipping + fees: $" . number_format($allocatedExtraCost, 2) . ")" : ""),
                 'reference_type'    => 'inventory_case',
@@ -786,6 +791,8 @@ class ReceivingService
                 ->firstOrFail();
         }
 
+        $stock = InventoryStock::lockForUpdate()->findOrFail($stock->id);
+        $before = (float) $stock->quantity;
         $stock->increment('quantity', $qty);
 
         InventoryMovement::create([
@@ -793,11 +800,8 @@ class ReceivingService
             'from_location_id'  => null,
             'to_location_id'    => $location->id,
             'quantity'          => $qty,
-            // What this receipt actually cost. The column has existed since
-            // the cost history was built and nothing wrote it, so every
-            // receipt showed "$0.00" on the Cost History tab — reading as
-            // "this was free" rather than "nobody recorded it", against an
-            // item whose average cost said otherwise.
+            'quantity_before'   => $before,
+            'quantity_after'    => $before + $qty,
             'unit_cost'         => $unitCost,
             'movement_type'     => 'opening',
             'reason'            => "Received via pallet #{$line->pallet_id}, line #{$line->line_number}",

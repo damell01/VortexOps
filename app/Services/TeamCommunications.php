@@ -6,6 +6,7 @@ use App\Models\TeamAnnouncement;
 use App\Models\TeamConversation;
 use App\Models\TeamMessage;
 use App\Models\User;
+use App\Notifications\TeamAnnouncementAlert;
 use App\Support\BusinessTime;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-/** Owner-only development sandbox. Preview records never notify or reach other accounts. */
+/** Admin communications and announcement delivery. */
 class TeamCommunications
 {
     public static function canAccess(?User $user): bool
@@ -158,37 +159,69 @@ class TeamCommunications
             throw ValidationException::withMessages(['audience' => 'Choose at least one recipient or role.']);
         }
         foreach (['starts_at', 'ends_at'] as $field) $data[$field] = Carbon::createFromFormat('!Y-m-d\TH:i', $data[$field], BusinessTime::zone())->utc();
-        $record = $id ? TeamAnnouncement::where('is_preview', true)->findOrFail($id) : new TeamAnnouncement(['created_by' => $user->id, 'is_preview' => true]);
-        // Editing an active preview makes it a draft again, requiring an explicit preview action.
-        DB::transaction(function () use ($record, $data) {
+        return DB::transaction(function () use ($id, $user, $data) {
+            $record = $id
+                ? TeamAnnouncement::where('is_preview', true)->lockForUpdate()->findOrFail($id)
+                : new TeamAnnouncement(['created_by' => $user->id, 'is_preview' => true]);
             $record->fill($data + ['status' => 'draft', 'published_at' => null])->save();
             // A materially edited announcement needs fresh acknowledgments.
             // Old confirmations must not count toward a new version.
             $record->acknowledgments()->delete();
+
+            return $record;
         });
-        return $record;
     }
 
     public function publishPreview(User $user, int $id): void
     {
         $this->authorize($user);
-        $record = TeamAnnouncement::where('is_preview', true)->findOrFail($id);
-        if ($record->ends_at->lte(now())) throw ValidationException::withMessages(['announcement' => 'Choose an end time in the future before activating this preview.']);
-        $record->update(['status' => 'published', 'published_at' => now()]);
+        DB::transaction(function () use ($id) {
+            $record = TeamAnnouncement::where('is_preview', true)->lockForUpdate()->findOrFail($id);
+            if ($record->ends_at->lte(now())) throw ValidationException::withMessages(['announcement' => 'Choose an end time in the future before activating this preview.']);
+            $record->update(['status' => 'published', 'published_at' => now()]);
+        });
         session()->forget('communications.dismissed.'.$id);
+    }
+
+    public function publishAnnouncement(User $user, int $id): void
+    {
+        $this->authorize($user);
+        DB::transaction(function () use ($id) {
+            $record = TeamAnnouncement::lockForUpdate()->findOrFail($id);
+            if (! $record->is_preview) {
+                return;
+            }
+
+            if ($record->ends_at->lte(now()) || $record->status === 'archived') {
+                throw ValidationException::withMessages(['announcement' => 'Only a current draft or preview can be published.']);
+            }
+
+            if (! ($record->email_requested || $record->in_app_requested || $record->push_requested)) {
+                throw ValidationException::withMessages(['announcement' => 'Select at least one delivery channel before publishing.']);
+            }
+
+            $record->update(['is_preview' => false, 'status' => 'published', 'published_at' => now()]);
+            $record->recipients()->chunkById(100, function ($recipients) use ($record) {
+                foreach ($recipients as $recipient) {
+                    $recipient->notify((new TeamAnnouncementAlert($record))
+                        ->delay($record->starts_at->isFuture() ? $record->starts_at : now())
+                        ->afterCommit());
+                }
+            });
+        });
     }
 
     public function archive(User $user, int $id): void
     {
         $this->authorize($user);
-        TeamAnnouncement::where('is_preview', true)->findOrFail($id)->update(['status' => 'archived']);
+        TeamAnnouncement::where(fn ($query) => $query->where('is_preview', true)->orWhereNotNull('published_at'))
+            ->findOrFail($id)->update(['status' => 'archived']);
     }
 
     public function recipientCount(User $user, TeamAnnouncement $announcement): int
     {
         $this->authorize($user);
-        return User::query()->when($announcement->audience === 'users', fn ($q) => $q->whereIn('id', $announcement->user_ids ?? []))
-            ->when($announcement->audience === 'roles', fn ($q) => $q->whereHas('roles', fn ($r) => $r->whereIn('roles.id', $announcement->role_ids ?? [])->where('guard_name', 'web')))->count();
+        return $announcement->recipients()->count();
     }
 
     public function banners(User $user)

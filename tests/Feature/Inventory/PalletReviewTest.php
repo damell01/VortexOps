@@ -175,6 +175,11 @@ class PalletReviewTest extends TestCase
             0.01,
         );
         $this->assertEqualsWithDelta(15.0, (float) $this->item->fresh()->average_cost, 0.0001);
+        $movements = \App\Models\InventoryMovement::where('inventory_item_id', $this->item->id)
+            ->where('movement_type', 'opening')->orderBy('id')->get();
+        $this->assertEquals([0, 4, 6, 8], $movements->pluck('quantity_before')->map(fn ($quantity) => (float) $quantity)->all());
+        $this->assertEquals([4, 6, 8, 10], $movements->pluck('quantity_after')->map(fn ($quantity) => (float) $quantity)->all());
+        $this->assertEquals([10.00, 18.33, 18.33, 18.33], $movements->pluck('unit_cost')->map(fn ($cost) => (float) $cost)->all());
     }
 
     public function test_the_review_action_is_available_and_its_screen_reports_the_shortfall(): void

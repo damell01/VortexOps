@@ -139,6 +139,17 @@ class InventoryServiceTest extends TestCase
         $this->assertEquals(130, (float) InventoryStock::where('inventory_item_id', $this->item->id)->first()->quantity);
     }
 
+    public function test_addition_history_keeps_the_cost_and_location_balance_at_the_time(): void
+    {
+        $movement = $this->service->addStock($this->item, $this->location, 20, 'adjustment', 'Found stock');
+        $this->item->update(['average_cost' => 9.00]);
+
+        $this->assertNull($movement->unit_cost);
+        $this->assertEquals(5.00, (float) $movement->fresh()->reference_unit_cost);
+        $this->assertEquals(100, (float) $movement->quantity_before);
+        $this->assertEquals(120, (float) $movement->quantity_after);
+    }
+
     public function test_deduct_stock_consumes_the_oldest_lot_first(): void
     {
         // Fixture already has 100 @ $5 (older). Add a second, newer lot @ $9.

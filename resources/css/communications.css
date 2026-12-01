@@ -708,3 +708,28 @@ body:has(.fi-modal-open) .vx-chatify-launch{display:none}
   .vx-chatify-compose-backdrop .vxnm-sheet{height:100%}
   html:has(.vx-chatify-shell.is-open),body:has(.vx-chatify-shell.is-open){overflow:hidden;overscroll-behavior:none}
 }
+
+/* Announcement wizard */
+[data-fi-modal-id="communication-announcement"] > :is(.fi-modal-close-overlay, .fi-modal-window-ctn){z-index:60}
+[data-fi-modal-id="communication-announcement"] .fi-modal-content{overflow:hidden;max-height:none}
+.vxc.vxc-announcement-wizard{display:flex;flex-direction:column;gap:0;max-height:max(15rem,calc(100dvh - 10rem));overflow:hidden}
+.vxc-wizard-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;padding:.75rem 1.25rem;border-block:1px solid var(--vxc-line);flex:none}
+.vxc-wizard-steps li{display:flex;align-items:center;gap:.5rem;padding:.5rem;border-radius:.5rem;color:var(--vxc-muted);font-size:.8125rem;font-weight:650}
+.vxc-wizard-steps li[aria-current="step"]{background:var(--vxc-soft);color:var(--vxc-accent)}
+.vxc-wizard-steps li span{display:grid;place-items:center;width:1.5rem;height:1.5rem;flex:none;border:1px solid currentColor;border-radius:50%;font-size:.75rem}
+.vxc-wizard-body{overflow-y:auto;overscroll-behavior:contain;min-height:0}
+.vxc-announcement-wizard .vxc-editor-main{border:0;padding:1.25rem}
+.vxc-wizard-body h3{font-size:1rem;font-weight:750}
+.vxc-wizard-preview{align-items:flex-start;overflow-wrap:anywhere}
+.vxc-wizard-preview p{white-space:pre-wrap;max-height:11rem;overflow:auto}
+.vxc-wizard-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:0;padding:1rem;border:1px solid var(--vxc-line);border-radius:.75rem;font-size:.875rem}
+.vxc-wizard-summary dt,.vxc-wizard-note{color:var(--vxc-muted);font-size:.8125rem}
+.vxc-wizard-summary dd{margin:0;overflow-wrap:anywhere}
+.vxc-wizard-footer{position:static;flex:none;padding:.75rem 1.25rem}
+.vxc-wizard-footer>.vxc-actions{margin-inline-start:auto;width:auto;flex-wrap:wrap}
+.vxc-wizard-error{margin:0;padding:.5rem 1.25rem}
+@media(max-width:480px){
+  .vxc-wizard-steps{padding:.5rem .75rem;gap:.25rem}
+  .vxc-wizard-steps li{flex-direction:column;text-align:center;font-size:.75rem}
+  .vxc-announcement-wizard .vxc-editor-main,.vxc-wizard-footer{padding:.75rem}
+}

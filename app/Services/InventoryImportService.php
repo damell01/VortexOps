@@ -32,7 +32,7 @@ class InventoryImportService
     private const IMPORTABLE_FIELDS = [
         'name', 'sku', 'barcode', 'upc', 'brand', 'sport', 'year', 'set_name', 'product_type',
         'sold_as', 'configuration', 'manufacturer', 'category', 'description', 'unit_cost',
-        'average_cost', 'sale_price', 'reorder_level', 'notes',
+        'sale_price', 'reorder_level', 'notes',
     ];
 
     public function preview(string $path): array

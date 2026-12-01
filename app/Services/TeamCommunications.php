@@ -164,13 +164,11 @@ class TeamCommunications
                 ? TeamAnnouncement::where(fn ($q) => $q->where('is_preview', true)->orWhereNotNull('published_at'))->lockForUpdate()->findOrFail($id)
                 : new TeamAnnouncement(['created_by' => $user->id, 'is_preview' => true]);
             $record->fill($data);
-            if ($record->is_preview) {
-                $record->fill(['status' => 'draft', 'published_at' => null]);
-            }
+            $materialChange = $record->isDirty(['title', 'body', 'tone', 'audience', 'role_ids', 'user_ids', 'show_banner']);
             $record->save();
-            // A materially edited announcement needs fresh acknowledgments.
-            // Old confirmations must not count toward a new version.
-            $record->acknowledgments()->delete();
+            if ($materialChange) {
+                $record->acknowledgments()->delete();
+            }
 
             return $record;
         });
@@ -181,7 +179,7 @@ class TeamCommunications
         $this->authorize($user);
         DB::transaction(function () use ($id) {
             $record = TeamAnnouncement::where('is_preview', true)->lockForUpdate()->findOrFail($id);
-            if ($record->ends_at->lte(now())) throw ValidationException::withMessages(['announcement' => 'Choose an end time in the future before activating this preview.']);
+            if ($record->status === 'archived' || $record->ends_at->lte(now())) throw ValidationException::withMessages(['announcement' => 'Choose an end time in the future before activating this preview.']);
             $record->update(['status' => 'published', 'published_at' => now()]);
         });
         session()->forget('communications.dismissed.'.$id);
@@ -200,7 +198,7 @@ class TeamCommunications
                 throw ValidationException::withMessages(['announcement' => 'Only a current draft or preview can be published.']);
             }
 
-            if (! ($record->email_requested || $record->in_app_requested || $record->push_requested)) {
+            if (! ($record->show_banner || $record->email_requested || $record->in_app_requested || $record->push_requested)) {
                 throw ValidationException::withMessages(['announcement' => 'Select at least one delivery channel before publishing.']);
             }
 
@@ -264,14 +262,14 @@ class TeamCommunications
     public function canViewBanners(?User $user): bool
     {
         return $user !== null && config('chatify-preview.available', false)
-            && (self::canAccess($user) || $this->visibleBanners($user)->exists());
+            ;
     }
 
     public function banners(User $user)
     {
         abort_unless(config('chatify-preview.available', false), 403);
 
-        return $this->visibleBanners($user)->latest('published_at')->limit(3)->get();
+        return $this->visibleBanners($user)->latest('published_at')->orderByDesc('id')->get();
     }
 
     private function visibleBanners(User $user): Builder

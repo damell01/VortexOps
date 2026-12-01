@@ -65,7 +65,7 @@
             <div class="vxc-notice-tools"><div class="vxc-filter-pills" role="group" aria-label="Announcement filter">@foreach (['all' => 'All', 'draft' => 'Drafts', 'scheduled' => 'Scheduled', 'active' => 'Active', 'paused' => 'Paused'] as $key => $label)<button type="button" wire:click="$set('announcementFilter', '{{ $key }}')" aria-pressed="{{ $announcementFilter === $key ? 'true' : 'false' }}">{{ $label }}</button>@endforeach</div><label class="vxc-search"><x-filament::icon icon="heroicon-o-magnifying-glass" /><input type="search" wire:model.live.debounce.300ms="announcementSearch" placeholder="Search announcements…" aria-label="Search announcements"></label></div>
             <div class="vxc-notice-columns"><span>Announcement</span><span>Audience & schedule</span><span>Status</span><span>Actions</span></div>
             @forelse ($announcements as $item)
-                <article class="vxc-announcement" wire:key="announcement-{{ $item->id }}"><div class="vxc-notice-title"><span class="vxc-avatar"><x-filament::icon icon="heroicon-o-megaphone" /></span><div><h3>{{ $item->title }}</h3><p>{{ \Illuminate\Support\Str::limit($item->body, 110) }}</p></div></div><div class="vxc-announcement-meta"><span>{{ $item->audience === 'all' ? 'Everyone' : ($item->audience === 'roles' ? 'Selected roles' : 'Selected people') }} · {{ $audienceCounts[$item->id] }} intended recipients</span><span>{{ \App\Support\BusinessTime::local($item->starts_at)->format('M j, g:i a') }} → {{ \App\Support\BusinessTime::local($item->ends_at)->format('M j, g:i a T') }}</span></div><span class="vxc-badge vxc-status-{{ $item->status }}">{{ $item->phase() }}</span><div class="vxc-actions">
+                <article class="vxc-announcement" wire:key="announcement-{{ $item->id }}"><div class="vxc-notice-title"><span class="vxc-avatar"><x-filament::icon icon="heroicon-o-megaphone" /></span><div><h3>{{ $item->title }}</h3><p>{{ \Illuminate\Support\Str::limit($item->body, 110) }}</p></div></div><div class="vxc-announcement-meta"><span>{{ $item->audience === 'all' ? 'Everyone' : ($item->audience === 'roles' ? 'Selected roles' : 'Selected people') }} · {{ $audienceCounts[$item->id] }} intended recipients</span><button type="button" wire:click="viewAcknowledgments({{ $item->id }})" class="vxc-text-button">{{ $acknowledgmentCounts[$item->id] ?? 0 }} / {{ $audienceCounts[$item->id] }} acknowledged · View details</button><span>{{ \App\Support\BusinessTime::local($item->starts_at)->format('M j, g:i a') }} → {{ \App\Support\BusinessTime::local($item->ends_at)->format('M j, g:i a T') }}</span></div><span class="vxc-badge vxc-status-{{ $item->status }}">{{ $item->phase() }}</span><div class="vxc-actions">
                     <button type="button" wire:click="editAnnouncement({{ $item->id }})" class="vxc-text-button">Edit</button>
                     @if ($item->is_preview && $item->status !== 'paused')
                         @if ($item->ends_at->isFuture() && $item->status !== 'archived')
@@ -93,6 +93,49 @@
         </section>
     @endif
     </div>
+    <x-filament::modal id="communication-acknowledgments" width="2xl" teleport="body">
+        <x-slot name="heading">Acknowledgements</x-slot>
+        @if ($ackRecord && $ackPeople)
+            <div class="space-y-4">
+                <div>
+                    <h3 class="font-semibold">{{ $ackRecord->title }}</h3>
+                    <p class="text-sm text-gray-500">Current intended audience · An acknowledgement confirms the employee clicked Acknowledge, not that an email was delivered.</p>
+                </div>
+                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <x-filament::input.wrapper>
+                        <x-filament::input type="search" wire:model.live.debounce.300ms="acknowledgmentSearch" placeholder="Search employees" aria-label="Search employees" />
+                    </x-filament::input.wrapper>
+                    <x-filament::input.wrapper>
+                        <x-filament::input.select wire:model.live="acknowledgmentFilter" aria-label="Filter acknowledgements">
+                            <option value="all">Everyone</option>
+                            <option value="acknowledged">Acknowledged</option>
+                            <option value="pending">Pending</option>
+                        </x-filament::input.select>
+                    </x-filament::input.wrapper>
+                </div>
+                <div class="max-h-96 overflow-y-auto divide-y divide-gray-200 dark:divide-gray-700">
+                    @forelse ($ackPeople as $person)
+                        <div class="flex flex-wrap items-center justify-between gap-2 py-3" wire:key="ack-person-{{ $person->id }}">
+                            <span class="font-medium">{{ $person->name }}</span>
+                            @if ($person->acknowledged_at)
+                                <span class="text-sm text-success-600">Acknowledged · {{ \App\Support\BusinessTime::local(\Illuminate\Support\Carbon::parse($person->acknowledged_at))->format('M j, g:i a T') }}</span>
+                            @else
+                                <span class="text-sm text-gray-500">Pending</span>
+                            @endif
+                        </div>
+                    @empty
+                        <p class="py-5 text-sm text-gray-500">No matching employees.</p>
+                    @endforelse
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                    <x-filament::button color="gray" wire:click="paginateSection('acknowledgmentPage', {{ max(1, $acknowledgmentPage - 1) }})" :disabled="$ackPeople->onFirstPage()">Previous</x-filament::button>
+                    <span class="text-sm">{{ $ackPeople->currentPage() }} / {{ $ackPeople->lastPage() }}</span>
+                    <x-filament::button color="gray" wire:click="paginateSection('acknowledgmentPage', {{ $acknowledgmentPage + 1 }})" :disabled="! $ackPeople->hasMorePages()">Next</x-filament::button>
+                </div>
+            </div>
+        @endif
+        <x-slot name="footerActions"><x-filament::button color="gray" wire:click="closeAcknowledgments">Close</x-filament::button></x-slot>
+    </x-filament::modal>
     <x-filament::modal id="communication-new-chat" width="sm">
         <x-slot name="heading">New conversation</x-slot><x-slot name="description">Private admin pilot. Only eligible pilot accounts can participate.</x-slot>
         <form wire:submit="startChat" class="vxc vxc-form vxc-picker">

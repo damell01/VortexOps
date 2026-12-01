@@ -33,6 +33,6 @@ class AnnouncementPreview extends Component
     public function render()
     {
         abort_unless(auth()->check() && config('chatify-preview.available', false), 403);
-        return view('livewire.announcement-preview', ['banners' => app(TeamCommunications::class)->banners(auth()->user())->reject(fn ($b) => $b->dismissible && session('communications.dismissed.'.$b->id) === $b->acknowledgmentToken() && $b->acknowledgments()->where('user_id', auth()->id())->exists())->loadCount('acknowledgments')->load(['acknowledgments' => fn ($q) => $q->where('user_id', auth()->id())])]);
+        return view('livewire.announcement-preview', ['banners' => app(TeamCommunications::class)->banners(auth()->user())->loadCount('acknowledgments')->load(['acknowledgments' => fn ($q) => $q->where('user_id', auth()->id())])->reject(fn ($b) => $b->dismissible && session('communications.dismissed.'.$b->id) === $b->acknowledgmentToken() && $b->acknowledgments->isNotEmpty())]);
     }
 }

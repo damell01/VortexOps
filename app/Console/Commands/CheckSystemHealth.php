@@ -49,9 +49,13 @@ class CheckSystemHealth extends Command
             }
         }
 
-        $freeMb = (int) round(disk_free_space(storage_path()) / 1048576);
-        if ($freeMb < 500) {
-            $issues[] = "Low disk space: {$freeMb} MB free";
+        $free = disk_free_space(storage_path());
+        $total = disk_total_space(storage_path());
+        if ($free !== false && $total !== false && $total > 0) {
+            $usedPercent = 100 * (1 - $free / $total);
+            if ($usedPercent >= 85 || $free < 5 * 1024 ** 3) {
+                $issues[] = sprintf('Low disk space: %s used, %.1f GiB free', $usedPercent >= 95 ? '95%+' : ($usedPercent >= 90 ? '90%+' : ($usedPercent >= 85 ? '85%+' : 'under 85%')), $free / 1024 ** 3);
+            }
         }
 
         if (empty($issues)) {

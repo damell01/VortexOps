@@ -7,13 +7,15 @@
  *  - Livewire / JSON / POST: pass-through (no caching)
  */
 
-const CACHE      = 'vortexops-v3';
+// The deploy script writes this small release file after a successful deploy.
+try { importScripts('/sw-release.js'); } catch (_) {}
+const CACHE = 'vortexops-v4-' + (self.VORTEX_RELEASE || 'local');
 const OFFLINE_URL = '/offline.html';
 
 // ── Install: precache the offline page ───────────────────────────────────────
 self.addEventListener('install', event => {
     event.waitUntil(
-        caches.open(CACHE).then(cache => cache.add(OFFLINE_URL)).then(() => self.skipWaiting())
+        caches.open(CACHE).then(cache => cache.add(new Request(OFFLINE_URL, {cache:'reload'}))).then(() => self.skipWaiting())
     );
 });
 
@@ -21,10 +23,9 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
     event.waitUntil(
         caches.keys().then(keys =>
-            Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))
-        )
+            Promise.all(keys.filter(k => k.startsWith('vortexops-') && k !== CACHE).map(k => caches.delete(k)))
+        ).then(() => self.clients.claim())
     );
-    self.clients.claim();
 });
 
 // ── Fetch ─────────────────────────────────────────────────────────────────────
@@ -42,30 +43,20 @@ self.addEventListener('fetch', event => {
     if (accept.includes('application/json') || accept.includes('text/event-stream')) return;
     if (url.searchParams.has('livewire')) return;
 
-    // Unversioned scripts/styles outside /build/ (Filament's published assets)
-    // fall through to network-first below, so a deploy reaches every device
-    // while the browser's own HTTP cache still keeps repeat loads fast.
-    if (
-        url.pathname.startsWith('/build/') ||
-        url.pathname.startsWith('/fonts/') ||
-        url.pathname.startsWith('/icons/') ||
-        url.pathname.startsWith('/media/') ||
-        // Colosseum models: versioned URLs (?v=), kept on the device once warmed.
-        url.pathname.startsWith('/models/') ||
-        /\.(png|jpe?g|gif|svg|webp|ico|woff2?|ttf|eot|otf)$/i.test(url.pathname)
-    ) {
+    // Cache only known public, static paths. Never cache authenticated pages,
+    // attachments, API responses or private images from previous sessions.
+    if (url.pathname.startsWith('/build/') || url.pathname.startsWith('/fonts/') ||
+        url.pathname.startsWith('/icons/') || url.pathname.startsWith('/models/')) {
         event.respondWith(cacheFirst(req));
         return;
     }
-
-    // Network-first for HTML navigations — fall back to offline page
-    if (accept.includes('text/html') || req.mode === 'navigate') {
+    if (req.mode === 'navigate' || accept.includes('text/html')) {
         event.respondWith(networkFirstHtml(req));
         return;
     }
-
-    // Everything else: network with stale fallback
-    event.respondWith(networkWithStaleFallback(req));
+    if (['script','style','image','font'].includes(req.destination)) {
+        event.respondWith(fetch(req, {cache:'no-cache'}));
+    }
 });
 
 async function cacheFirst(req) {
@@ -73,8 +64,8 @@ async function cacheFirst(req) {
     const cached = await cache.match(req);
     if (cached) return cached;
     try {
-        const fresh = await fetch(req);
-        if (fresh.ok) cache.put(req, fresh.clone());
+        const fresh = await fetch(req, {cache:'no-cache'});
+        if (fresh.ok && !fresh.redirected && !/private|no-store/i.test(fresh.headers.get('Cache-Control') || '')) await cache.put(req, fresh.clone());
         return fresh;
     } catch {
         return new Response('Asset unavailable offline', { status: 503 });
@@ -91,17 +82,6 @@ async function networkFirstHtml(req) {
             '<!doctype html><html><body><h1>You are offline</h1></body></html>',
             { status: 503, headers: { 'Content-Type': 'text/html' } }
         );
-    }
-}
-
-async function networkWithStaleFallback(req) {
-    const cache = await caches.open(CACHE);
-    try {
-        const fresh = await fetch(req);
-        if (fresh.ok) cache.put(req, fresh.clone());
-        return fresh;
-    } catch {
-        return await cache.match(req) ?? new Response('Unavailable offline', { status: 503 });
     }
 }
 

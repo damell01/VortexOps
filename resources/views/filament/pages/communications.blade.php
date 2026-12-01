@@ -136,7 +136,7 @@
                 }
             }"
             x-on:open-modal.window="if ($event.detail.id === 'communication-announcement') { step = 1; error = ''; $refs.body.scrollTop = 0 }"
-            x-on:submit.prevent="step === 3 ? $wire.saveAnnouncement() : advance()">
+            x-on:submit.prevent="if (step < 3) advance()">
             <ol class="vxc-wizard-steps" aria-label="Announcement steps">
                 @foreach (['Write', 'Audience & delivery', 'Review'] as $label)
                     <li :aria-current="step === {{ $loop->iteration }} ? 'step' : null">
@@ -178,7 +178,7 @@
                         <div><dt>Ends</dt><dd x-text="draft.ends_at.replace('T', ' ')"></dd></div>
                         <div><dt>Delivery on publish</dt><dd x-text="[draft.in_app_requested && 'In-app', draft.email_requested && 'Email', draft.push_requested && 'Device push'].filter(Boolean).join(', ') || 'No channels selected'"></dd></div>
                     </dl>
-                    <p class="vxc-wizard-note">Schedule uses {{ \App\Support\BusinessTime::zone() }}. Save your draft or activate an admin preview, then publish from the announcements list.</p>
+                    <p class="vxc-wizard-note">Schedule uses {{ \App\Support\BusinessTime::zone() }}. Publishing uses the selected audience, channels, and start time.</p>
                 </section>
             </div>
 
@@ -190,8 +190,8 @@
                 <x-filament::button type="button" color="gray" x-show="step > 1" x-cloak x-on:click="goTo(step - 1)">Back</x-filament::button>
                 <div class="vxc-actions">
                     <x-filament::button type="submit" x-show="step < 3">Continue</x-filament::button>
-                    <x-filament::button type="submit" color="gray" x-show="step === 3" x-cloak wire:loading.attr="disabled" wire:target="saveAnnouncement">Save draft</x-filament::button>
-                    <x-filament::button type="button" x-show="step === 3" x-cloak wire:click="saveAnnouncement(true)" wire:loading.attr="disabled" wire:target="saveAnnouncement">Activate admin preview</x-filament::button>
+                    <x-filament::button type="button" color="gray" x-show="step === 3" x-cloak wire:click="saveAnnouncement" wire:loading.attr="disabled" wire:target="saveAnnouncement,saveAndPublishAnnouncement">Save draft</x-filament::button>
+                    <x-filament::button type="button" x-show="step === 3" x-cloak wire:click="saveAndPublishAnnouncement" wire:confirm="Publish this announcement to the selected audience?" wire:loading.attr="disabled" wire:target="saveAnnouncement,saveAndPublishAnnouncement">Save &amp; publish</x-filament::button>
                 </div>
             </div>
         </form>

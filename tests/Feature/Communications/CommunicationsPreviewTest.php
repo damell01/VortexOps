@@ -90,6 +90,25 @@ class CommunicationsPreviewTest extends TestCase
             ->assertDontSee('aria-label="Communication workspace"', false);
     }
 
+    public function test_wizard_saves_and_publishes_an_announcement_in_one_action(): void
+    {
+        Livewire::test(Communications::class)
+            ->call('changeTab', 'announcements')
+            ->call('newAnnouncement')
+            ->set('announcement.title', 'Publish directly')
+            ->set('announcement.body', 'A note for one person')
+            ->set('announcement.audience', 'users')
+            ->set('announcement.user_ids', [(string) $this->person->id])
+            ->call('saveAndPublishAnnouncement')
+            ->assertHasNoErrors()
+            ->assertDispatched('close-modal', id: 'communication-announcement');
+
+        $announcement = TeamAnnouncement::firstWhere('title', 'Publish directly');
+        $this->assertFalse($announcement->is_preview);
+        $this->assertSame('published', $announcement->status);
+        $this->assertSame([$this->person->id], $announcement->user_ids);
+    }
+
     public function test_live_targeted_banner_is_visible_only_to_its_intended_recipient(): void
     {
         $announcement = $this->draft([

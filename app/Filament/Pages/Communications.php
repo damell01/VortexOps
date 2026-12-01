@@ -8,6 +8,7 @@ use App\Services\TeamCommunications;
 use App\Support\BusinessTime;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
 use Spatie\Permission\Models\Role;
@@ -134,11 +135,32 @@ class Communications extends Page
             app(TeamCommunications::class)->publishPreview($this->actor(), $record->id);
             $this->dispatch('announcement-preview-changed');
         }
+        $this->finishAnnouncementEditor();
+        Notification::make()->title($activate ? 'Admin pilot preview activated' : 'Announcement draft saved')->body('No employee email or push notifications were sent.')->success()->send();
+    }
+
+    public function saveAndPublishAnnouncement(): void
+    {
+        $actor = $this->actor();
+        $service = app(TeamCommunications::class);
+
+        DB::transaction(function () use ($actor, $service) {
+            $record = $service->saveAnnouncement($actor, $this->announcement, $this->announcementId);
+            $service->publishAnnouncement($actor, $record->id);
+        });
+
+        $this->finishAnnouncementEditor();
+        $this->dispatch('announcement-preview-changed');
+        Notification::make()->title('Announcement published')->body('Delivery follows the start time and selected channels.')->success()->send();
+    }
+
+    private function finishAnnouncementEditor(): void
+    {
         $this->resetAnnouncement();
         $this->announcementPage = 1;
         $this->dispatch('close-modal', id: 'communication-announcement');
-        Notification::make()->title($activate ? 'Admin pilot preview activated' : 'Announcement draft saved')->body('No employee email or push notifications were sent.')->success()->send();
     }
+
     public function publishPreview(int $id): void
     {
         app(TeamCommunications::class)->publishPreview($this->actor(), $id);

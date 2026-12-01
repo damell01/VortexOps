@@ -1971,3 +1971,23 @@ html:has(.fi-modal.fi-modal-open .vx-stock-history), body:has(.fi-modal.fi-modal
   .fi-ta-header-toolbar .fi-input-wrp { min-width:0; }
   .fi-ta-header-toolbar .fi-input { font-size:16px; }
 }
+
+/* Navigation, page headings and feedback: recognizable states without layout shifts. */
+.vx-tabbar-item:is([aria-current="page"],[aria-current="location"]) { color:var(--primary-600);font-weight:700; }
+.dark .vx-tabbar-item:is([aria-current="page"],[aria-current="location"]) { color:#c4b5fd; }
+.vx-tabbar-item:is([aria-current="page"],[aria-current="location"]) svg { stroke-width:2; }
+:is(.vx-tabbar,.vx-desktop-mega-nav) :is(a,button,summary):focus-visible { outline:2px solid var(--vx-control-focus);outline-offset:2px; }
+.vx-desktop-mega-nav .vx-mega-trigger[aria-expanded="true"] .vx-mega-chevron { transform:rotate(180deg); }
+.fi-header :is(.fi-header-heading,.fi-header-subheading) { overflow-wrap:anywhere; }
+.fi-header .fi-header-actions { flex-wrap:wrap;gap:8px; }
+.fi-notification { border:1px solid var(--vx-border);border-radius:12px; }
+.fi-notification :is(.fi-notification-title,.fi-notification-body) { overflow-wrap:anywhere;line-height:1.5; }
+.fi-notification :is(button,a):focus-visible { outline:2px solid var(--vx-control-focus);outline-offset:2px; }
+.fi-ta-empty-state :is(.fi-ta-empty-state-heading,.fi-ta-empty-state-description) { text-wrap:pretty; }
+.fi-ta-empty-state .fi-btn { min-height:40px; }
+@media(max-width:767px){
+  .fi-header .fi-header-actions { width:100%; }
+  .fi-header .fi-header-actions .fi-btn { min-height:44px; }
+  .vx-tabbar-item { min-height:44px; }
+  .fi-notification { max-width:calc(100vw - 24px); }
+}

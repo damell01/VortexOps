@@ -121,8 +121,8 @@ class InventoryQuickStockModal extends Component
             'productId' => ['required', 'integer'],
             'locationId' => ['required', 'integer', 'exists:inventory_locations,id'],
             'quantity' => ['required', 'numeric', 'gt:0'],
-            'vendorId' => ['nullable', 'integer'],
-            'unitCost' => ['nullable', 'numeric', 'min:0'],
+            'vendorId' => ['nullable', 'integer', 'exists:vendors,id'],
+            'unitCost' => ['required', 'numeric', 'min:0'],
             'reason' => ['nullable', 'string', 'max:500'],
             'barcode' => ['nullable', 'string', 'max:191'],
             'itemPhoto' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
@@ -163,7 +163,7 @@ class InventoryQuickStockModal extends Component
             (float) $data['quantity'],
             'opening',
             $reason !== '' ? $reason : null,
-            $data['unitCost'] !== null && $data['unitCost'] !== '' ? (float) $data['unitCost'] : null,
+            (float) $data['unitCost'],
         );
 
         if ($barcode !== '' && ! in_array($barcode, array_filter([$record->barcode, $record->upc, $record->sku]), true)) {

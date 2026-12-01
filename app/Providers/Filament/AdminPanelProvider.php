@@ -433,11 +433,40 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::BODY_END,
                 fn (): string => file_exists(public_path('sw.js')) ? <<<'HTML'
                     <script>
-                    if ('serviceWorker' in navigator) {
-                        window.addEventListener('load', () => {
-                            navigator.serviceWorker.register('/sw.js', { scope: '/' })
-                                .catch(() => {});
+                    if ('serviceWorker' in navigator && !window.vxPwaUpdatesBound) {
+                        window.vxPwaUpdatesBound = true;
+                        let registration, lastCheck = 0;
+                        let hadController = !!navigator.serviceWorker.controller;
+                        navigator.serviceWorker.addEventListener('controllerchange', () => {
+                            if (!hadController) { hadController = true; return; }
+                            if (document.getElementById('vx-pwa-update')) return;
+                            const notice = document.createElement('div');
+                            notice.id = 'vx-pwa-update';
+                            notice.setAttribute('role', 'status');
+                            notice.style.cssText = 'position:fixed;bottom:calc(80px + env(safe-area-inset-bottom,0px));left:12px;right:12px;max-width:420px;margin:auto;z-index:2147483000;background:#172033;color:white;padding:14px;border-radius:12px;box-shadow:0 8px 30px #0004;display:flex;gap:12px;align-items:center';
+                            const message = document.createElement('span');
+                            message.textContent = 'VortexOps update available. Finish your current work, then refresh.';
+                            const refresh = document.createElement('button');
+                            refresh.type = 'button';
+                            refresh.textContent = 'Refresh';
+                            refresh.style.cssText = 'background:white;color:#172033;padding:10px;border-radius:8px;font-weight:600';
+                            refresh.onclick = () => window.location.reload();
+                            notice.append(message, refresh);
+                            document.body.append(notice);
                         });
+                        const check = async () => {
+                            if (!navigator.onLine || document.hidden || Date.now() - lastCheck < 60000) return;
+                            lastCheck = Date.now();
+                            try {
+                                registration ??= await navigator.serviceWorker.register('/sw.js', {scope:'/',updateViaCache:'none'});
+                                await registration.update();
+                            } catch (_) { /* Retry on next foreground check. */ }
+                        };
+                        if (document.readyState === 'complete') check();
+                        else window.addEventListener('load', check, {once:true});
+                        document.addEventListener('visibilitychange', check);
+                        window.addEventListener('online', check);
+                        setInterval(check, 300000);
                     }
                     </script>
                     HTML : '',

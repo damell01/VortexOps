@@ -67,7 +67,6 @@ class QuickAddInventoryItem extends Page
             'barcode' => '',
             'sku' => '',
             'category' => '',
-            'unit_cost' => null,
             'preferred_vendor_id' => null,
             'location_id' => $this->defaultLocationId(),
             'quantity' => 1,
@@ -84,17 +83,16 @@ class QuickAddInventoryItem extends Page
             'sku'                 => ['nullable', 'string', 'max:100', Rule::unique(InventoryItem::class, 'sku')],
             'barcode'             => ['nullable', 'string', 'max:100', Rule::unique(InventoryItem::class, 'barcode')],
             'category'            => ['nullable', 'string', 'max:255'],
-            'unit_cost'           => ['nullable', 'numeric', 'min:0'],
             'preferred_vendor_id' => ['nullable', 'integer', 'exists:vendors,id'],
             'location_id'         => ['nullable', 'integer', 'exists:inventory_locations,id'],
             'quantity'            => ['nullable', 'numeric', 'min:0'],
-            'cost'                => ['nullable', 'numeric', 'min:0'],
+            'cost'                => [\Illuminate\Validation\Rule::requiredIf(fn () => filled($this->data['location_id'] ?? null) && (float) ($this->data['quantity'] ?? 0) > 0), 'nullable', 'numeric', 'min:0'],
         ], [
             'sku.unique'     => 'That SKU is already used by another item.',
             'barcode.unique' => 'That barcode already belongs to another item. Search or scan it instead of creating a duplicate.',
         ])->validate();
 
-        foreach (['sku', 'barcode', 'category', 'unit_cost', 'cost', 'quantity', 'preferred_vendor_id', 'location_id'] as $blankable) {
+        foreach (['sku', 'barcode', 'category', 'cost', 'quantity', 'preferred_vendor_id', 'location_id'] as $blankable) {
             if (($data[$blankable] ?? null) === '') {
                 $data[$blankable] = null;
             }
@@ -129,8 +127,6 @@ class QuickAddInventoryItem extends Page
                 'sku' => $validatedData['sku'] ?? null,
                 'barcode' => $validatedData['barcode'] ?? null,
                 'category' => $validatedData['category'] ?? null,
-                'unit_cost' => (float) ($validatedData['unit_cost'] ?? 0),
-                'average_cost' => (float) ($validatedData['unit_cost'] ?? 0),
                 'preferred_vendor_id' => $validatedData['preferred_vendor_id'] ?? null,
                 'is_active' => true,
             ]);
@@ -157,7 +153,7 @@ class QuickAddInventoryItem extends Page
                     (float) $validatedData['quantity'],
                     'opening',
                     'Initial stock added via Quick Add',
-                    (float) ($validatedData['cost'] ?? $validatedData['unit_cost'] ?? 0),
+                    (float) $validatedData['cost'],
                 );
             }
 

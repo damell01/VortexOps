@@ -29,7 +29,7 @@
             const config = await request(el.dataset.config);
             key = config.public_key;
             if (!key) { say('Push is not configured on the server yet.'); return; }
-            await navigator.serviceWorker.register('/sw.js', {scope:'/'});
+            await navigator.serviceWorker.register('/sw.js', {scope:'/', updateViaCache:'none'});
             registration = await navigator.serviceWorker.ready;
             subscription = await registration.pushManager.getSubscription();
             const enabled = subscription ? (await request(el.dataset.status,'POST',{endpoint:subscription.endpoint})).enabled : false;

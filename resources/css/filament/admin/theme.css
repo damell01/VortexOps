@@ -1818,3 +1818,29 @@ html body .fi-modal-window:has(.vx-stock-history) .fi-modal-content {
 }
 .fi-main-ctn, .fi-main, .fi-page, .fi-page-content, .fi-topbar-ctn { box-sizing: border-box; min-width: 0 !important; max-width: 100% !important; }
 html, body { overflow-x: clip !important; }
+
+/* The inventory history is a side drawer, not the old centered dialog. */
+html:has(.fi-modal.fi-modal-open .vx-inventory-history-drawer),
+body:has(.fi-modal.fi-modal-open .vx-inventory-history-drawer) { overflow: hidden !important; }
+body:has(.fi-modal.fi-modal-open .vx-inventory-history-drawer) :is(.fi-topbar-ctn,.fi-topbar) { z-index: 0 !important; }
+.fi-modal:has(.vx-inventory-history-drawer) { z-index: 2147482500 !important; }
+.fi-modal:has(.vx-inventory-history-drawer) .fi-modal-window-ctn {
+  position: fixed !important; inset: 0 !important; width: 100% !important;
+  height: 100dvh !important; padding: 0 !important;
+  align-items: stretch !important; justify-content: flex-end !important;
+  overflow: hidden !important; z-index: 2147482501 !important;
+}
+html body .fi-modal-window:has(.vx-inventory-history-drawer) {
+  width: min(100%, 32rem) !important; max-width: 100% !important;
+  height: 100dvh !important; max-height: 100dvh !important; margin: 0 0 0 auto !important;
+  border-radius: 16px 0 0 16px !important;
+  display: flex !important; flex-direction: column !important; overflow: hidden !important;
+}
+html body .fi-modal-window:has(.vx-inventory-history-drawer) .fi-modal-content {
+  flex: 1 1 auto; min-height: 0; max-height: none !important;
+  overflow-y: auto !important; overflow-x: hidden !important; overscroll-behavior: contain;
+}
+.fi-modal-window:has(.vx-inventory-history-drawer) :is(.fi-modal-header,.fi-modal-footer) { flex: 0 0 auto; }
+@media(max-width: 640px) {
+  html body .fi-modal-window:has(.vx-inventory-history-drawer) { border-radius: 0 !important; }
+}

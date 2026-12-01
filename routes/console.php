@@ -351,3 +351,5 @@ Schedule::command('fulfillment:refresh-shipments --days=14 --limit=8')
         || ! config('services.whatnot_seller.contract_verified', false)
         || ! config('services.whatnot_seller.sync_scheduler_enabled', false)
         || ! \App\Services\WhatnotApiOrderApplier::writesAllowed());
+
+Schedule::command('communications:recover-deliveries')->everyFiveMinutes()->name('announcement-delivery-recovery')->withoutOverlapping(10);

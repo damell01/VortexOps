@@ -50,7 +50,7 @@ class ShowItemsModal extends Component
                 'name' => $stock->item->name,
                 'sku' => $stock->item->sku,
                 'quantity_available' => $stock->quantity,
-                'target_price' => $stock->item->sale_price ?? 0,
+                'average_cost' => $stock->item->costBasis(),
             ];
         })->values()->toArray();
     }
@@ -67,7 +67,7 @@ class ShowItemsModal extends Component
                     'name' => $item->name,
                     'sku' => $item->sku,
                     'quantity' => 1,
-                    'unit_cost' => $item->sale_price ?? 0,
+                    'unit_cost' => $item->costBasis() ?? 0,
                 ];
             }
         }

@@ -44,7 +44,7 @@
                         </label>
                         <button type="button" wire:click="startOver" class="vx-plain text-sm font-medium text-gray-500 hover:underline dark:text-gray-400">Start over</button>
                     </div>
-                    <p class="mt-1.5 text-[11px] leading-5 text-gray-500">Off by default. Re-imports fill blanks without overwriting warehouse-corrected values unless you turn this on.</p>
+                    <p class="mt-1.5 text-[11px] leading-5 text-gray-500">On by default. Clear this checkbox to fill in missing prices only.</p>
                 @endif
             </div>
         </div>

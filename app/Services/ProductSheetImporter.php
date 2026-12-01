@@ -162,7 +162,7 @@ class ProductSheetImporter
      * @param  array<int, array<string, mixed>>  $rows
      * @return array{rows: array<int, array<string, mixed>>, summary: array{create:int,update:int,unchanged:int,total:int,warnings:int}}
      */
-    public function plan(array $rows, bool $overwrite = false): array
+    public function plan(array $rows, bool $overwrite = false, bool $overwritePrices = false): array
     {
         $planned = [];
         $seen    = [];
@@ -171,7 +171,7 @@ class ProductSheetImporter
         foreach ($rows as $row) {
             [$product, $matchedBy] = $this->match($row);
 
-            $attributes = $this->attributesFor($row, $product, $overwrite);
+            $attributes = $this->attributesFor($row, $product, $overwrite, $overwritePrices);
             $action     = $product === null ? 'create' : ($attributes === [] ? 'unchanged' : 'update');
 
             $warnings = $row['warnings'] ?? [];
@@ -212,14 +212,14 @@ class ProductSheetImporter
      * @param  array<int, array<string, mixed>>  $rows
      * @return array{created:int,updated:int,unchanged:int}
      */
-    public function apply(array $rows, bool $overwrite = false): array
+    public function apply(array $rows, bool $overwrite = false, bool $overwritePrices = false): array
     {
         $created = $updated = $unchanged = 0;
 
         foreach ($rows as $row) {
             [$product] = $this->match($row);
 
-            $attributes = $this->attributesFor($row, $product, $overwrite);
+            $attributes = $this->attributesFor($row, $product, $overwrite, $overwritePrices);
 
             if ($product === null) {
                 $new = Product::create($attributes + ['name' => $row['name'], 'is_active' => true]);
@@ -491,7 +491,7 @@ class ProductSheetImporter
      * @param  array<string, mixed>  $row
      * @return array<string, mixed>
      */
-    private function attributesFor(array $row, ?Product $product, bool $overwrite): array
+    private function attributesFor(array $row, ?Product $product, bool $overwrite, bool $overwritePrices): array
     {
         $attributes = [];
 
@@ -507,12 +507,17 @@ class ProductSheetImporter
             $attributes['product_type'] = Str::lower($row['type']);
         }
 
-        if ($row['cost'] !== null && ($product === null || (float) $product->unit_cost <= 0 || $overwrite)) {
-            $attributes['unit_cost'] = $row['cost'];
-        }
+        foreach (['cost' => 'unit_cost', 'sale_price' => 'sale_price'] as $column => $field) {
+            $existing = $product?->{$field};
+            $incoming = $row[$column];
 
-        if ($row['sale_price'] !== null && ($product === null || (float) $product->sale_price <= 0 || $overwrite)) {
-            $attributes['sale_price'] = $row['sale_price'];
+            if ($incoming === null || ($existing !== null && (float) $existing === round($incoming, 2))) {
+                continue;
+            }
+
+            if ((float) $existing <= 0 || $overwrite || $overwritePrices) {
+                $attributes[$field] = $incoming;
+            }
         }
 
         // Auction / BIN / Both used to be appended to the notes field because

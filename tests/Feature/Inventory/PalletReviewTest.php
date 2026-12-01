@@ -51,8 +51,7 @@ class PalletReviewTest extends TestCase
         $vendor         = Vendor::create(['name' => 'Review Vendor', 'status' => 'active']);
         $this->location = InventoryLocation::create(['name' => 'Main', 'type' => 'main_storage', 'status' => 'active']);
 
-        // Already carrying 10 units at $8, so the projection has history to
-        // blend rather than trivially equalling the incoming cost.
+        // A legacy lot can still claim 10 units after the stock has sold out.
         $this->item = InventoryItem::create([
             'name' => 'Box', 'sku' => 'B1', 'unit_cost' => 10, 'average_cost' => 8,
             'total_units_received' => 10, 'is_active' => true,
@@ -102,6 +101,11 @@ class PalletReviewTest extends TestCase
 
     public function test_the_review_shows_the_landed_and_projected_cost(): void
     {
+        InventoryStock::updateOrCreate(
+            ['inventory_item_id' => $this->item->id, 'inventory_location_id' => $this->location->id],
+            ['quantity' => 10],
+        );
+
         $this->scan(2);
 
         $line = $this->service->reviewPallet($this->pallet->fresh())['lines'][0];
@@ -170,6 +174,7 @@ class PalletReviewTest extends TestCase
             (float) InventoryStock::where('inventory_item_id', $this->item->id)->value('quantity'),
             0.01,
         );
+        $this->assertEqualsWithDelta(15.0, (float) $this->item->fresh()->average_cost, 0.0001);
     }
 
     public function test_the_review_action_is_available_and_its_screen_reports_the_shortfall(): void

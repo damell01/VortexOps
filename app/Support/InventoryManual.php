@@ -322,7 +322,7 @@ class InventoryManual
                         'fields' => [
                             ['Spreadsheet', '.xlsx, .xls or .csv, up to 20 MB. The only column it insists on is <b>PRODUCT NAME</b>.'],
                             ['Worksheet', 'Which sheet in the workbook to read. It picks the usual one where it finds it, and lists the rest.'],
-                            ['Replace costs and targets that already have a value', 'Off by default, and worth leaving off. On, the sheet wins over every number already in the catalogue — including ones the warehouse corrected after a real receipt.'],
+                            ['Replace costs and targets that already have a value', 'On by default. Nonblank sheet prices replace List Unit Cost and Sale Target. Clear this box to fill in missing prices only. Avg Cost comes from inventory receipts.'],
                             ['New items', 'Rows that match nothing and would create a record.'],
                             ['Updated', 'Rows that match something and would change it. The match is shown per row — "matched on sku" or "matched on name" — so you can see why.'],
                             ['Already matched', 'Rows that match something and would change nothing. Normal on a re-import.'],

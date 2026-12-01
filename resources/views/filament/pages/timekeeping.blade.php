@@ -54,18 +54,18 @@
 
         <section class="vxw-card">
             <div class="vxw-card-head" style="flex-wrap:wrap;gap:12px">
-                <div class="vxw-chips" role="tablist" aria-label="Timekeeping views">
-                    <button type="button" role="tab" wire:click="setTab('history')" @class(['vxw-chip', 'is-active' => $tab === 'history'])>{{ $seesTeam ? 'All entries' : 'My history' }} <span class="vxw-chip-count">{{ number_format($this->entryTotal) }}</span></button>
+                <div class="vxw-chips" role="group" aria-label="Timekeeping views">
+                    <button type="button" aria-pressed="{{ $tab === 'history' ? 'true' : 'false' }}" wire:click="setTab('history')" wire:loading.attr="disabled" wire:target="setTab" @class(['vxw-chip', 'is-active' => $tab === 'history'])>{{ $seesTeam ? 'All entries' : 'My history' }} <span class="vxw-chip-count">{{ number_format($this->entryTotal) }}</span></button>
                     @if ($seesTeam)
-                        <button type="button" role="tab" wire:click="setTab('team')" @class(['vxw-chip', 'is-active' => $tab === 'team'])>Team hours</button>
+                        <button type="button" aria-pressed="{{ $tab === 'team' ? 'true' : 'false' }}" wire:click="setTab('team')" wire:loading.attr="disabled" wire:target="setTab" @class(['vxw-chip', 'is-active' => $tab === 'team'])>Team hours</button>
                     @endif
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     @if ($tab === 'history')
                         {{ $this->addTimeAction }}
-                        <button type="button" wire:click="exportCsv" class="vxw-btn vxw-btn--sm"><x-filament::icon icon="heroicon-m-arrow-down-tray" /> Export CSV</button>
+                        <button type="button" wire:click="exportCsv" wire:loading.attr="disabled" wire:target="exportCsv" class="vxw-btn vxw-btn--sm"><x-filament::icon icon="heroicon-m-arrow-down-tray" /> <span wire:loading.remove wire:target="exportCsv">Export CSV</span><span wire:loading wire:target="exportCsv">Preparing…</span></button>
                     @elseif (count($team))
-                        <button type="button" wire:click="exportTeamHoursCsv" class="vxw-btn vxw-btn--sm"><x-filament::icon icon="heroicon-m-arrow-down-tray" /> Export CSV</button>
+                        <button type="button" wire:click="exportTeamHoursCsv" wire:loading.attr="disabled" wire:target="exportTeamHoursCsv" class="vxw-btn vxw-btn--sm"><x-filament::icon icon="heroicon-m-arrow-down-tray" /> <span wire:loading.remove wire:target="exportTeamHoursCsv">Export CSV</span><span wire:loading wire:target="exportTeamHoursCsv">Preparing…</span></button>
                     @endif
                 </div>
             </div>
@@ -74,7 +74,7 @@
             <div class="vxw-card-body" style="display:grid;gap:12px;padding-top:0">
                 <div class="flex flex-wrap items-center gap-2">
                     @foreach ($periodOptions as $mode => $label)
-                        <button type="button" wire:click="setPeriodMode('{{ $mode }}')" @class(['vxw-chip', 'is-active' => $periodMode === $mode])>{{ $label }}</button>
+                        <button type="button" wire:click="setPeriodMode('{{ $mode }}')" aria-pressed="{{ $periodMode === $mode ? 'true' : 'false' }}" wire:loading.attr="disabled" wire:target="setPeriodMode" @class(['vxw-chip', 'is-active' => $periodMode === $mode])>{{ $label }}</button>
                     @endforeach
                     <span class="vxw-meta ml-auto">{{ $this->periodLabel }}</span>
                 </div>
@@ -187,8 +187,8 @@
                         <div class="flex items-center justify-between px-4 py-3" style="border-top:1px solid var(--vxw-border)">
                             <span class="vxw-meta">Page {{ $entries->currentPage() }} of {{ $entries->lastPage() }}</span>
                             <div class="flex gap-2">
-                                <button type="button" wire:click="prevPage" class="vxw-btn vxw-btn--sm" @disabled($entries->currentPage() === 1)>Previous</button>
-                                <button type="button" wire:click="nextPage" class="vxw-btn vxw-btn--sm" @disabled($entries->currentPage() === $entries->lastPage())>Next</button>
+                                <button type="button" wire:click="prevPage" wire:loading.attr="disabled" wire:target="prevPage" class="vxw-btn vxw-btn--sm" @disabled($entries->currentPage() === 1)>Previous</button>
+                                <button type="button" wire:click="nextPage" wire:loading.attr="disabled" wire:target="nextPage" class="vxw-btn vxw-btn--sm" @disabled($entries->currentPage() === $entries->lastPage())>Next</button>
                             </div>
                         </div>
                     @endif

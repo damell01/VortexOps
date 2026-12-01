@@ -21,15 +21,21 @@ function renderFeedback(text, error = false) {
 }
 // Open whatever collapsed section holds the first error, and bring it into view.
 function revealFirstError() {
-    const error = document.querySelector('.fi-fo-field-wrp-error-message, [data-validation-error]');
+    const selector = '.fi-fo-field-wrp-error-message, [data-validation-error]';
+    const errors = [...document.querySelectorAll(selector)];
+    const visible = el => el.getClientRects().length > 0;
+    const error = errors.find(el => visible(el) && el.closest('.fi-modal-open, .vx-quick-stock-modal, [role="dialog"]')) || errors.find(visible) || errors.find(el => el.closest('.fi-section.fi-collapsed'));
+
     if (!error) return;
     for (let el = error.parentElement; el; el = el.parentElement) {
         if (el.matches?.('.fi-section.fi-collapsed, .fi-collapsed')) el.querySelector('.fi-section-header')?.click();
     }
     setTimeout(() => {
-        const field = error.closest('.fi-fo-field-wrp') || error;
-        field.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        field.querySelector('input:not([type=hidden]), select, textarea')?.focus({ preventScroll: true });
+        if (!error.isConnected) return;
+        const field = error.closest('.fi-fo-field-wrp, .fi-fo-field, label') || error;
+        const described = error.id ? [...document.querySelectorAll('[aria-describedby]')].find(el => el.getAttribute('aria-describedby').split(/\s+/).includes(error.id)) : null;
+        field.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+        (described || field.querySelector('input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)'))?.focus({ preventScroll: true });
     }, 120);
 }
 
@@ -121,7 +127,7 @@ function installFeedback() {
             const count = Object.keys(errors).length;
             renderFeedback(`Not saved \u2014 ${count === 1 ? '1 field needs' : count + ' fields need'} fixing: ${messages[0]}`, true);
             report('Form did not pass validation', Object.entries(errors).map(([k, v]) => `${k}: ${[].concat(v)[0]}`).join(' | '));
-            setTimeout(revealFirstError, 60);
+            setTimeout(() => { if (generation === navigationGeneration) revealFirstError(); }, 60);
         });
         // Livewire 4 only calls fail() when the network drops. A server error
         // (500) still "responds", so a save that blew up on the server showed

@@ -60,3 +60,5 @@ tests/Browser/output/
 /public/vendor/chatify/
 /public/build-next
 /public/build-old
+
+/public/sw-release.js

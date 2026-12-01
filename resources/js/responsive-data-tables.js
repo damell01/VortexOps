@@ -56,7 +56,7 @@ function decorateTable(table) {
         if (table.classList.contains('vx-mobile-readable')) table.classList.remove('vx-mobile-readable');
         // Phones only: on a wider screen the table stays a table, with none
         // of the list extras ("3 more", date headers) left in its cells.
-        if (window.matchMedia('(max-width: 767px)').matches) decorateList(table, headers);
+        if (window.matchMedia?.('(max-width: 767px)').matches) decorateList(table, headers);
         else undecorateList(table);
         return;
     }
@@ -166,7 +166,7 @@ function undecorateList(table) {
 
 function decorateList(table, headers) {
     if (!table.classList.contains('vx-mlist')) table.classList.add('vx-mlist');
-    try { decorateRows(table, headers); } finally { groupByDate(table, headers); watchForMore(table); }
+    try { decorateRows(table, headers); } finally { groupByDate(table, headers); }
 }
 
 function decorateRows(table, headers) {
@@ -288,32 +288,7 @@ function groupByDate(table, headers) {
     });
 }
 
-// ---- Infinite scroll: near the end of a list, ask for 25 more rows -------
-// Uses the table's own per-page setting (up to 200), so filters, search and
-// sort all still apply; past 200 the normal pages take over.
-const MAX_ROWS = 200;
-function watchForMore(table) {
-    if (!PHONE.matches || !window.Livewire) return;
-    const box = table.closest('.fi-ta');
-    const next = box?.querySelector('.fi-pagination-next-btn');
-    const nav = next?.closest('nav') || next?.parentElement;
-    if (!box || !next || !nav || nav.dataset.vxWatched) return;
-    nav.dataset.vxWatched = '1';
-    const io = new IntersectionObserver((entries) => {
-        if (!entries.some((e) => e.isIntersecting)) return;
-        const host = box.closest('[wire\\:id]');
-        const comp = host && window.Livewire.find(host.getAttribute('wire:id'));
-        if (!comp || box.dataset.vxLoading === '1') return;
-        const per = Number(comp.get('tableRecordsPerPage')) || 25;
-        if (per >= MAX_ROWS) { io.disconnect(); return; }
-        box.dataset.vxLoading = '1'; box.classList.add('vx-loading-more');
-        io.disconnect();
-        Promise.resolve(comp.set('tableRecordsPerPage', Math.min(MAX_ROWS, per + 25))).finally(() => {
-            setTimeout(() => { box.dataset.vxLoading = ''; box.classList.remove('vx-loading-more'); }, 400);
-        });
-    }, { rootMargin: '0px 0px 300px 0px' });
-    io.observe(nav);
-}
+// Keep server-side pagination stable. Scrolling must never change page size or reset the current page.
 
 // ---- Tap anywhere on a phone card to open the record ----------------------
 document.addEventListener('click', (event) => {
@@ -375,7 +350,12 @@ function start() {
     let queued = false;
     const observer = new MutationObserver((mutations) => {
         // The debug toolbar's ticking counter is not a table change.
-        if (mutations.some((mutation) => mutation.addedNodes.length && !mutation.target.closest?.('.phpdebugbar'))) {
+        if (mutations.some(mutation => {
+            if (mutation.target.closest?.('.phpdebugbar')) return false;
+            if (mutation.target.closest?.('table')) return true;
+            return [...mutation.addedNodes, ...mutation.removedNodes].some(node =>
+                node.nodeType === 1 && (node.matches?.('table') || node.querySelector?.('table')));
+        })) {
             if (queued) return;
             queued = true;
             window.requestAnimationFrame(() => { queued = false; decorateTables(); });

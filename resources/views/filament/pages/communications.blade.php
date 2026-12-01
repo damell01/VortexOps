@@ -158,9 +158,10 @@
                 <fieldset><legend>Audience</legend><div class="vxc-segments">@foreach (['all' => 'Everyone', 'roles' => 'Roles', 'users' => 'Specific people'] as $key => $label)<button type="button" wire:click="$set('announcement.audience', '{{ $key }}')" :aria-pressed="draft.audience === '{{ $key }}'">{{ $label }}</button>@endforeach</div></fieldset>
                 @if (($announcement['audience'] ?? '') === 'roles')<fieldset class="vxc-people vxc-role-picker"><legend class="sr-only">Choose roles</legend>@foreach ($roles as $role)<label wire:key="audience-role-{{ $role->id }}"><input type="checkbox" x-model="draft.role_ids" value="{{ $role->id }}">{{ ucwords(str_replace('_', ' ', $role->name)) }}</label>@endforeach</fieldset>@endif
                 @if (($announcement['audience'] ?? '') === 'users')<label class="vxc-search"><x-filament::icon icon="heroicon-o-magnifying-glass" /><input wire:model.live.debounce.300ms="peopleSearch" type="search" placeholder="Search people…" aria-label="Find announcement recipients"></label><fieldset class="vxc-people"><legend class="sr-only">Choose people</legend>@foreach ($people as $person)<label wire:key="audience-user-{{ $person->id }}"><input type="checkbox" x-model="draft.user_ids" value="{{ $person->id }}">{{ $person->name }}</label>@endforeach</fieldset>@endif
-                <fieldset><legend>Schedule</legend><div class="vxc-form-grid"><label>Starts ({{ \App\Support\BusinessTime::zone() }})<input type="datetime-local" x-model="draft.starts_at" required></label><label>Ends ({{ \App\Support\BusinessTime::zone() }})<input type="datetime-local" x-model="draft.ends_at" required></label></div></fieldset>
+                @php($scheduleZone = \App\Support\BusinessTime::zone() === 'America/Chicago' ? 'Central time' : \App\Support\BusinessTime::zone())
+                <fieldset><legend>Schedule ({{ $scheduleZone }})</legend><div class="vxc-form-grid"><label>Starts<input type="datetime-local" x-model="draft.starts_at" required></label><label>Ends<input type="datetime-local" x-model="draft.ends_at" required></label></div></fieldset>
                 <fieldset class="vxc-delivery"><legend>Placement & delivery</legend>
-                    @foreach (['show_banner' => ['heroicon-o-computer-desktop', 'On-screen banner', 'Show a banner to the selected audience when published'], 'in_app_requested' => ['heroicon-o-bell', 'In-app notification', 'Add an alert to the notification inbox'], 'email_requested' => ['heroicon-o-envelope', 'Email', 'Send if email alerts are enabled'], 'push_requested' => ['heroicon-o-device-phone-mobile', 'Device push', 'Notify subscribed devices'], 'dismissible' => ['heroicon-o-cog-6-tooth', 'Allow dismissal', 'Let users dismiss the banner']] as $key => [$icon, $label, $help])
+                    @foreach (['show_banner' => ['heroicon-o-computer-desktop', 'On-screen banner', 'Show a banner to the selected audience when published'], 'in_app_requested' => ['heroicon-o-bell', 'In-app notification', 'Add an alert to the notification inbox'], 'email_requested' => ['heroicon-o-envelope', 'Email', 'Send if email alerts are enabled'], 'push_requested' => ['heroicon-o-device-phone-mobile', 'Device push', 'Notify subscribed devices']] as $key => [$icon, $label, $help])
                         <label><x-filament::icon :icon="$icon" /><span><b>{{ $label }}</b><small>{{ $help }}</small></span><input type="checkbox" x-model="draft.{{ $key }}" role="switch" aria-label="{{ $label }}"></label>
                     @endforeach
                 </fieldset>
@@ -178,7 +179,7 @@
                         <div><dt>Ends</dt><dd x-text="draft.ends_at.replace('T', ' ')"></dd></div>
                         <div><dt>Delivery on publish</dt><dd x-text="[draft.in_app_requested && 'In-app', draft.email_requested && 'Email', draft.push_requested && 'Device push'].filter(Boolean).join(', ') || 'No channels selected'"></dd></div>
                     </dl>
-                    <p class="vxc-wizard-note">Schedule uses {{ \App\Support\BusinessTime::zone() }}. Publishing uses the selected audience, channels, and start time.</p>
+                    <p class="vxc-wizard-note">Schedule uses {{ $scheduleZone }}. Publishing uses the selected audience, channels, and start time.</p>
                 </section>
             </div>
 

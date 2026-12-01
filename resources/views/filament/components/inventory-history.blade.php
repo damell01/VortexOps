@@ -1,4 +1,4 @@
-<div class="vx-inventory-history-drawer space-y-3" style="min-width:0;overflow-wrap:anywhere">
+<div class="vx-stock-history space-y-3" style="min-width:0;overflow-wrap:anywhere">
     <div class="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
         <h3 class="text-base font-semibold">{{ $item->name }}</h3>
         <p class="text-xs text-gray-500">{{ $item->sku }} · Latest 100 stock changes</p>
@@ -24,23 +24,17 @@
                     }
                     $reference = $movement->reference_unit_cost;
                 @endphp
-                <dl class="mt-2 space-y-1 text-sm">
-                    <div class="flex flex-wrap justify-between gap-1">
-                        <dt class="text-gray-500">{{ $receipt !== null ? 'Receipt unit cost' : ($reference !== null ? 'Cost on file at movement' : 'Current cost reference') }}</dt>
-                        <dd class="font-semibold">
-                            @if(($cost = $receipt ?? $reference ?? $item->costBasis()) !== null)
-                                ${{ number_format((float) $cost, 2) }}
-                            @else
-                                Unavailable
-                            @endif
-                        </dd>
-                    </div>
-                    @if($receipt !== null)
-                        <div class="flex flex-wrap justify-between gap-1"><dt class="text-gray-500">Total receipt cost</dt><dd class="font-semibold">${{ number_format((float) $receipt * $movement->signedChange(), 2) }}</dd></div>
-                    @else
-                        <p class="text-xs text-gray-500">Original receipt price was not recorded. Reference only.</p>
-                    @endif
-                </dl>
+                @if($receipt !== null || $reference !== null)
+                    <dl class="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                        <div class="flex flex-wrap gap-2">
+                            <dt class="text-gray-500">{{ $receipt !== null ? 'Receipt unit cost' : 'Cost on file at movement' }}</dt>
+                            <dd class="font-semibold">${{ number_format((float) ($receipt ?? $reference), 2) }}</dd>
+                        </div>
+                        @if($receipt !== null)
+                            <div class="flex flex-wrap gap-2"><dt class="text-gray-500">Total receipt cost</dt><dd class="font-semibold">${{ number_format((float) $receipt * $movement->signedChange(), 2) }}</dd></div>
+                        @endif
+                    </dl>
+                @endif
             @endif
             @if($movement->quantity_before !== null && $movement->quantity_after !== null)
                 <p class="mt-2 text-sm">Stock: {{ number_format((float) $movement->quantity_before, 2) }} → {{ number_format((float) $movement->quantity_after, 2) }}</p>

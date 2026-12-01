@@ -306,7 +306,7 @@ class FulfillmentDashboard extends Component
         // leaving a tracked box open still means the physical work is unfinished.
         abort_if($openBoxes > 0, 422, "Seal {$openBoxes} open tracked box(es) before completing fulfillment.");
 
-        $report->update([
+        $report->newQuery()->whereKey($report->id)->whereNull('fulfillment_reviewed_at')->update([
             'fulfillment_reviewed_at' => now(),
             'fulfillment_reviewed_by' => auth()->id(),
         ]);
@@ -314,11 +314,20 @@ class FulfillmentDashboard extends Component
         $this->dispatch('notify', message: 'Fulfillment complete — show is ready for payroll review');
     }
 
-    public function printLabel(int $packageId): void
+    public function printLabel(int $packageId, bool $reprint = false): void
     {
         $this->authorizeShow();
         $package = FulfillmentPackage::where('show_id', $this->show->id)->findOrFail($packageId);
-        $package->update(['label_printed_at' => now()]);
+        $claimed = \Illuminate\Support\Facades\DB::transaction(function () use ($package, $reprint) {
+            $locked = FulfillmentPackage::query()->lockForUpdate()->findOrFail($package->id);
+            if ($locked->label_printed_at && (! $reprint || \Illuminate\Support\Carbon::parse($locked->label_printed_at)->gt(now()->subSeconds(5)))) return false;
+            $locked->update(['label_printed_at' => now()]);
+            return true;
+        });
+        if (! $claimed) {
+            $this->dispatch('notify', message: 'Label already requested. Use Reprint Label if another copy is needed.');
+            return;
+        }
         $this->printPackageId = $package->id;
         $this->dispatch('print-fulfillment-label');
     }

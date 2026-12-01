@@ -103,7 +103,7 @@ class InventoryService
             ]);
             if ($receivedAt) $movement->forceFill(['created_at' => $receivedAt])->saveQuietly();
 
-            if (in_array($movementType, self::COSTED_INTAKE, true) && $unitCost !== null && $unitCost > 0) {
+            if (in_array($movementType, self::COSTED_INTAKE, true) && $unitCost !== null && $unitCost >= 0) {
                 DB::table('products')->where('id', $item->id)->increment('total_units_received', $quantity);
                 app(InventoryLotService::class)->openReceipt($item, $quantity, $unitCost, $receivedAt ? ['received_at' => $receivedAt] : []);
             }
@@ -241,12 +241,13 @@ class InventoryService
                 ]);
             }
 
-            // A drop is a real depletion (a show sale, a giveaway, shrinkage
-            // found on a count) and consumes lots FIFO; an increase has no
-            // known cost behind it, so it never did and still doesn't touch
-            // average_cost.
+            // Snapshot the cost actually removed, not the post-sale average.
+            // A reversal restores the historical cost, even after later receipts.
+            $movementCost = null;
             if ($diff < 0) {
-                app(InventoryLotService::class)->consume($item, abs($diff));
+                $movementCost = app(InventoryLotService::class)->consume($item, abs($diff));
+            } elseif ($movementType === 'show_reversal') {
+                $movementCost = $this->restoreShowCost($item, $location, $diff, $referenceType, $referenceId);
             }
 
             $movement = InventoryMovement::create([
@@ -256,6 +257,7 @@ class InventoryService
                 'quantity' => abs($diff),
                 'quantity_before' => $before,
                 'quantity_after' => $newQuantity,
+                'reference_unit_cost' => $movementCost,
                 'movement_type' => $movementType,
                 'reason' => $reason ?? 'Manual adjustment',
                 'reference_type' => $referenceType,
@@ -266,6 +268,65 @@ class InventoryService
             if ($notify) $this->notifyIfLowStock($item);
             return $movement;
         }));
+    }
+
+    /**
+     * Match previously unreversed show deductions for this product/location/show.
+     * Older deductions without a recorded cost remain explicitly uncosted;
+     * never invent their price from today's average. FIFO matching here is
+     * for the reversal audit trail only, not the inventory valuation method.
+     */
+    private function restoreShowCost(Product $item, InventoryLocation $location, float $quantity, ?string $referenceType, ?int $referenceId): ?float
+    {
+        $events = InventoryMovement::query()
+            ->where('inventory_item_id', $item->id)
+            ->where('reference_type', $referenceType)
+            ->where('reference_id', $referenceId)
+            ->where(function ($q) use ($location) {
+                $q->where(fn ($q) => $q->where('from_location_id', $location->id)
+                    ->whereIn('movement_type', ['show_sale', 'giveaway', 'promo', 'show_other']))
+                    ->orWhere(fn ($q) => $q->where('to_location_id', $location->id)
+                        ->where('movement_type', 'show_reversal'));
+            })
+            ->orderBy('id')->lockForUpdate()->get();
+
+        $pending = [];
+        foreach ($events as $event) {
+            if ($event->movement_type !== 'show_reversal') {
+                $pending[] = ['qty' => (int) round(abs($event->signedChange()) * 100),
+                    'cost' => $event->reference_unit_cost];
+                continue;
+            }
+            $used = (int) round(abs($event->signedChange()) * 100);
+            foreach ($pending as &$entry) {
+                $take = min($entry['qty'], $used);
+                $entry['qty'] -= $take;
+                $used -= $take;
+                if ($used <= 0) break;
+            }
+            unset($entry);
+        }
+
+        $needed = (int) round($quantity * 100);
+        $left = $needed;
+        $known = 0;
+        $value = 0.0;
+        $lots = app(InventoryLotService::class);
+        foreach ($pending as $entry) {
+            if ($left <= 0) break;
+            $take = min($entry['qty'], $left);
+            $left -= $take;
+            if ($take <= 0 || $entry['cost'] === null) continue;
+            $cost = (float) $entry['cost'];
+            if ($cost < 0) continue;
+            $lots->open($item, $take / 100, $cost, [
+                'source' => \App\Models\InventoryLot::SOURCE_ADJUSTMENT,
+            ]);
+            $known += $take;
+            $value += ($take / 100) * $cost;
+        }
+
+        return $needed > 0 && $known === $needed ? round($value / ($known / 100), 4) : null;
     }
 
     /** Apply a scanner's relative correction under the same lock as its write. */

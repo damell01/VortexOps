@@ -18,4 +18,10 @@ request('save');respond({status:500});assert.ok(w.document.querySelector('[role=
 w.document.querySelector('button').click();
 request('save');const staleSlow=slow;const staleFail=fail;w.document.dispatchEvent(new w.Event('livewire:navigating'));staleSlow();staleFail({status:500});assert.equal(w.document.querySelector('[role=status]'),null);assert.equal(w.document.querySelector('[role=alert]'),null);
 request('save');const firstSlow=slow;request('save');fail({status:419});firstSlow();assert.ok(w.document.querySelector('[role=alert]').textContent.includes('session expired'));
+w.document.querySelector('button').click();
+request('save');fail({status:500});
+request('assignSelectedShows');succeed({json:{components:[]}});
+assert.ok(w.document.querySelector('[role=alert]'), 'unrelated success must not clear error');
+request('save');succeed({json:{components:[]}});
+assert.equal(w.document.querySelector('[role=alert]'),null,'matching retry clears stale error');
 w.close();console.log('Action feedback checks passed');

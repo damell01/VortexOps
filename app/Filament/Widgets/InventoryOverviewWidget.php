@@ -33,7 +33,7 @@ class InventoryOverviewWidget extends BaseWidget
                     ->when(ChannelContext::isScoped(), fn ($q) => $q
                         ->join('inventory_locations', 'inventory_locations.id', '=', 'inventory_stock.inventory_location_id')
                         ->where('inventory_locations.whatnot_channel_id', ChannelContext::currentId()))
-                    ->selectRaw('SUM(inventory_stock.quantity * products.average_cost) as total_value')
+                    ->selectRaw('SUM(inventory_stock.quantity * COALESCE(' . \App\Models\Product::costBasisSql() . ', 0)) as total_value')
                     ->value('total_value') ?? 0;
 
                 return [

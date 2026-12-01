@@ -5,7 +5,7 @@
         $summaryRemaining = max(0, $summaryExpected - $summaryReceived);
         $summaryPct = $summaryExpected > 0 ? min(100, round(($summaryReceived / $summaryExpected) * 100)) : 0;
         $summaryDone = $summaryExpected > 0 && $summaryReceived >= $summaryExpected;
-        $unmappedLines = collect($lineProgress)->filter(fn ($line) => ! $line['mapped'])->values();
+        $unmappedLines = collect($lineProgress)->filter(fn ($line) => ! $line['mapped'] && $line['received'] < $line['case_count'])->values();
         $incompleteLines = collect($lineProgress)->filter(fn ($line) => $line['received'] < $line['case_count'])->values();
     @endphp
 
@@ -118,11 +118,20 @@
                 </div>
                 <x-vx.pokeball-progress class="shrink-0 text-xs font-semibold text-gray-500 dark:text-gray-300" :pct="$summaryPct" :done="$summaryDone" />
             </div>
+            @if($summaryRemaining > 0 && !in_array($this->record->status, ['received','processed'], true))
+                <div class="mt-4 flex flex-wrap items-center gap-3">
+                    <button type="button" wire:click="bulkReceivePallet" wire:confirm="Receive every remaining case on this pallet? Confirm that all remaining quantities, products and locations are correct and physically present." wire:loading.attr="disabled" x-bind:disabled="queued.length > 0 || flushing" @disabled($unmappedLines->isNotEmpty()) class="inline-flex min-h-11 items-center justify-center rounded-xl bg-green-600 px-4 py-2 text-sm font-bold text-white hover:bg-green-700 disabled:opacity-50">
+                        <span wire:loading.remove wire:target="bulkReceivePallet">Receive All Remaining ({{ $summaryRemaining }})</span>
+                        <span wire:loading wire:target="bulkReceivePallet">Receiving pallet…</span>
+                    </button>
+                    <p class="text-xs text-gray-500 dark:text-gray-400">@if($unmappedLines->isNotEmpty())Link all outstanding items to inventory and location first. No barcode required.@else Only use after checking the physical counts.@endif</p>
+                </div>
+            @endif
         </section>
 
         <div role="status" aria-live="polite" class="mb-3 text-sm text-gray-500">
-            <span wire:loading wire:target="submitBarcode,submitScan,receivePartialLine,receiveLine,assignPendingTo">Saving receipt…</span>
-            <span wire:loading.remove wire:target="submitBarcode,submitScan,receivePartialLine,receiveLine,assignPendingTo">Successful receipts are saved immediately. Unfinished inputs are restored in this signed-in session.</span>
+            <span wire:loading wire:target="submitBarcode,submitScan,receivePartialLine,receiveLine,assignPendingTo,bulkReceivePallet">Saving receipt…</span>
+            <span wire:loading.remove wire:target="submitBarcode,submitScan,receivePartialLine,receiveLine,assignPendingTo,bulkReceivePallet">Successful receipts are saved immediately. Unfinished inputs are restored in this signed-in session.</span>
         </div>
         <button type="button" wire:click="mountAction('review_receiving')" wire:loading.attr="disabled" class="mb-4 min-h-11 rounded-xl border border-primary-300 px-4 font-semibold text-primary-700 dark:text-primary-300">Review receiving</button>
         {{-- Workstation: scan on the left, manifest on the right. On phones scan stays first. --}}
@@ -261,7 +270,7 @@
                     <div class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 dark:border-amber-900 dark:bg-amber-950/25">
                         <div class="flex items-start gap-2.5">
                             <x-heroicon-o-information-circle class="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                            <p class="text-xs leading-5 text-amber-800 dark:text-amber-200"><strong>{{ $unmappedLines->count() }} item(s) need a first barcode.</strong> Tap <strong>Scan this item</strong> on its row, then scan the box. That both links it to inventory and receives the first case.</p>
+                            <p class="text-xs leading-5 text-amber-800 dark:text-amber-200"><strong>{{ $unmappedLines->count() }} item(s) need an inventory item or location.</strong> Select Link item without barcode to choose an existing item or create one. Scanning is optional.</p>
                         </div>
                     </div>
                 @endif
@@ -322,8 +331,11 @@
                                             <div class="mt-3 flex flex-wrap gap-2">
                                                 <button type="button" wire:click="targetLine({{ $line['id'] }})" wire:loading.attr="disabled" class="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-primary-600 px-3.5 text-xs font-bold text-white shadow-sm hover:bg-primary-700 disabled:opacity-60 sm:text-sm">
                                                     <x-heroicon-o-camera class="h-4 w-4" />
-                                                    {{ $line['mapped'] ? 'Scan this item' : 'Link barcode' }}
+                                                    {{ $line['mapped'] ? 'Scan this item' : 'Scan to link' }}
                                                 </button>
+                                                @if($line['received'] === 0)
+                                                    <button type="button" wire:click="mountAction('map_line', { lineId: {{ $line['id'] }} })" wire:loading.attr="disabled" class="inline-flex min-h-10 items-center rounded-lg border border-gray-300 px-3 text-xs font-semibold dark:border-gray-600">{{ $line['mapped'] ? 'Change linked item / location' : 'Link item without barcode' }}</button>
+                                                @endif
                                                 @if($line['mapped'])
                                                     <div class="flex min-h-10 items-stretch overflow-hidden rounded-lg border border-gray-300 bg-white dark:border-gray-600 dark:bg-gray-800">
                                                         <input

@@ -1,4 +1,4 @@
-<div class="space-y-4">
+<div class="vx-stock-history space-y-3">
     <div>
         <h3 class="text-lg font-semibold">{{ $item->name }}</h3>
         <p class="text-sm text-gray-500">{{ $item->sku }} · Latest 100 recorded stock changes</p>
@@ -18,10 +18,13 @@
                             @if(($cost = $movement->unit_cost ?? $movement->reference_unit_cost) !== null)
                                 ${{ number_format((float) $cost, 2) }}
                             @else
-                                Unrecorded
+                                Not recorded at time of movement
                             @endif
                         </dd>
                     </div>
+                    @if($movement->unit_cost !== null)
+                        <div class="flex gap-1"><dt>Total receipt cost</dt><dd class="font-medium">${{ number_format((float) $movement->unit_cost * $movement->signedChange(), 2) }}</dd></div>
+                    @endif
                     @if($movement->quantity_before !== null && $movement->quantity_after !== null)
                         <div class="flex gap-1">
                             <dt>Location quantity</dt>

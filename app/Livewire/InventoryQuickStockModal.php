@@ -157,22 +157,24 @@ class InventoryQuickStockModal extends Component
             $reason = ($reason !== '' ? $reason . ' — ' : '') . 'From ' . ($vendor?->name ?? 'Unknown Vendor');
         }
 
-        app(InventoryService::class)->addStock(
-            $record,
-            $location,
-            (float) $data['quantity'],
-            'opening',
-            $reason !== '' ? $reason : null,
-            (float) $data['unitCost'],
-        );
-
-        if ($barcode !== '' && ! in_array($barcode, array_filter([$record->barcode, $record->upc, $record->sku]), true)) {
-            ProductIdentity::firstOrCreate([
-                'product_id' => $record->getKey(),
-                'type' => ProductIdentity::TYPE_BARCODE,
-                'value' => $barcode,
-            ]);
-        }
+        \Illuminate\Support\Facades\DB::transaction(function () use ($record, $location, $data, $reason, $barcode) {
+            app(InventoryService::class)->addStock(
+                $record,
+                $location,
+                (float) $data['quantity'],
+                'opening',
+                $reason !== '' ? $reason : null,
+                (float) $data['unitCost'],
+            );
+    
+            if ($barcode !== '' && ! in_array($barcode, array_filter([$record->barcode, $record->upc, $record->sku]), true)) {
+                ProductIdentity::firstOrCreate([
+                    'product_id' => $record->getKey(),
+                    'type' => ProductIdentity::TYPE_BARCODE,
+                    'value' => $barcode,
+                ]);
+            }
+        });
 
         if ($this->itemPhoto) {
             try {

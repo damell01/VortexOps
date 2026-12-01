@@ -74,7 +74,7 @@ Schedule::command('storage:trim --apply --optimize')->weeklyOn(0, '03:40')->name
 // Saved Whatnot API responses pile up all day (each sync that sees a change saves the whole response); keep them short.
 Schedule::command('storage:trim --apply --snapshots-only')->hourlyAt(17)->name('storage-trim-snapshots')->withoutOverlapping(30);
 Schedule::command('storage:prune-runtime --days=14 --imports-hours=48 --max-log-mb=25')->dailyAt('03:15')->name('prune-runtime-storage')->withoutOverlapping();
-Schedule::command('health:check')->everyThirtyMinutes()->sendOutputTo('/dev/null');
+Schedule::command('health:check --notify')->everyThirtyMinutes()->name('system-health-check')->withoutOverlapping(10)->appendOutputTo($scheduleLog('system-health.log'));
 Schedule::command('workflow:notify-state')->everyFifteenMinutes()->name('workflow-state-notifications')->withoutOverlapping(10);
 Schedule::command('timekeeping:missed-clock-outs')->everyFifteenMinutes()->name('timekeeping-missed-clock-outs')->withoutOverlapping(10);
 Schedule::command('payroll:sync-pay-runs')->hourly()->name('payroll-sync-current-week')->withoutOverlapping(15);

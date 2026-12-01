@@ -185,10 +185,10 @@
                     </div>
                     @if ($entries->lastPage() > 1)
                         <div class="flex items-center justify-between px-4 py-3" style="border-top:1px solid var(--vxw-border)">
-                            <span class="vxw-meta">Page {{ $entries->currentPage() }} of {{ $entries->lastPage() }}</span>
+                            <span class="vxw-meta" role="status"><span wire:loading.remove wire:target="prevPage,nextPage">Page {{ $entries->currentPage() }} of {{ $entries->lastPage() }}</span><span wire:loading wire:target="prevPage,nextPage">Loading entries…</span></span>
                             <div class="flex gap-2">
-                                <button type="button" wire:click="prevPage" wire:loading.attr="disabled" wire:target="prevPage" class="vxw-btn vxw-btn--sm" @disabled($entries->currentPage() === 1)>Previous</button>
-                                <button type="button" wire:click="nextPage" wire:loading.attr="disabled" wire:target="nextPage" class="vxw-btn vxw-btn--sm" @disabled($entries->currentPage() === $entries->lastPage())>Next</button>
+                                <button type="button" wire:click="prevPage" wire:loading.attr="disabled" wire:target="prevPage,nextPage" class="vxw-btn vxw-btn--sm" @disabled($entries->currentPage() === 1)>Previous</button>
+                                <button type="button" wire:click="nextPage" wire:loading.attr="disabled" wire:target="prevPage,nextPage" class="vxw-btn vxw-btn--sm" @disabled($entries->currentPage() === $entries->lastPage())>Next</button>
                             </div>
                         </div>
                     @endif

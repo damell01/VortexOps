@@ -28,7 +28,7 @@ class ExportController extends Controller
         abort_unless(auth()->user()?->isAdmin(), 403);
 
         return $this->streamCsv('inventory-items', function () {
-            $this->row(['SKU', 'Name', 'Category', 'List Cost', 'Avg Cost', 'Units Received', 'Reorder Level', 'Total Qty', 'Active', 'Notes']);
+            $this->row(['SKU', 'Name', 'Category', 'Current Avg Cost', 'Units Received', 'Reorder Level', 'Total Qty', 'Active', 'Notes']);
 
             InventoryItem::with(['stock'])
                 ->orderBy('category')
@@ -39,8 +39,7 @@ class ExportController extends Controller
                         $item->sku,
                         $item->name,
                         $item->category,
-                        number_format((float) $item->unit_cost, 2),
-                        number_format((float) $item->average_cost, 4),
+                        $item->costBasis() === null ? '' : number_format($item->costBasis(), 4, '.', ''),
                         number_format((float) $item->total_units_received, 2),
                         $item->reorder_level ?? '',
                         number_format($item->totalQuantity(), 2),

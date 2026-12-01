@@ -86,7 +86,27 @@ class CommunicationsPreviewTest extends TestCase
         $url = Communications::getUrl(['tab' => 'announcements'], panel: 'admin');
 
         $this->get($url)->assertOk()->assertSee('Team announcements')
-            ->assertSee('href="'.e($url).'"', false);
+            ->assertSee('href="'.e($url).'"', false)
+            ->assertDontSee('aria-label="Communication workspace"', false);
+    }
+
+    public function test_admin_can_delete_archived_and_published_announcements(): void
+    {
+        $archived = $this->draft(['title' => 'Archived update']);
+        $this->service->archive($this->owner, $archived->id);
+        $published = $this->draft(['title' => 'Published update']);
+        $this->service->publishAnnouncement($this->owner, $published->id);
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::findOrCreate('admin', 'web'));
+        $this->actingAs($admin);
+
+        Livewire::test(Communications::class)->call('changeTab', 'announcements')
+            ->assertSee('Archived update')->assertSee('Published update')
+            ->call('deleteAnnouncement', $archived->id)->assertDontSee('Archived update')
+            ->call('deleteAnnouncement', $published->id)->assertDontSee('Published update');
+
+        $this->assertModelMissing($archived);
+        $this->assertModelMissing($published);
     }
 
     public function test_publish_schedules_selected_channels_for_the_audience_once(): void
@@ -115,6 +135,7 @@ class CommunicationsPreviewTest extends TestCase
             $this->assertSame([$this->person->id], $job->notifiables->modelKeys());
             $this->assertTrue($job->delay->equalTo($announcement->starts_at));
             $this->assertTrue($job->afterCommit);
+            $this->assertTrue($job->deleteWhenMissingModels);
         }
 
         $notification = $jobs->first()->notification;

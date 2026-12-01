@@ -218,6 +218,14 @@ class TeamCommunications
             ->findOrFail($id)->update(['status' => 'archived']);
     }
 
+    public function deleteAnnouncement(User $user, int $id): void
+    {
+        $this->authorize($user);
+        TeamAnnouncement::where(fn ($query) => $query->where('is_preview', true)->orWhereNotNull('published_at'))
+            ->findOrFail($id)->delete();
+        session()->forget('communications.dismissed.'.$id);
+    }
+
     public function recipientCount(User $user, TeamAnnouncement $announcement): int
     {
         $this->authorize($user);

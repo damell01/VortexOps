@@ -43,7 +43,15 @@ class Communications extends Page
     public array $announcement = [];
 
     public static function canAccess(): bool { return TeamCommunications::canAccess(auth()->user()); }
-    public function getSubheading(): ?string { return 'Conversations and updates, all in one place.'; }
+    public function getTitle(): string
+    {
+        return $this->tab === 'announcements' ? 'Announcements' : static::$title;
+    }
+
+    public function getSubheading(): ?string
+    {
+        return $this->tab === 'announcements' ? null : 'Conversations and updates, all in one place.';
+    }
     public function getView(): string { return 'filament.pages.communications'; }
     private function actor(): User
     {
@@ -150,6 +158,19 @@ class Communications extends Page
         Notification::make()->title('Preview stopped')->success()->send();
         $this->dispatch('announcement-preview-changed');
     }
+    public function deleteAnnouncement(int $id): void
+    {
+        app(TeamCommunications::class)->deleteAnnouncement($this->actor(), $id);
+        if ($this->announcementId === $id) {
+            $this->resetAnnouncement();
+            $this->dispatch('close-modal', id: 'communication-announcement');
+        }
+
+        $this->announcementPage = 1;
+        $this->dispatch('announcement-preview-changed');
+        Notification::make()->title('Announcement deleted')->success()->send();
+    }
+
     public function paginateSection(string $section, int $page): void
     {
         $this->actor();

@@ -1945,3 +1945,9 @@ html:has(.fi-modal.fi-modal-open .vx-stock-history), body:has(.fi-modal.fi-modal
     scroll-behavior: auto;
   }
 }
+
+/* Keep error indicators visible even on custom modal controls. */
+.vx-quick-stock-modal :is(input,select,textarea)[aria-invalid="true"] { border-color:#b91c1c; }
+.dark .vx-quick-stock-modal :is(input,select,textarea)[aria-invalid="true"] { border-color:#f87171; }
+.vx-quick-stock-modal label:has(input[type="file"]:focus-visible) { outline:2px solid var(--vx-control-focus); outline-offset:3px; }
+.vx-quick-stock-modal [data-validation-error] { overflow-wrap:anywhere; }

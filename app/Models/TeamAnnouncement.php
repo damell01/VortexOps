@@ -28,6 +28,7 @@ class TeamAnnouncement extends Model
     {
         if ($this->status === 'draft') return 'Draft';
         if ($this->status === 'archived') return 'Archived';
+        if ($this->status === 'paused') return 'Paused';
         if ($this->ends_at->lte(now())) return 'Expired';
         return $this->starts_at->gt(now()) ? 'Scheduled' : ($this->is_preview ? 'Active preview' : 'Published');
     }

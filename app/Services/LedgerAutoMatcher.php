@@ -87,8 +87,11 @@ class LedgerAutoMatcher
                     'submitted_by' => null, 'reviewed_by' => null, 'reviewed_at' => now(),
                     'updated_at' => now(),
                 ];
+                if ($existing && ! $this->attributionChanged($existing, $payload)) return 'matched';
                 if ($existing) {
+                    if ($this->attributionChanged($existing, $payload)) {
                     DB::table('ledger_attributions')->where('id', $existing->id)->update($payload);
+                }
                 } else {
                     DB::table('ledger_attributions')->insert($payload + ['whatnot_ledger_entry_id' => $entry->id, 'created_at' => now()]);
                 }
@@ -137,7 +140,9 @@ class LedgerAutoMatcher
                     (int) $existing->show_id === (int) $show->id) {
                     return 'matched';
                 }
-                DB::table('ledger_attributions')->where('id', $existing->id)->update($payload);
+                if ($this->attributionChanged($existing, $payload)) {
+                    DB::table('ledger_attributions')->where('id', $existing->id)->update($payload);
+                }
             } else {
                 DB::table('ledger_attributions')->insert($payload + [
                     'whatnot_ledger_entry_id' => $entry->id, 'created_at' => now(),
@@ -153,5 +158,18 @@ class LedgerAutoMatcher
             }
             return 'matched';
         });
+    }
+    private function attributionChanged(object $existing, array $payload): bool
+    {
+        foreach ($payload as $field => $value) {
+            if ($field === 'updated_at') continue;
+            $before = $existing->{$field} ?? null;
+            if ($before === null || $value === null) {
+                if ($before !== $value) return true;
+            } elseif ((string) $before !== (string) $value) {
+                return true;
+            }
+        }
+        return false;
     }
 }

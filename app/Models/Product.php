@@ -197,6 +197,23 @@ class Product extends Model
      * and a margin that reads as the whole sale price until someone receives
      * a pallet would be worse than no margin at all.
      */
+    /** SQL equivalent of costBasis(), for aggregates, filters and sorting.
+     * Alias must be a trusted SQL identifier, never request input.
+     */
+    public static function costBasisSql(string $alias = 'products'): string
+    {
+        if (! preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/D', $alias)) {
+            throw new \InvalidArgumentException('Invalid product table alias.');
+        }
+        return "(CASE WHEN {$alias}.average_cost > 0 THEN {$alias}.average_cost
+            WHEN {$alias}.average_cost = 0 AND EXISTS (
+                SELECT 1 FROM inventory_lots AS cost_lots
+                WHERE cost_lots.product_id = {$alias}.id
+                AND cost_lots.status = 'active' AND cost_lots.remaining_quantity > 0
+            ) THEN 0
+            WHEN {$alias}.unit_cost > 0 THEN {$alias}.unit_cost ELSE NULL END)";
+    }
+
     public function costBasis(): ?float
     {
         $average = (float) ($this->average_cost ?? 0);

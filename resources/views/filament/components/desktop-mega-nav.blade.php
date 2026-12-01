@@ -217,7 +217,7 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
 <a class="vx-mega-trigger @if($here) is-here @endif" href="{{ $links[0][1] }}" wire:navigate.hover @if($here) aria-current="page" @endif><x-filament::icon icon="heroicon-o-clock" class="vx-mega-group-icon"/><span>{{ $label }}</span></a>
 @continue
 @endif
-<div class="vx-mega-group" x-data="{open:false}" @mouseenter="if (matchMedia('(hover: hover)').matches) open=true" @mouseleave="if (!$el.contains(document.activeElement)) open=false" @focusout="if (!$el.contains($event.relatedTarget)) open=false" @click.outside="open=false" @keydown.escape.stop="if (open) { open=false; $refs.trigger.focus() }">
+<div class="vx-mega-group" x-data="{open:false}" @mouseenter="if (matchMedia('(hover: hover)').matches && !$el.contains(document.activeElement)) open=true" @mouseleave="if (!$el.contains(document.activeElement)) open=false" @focusout="if (!$el.contains($event.relatedTarget)) open=false" @click.outside="open=false" @keydown.escape.stop="if (open) { open=false; $refs.trigger.focus() }">
 @php
     // The section you are in stays highlighted: any page at or under one of its links.
     $currentPath = '/'.trim(request()->path(), '/');
@@ -229,7 +229,7 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
     if ($isLedgerRoute) $groupHere = $label === 'Payroll';
 @endphp
 @php $groupIcon = match($label) { 'Shows' => 'heroicon-o-video-camera', 'Fulfillment' => 'heroicon-o-cube', 'Inventory' => 'heroicon-o-archive-box', 'Payroll' => 'heroicon-o-wallet', 'Reports' => 'heroicon-o-document-chart-bar', 'Admin' => 'heroicon-o-cog-6-tooth', default => 'heroicon-o-squares-2x2' }; @endphp
-<button type="button" @class(['vx-mega-trigger', 'is-here' => $groupHere]) x-ref="trigger" :aria-expanded="open" @click="open=!open" @keydown.arrow-down.prevent="open=true; $nextTick(() => $el.parentElement.querySelector('.vx-mega-menu a[href]')?.focus())"><x-filament::icon :icon="$groupIcon" class="vx-mega-group-icon"/><span>{{ $label }}</span><x-filament::icon icon="heroicon-m-chevron-down" class="vx-mega-chevron"/></button>
+<button type="button" @class(['vx-mega-trigger', 'is-here' => $groupHere]) x-ref="trigger" :aria-expanded="open" @click="open = $event.detail > 0 && matchMedia('(hover: hover)').matches ? true : !open" @keydown.arrow-down.prevent="open=true; $nextTick(() => $el.parentElement.querySelector('.vx-mega-menu a[href]')?.focus())"><x-filament::icon :icon="$groupIcon" class="vx-mega-group-icon"/><span>{{ $label }}</span><x-filament::icon icon="heroicon-m-chevron-down" class="vx-mega-chevron"/></button>
 @php $sectioned = collect($links)->contains(fn ($l) => isset($l[2])); $lastSection = null; $colOpen = false;
     // Sectioned menus lay their sections side by side so nothing needs scrolling;
     // a menu that would run off either edge shifts back onto the screen as it opens.
@@ -243,7 +243,7 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
 @endforeach
 @if($columns && $colOpen)</div>@endif
 @if($label==='Admin' && $ownerLinks)
-<details class="vx-owner-tools"><summary>Owner tools <span aria-hidden="true">⌄</span></summary><div>@foreach($ownerLinks as $link)<a href="{{ $link[1] }}" wire:navigate.hover @click="open=false" class="has-icon">@if($ownerIcon = \App\Support\NavIcons::for($link))<x-filament::icon :icon="$ownerIcon" class="vx-mega-link-icon"/>@endif<span>{{ $link[0] }}</span></a>@endforeach</div></details>
+<details class="vx-owner-tools"><summary>Owner tools <span aria-hidden="true">⌄</span></summary><div>@foreach($ownerLinks as $link)<a href="{{ $link[1] }}" wire:navigate.hover @click="open=false" @class(['has-icon', 'is-current' => $isCurrent($link[1])]) @if($isCurrent($link[1])) aria-current="page" @endif>@if($ownerIcon = \App\Support\NavIcons::for($link))<x-filament::icon :icon="$ownerIcon" class="vx-mega-link-icon"/>@endif<span>{{ $link[0] }}</span></a>@endforeach</div></details>
 @endif
 </div></div>
 @endforeach

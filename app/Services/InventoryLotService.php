@@ -143,7 +143,7 @@ class InventoryLotService
         $this->recompute($item);
 
         // A partially covered deduction cannot establish a reliable cost for all units.
-        return $take === (int) round($qty * 100) ? round($value / ($take / 100), 4) : null;
+        return $take > 0 && $take === (int) round($qty * 100) ? round($value / ($take / 100), 4) : null;
     }
 
     /**

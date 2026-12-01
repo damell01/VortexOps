@@ -100,8 +100,10 @@ class EndOfStreamForm extends Page implements HasForms
     public function getShowsProperty()
     {
         $user = auth()->user();
-        $query = Show::query()->inChannelContext()->where('status', '!=', 'closed')
-            ->whereDate('show_date', '<=', today())->orderByDesc('show_date')->orderByDesc('start_time');
+        $query = Show::query()->inChannelContext()->whereNotIn('status', ['closed', 'cancelled'])
+            ->orderByRaw('CASE WHEN show_date >= ? THEN 0 ELSE 1 END', [today()->toDateString()])
+            ->orderByRaw('CASE WHEN show_date >= ? THEN show_date END ASC', [today()->toDateString()])
+            ->orderByDesc('show_date')->orderByDesc('start_time');
 
         if ($user?->isStreamer() && ! $user?->isAdmin() && ! $user?->isOwner()) {
             // Streamers are only asked about shows since reporting went live;

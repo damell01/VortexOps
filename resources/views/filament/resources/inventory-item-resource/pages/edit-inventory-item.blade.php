@@ -52,6 +52,12 @@
             <p>Update the product, barcode, pricing, case contents, and reorder settings. Stock quantity changes stay in Move / Correct Stock.</p>
         </div>
 
+        @if($this->canAdjustAverageCost())
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+                <div><div class="text-xs font-semibold text-gray-500">Current average cost</div><div class="text-lg font-bold">{{ $this->record->costBasis() === null ? 'Unknown' : '$'.number_format($this->record->costBasis(), 4) }}</div><p class="text-xs text-gray-500">Correct the cost of stock on hand without changing its quantity.</p></div>
+                <x-filament::button type="button" color="warning" icon="heroicon-o-calculator" wire:click="mountAction('adjust_average_cost')" wire:loading.attr="disabled">Adjust Average Cost</x-filament::button>
+            </div>
+        @endif
         <form wire:submit="save" novalidate>
             {{ $this->form }}
             <div class="fi-form-actions mt-6 flex flex-wrap gap-3"><x-filament::button type="submit" icon="heroicon-o-check">Save changes</x-filament::button><x-filament::button tag="a" color="gray" :href="\App\Filament\Resources\InventoryItemResource::getUrl('view', ['record' => $this->record])">Cancel</x-filament::button></div>

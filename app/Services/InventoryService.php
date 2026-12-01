@@ -87,6 +87,7 @@ class InventoryService
                 ]);
             }
 
+            $receiptCost = in_array($movementType, self::COSTED_INTAKE, true) ? $unitCost : null;
             $movement = InventoryMovement::create([
                 'inventory_item_id' => $item->id,
                 'from_location_id' => null,
@@ -94,7 +95,8 @@ class InventoryService
                 'quantity' => $quantity,
                 'quantity_before' => $before,
                 'quantity_after' => $before + $quantity,
-                'unit_cost' => in_array($movementType, self::COSTED_INTAKE, true) ? $unitCost : null,
+                'unit_cost' => $receiptCost,
+                'reference_unit_cost' => $receiptCost === null ? $item->fresh()?->costBasis() : null,
                 'movement_type' => $movementType,
                 'reason' => $reason,
                 'created_by' => Auth::id(),

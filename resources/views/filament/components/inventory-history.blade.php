@@ -10,6 +10,26 @@
                 <span class="font-semibold">{{ $movement->changeLabel(2) }} units</span>
             </div>
             <p class="mt-1 text-sm">{{ $movement->reason ?: 'No reason recorded' }}</p>
+            @if($movement->signedChange() > 0 && ! $movement->from_location_id)
+                <dl class="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                    <div class="flex gap-1">
+                        <dt>{{ $movement->unit_cost === null && $movement->reference_unit_cost !== null ? 'Unit cost on file' : 'Receipt unit cost' }}</dt>
+                        <dd class="font-medium">
+                            @if(($cost = $movement->unit_cost ?? $movement->reference_unit_cost) !== null)
+                                ${{ number_format((float) $cost, 2) }}
+                            @else
+                                Unrecorded
+                            @endif
+                        </dd>
+                    </div>
+                    @if($movement->quantity_before !== null && $movement->quantity_after !== null)
+                        <div class="flex gap-1">
+                            <dt>Location quantity</dt>
+                            <dd class="font-medium">{{ number_format((float) $movement->quantity_before, 2) }} → {{ number_format((float) $movement->quantity_after, 2) }}</dd>
+                        </div>
+                    @endif
+                </dl>
+            @endif
             <p class="mt-1 text-xs text-gray-500">
                 @if($movement->fromLocation) From {{ $movement->fromLocation->name }} @endif
                 @if($movement->toLocation) To {{ $movement->toLocation->name }} @endif

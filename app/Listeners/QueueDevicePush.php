@@ -11,6 +11,8 @@ class QueueDevicePush
 {
     public function handle(NotificationSent $event): void
     {
+        if ($event->notification instanceof \App\Notifications\TeamAnnouncementAlert) return;
+
         $user = $event->notifiable;
         // Mirror already-routed in-app alerts, so existing recipients/rules and
         // per-event preferences remain authoritative. Mail does not send a second push.

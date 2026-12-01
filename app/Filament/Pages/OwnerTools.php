@@ -55,7 +55,6 @@ class OwnerTools extends Page
             ],
             'Streamers & communication' => [
                 ['Streamer Login Notifications', 'Login popups and inventory alerts.', 'heroicon-o-bell-alert', InventoryPopupSettings::class],
-                ['Messages & Announcements', 'Messages and announcements to the team.', 'heroicon-o-megaphone', Communications::class],
                 ['Notifications', 'Who is notified about what.', 'heroicon-o-bell', NotificationSettings::class],
                 ['Email Log', 'Emails the app has sent.', 'heroicon-o-envelope', EmailLog::class],
             ],

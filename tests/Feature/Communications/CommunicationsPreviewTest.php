@@ -78,6 +78,54 @@ class CommunicationsPreviewTest extends TestCase
         }
     }
 
+    public function test_admin_navigation_links_directly_to_announcements(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::findOrCreate('admin', 'web'));
+        $this->actingAs($admin);
+        $url = Communications::getUrl(['tab' => 'announcements'], panel: 'admin');
+
+        $this->get($url)->assertOk()->assertSee('Team announcements')
+            ->assertSee('href="'.e($url).'"', false);
+    }
+
+    public function test_publish_schedules_selected_channels_for_the_audience_once(): void
+    {
+        config(['mail.notification_emails_enabled' => true]);
+        \App\Models\Setting::set('notify_email_enabled', true);
+        $announcement = $this->draft([
+            'audience' => 'users', 'user_ids' => [$this->person->id],
+            'starts_at' => '2026-10-20T11:30',
+        ]);
+
+        $this->service->publishPreview($this->owner, $announcement->id);
+        Notification::assertNothingSent();
+
+        Notification::swap(new \Illuminate\Notifications\ChannelManager(app()));
+        $this->service->publishAnnouncement($this->owner, $announcement->id);
+        $this->service->publishAnnouncement($this->owner, $announcement->id);
+
+        $jobs = Queue::pushed(\Illuminate\Notifications\SendQueuedNotifications::class);
+        $this->assertCount(3, $jobs);
+        $this->assertEqualsCanonicalizing(
+            ['mail', 'database', \App\Notifications\Channels\AnnouncementPush::class],
+            $jobs->flatMap(fn ($job) => $job->channels)->all(),
+        );
+        foreach ($jobs as $job) {
+            $this->assertSame([$this->person->id], $job->notifiables->modelKeys());
+            $this->assertTrue($job->delay->equalTo($announcement->starts_at));
+            $this->assertTrue($job->afterCommit);
+        }
+
+        $notification = $jobs->first()->notification;
+        $this->assertFalse($notification->shouldSend($this->person, 'mail'));
+        Carbon::setTestNow($announcement->starts_at);
+        $this->assertTrue($notification->shouldSend($this->person, 'mail'));
+        $this->service->archive($this->owner, $announcement->id);
+        $notification->announcement->refresh();
+        $this->assertFalse($notification->shouldSend($this->person, 'mail'));
+    }
+
     public function test_preview_gates_recheck_access_on_livewire_updates(): void
     {
         $page = Livewire::test(Communications::class);

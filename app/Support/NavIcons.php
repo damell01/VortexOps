@@ -55,9 +55,9 @@ class NavIcons
         'Notifications' => 'heroicon-o-bell',
         'Email Log' => 'heroicon-o-envelope',
         'Settings' => 'heroicon-o-cog-6-tooth',
+        'Announcements' => 'heroicon-o-megaphone',
         // Owner tools
         'Owner Tools' => 'heroicon-o-wrench-screwdriver',
-        'Messages & Announcements' => 'heroicon-o-chat-bubble-left-right',
         'Import Status' => 'heroicon-o-arrow-down-tray',
         'Show Data Audit' => 'heroicon-o-clipboard-document-check',
         'Show Ingestion Logs' => 'heroicon-o-queue-list',

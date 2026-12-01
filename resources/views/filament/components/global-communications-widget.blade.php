@@ -569,7 +569,7 @@
                         init() {this.trackViewport();this.connected=navigator.onLine;if('BroadcastChannel' in window){this.chatChannel=new BroadcastChannel('vortex-chat-'+this.myId);this.onChatSignal=(event)=>this.receiveChatUpdate(event);this.chatChannel.addEventListener('message',this.onChatSignal);}this.onOnline=()=>{this.connected=true;if(this.open){this.load();if(this.selected)this.loadMessages();}};this.onOffline=()=>{this.connected=false;};window.addEventListener('online',this.onOnline);window.addEventListener('offline',this.onOffline);try {this.pinnedIds=JSON.parse(localStorage.getItem('vortex-chat-pins-'+this.myId) || '[]');if(!Array.isArray(this.pinnedIds))this.pinnedIds=[];}catch(e){this.pinnedIds=[];} this.alertsEnabled=('Notification' in window && Notification.permission==='granted');this.onVisibilityChange=()=>{if(!document.hidden && this.open && navigator.onLine){this.load();if(this.selected)this.loadMessages();}};document.addEventListener('visibilitychange',this.onVisibilityChange);const chatId=new URLSearchParams(window.location.search).get('chat');if(chatId && /^[a-zA-Z0-9_-]{1,100}$/.test(chatId)){this.open=true;this.load().then(()=>{const thread=this.threads.find(t=>String(t.id)===chatId);if(thread)this.openThread(thread);else this.error='Conversation unavailable or access denied.';});this.startPolling();}},
                         isPinned(t) {return this.pinnedIds.includes(String(t?.id));},
                         togglePin() {if(!this.selected)return;const id=String(this.selected.id);this.pinnedIds=this.isPinned(this.selected)?this.pinnedIds.filter(x=>x!==id):[...this.pinnedIds,id];try{localStorage.setItem('vortex-chat-pins-'+this.myId,JSON.stringify(this.pinnedIds));}catch(e){}},
-                        visibleThreads() {const q=this.search.toLowerCase();return this.threads.filter(t=>(!this.unreadOnly || this.unread(t)>0) && (this.kind==='all' || this.kind==='unread' || (this.kind==='group' ? t?.attributes?.conversation_type==='group' : t?.attributes?.conversation_type!=='group')) && (this.label(t).toLowerCase().includes(q) || (q.length>1 && String(t?.relationships?.last_message?.attributes?.body || '').toLowerCase().includes(q)))).sort((a,b)=>(Number(this.isPinned(b))-Number(this.isPinned(a))) || (Number(this.isSelfChat(a) && !this.isPinned(a))-Number(this.isSelfChat(b) && !this.isPinned(b))));},
+                        visibleThreads() {const q=this.search.toLowerCase();return this.threads.filter(t=>(!this.unreadOnly || this.unread(t)>0) && (this.kind==='all' || this.kind==='unread' || (this.kind==='group' ? t?.attributes?.conversation_type==='group' : t?.attributes?.conversation_type!=='group')) && (this.label(t).toLowerCase().includes(q) || (q.length>1 && String(t?.relationships?.last_message?.attributes?.body || '').toLowerCase().includes(q)))).sort((a,b)=>Number(this.isPinned(b))-Number(this.isPinned(a)));},
                         localBase:@json(url('/admin/communications')),
                         async local(path, options={}) {
                             const headers={'Accept':'application/json','X-Requested-With':'XMLHttpRequest','Content-Type':'application/json',...(options.headers || {})};
@@ -636,11 +636,15 @@
                         sameRun(a,b) {if(!a||!b)return false;if(this.senderId(a)!==this.senderId(b))return false;const x=new Date(a.attributes?.created_at),y=new Date(b.attributes?.created_at);return x.toDateString()===y.toDateString() && Math.abs(y-x) <= 5*60*1000;},
                         isCont(index) {const list=this.filteredMessages();return index>0 && this.sameRun(list[index-1],list[index]);},
                         isRunEnd(index) {const list=this.filteredMessages();return index===list.length-1 || !this.sameRun(list[index],list[index+1]);},
-                        isSelfChat(t) {return t?.attributes?.conversation_type!=='group' && (this.label(t)==='Saved Messages' || String(t?.relationships?.other_user?.id || t?.relationships?.other_user?.attributes?.id || '')===String(this.myId));},
+                        isSelfChat(t) {
+                            const otherId = t?.relationships?.other_user?.id ?? t?.relationships?.other_user?.attributes?.id;
+                            return t?.attributes?.is_saved === true
+                                || (t?.attributes?.conversation_type !== 'group' && otherId != null && String(otherId) === String(this.myId));
+                        },
                         async load() {
                             if(this.loading) return;
                             this.loading=true;this.error='';
-                            try {const list=this.items(await this.api('/conversations?per_page=50'));this.notifyNewUnread(list);this.threads=list;this.loaded=true;this.lastInboxRefresh=Date.now();try{sessionStorage.setItem('vx-chat-inbox-'+this.myId,JSON.stringify(list.slice(0,50)))}catch(e){}}
+                            try {const list=this.items(await this.api('/conversations?per_page=50')).filter(t=>!this.isSelfChat(t));this.notifyNewUnread(list);this.threads=list;this.loaded=true;this.lastInboxRefresh=Date.now();try{sessionStorage.setItem('vx-chat-inbox-'+this.myId,JSON.stringify(list.slice(0,50)))}catch(e){}}
                             catch(e) {this.error=e.message;} finally {this.loading=false;}
                         },
                         async openThread(t) {this.unreadAtOpen=this.unread(t);this.firstUnreadId=null;this.presence={read:[],typing:[]};this.reactionPickerId=null;this.mentionQuery=null;this.groupMembers=[];this.showMembers=false;this.selected=t;if(t?.attributes?.conversation_type==='group')this.loadMentionMembers(t.id);this.copiedConversation=false;this.messageRequestId++;this.messagePageSignature=null;this.messages=[];this.messagesLoading=false;this.olderPage=1;this.hasOlder=false;this.historySearching=false;this.replyTo=null;this.messageSearch='';this.searchResults=[];this.searchRequestId++;this.lastMessageId=null;this.error='';this.files.forEach(file=>this.releaseFile(file));this.files=[];this.draft='';this.showNew=false;await this.loadMessages();},
@@ -1106,7 +1110,7 @@
                             if(this.open) {this.close();return;}
                             this.open=true;
                             // Show the last inbox at once; the fresh one replaces it when it lands.
-                            if(!this.loaded && !this.threads.length){try{const cached=JSON.parse(sessionStorage.getItem('vx-chat-inbox-'+this.myId)||'[]');if(Array.isArray(cached))this.threads=cached;}catch(e){}}
+                            if(!this.loaded && !this.threads.length){try{const cached=JSON.parse(sessionStorage.getItem('vx-chat-inbox-'+this.myId)||'[]');if(Array.isArray(cached))this.threads=cached.filter(t=>!this.isSelfChat(t));}catch(e){}}
                             this.load();if(this.selected)this.loadMessages();
                             this.startPolling();
                         },

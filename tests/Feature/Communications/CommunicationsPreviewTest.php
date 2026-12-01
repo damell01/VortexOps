@@ -90,6 +90,53 @@ class CommunicationsPreviewTest extends TestCase
             ->assertDontSee('aria-label="Communication workspace"', false);
     }
 
+    public function test_wizard_saves_and_publishes_an_announcement_in_one_action(): void
+    {
+        Livewire::test(Communications::class)
+            ->call('changeTab', 'announcements')
+            ->call('newAnnouncement')
+            ->set('announcement.title', 'Publish directly')
+            ->set('announcement.body', 'A note for one person')
+            ->set('announcement.audience', 'users')
+            ->set('announcement.user_ids', [(string) $this->person->id])
+            ->call('saveAndPublishAnnouncement')
+            ->assertHasNoErrors()
+            ->assertDispatched('close-modal', id: 'communication-announcement');
+
+        $announcement = TeamAnnouncement::firstWhere('title', 'Publish directly');
+        $this->assertFalse($announcement->is_preview);
+        $this->assertSame('published', $announcement->status);
+        $this->assertSame([$this->person->id], $announcement->user_ids);
+    }
+
+    public function test_live_targeted_banner_is_visible_only_to_its_intended_recipient(): void
+    {
+        $announcement = $this->draft([
+            'title' => 'Live update for one person',
+            'audience' => 'users',
+            'user_ids' => [(string) $this->person->id],
+        ]);
+        $this->service->publishAnnouncement($this->owner, $announcement->id);
+        // Older checkbox submissions stored IDs as strings.
+        $announcement->update(['user_ids' => [(string) $this->person->id]]);
+        $this->draft(['title' => 'Private admin preview'])
+            ->update(['status' => 'published', 'published_at' => now()]);
+
+        $url = route('communications.announcements.acknowledge', $announcement);
+        $this->actingAs(User::factory()->create());
+        Livewire::test(AnnouncementPreview::class)->assertForbidden();
+        $this->postJson($url)->assertForbidden();
+
+        $this->actingAs($this->person);
+        Livewire::test(AnnouncementPreview::class)
+            ->assertSee('Live update for one person')
+            ->assertDontSee('Private admin preview')
+            ->call('acknowledge', $announcement->id)
+            ->assertSee('Acknowledged')
+            ->call('dismiss', $announcement->id)
+            ->assertDontSee('Live update for one person');
+    }
+
     public function test_admin_can_delete_archived_and_published_announcements(): void
     {
         $archived = $this->draft(['title' => 'Archived update']);
@@ -371,7 +418,7 @@ class CommunicationsPreviewTest extends TestCase
         Livewire::test(AnnouncementPreview::class)->call('dismiss', $a->id)->assertForbidden();
     }
 
-    public function test_preview_banner_is_visible_to_admin_but_not_queried_for_staff(): void
+    public function test_preview_banner_is_visible_to_admin_but_not_staff(): void
     {
         $a = $this->draft(['title' => 'Pilot preview banner']);
         $this->service->publishPreview($this->owner, $a->id);
@@ -384,13 +431,8 @@ class CommunicationsPreviewTest extends TestCase
         $staff = User::factory()->create();
         $staff->assignRole(Role::findOrCreate('fulfillment_admin', 'web'));
         $this->actingAs($staff);
-        \Illuminate\Support\Facades\DB::flushQueryLog();
-        \Illuminate\Support\Facades\DB::enableQueryLog();
         $this->assertFalse(TeamCommunications::canAccess($staff));
         $this->assertStringNotContainsString('vx-chatify-shell', view('filament.components.global-communications-widget')->render());
         Livewire::test(AnnouncementPreview::class)->assertForbidden();
-        $queries = \Illuminate\Support\Facades\DB::getQueryLog();
-        \Illuminate\Support\Facades\DB::disableQueryLog();
-        $this->assertFalse(collect($queries)->contains(fn ($q) => str_contains($q['query'], 'team_announcements')));
     }
 }

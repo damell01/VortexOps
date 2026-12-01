@@ -136,7 +136,7 @@
                 }
             }"
             x-on:open-modal.window="if ($event.detail.id === 'communication-announcement') { step = 1; error = ''; $refs.body.scrollTop = 0 }"
-            x-on:submit.prevent="step === 3 ? $wire.saveAnnouncement() : advance()">
+            x-on:submit.prevent="if (step < 3) advance()">
             <ol class="vxc-wizard-steps" aria-label="Announcement steps">
                 @foreach (['Write', 'Audience & delivery', 'Review'] as $label)
                     <li :aria-current="step === {{ $loop->iteration }} ? 'step' : null">
@@ -160,7 +160,7 @@
                 @if (($announcement['audience'] ?? '') === 'users')<label class="vxc-search"><x-filament::icon icon="heroicon-o-magnifying-glass" /><input wire:model.live.debounce.300ms="peopleSearch" type="search" placeholder="Search people…" aria-label="Find announcement recipients"></label><fieldset class="vxc-people"><legend class="sr-only">Choose people</legend>@foreach ($people as $person)<label wire:key="audience-user-{{ $person->id }}"><input type="checkbox" x-model="draft.user_ids" value="{{ $person->id }}">{{ $person->name }}</label>@endforeach</fieldset>@endif
                 <fieldset><legend>Schedule</legend><div class="vxc-form-grid"><label>Starts ({{ \App\Support\BusinessTime::zone() }})<input type="datetime-local" x-model="draft.starts_at" required></label><label>Ends ({{ \App\Support\BusinessTime::zone() }})<input type="datetime-local" x-model="draft.ends_at" required></label></div></fieldset>
                 <fieldset class="vxc-delivery"><legend>Placement & delivery</legend>
-                    @foreach (['show_banner' => ['heroicon-o-computer-desktop', 'Preview banner', 'Show a banner during admin preview'], 'in_app_requested' => ['heroicon-o-bell', 'In-app notification', 'Add an alert to the notification inbox'], 'email_requested' => ['heroicon-o-envelope', 'Email', 'Send if email alerts are enabled'], 'push_requested' => ['heroicon-o-device-phone-mobile', 'Device push', 'Notify subscribed devices'], 'dismissible' => ['heroicon-o-cog-6-tooth', 'Allow dismissal', 'Let users dismiss the banner']] as $key => [$icon, $label, $help])
+                    @foreach (['show_banner' => ['heroicon-o-computer-desktop', 'On-screen banner', 'Show a banner to the selected audience when published'], 'in_app_requested' => ['heroicon-o-bell', 'In-app notification', 'Add an alert to the notification inbox'], 'email_requested' => ['heroicon-o-envelope', 'Email', 'Send if email alerts are enabled'], 'push_requested' => ['heroicon-o-device-phone-mobile', 'Device push', 'Notify subscribed devices'], 'dismissible' => ['heroicon-o-cog-6-tooth', 'Allow dismissal', 'Let users dismiss the banner']] as $key => [$icon, $label, $help])
                         <label><x-filament::icon :icon="$icon" /><span><b>{{ $label }}</b><small>{{ $help }}</small></span><input type="checkbox" x-model="draft.{{ $key }}" role="switch" aria-label="{{ $label }}"></label>
                     @endforeach
                 </fieldset>
@@ -178,7 +178,7 @@
                         <div><dt>Ends</dt><dd x-text="draft.ends_at.replace('T', ' ')"></dd></div>
                         <div><dt>Delivery on publish</dt><dd x-text="[draft.in_app_requested && 'In-app', draft.email_requested && 'Email', draft.push_requested && 'Device push'].filter(Boolean).join(', ') || 'No channels selected'"></dd></div>
                     </dl>
-                    <p class="vxc-wizard-note">Schedule uses {{ \App\Support\BusinessTime::zone() }}. Save your draft or activate an admin preview, then publish from the announcements list.</p>
+                    <p class="vxc-wizard-note">Schedule uses {{ \App\Support\BusinessTime::zone() }}. Publishing uses the selected audience, channels, and start time.</p>
                 </section>
             </div>
 
@@ -190,8 +190,8 @@
                 <x-filament::button type="button" color="gray" x-show="step > 1" x-cloak x-on:click="goTo(step - 1)">Back</x-filament::button>
                 <div class="vxc-actions">
                     <x-filament::button type="submit" x-show="step < 3">Continue</x-filament::button>
-                    <x-filament::button type="submit" color="gray" x-show="step === 3" x-cloak wire:loading.attr="disabled" wire:target="saveAnnouncement">Save draft</x-filament::button>
-                    <x-filament::button type="button" x-show="step === 3" x-cloak wire:click="saveAnnouncement(true)" wire:loading.attr="disabled" wire:target="saveAnnouncement">Activate admin preview</x-filament::button>
+                    <x-filament::button type="button" color="gray" x-show="step === 3" x-cloak wire:click="saveAnnouncement" wire:loading.attr="disabled" wire:target="saveAnnouncement,saveAndPublishAnnouncement">Save draft</x-filament::button>
+                    <x-filament::button type="button" x-show="step === 3" x-cloak wire:click="saveAndPublishAnnouncement" wire:confirm="Publish this announcement to the selected audience?" wire:loading.attr="disabled" wire:target="saveAnnouncement,saveAndPublishAnnouncement">Save &amp; publish</x-filament::button>
                 </div>
             </div>
         </form>

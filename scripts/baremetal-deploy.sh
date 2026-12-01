@@ -272,4 +272,10 @@ if [ "$(id -u)" -eq 0 ] && id www-data >/dev/null 2>&1; then
   chown -R www-data:www-data storage bootstrap/cache 2>/dev/null || true
 fi
 
+# Publish the service-worker release marker only after successful deployment.
+SW_RELEASE_TMP="$(mktemp public/.sw-release.XXXXXX)"
+printf "self.VORTEX_RELEASE = '%s';\n" "$NEW_SHA" > "$SW_RELEASE_TMP"
+chmod 644 "$SW_RELEASE_TMP"
+mv -f "$SW_RELEASE_TMP" public/sw-release.js
+
 echo "Bare-metal deploy complete: $BRANCH @ $(git rev-parse --short HEAD)"

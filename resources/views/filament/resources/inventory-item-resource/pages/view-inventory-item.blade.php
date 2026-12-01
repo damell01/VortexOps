@@ -128,7 +128,7 @@ body:has(.vx-item-shell) .fi-header .fi-ac{display:none!important}
     <div><dt>Average Cost (weighted, on hand)</dt><dd>${{number_format($cost,2)}}</dd></div>
     <div><dt>Reorder at</dt><dd>{{ $record->reorder_level !== null ? number_format((float)$record->reorder_level) : 'Not set' }}</dd></div>
    </dl>
-   <p class="mt-3 text-xs leading-5" style="color:#64748b">Average Cost is a live weighted average of what's currently on hand, priced at what was actually paid. It holds at the last real cost once sold out.</p>
+   <p class="mt-3 text-xs leading-5" style="color:#64748b">Average Cost is the weighted cost of stock currently on hand. Authorized inventory corrections are recorded in Cost History; future receipts continue to update the weighted average.</p>
   </div>
  </div>
  @endif

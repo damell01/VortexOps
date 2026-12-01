@@ -68,7 +68,7 @@ class CreateInventoryItem extends CreateRecord
                             'barcode'   => $get('barcode'),
                             'category'  => $get('category'),
                             'container' => (bool) $get('is_container'),
-                            'unitCost'  => $get('unit_cost'),
+                            'unitCost'  => $get('initial_stock_cost'),
                             'reorder'   => $get('reorder_level'),
                             'quantity'  => $get('initial_stock_quantity'),
                             'active'    => (bool) $get('is_active'),
@@ -314,15 +314,17 @@ class CreateInventoryItem extends CreateRecord
             $location = InventoryLocation::findOrFail($locationId);
             \App\Support\StockGate::authorize($location);
 
+            if (! is_numeric($cost) || ! is_finite((float) $cost) || (float) $cost < 0) {
+                throw new \RuntimeException('Enter the actual purchase cost for opening stock (0 if free).');
+            }
+
             app(InventoryService::class)->addStock(
                 $this->record,
                 $location,
                 (float) $quantity,
                 'opening',
                 'Initial stock added on creation',
-                // Falls back to the item's own cost: opening stock at zero
-                // would drag the weighted average down on the first receipt.
-                (float) (filled($cost) ? $cost : $this->record->unit_cost),
+                (float) $cost,
             );
 
             Notification::make()

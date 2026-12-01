@@ -426,14 +426,14 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
 </div>
 <section class="vx-d vx-card" style="overflow:clip">
     <div class="vx-bar">
-        <button type="button" class="vx-btn ic" wire:click="goPrevious" aria-label="Previous"><x-filament::icon icon="heroicon-m-chevron-left" class="h-4 w-4" /></button>
-        <button type="button" class="vx-btn" wire:click="goToToday">Today</button>
+        <button type="button" class="vx-btn ic" wire:click="goPrevious" wire:loading.attr="disabled" wire:target="goPrevious,goNext,goToToday" aria-label="Previous"><x-filament::icon icon="heroicon-m-chevron-left" class="h-4 w-4" /></button>
+        <button type="button" class="vx-btn" wire:click="goToToday" wire:loading.attr="disabled" wire:target="goPrevious,goNext,goToToday">Today</button>
         @if(auth()->user()?->isOwner())
         <button type="button" class="vx-btn" x-on:click="window.dispatchEvent(new CustomEvent('vx-open-whatnot-sync'))" wire:click="syncTodaysWhatnotShows" wire:loading.attr="disabled" wire:target="syncTodaysWhatnotShows" title="Request fresh Whatnot shows, orders, items, analytics, shipments and finance across enabled channels">
             <x-filament::icon icon="heroicon-o-arrow-path" class="h-4 w-4" /> <span wire:loading.remove wire:target="syncTodaysWhatnotShows">Sync today's shows</span><span wire:loading wire:target="syncTodaysWhatnotShows">Syncing…</span>
         </button>
         @endif
-        <button type="button" class="vx-btn ic" wire:click="goNext" aria-label="Next"><x-filament::icon icon="heroicon-m-chevron-right" class="h-4 w-4" /></button>
+        <button type="button" class="vx-btn ic" wire:click="goNext" wire:loading.attr="disabled" wire:target="goPrevious,goNext,goToToday" aria-label="Next"><x-filament::icon icon="heroicon-m-chevron-right" class="h-4 w-4" /></button>
         <h2 class="vx-title">{{ $this->calendarTitle() }}</h2>
         <div wire:loading.delay class="text-xs" style="color:var(--vx-faint)">Loading…</div>
         <div class="ml-auto flex items-center gap-2">
@@ -691,7 +691,7 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
             <button type="button" :class="mview === 'list' && 'on'" @click="mview = 'list'">List</button>
         </div>
         <button type="button" class="vx-btn" @click="select(d.today)" x-show="sel !== d.today">Today</button>
-        <button type="button" class="vx-btn ic" :class="filters && 'on'" @click="filters = !filters" aria-label="Filters" style="position:relative"><x-filament::icon icon="heroicon-o-funnel" class="h-4 w-4" />@if($filterCount)<span class="vx-badge" style="position:absolute;top:-6px;right:-6px">{{ $filterCount }}</span>@endif</button>
+        <button type="button" class="vx-btn ic" :class="filters && 'on'" @click="filters = !filters" :aria-expanded="filters.toString()" aria-label="Filters" style="position:relative"><x-filament::icon icon="heroicon-o-funnel" class="h-4 w-4" />@if($filterCount)<span class="vx-badge" style="position:absolute;top:-6px;right:-6px">{{ $filterCount }}</span>@endif</button>
     </div>
     <div class="mt-3 vx-card" x-show="filters" x-cloak style="overflow:hidden">@include('filament.pages.partials.shows-filters', ['mobile' => true])</div>
     @include('filament.pages.partials.shows-channel-toggles')

@@ -224,6 +224,7 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
     $linkPath = fn ($url) => '/'.trim((string) parse_url((string) $url, PHP_URL_PATH), '/');
     $isCurrent = fn ($url) => ($p = $linkPath($url)) !== '/admin' && $p !== '/' && ($currentPath === $p || str_starts_with($currentPath, $p.'/'));
     $groupHere = collect($links)->contains(fn ($l) => $l[1] !== '#' && $isCurrent($l[1]));
+    if ($label === 'Admin' && collect($ownerLinks)->contains(fn ($l) => $isCurrent($l[1]))) $groupHere = true;
     // Ledger charge routes belong to Payroll even when accessed from a report.
     $isLedgerRoute = str_starts_with($currentPath, '/admin/whatnot-ledgers');
     if ($isLedgerRoute) $groupHere = $label === 'Payroll';

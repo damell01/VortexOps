@@ -48,7 +48,7 @@
                     <p class="vx-chat-type-hint">{{ count($members) === 1 ? 'Direct message · 1 recipient' : (count($members) > 1 ? 'Group conversation · '.count($members).' recipients' : 'Select someone to start a message') }}</p>
                     @error('members')<p class="vx-chat-error" role="alert">{{ $message }}</p>@enderror
                     @error('groupTitle')<p class="vx-chat-error" role="alert">{{ $message }}</p>@enderror
-                    <div class="vx-global-chat-create-actions"><button type="button" wire:click="$set('creating', false)">Cancel</button><button type="submit" @disabled(count($members) === 0)>Start chat <x-filament::icon icon="heroicon-o-arrow-right" /></button></div>
+                    <div class="vx-global-chat-create-actions"><button type="button" wire:click="$set('creating', false)">Cancel</button><button type="submit" wire:loading.attr="disabled" wire:target="createConversation" @disabled(count($members) === 0)>Start chat <x-filament::icon icon="heroicon-o-arrow-right" /></button></div>
                 </form>
             @elseif($selected)
                 <div class="vx-global-chat-history" wire:poll.visible.15s>
@@ -64,12 +64,14 @@
                 </div>
                 <form class="vx-global-chat-compose" wire:submit="send">
                     <label class="sr-only" for="quick-message-body">Message</label>
-                    <textarea id="quick-message-body" wire:model="body" maxlength="5000" rows="2" placeholder="Write a message…"></textarea>
+                    <textarea id="quick-message-body" aria-label="Message" wire:model="body" maxlength="5000" rows="2" placeholder="Write a message…"></textarea>
                     @error('body')<p role="alert">{{ $message }}</p>@enderror
                     <label class="vx-global-chat-attach" title="Attach files"><x-filament::icon icon="heroicon-o-paper-clip" /><input type="file" wire:model="attachments" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv" aria-label="Attach files"></label>
-                    <button type="submit" wire:loading.attr="disabled" wire:target="send" aria-label="Send message"><x-filament::icon icon="heroicon-o-paper-airplane" /></button>
+                    <button type="submit" wire:loading.attr="disabled" wire:target="send,attachments" aria-label="Send message"><x-filament::icon icon="heroicon-o-paper-airplane" /></button>
                 </form>
                 @if(count($attachments))<p class="vx-global-chat-note">{{ count($attachments) }} file(s) attached</p>@endif
+                @error('body')<p role="alert">{{ $message }}</p>@enderror
+                @error('uploads.*')<p role="alert">{{ $message }}</p>@enderror
                 @error('attachments.*')<p role="alert">{{ $message }}</p>@enderror
             @else
                 <div class="vx-global-chat-list" wire:poll.visible.30s>

@@ -25,6 +25,10 @@ class Communications extends Page
     public string $tab = 'messages';
     #[Locked] public ?int $conversationId = null;
     #[Locked] public ?int $announcementId = null;
+    #[Locked] public ?int $acknowledgmentAnnouncementId = null;
+    public string $acknowledgmentFilter = 'all';
+    public string $acknowledgmentSearch = '';
+    public int $acknowledgmentPage = 1;
     #[Locked] public string $clientKey = '';
     public string $body = '';
     public array $attachments = [];
@@ -113,6 +117,24 @@ class Communications extends Page
             'starts_at' => BusinessTime::local()->format('Y-m-d\TH:i'), 'ends_at' => BusinessTime::local()->addDay()->format('Y-m-d\TH:i')];
         $this->resetValidation();
     }
+    public function viewAcknowledgments(int $id): void
+    {
+        $this->actor();
+        TeamAnnouncement::findOrFail($id);
+        $this->acknowledgmentAnnouncementId = $id;
+        $this->acknowledgmentFilter = 'all';
+        $this->acknowledgmentSearch = '';
+        $this->acknowledgmentPage = 1;
+        $this->dispatch('open-modal', id: 'communication-acknowledgments');
+    }
+
+    public function closeAcknowledgments(): void
+    {
+        $this->actor();
+        $this->acknowledgmentAnnouncementId = null;
+        $this->dispatch('close-modal', id: 'communication-acknowledgments');
+    }
+
     public function newAnnouncement(): void
     {
         $this->resetAnnouncement();
@@ -192,7 +214,7 @@ class Communications extends Page
     public function archiveAnnouncement(int $id): void
     {
         app(TeamCommunications::class)->archive($this->actor(), $id);
-        Notification::make()->title('Preview stopped')->success()->send();
+        Notification::make()->title('Announcement stopped')->success()->send();
         $this->dispatch('announcement-preview-changed');
     }
     public function deleteAnnouncement(int $id): void
@@ -211,12 +233,13 @@ class Communications extends Page
     public function paginateSection(string $section, int $page): void
     {
         $this->actor();
-        if (in_array($section, ['threadPage', 'messagePage', 'announcementPage'], true)) $this->$section = max(1, $page);
+        if (in_array($section, ['threadPage', 'messagePage', 'announcementPage', 'acknowledgmentPage'], true)) $this->$section = max(1, $page);
     }
     public function updated(string $property): void
     {
         $this->actor();
         if (in_array($property, ['inboxSearch', 'inboxFilter'], true)) $this->threadPage = 1;
+        if (in_array($property, ['acknowledgmentSearch', 'acknowledgmentFilter'], true)) $this->acknowledgmentPage = 1;
         if ($property === 'messageSearch') $this->messagePage = 1;
         if (in_array($property, ['announcementSearch', 'announcementFilter'], true)) $this->announcementPage = 1;
     }
@@ -263,6 +286,9 @@ class Communications extends Page
 
         $announcements = null;
         $audienceCounts = collect();
+        $acknowledgmentCounts = collect();
+        $ackRecord = null;
+        $ackPeople = null;
         if ($showAnnouncements) {
             $announcementSearch = mb_substr(trim($this->announcementSearch), 0, 100);
             $announcements = TeamAnnouncement::where(fn ($query) => $query->where('is_preview', true)->orWhereNotNull('published_at'))
@@ -274,6 +300,23 @@ class Communications extends Page
                 ->when($this->announcementFilter === 'scheduled', fn ($q) => $q->where('status', 'published')->where('starts_at', '>', now())->where('ends_at', '>', now()))
                 ->when($this->announcementFilter === 'active', fn ($q) => $q->where('status', 'published')->where('starts_at', '<=', now())->where('ends_at', '>', now()))
                 ->latest('id')->paginate(10, ['*'], 'announcementPage', max(1, $this->announcementPage));
+            $acknowledgmentCounts = $announcements->getCollection()->mapWithKeys(fn ($a) => [
+                $a->id => $a->acknowledgments()->whereIn('user_id', $a->recipients()->select('users.id'))->count(),
+            ]);
+            if ($this->acknowledgmentAnnouncementId) {
+                $ackRecord = TeamAnnouncement::find($this->acknowledgmentAnnouncementId);
+                if ($ackRecord) {
+                    $ackIds = $ackRecord->acknowledgments()->select('user_id');
+                    $ackPeople = $ackRecord->recipients()
+                        ->select('users.id', 'users.name')
+                        ->selectSub($ackRecord->acknowledgments()->select('acknowledged_at')->whereColumn('user_id', 'users.id')->limit(1), 'acknowledged_at')
+                        ->when($this->acknowledgmentFilter === 'acknowledged', fn ($q) => $q->whereIn('users.id', $ackIds))
+                        ->when($this->acknowledgmentFilter === 'pending', fn ($q) => $q->whereNotIn('users.id', $ackIds))
+                        ->when(trim($this->acknowledgmentSearch) !== '', fn ($q) => $q->where('users.name', 'like', '%'.mb_substr(trim($this->acknowledgmentSearch), 0, 100).'%'))
+                        ->orderBy('users.name')->orderBy('users.id')
+                        ->paginate(20, ['*'], 'acknowledgmentPage', max(1, $this->acknowledgmentPage));
+                }
+            }
             $audienceCounts = $announcements->getCollection()
                 ->mapWithKeys(fn ($announcement) => [$announcement->id => $service->recipientCount($actor, $announcement)]);
         }
@@ -283,7 +326,7 @@ class Communications extends Page
         $people = collect();
         if ($needsPeople) {
             $search = mb_substr(trim($this->peopleSearch), 0, 100);
-            $people = TeamCommunications::previewRecipients(User::select('id', 'name'))
+            $people = ($showAnnouncements ? User::select('id', 'name') : TeamCommunications::previewRecipients(User::select('id', 'name')))
                 ->when($search !== '', fn ($q) => $q->where('name', 'like', '%'.addcslashes($search, '%_\\').'%'))
                 ->orderBy('name')->limit(60)->get();
             $chosenIds = array_slice(array_unique(array_merge($this->members, [$this->directMember], $this->announcement['user_ids'] ?? [])), 0, 500);
@@ -291,7 +334,7 @@ class Communications extends Page
             $people = $people->merge($chosenPeople)->unique('id')->sortBy('name');
         }
 
-        return compact('threads', 'selected', 'messages', 'announcements', 'audienceCounts', 'people', 'unreadTotal')
+        return compact('threads', 'selected', 'messages', 'announcements', 'audienceCounts', 'acknowledgmentCounts', 'ackRecord', 'ackPeople', 'people', 'unreadTotal')
             + ['roles' => $showAnnouncements ? Role::where('guard_name', 'web')->orderBy('name')->get(['id', 'name']) : collect()];
     }
 }

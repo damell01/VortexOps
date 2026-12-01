@@ -101,7 +101,7 @@ class QuickAddStock extends Page
         $this->product = $product;
         $this->lastAdd = null;
         $this->quantity = 1;
-        $this->unitCost = $product->average_cost ?? $product->unit_cost;
+        $this->unitCost = null;
         $this->productSearch = '';
         $this->productOptions = null;
 
@@ -203,6 +203,11 @@ class QuickAddStock extends Page
             return;
         }
 
+        if ($this->unitCost === null || ! is_finite($this->unitCost) || $this->unitCost < 0) {
+            Notification::make()->title('Receipt cost required')->body('Enter the actual purchase price per unit (0 for free stock).')->warning()->send();
+            return;
+        }
+
         try {
             $location = $this->locations->firstWhere('id', (int) $this->locationId)
                 ?? throw new \RuntimeException('That location is not available.');
@@ -270,7 +275,7 @@ class QuickAddStock extends Page
         if ($product) {
             $this->product = $product;
             $this->quantity = 1;
-            $this->unitCost = $product->average_cost ?? $product->unit_cost;
+            $this->unitCost = null;
         }
     }
 
@@ -280,6 +285,7 @@ class QuickAddStock extends Page
         $this->lastAdd = null;
         $this->product = null;
         $this->barcode = '';
+        $this->unitCost = null;
         $this->productSearch = '';
         $this->productOptions = null;
     }

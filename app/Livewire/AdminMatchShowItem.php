@@ -52,7 +52,7 @@ class AdminMatchShowItem extends Component
 
         $this->line->update([
             'inventory_item_id' => $item->id,
-            'unit_cost' => $this->line->unit_cost ?? $item->average_cost,
+            'unit_cost' => $this->line->unit_cost ?? $item->costBasis(),
             'inventory_location_id' => $locationId,
             'notes' => trim(implode("\n", array_filter([
                 $this->line->notes,

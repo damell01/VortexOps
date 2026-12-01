@@ -205,6 +205,13 @@ class Product extends Model
             return $average;
         }
 
+        // Zero is a real average when active, explicitly costed lots exist.
+        if ($this->average_cost !== null && $average === 0.0
+            && $this->lots()->where('status', InventoryLot::STATUS_ACTIVE)
+                ->where('remaining_quantity', '>', 0)->exists()) {
+            return 0.0;
+        }
+
         $unit = (float) ($this->unit_cost ?? 0);
 
         return $unit > 0 ? $unit : null;
@@ -403,8 +410,7 @@ class Product extends Model
 
     public function effectiveCost(): float
     {
-        $avg = (float) $this->average_cost;
-        return $avg > 0 ? $avg : (float) $this->unit_cost;
+        return (float) ($this->costBasis() ?? 0);
     }
 
     public function totalQuantity(): float

@@ -76,8 +76,8 @@
                     <input wire:model="data.quantity" type="number" step="0.01" min="0" inputmode="decimal" class="min-h-11 w-full rounded-lg border-gray-300 text-base dark:border-gray-600 dark:bg-gray-800 sm:text-sm" />
                 </label>
                 <label>
-                    <span class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-200 sm:text-sm">Unit cost <span class="font-normal text-gray-500">optional</span></span>
-                    <input wire:model="data.unit_cost" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00" class="min-h-11 w-full rounded-lg border-gray-300 text-base dark:border-gray-600 dark:bg-gray-800 sm:text-sm" />
+                    <span class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-200 sm:text-sm">Purchase cost per unit</span>
+                    <input wire:model="data.cost" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Enter 0 if free" class="min-h-11 w-full rounded-lg border-gray-300 text-base dark:border-gray-600 dark:bg-gray-800 sm:text-sm" />
                 </label>
                 <label>
                     <span class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-200 sm:text-sm">Vendor <span class="font-normal text-gray-500">optional</span></span>
@@ -86,12 +86,6 @@
             </div>
         </section>
 
-        <details class="rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 sm:rounded-2xl">
-            <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-gray-800 dark:text-gray-100 sm:px-5"><span>More cost details</span><x-heroicon-m-chevron-down class="h-4 w-4 text-gray-400" /></summary>
-            <div class="border-t border-gray-100 p-4 dark:border-gray-800 sm:p-5">
-                <label><span class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-200 sm:text-sm">Cost for this starting stock</span><input wire:model="data.cost" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Leave blank to use unit cost" class="min-h-11 w-full rounded-lg border-gray-300 text-base dark:border-gray-600 dark:bg-gray-800 sm:text-sm" /><p class="mt-1 text-[10px] text-gray-500 sm:text-xs">Only use this when the opening stock came in at a different cost from the normal unit cost.</p></label>
-            </div>
-        </details>
 
         <div class="hidden items-center justify-end gap-2 sm:flex">
             <button type="button" wire:click="resetQuickAdd" class="min-h-11 rounded-lg border border-gray-300 px-4 text-sm font-semibold text-gray-700 dark:border-gray-600 dark:text-gray-200">Clear</button>

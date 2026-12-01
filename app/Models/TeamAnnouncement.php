@@ -24,6 +24,11 @@ class TeamAnnouncement extends Model
                 ->whereIn('roles.id', $this->role_ids ?? [])->where('guard_name', 'web')));
     }
 
+    public function acknowledgmentToken(): string
+    {
+        return hash('sha256', json_encode($this->only(['id', 'title', 'body', 'tone', 'audience', 'role_ids', 'user_ids', 'show_banner']), JSON_THROW_ON_ERROR));
+    }
+
     public function phase(): string
     {
         if ($this->status === 'draft') return 'Draft';

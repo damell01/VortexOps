@@ -59,7 +59,7 @@
                         <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0">
                                 <div class="flex flex-wrap items-center gap-2">
-                                    <h3 class="truncate text-base font-bold text-gray-950 dark:text-white">{{ $show->title ?: 'Show #'.$show->id }}</h3>
+                                    <h3 class="break-words text-base font-bold text-gray-950 dark:text-white">{{ $show->title ?: 'Show #'.$show->id }}</h3>
                                     <span class="rounded-full px-2.5 py-1 text-[10px] font-bold ring-1 ring-inset sm:text-xs {{ $toneClass($card['tone']) }}">{{ $card['stage'] }}</span>
                                 </div>
                                 <div class="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-gray-500 dark:text-gray-400 sm:text-xs">
@@ -88,7 +88,7 @@
 
                         <div class="mt-4 rounded-xl bg-gray-50 px-3 py-2.5 dark:bg-gray-800">
                             <div class="text-[9px] font-semibold uppercase tracking-wide text-gray-500">Assigned fulfillment</div>
-                            <div class="mt-0.5 truncate text-xs font-semibold {{ $show->fulfillmentUsers->isEmpty() ? 'text-amber-700 dark:text-amber-300' : 'text-gray-800 dark:text-gray-200' }}">{{ $assigned }}</div>
+                            <div class="mt-0.5 break-words text-xs font-semibold {{ $show->fulfillmentUsers->isEmpty() ? 'text-amber-700 dark:text-amber-300' : 'text-gray-800 dark:text-gray-200' }}">{{ $assigned }}</div>
                         </div>
                     </div>
                     <div class="grid grid-cols-[auto_1fr] gap-2 border-t border-gray-100 bg-gray-50/60 p-3 dark:border-gray-800 dark:bg-gray-900 sm:p-4">

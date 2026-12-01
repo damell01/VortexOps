@@ -3,117 +3,112 @@
 namespace App\Console\Commands;
 
 use App\Models\InventoryLot;
+use App\Models\InventoryStock;
 use App\Models\Product;
-use App\Services\InventoryLotService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
-/**
- * Covers on-hand stock that predates (or fell outside) FIFO lot tracking.
- *
- * Only pallets received through the current receiving paths open a lot as
- * they go. Anything received before that wiring existed — or through a path
- * that still doesn't cost it — leaves a gap between what InventoryStock says
- * is on the shelf and what the product's lots actually cover. Left alone,
- * that gap understates average_cost (it's computed only from covered
- * quantity) and lets it run out mid-sale. This closes the gap once with a
- * synthetic lot per product, priced at whatever cost is already known.
- */
 class BackfillInventoryLots extends Command
 {
     protected $signature = 'inventory:backfill-lots
-        {--apply : Create the missing synthetic lots; without this, only previews them}';
+        {--sku= : Limit to one exact SKU}
+        {--cost= : Confirmed unit cost for uncovered stock (requires --sku)}
+        {--use-list-cost : Explicitly accept the independent list unit cost for uncovered stock}
+        {--apply : Apply the previewed corrections}';
 
-    protected $description = "Cover on-hand stock that predates FIFO lot tracking with a synthetic lot, priced at each item's current cost.";
+    protected $description = 'Reconcile current stock cost coverage and weighted averages without rewriting receipt history';
 
-    public function handle(InventoryLotService $lots): int
+    private function plan(Product $product): array
     {
-        $creatable = [];
-        $unknownCost = [];
+        $onHand = round((float) InventoryStock::withoutGlobalScope('streamerLocationOverride')
+            ->where('inventory_item_id', $product->id)->sum('quantity'), 2);
+        $lots = InventoryLot::where('product_id', $product->id)
+            ->where('status', InventoryLot::STATUS_ACTIVE)->where('remaining_quantity', '>', 0)
+            ->orderBy('id')->get();
+        $covered = round((float) $lots->sum('remaining_quantity'), 2);
+        $value = (float) $lots->sum(fn ($lot) => (float) $lot->remaining_quantity * (float) $lot->unit_cost);
+        $gap = round($onHand - $covered, 2);
+        $cost = null;
+        $source = 'Needs verified purchase cost';
+        if ($this->option('cost') !== null) {
+            $cost = (float) $this->option('cost');
+            $source = 'Operator-confirmed cost';
+        } elseif ($this->option('use-list-cost') && (float) $product->unit_cost > 0) {
+            $cost = (float) $product->unit_cost;
+            $source = 'Operator-authorized list cost estimate';
+        }
+        // Do not guess which historical receipts survived when coverage exceeds stock.
+        if ($gap < 0) $source = 'Excess lot coverage: review separately';
+        if ($gap === 0.0) $source = 'Fully covered';
+        $after = $onHand > 0 && ($gap === 0.0 || ($gap > 0 && $cost !== null))
+            ? round(($value + max(0, $gap) * ($cost ?? 0)) / $onHand, 4) : null;
 
-        Product::query()
-            ->select(['id', 'name', 'sku', 'unit_cost', 'average_cost'])
-            ->withSum('stock as on_hand', 'quantity')
-            ->withSum(['lots as covered' => fn ($q) => $q->where('status', InventoryLot::STATUS_ACTIVE)], 'remaining_quantity')
-            ->orderBy('id')
-            ->chunkById(200, function ($products) use (&$creatable, &$unknownCost) {
-                foreach ($products as $product) {
-                    $gap = round((float) ($product->on_hand ?? 0) - (float) ($product->covered ?? 0), 2);
+        return compact('onHand', 'covered', 'gap', 'cost', 'source', 'after');
+    }
 
-                    if ($gap <= 0) {
-                        continue;
-                    }
-
-                    $cost = (float) ($product->costBasis() ?? 0);
-                    $row  = ['id' => $product->id, 'name' => $product->name, 'sku' => $product->sku, 'gap' => $gap, 'cost' => $cost];
-
-                    if ($cost > 0) {
-                        $creatable[] = $row;
-                    } else {
-                        $unknownCost[] = $row;
-                    }
-                }
-            });
-
-        if (empty($creatable) && empty($unknownCost)) {
-            $this->info("Every product's on-hand stock is already covered by a lot. Nothing to do.");
-            return self::SUCCESS;
+    public function handle(): int
+    {
+        $sku = $this->option('sku');
+        $cost = $this->option('cost');
+        if ($cost !== null && (!$sku || !is_numeric($cost) || !is_finite((float) $cost) || (float) $cost < 0 || (float) $cost > 99999999)) {
+            $this->error('--cost requires an exact --sku and a valid non-negative unit cost.');
+            return self::FAILURE;
+        }
+        $query = Product::query()->when($sku, fn ($q) => $q->where('sku', $sku));
+        if ($sku && (clone $query)->count() !== 1) {
+            $this->error('SKU must identify exactly one product.');
+            return self::FAILURE;
         }
 
-        if (! empty($creatable)) {
-            $this->table(
-                ['Product', 'SKU', 'Uncovered qty', 'Backfill cost'],
-                array_map(fn ($r) => [$r['name'], $r['sku'] ?: '—', number_format($r['gap'], 2), '$' . number_format($r['cost'], 4)], $creatable),
-            );
-        }
-
-        if (! empty($unknownCost)) {
-            $this->newLine();
-            $this->warn('These have uncovered stock but no List Unit Cost or average to price it with — no lot can be created for them until one is set:');
-            $this->table(
-                ['Product', 'SKU', 'Uncovered qty'],
-                array_map(fn ($r) => [$r['name'], $r['sku'] ?: '—', number_format($r['gap'], 2)], $unknownCost),
-            );
-        }
-
-        if (empty($creatable)) {
-            return self::SUCCESS;
-        }
-
-        if (! $this->option('apply')) {
-            $this->newLine();
-            $this->info('DRY RUN ONLY — no lots were created. Add --apply to create them.');
-            return self::SUCCESS;
-        }
-
-        if (! $this->confirm(count($creatable) . ' synthetic lot(s) will be created for stock received before lot tracking covered it. Continue?', false)) {
-            $this->info('No changes made.');
-            return self::SUCCESS;
-        }
-
-        foreach ($creatable as $row) {
-            $product = Product::find($row['id']);
-            if (! $product) {
-                continue;
+        $rows = [];
+        $query->orderBy('id')->chunkById(200, function ($products) use (&$rows, $sku) {
+            foreach ($products as $product) {
+                $p = $this->plan($product);
+                if (!$sku && $p['onHand'] <= 0) continue;
+                if (!$sku && $p['gap'] === 0.0 && $p['after'] !== null && abs((float) $product->average_cost - $p['after']) < 0.00005) continue;
+                $rows[] = ['id' => $product->id, 'sku' => $product->sku, 'name' => $product->name,
+                    'before' => $product->average_cost, 'list' => $product->unit_cost] + $p;
             }
-
-            InventoryLot::create([
-                'product_id'         => $product->id,
-                'quantity'           => $row['gap'],
-                'unit_cost'          => $row['cost'],
-                'remaining_quantity' => $row['gap'],
-                'source'             => InventoryLot::SOURCE_SYNTHETIC,
-                'status'             => InventoryLot::STATUS_ACTIVE,
-                // Dated far in the past so FIFO consumes this before any lot
-                // opened going forward — it stands in for stock nobody can
-                // say exactly when it arrived.
-                'received_at'        => now()->subYears(10),
-            ]);
-
-            $lots->recompute($product);
+        });
+        $money = fn ($v) => $v === null ? '—' : '$'.number_format((float) $v, 4);
+        $this->table(['SKU', 'Product', 'On hand', 'Costed', 'Gap', 'List cost', 'Avg now', 'Gap cost', 'Avg after', 'Basis'],
+            array_map(fn ($r) => [$r['sku'], $r['name'], $r['onHand'], $r['covered'], $r['gap'], $money($r['list']), $money($r['before']), $money($r['cost']), $money($r['after']), $r['source']], $rows));
+        if (!$this->option('apply')) {
+            $this->info('DRY RUN — no database changes. Unresolved rows are never automatically priced using the current average.');
+            return self::SUCCESS;
         }
-
-        $this->info(count($creatable) . ' synthetic lot(s) created.');
-
+        $ready = array_filter($rows, fn ($r) => $r['after'] !== null && $r['onHand'] > 0);
+        if (!$ready) {
+            $this->warn('No safe corrections available. Supply a confirmed cost for an exact SKU or explicitly authorize list-cost estimates.');
+            return self::SUCCESS;
+        }
+        if (!$this->confirm(count($ready).' product(s) will be reconciled. Continue?', false)) return self::SUCCESS;
+        $fixed = 0;
+        foreach ($ready as $row) {
+            $changed = DB::transaction(function () use ($row) {
+                // Match the intake lock order: stock first, then cost lots and product.
+                InventoryStock::withoutGlobalScope('streamerLocationOverride')->where('inventory_item_id', $row['id'])->orderBy('id')->lockForUpdate()->get();
+                InventoryLot::where('product_id', $row['id'])->orderBy('id')->lockForUpdate()->get();
+                $product = Product::lockForUpdate()->findOrFail($row['id']);
+                $p = $this->plan($product);
+                foreach (['onHand', 'covered', 'gap', 'cost', 'after'] as $key) {
+                    if ($p[$key] !== $row[$key]) return false;
+                }
+                if ($p['after'] === null || $p['onHand'] <= 0) return false;
+                if ($p['gap'] > 0) {
+                    InventoryLot::create([
+                        'product_id' => $product->id, 'quantity' => $p['gap'], 'remaining_quantity' => $p['gap'],
+                        'unit_cost' => $p['cost'], 'source' => InventoryLot::SOURCE_SYNTHETIC,
+                        'status' => InventoryLot::STATUS_ACTIVE, 'received_at' => now(),
+                    ]);
+                }
+                $product->forceFill(['average_cost' => $p['after']])->save();
+                return true;
+            });
+            if ($changed) $fixed++;
+            else $this->warn('Skipped '.$row['sku'].' because stock or costs changed since preview.');
+        }
+        $this->info("Reconciled {$fixed} product(s); no physical stock quantities or historical receipts changed.");
         return self::SUCCESS;
     }
 }

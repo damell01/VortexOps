@@ -7,7 +7,7 @@
             'Category' => $category ?: 'Uncategorized',
         ],
         'Pricing & stock' => [
-            'Unit cost' => '$' . number_format((float) ($unitCost ?? 0), 2),
+            'Opening stock cost' => $unitCost === null || $unitCost === '' ? 'Not entered' : '$' . number_format((float) $unitCost, 2),
             'Opening stock' => number_format((float) ($quantity ?? 0)) . ' units',
             'Reorder level' => filled($reorder) ? number_format((float) $reorder) . ' units' : 'Not set',
         ],

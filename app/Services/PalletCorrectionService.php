@@ -103,27 +103,8 @@ class PalletCorrectionService
                 return $line->fresh();
             }
 
-            // No lot exists for this line — data received before lot
-            // tracking shipped, or before a backfill has covered it. Fall
-            // back to backing the old figure out of the item's lifetime
-            // average, the best available approximation without one.
-            $units = $line->cases()->where('status', '!=', 'expected')->count()
-                * (float) $line->quantity_per_case;
-
-            if ($units <= 0) {
-                return $line->fresh();
-            }
-
-            $fresh   = Product::lockForUpdate()->findOrFail($item->id);
-            $total   = (float) $fresh->total_units_received;
-            $average = (float) $fresh->average_cost;
-
-            $value = ($total * $average) - ($units * $old) + ($units * $unitCost);
-
-            $fresh->update([
-                'average_cost' => $total > 0 ? round(max(0, $value / $total), 4) : $unitCost,
-                'unit_cost'    => $unitCost,
-            ]);
+            // The line has no lot tying its cost to any units still on hand.
+            // Keep the correction on the receipt without changing the stock valuation.
 
             return $line->fresh();
         });

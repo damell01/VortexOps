@@ -30,7 +30,7 @@ class ImportInventorySheet extends Page
     public ?string $fileName = null;
     public array $sheets = [];
     public ?string $sheet = null;
-    public bool $overwrite = false;
+    public bool $overwrite = true;
     public array $rows = [];
     public array $summary = [];
     public string $filter = 'all';
@@ -174,7 +174,7 @@ class ImportInventorySheet extends Page
         // catalogue under a slightly different name, and the earlier of two
         // rows for the same product, starts as "don't import".
         if (! $this->defaultsApplied) {
-            foreach ($importer->plan($sourceRows, $this->overwrite)['rows'] as $planned) {
+            foreach ($importer->plan($sourceRows, overwritePrices: $this->overwrite)['rows'] as $planned) {
                 if ($planned['similar'] !== [] && ! isset($this->decisions[$planned['line']])) {
                     $this->decisions[$planned['line']] = 'skip';
                 }
@@ -188,7 +188,7 @@ class ImportInventorySheet extends Page
             $this->openOnDecisions = true;
         }
 
-        $plan = $importer->plan($this->prepared($sourceRows), $this->overwrite);
+        $plan = $importer->plan($this->prepared($sourceRows), overwritePrices: $this->overwrite);
         $plannedByLine = collect($plan['rows'])->keyBy('line');
         $sheetCopies = collect($sourceRows)->groupBy(fn ($r) => \Illuminate\Support\Str::lower(trim($r['sku'] ?: $r['name'])))
             ->filter(fn ($g) => $g->count() > 1)->flatten(1)->pluck('line')->all();
@@ -422,7 +422,7 @@ class ImportInventorySheet extends Page
             return;
         }
 
-        $this->result = $importer->apply($rows, $this->overwrite);
+        $this->result = $importer->apply($rows, overwritePrices: $this->overwrite);
         Notification::make()->title('Import finished')->body(sprintf(
             '%d created, %d updated, %d already matched.',
             $this->result['created'], $this->result['updated'], $this->result['unchanged'],

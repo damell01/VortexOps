@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\InventoryCase;
 use App\Models\InventoryLocation;
-use App\Models\InventoryLot;
 use App\Models\Product;
 use App\Models\InventoryMovement;
 use App\Models\InventoryStock;
@@ -229,37 +228,13 @@ class ReceivingService
         return ['received_cases' => $received, 'outstanding_cases' => $outstanding];
     }
 
-    /**
-     * The weighted average an item would carry after taking this much in.
-     *
-     * Mirrors InventoryLotService::open() rather than calling it, because the
-     * whole point here is to show the number without writing it: what's
-     * currently on hand (active lots), plus this hypothetical receipt.
-     */
     private function projectAverageCost(?Product $item, float $incomingQty, float $incomingUnitCost): ?float
     {
         if (! $item || $incomingQty <= 0 || $incomingUnitCost <= 0) {
             return null;
         }
 
-        $totals = InventoryLot::where('product_id', $item->id)
-            ->where('status', InventoryLot::STATUS_ACTIVE)
-            ->where('remaining_quantity', '>', 0)
-            ->selectRaw('SUM(remaining_quantity * unit_cost) as val, SUM(remaining_quantity) as qty')
-            ->first();
-
-        $existingQty = (float) ($totals->qty ?? 0);
-        $existingVal = (float) ($totals->val ?? 0);
-        $totalQty    = $existingQty + $incomingQty;
-
-        if ($totalQty <= 0) {
-            return null;
-        }
-
-        return round(
-            ($existingVal + ($incomingQty * $incomingUnitCost)) / $totalQty,
-            4,
-        );
+        return app(InventoryLotService::class)->projectReceiptCost($item, $incomingQty, $incomingUnitCost);
     }
 
     /**
@@ -844,7 +819,7 @@ class ReceivingService
         DB::table('products')->where('id', $item->id)->increment('total_units_received', $qty);
         $item->total_units_received = (float) $item->total_units_received + $qty;
 
-        app(InventoryLotService::class)->open($item, $qty, $unitCost, [
+        app(InventoryLotService::class)->openReceipt($item, $qty, $unitCost, [
             'pallet_line_id' => $line->id,
             'received_by'    => Auth::id(),
         ]);

@@ -103,7 +103,7 @@ class InventoryService
 
             if (in_array($movementType, self::COSTED_INTAKE, true) && $unitCost !== null && $unitCost > 0) {
                 DB::table('products')->where('id', $item->id)->increment('total_units_received', $quantity);
-                app(InventoryLotService::class)->open($item, $quantity, $unitCost, $receivedAt ? ['received_at' => $receivedAt] : []);
+                app(InventoryLotService::class)->openReceipt($item, $quantity, $unitCost, $receivedAt ? ['received_at' => $receivedAt] : []);
             }
 
             $this->notifyIfLowStock($item);

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\InventoryLot;
+use App\Models\InventoryStock;
 use App\Models\PalletLine;
 use App\Models\Product;
 
@@ -54,6 +55,52 @@ class InventoryLotService
     }
 
     /**
+     * Record a receipt after its stock has been credited in the same transaction.
+     * Reconcile older lots first so the new receipt cannot absorb old shrinkage.
+     */
+    public function openReceipt(Product $item, float $qty, float $unitCost, array $attributes = []): ?InventoryLot
+    {
+        $previousOnHand = max(0, $this->onHand($item) - $qty);
+        $covered = (float) $this->remainingLots($item)->sum('remaining_quantity');
+        $this->consume($item, round($covered - $previousOnHand, 4));
+
+        return $this->open($item, $qty, $unitCost, $attributes);
+    }
+
+    public function projectReceiptCost(Product $item, float $qty, float $unitCost): float
+    {
+        $onHand = $this->onHand($item);
+        $value = $qty * $unitCost;
+
+        // Keep the newest stock after accounting for any excess older lots.
+        foreach ($this->remainingLots($item)->orderByDesc('received_at')->orderByDesc('id')->get() as $lot) {
+            if ($onHand <= 0) {
+                break;
+            }
+
+            $kept = min($onHand, (float) $lot->remaining_quantity);
+            $onHand -= $kept;
+            $qty += $kept;
+            $value += $kept * (float) $lot->unit_cost;
+        }
+
+        return round($value / $qty, 4);
+    }
+
+    private function onHand(Product $item): float
+    {
+        return max(0, (float) InventoryStock::withoutGlobalScope('streamerLocationOverride')
+            ->where('inventory_item_id', $item->id)->sum('quantity'));
+    }
+
+    private function remainingLots(Product $item): \Illuminate\Database\Eloquent\Builder
+    {
+        return InventoryLot::where('product_id', $item->id)
+            ->where('status', InventoryLot::STATUS_ACTIVE)
+            ->where('remaining_quantity', '>', 0);
+    }
+
+    /**
      * Deplete the oldest active lots first for stock that has genuinely
      * left — a sale, a giveaway, damage, a physical-count shrinkage.
      *
@@ -74,10 +121,8 @@ class InventoryLotService
         // so concurrent depletions (a show sale and a physical count landing at
         // the same instant) can't both read the same remaining_quantity and
         // over-consume the lot between them.
-        $lots = InventoryLot::where('product_id', $item->id)
-            ->where('status', InventoryLot::STATUS_ACTIVE)
-            ->where('remaining_quantity', '>', 0)
-            ->orderBy('received_at')
+        $lots = $this->remainingLots($item)
+            ->orderBy('received_at')->orderBy('id')
             ->lockForUpdate()
             ->get();
 
@@ -102,9 +147,7 @@ class InventoryLotService
      */
     public function recompute(Product $item): void
     {
-        $totals = InventoryLot::where('product_id', $item->id)
-            ->where('status', InventoryLot::STATUS_ACTIVE)
-            ->where('remaining_quantity', '>', 0)
+        $totals = $this->remainingLots($item)
             ->selectRaw('SUM(remaining_quantity * unit_cost) as val, SUM(remaining_quantity) as qty')
             ->first();
 

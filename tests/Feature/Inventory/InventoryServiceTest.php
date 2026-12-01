@@ -79,6 +79,26 @@ class InventoryServiceTest extends TestCase
         $this->assertEquals(200, (float) $this->item->total_units_received);
     }
 
+    public function test_restock_after_legacy_stockout_uses_only_the_new_receipt_cost(): void
+    {
+        InventoryStock::where('inventory_item_id', $this->item->id)->update(['quantity' => 0]);
+
+        $this->service->addStock($this->item, $this->location, 20, 'opening', null, 9.00);
+
+        $this->assertEquals(9.00, (float) $this->item->fresh()->average_cost);
+        $this->assertEquals(20.00, (float) InventoryLot::where('product_id', $this->item->id)->sum('remaining_quantity'));
+    }
+
+    public function test_restock_weights_only_the_units_still_on_hand(): void
+    {
+        InventoryStock::where('inventory_item_id', $this->item->id)->update(['quantity' => 20]);
+
+        $this->service->addStock($this->item, $this->location, 60, 'opening', null, 9.00);
+
+        $this->assertEquals(8.00, (float) $this->item->fresh()->average_cost);
+        $this->assertEquals(80.00, (float) InventoryLot::where('product_id', $this->item->id)->sum('remaining_quantity'));
+    }
+
     public function test_add_stock_with_zero_unit_cost_does_not_update_average_cost(): void
     {
         $this->service->addStock($this->item, $this->location, 20, 'opening', null, 0.0);

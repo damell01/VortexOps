@@ -226,13 +226,15 @@ class ImportInventorySheetPageTest extends TestCase
         $this->assertSame([], $page->get('rows'));
     }
 
-    public function test_prices_already_set_are_left_alone_unless_overwrite_is_ticked(): void
+    public function test_existing_prices_are_replaced_by_default_with_an_opt_out(): void
     {
         Product::create([
             'name'       => '2026 Topps Chrome Hobby Box',
             'sku'        => 'TCH-2026',
             'unit_cost'  => 150.00,
             'sale_price' => 200.00,
+            'average_cost' => 133.00,
+            'sold_as' => 'Auction',
             'is_active'  => true,
         ]);
 
@@ -241,13 +243,22 @@ class ImportInventorySheetPageTest extends TestCase
         $page = $this->page()->set('upload', $file);
 
         $fields = array_column($page->get('rows')[0]['changes'], 'field');
-        $this->assertNotContains('Unit cost', $fields);
-
-        $page->set('overwrite', true);
-
-        $fields = array_column($page->get('rows')[0]['changes'], 'field');
         $this->assertContains('Unit cost', $fields);
-        $this->assertSame('150.00', $page->get('rows')[0]['changes'][array_search('Unit cost', $fields, true)]['from']);
+        $this->assertContains('Sale target', $fields);
+
+        $page->set('overwrite', false);
+        $fields = array_column($page->get('rows')[0]['changes'], 'field');
+        $this->assertNotContains('Unit cost', $fields);
+        $this->assertNotContains('Sale target', $fields);
+
+        $page->set('overwrite', true)->call('import');
+        $this->assertDatabaseHas('products', [
+            'sku' => 'TCH-2026',
+            'unit_cost' => 189.99,
+            'sale_price' => 249.99,
+            'average_cost' => 133.00,
+            'sold_as' => 'Auction',
+        ]);
     }
 
     public function test_it_is_not_open_to_everyone(): void

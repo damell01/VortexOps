@@ -88,7 +88,7 @@
 
                 <!-- Action Buttons -->
                 <div class="flex gap-2 pt-4 border-t border-gray-200 dark:border-gray-700 flex-wrap">
-                    <button wire:click="clearFilters" class="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition">
+                    <button type="button" wire:click="clearFilters" wire:loading.attr="disabled" wire:target="clearFilters,loadFilter,deleteFilter" class="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition">
                         <x-heroicon-o-x-mark class="h-4 w-4 inline mr-1" />
                         Clear Filters
                     </button>
@@ -123,6 +123,7 @@
             </div>
         </div>
 
+        <div role="status" class="text-sm text-gray-500" wire:loading wire:target="searchQuery,categoryFilter,vendorFilter,lowStockOnly,noStockOnly,activeOnly,sortBy,sortDirection,clearFilters,loadFilter">Updating inventory results…</div>
         <!-- Saved Filters -->
         @if(count($savedFilters) > 0)
         <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4">
@@ -130,10 +131,10 @@
             <div class="flex gap-2 flex-wrap">
                 @foreach($savedFilters as $filter)
                 <div class="inline-flex items-center gap-2 px-3 py-1 bg-primary-100 dark:bg-primary-900/30 text-primary-800 dark:text-primary-300 rounded-full text-sm">
-                    <button wire:click="loadFilter(@js($filter))" class="hover:underline font-medium">
+                    <button type="button" wire:click="loadFilter(@js($filter))" wire:loading.attr="disabled" wire:target="loadFilter,deleteFilter,clearFilters" class="hover:underline font-medium">
                         {{ $filter }}
                     </button>
-                    <button aria-label="Remove filter" wire:click="deleteFilter(@js($filter))" class="hover:text-primary-600 dark:hover:text-primary-200">
+                    <button type="button" aria-label="Remove saved filter {{ $filter }}" wire:click="deleteFilter(@js($filter))" wire:confirm="Remove this saved filter? Your inventory will not change." wire:loading.attr="disabled" wire:target="loadFilter,deleteFilter,clearFilters" class="hover:text-primary-600 dark:hover:text-primary-200">
                         <x-heroicon-o-x-mark class="h-4 w-4" />
                     </button>
                 </div>

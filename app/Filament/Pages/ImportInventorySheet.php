@@ -190,10 +190,10 @@ class ImportInventorySheet extends Page
 
         $plan = $importer->plan($this->prepared($sourceRows), overwritePrices: $this->overwrite);
         $plannedByLine = collect($plan['rows'])->keyBy('line');
-        $sheetCopies = collect($sourceRows)->groupBy(fn ($r) => \Illuminate\Support\Str::lower(trim($r['sku'] ?: $r['name'])))
-            ->filter(fn ($g) => $g->count() > 1)->flatten(1)->pluck('line')->all();
+        $sheetGroups = collect($sourceRows)->groupBy(fn ($r) => \Illuminate\Support\Str::lower(trim($r['sku'] ?: $r['name'])));
+        $sheetCopies = $sheetGroups->filter(fn ($g) => $g->count() > 1)->flatten(1)->pluck('line')->all();
 
-        $this->rows = collect($sourceRows)->map(function (array $source) use ($plannedByLine, $importer, $sheetCopies, $sourceRows): array {
+        $this->rows = collect($sourceRows)->map(function (array $source) use ($plannedByLine, $importer, $sheetCopies, $sheetGroups): array {
             $decision = $this->decisions[$source['line']] ?? 'import';
             $planned = $plannedByLine->get($source['line']) ?? [
                 'line' => $source['line'], 'name' => $source['name'], 'sku' => $source['sku'],
@@ -203,8 +203,8 @@ class ImportInventorySheet extends Page
             if ($decision === 'skip') {
                 $planned['action'] = 'skip';
             }
-            $others = collect($sourceRows)->filter(fn ($r) => $r['line'] !== $source['line']
-                && \Illuminate\Support\Str::lower(trim($r['sku'] ?: $r['name'])) === \Illuminate\Support\Str::lower(trim($source['sku'] ?: $source['name'])))->pluck('line');
+            $key = \Illuminate\Support\Str::lower(trim($source['sku'] ?: $source['name']));
+            $others = $sheetGroups->get($key, collect())->reject(fn ($r) => $r['line'] === $source['line'])->pluck('line');
             if ($others->isNotEmpty() && ! collect($planned['warnings'])->contains(fn ($w) => str_contains($w, 'as well'))) {
                 $planned['warnings'][] = 'The same product appears on line '.$others->join(', ').' as well — import only one of them.';
             }

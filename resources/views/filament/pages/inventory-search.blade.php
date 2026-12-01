@@ -7,8 +7,8 @@
             <div class="space-y-4">
                 <!-- Main search input -->
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Search</label>
-                    <input wire:model.live.debounce.500ms="searchQuery" type="text" placeholder="Search by name, SKU, barcode, or UPC..."
+                    <label for="vx-search-searchQuery" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Search</label>
+                    <input id="vx-search-searchQuery" wire:model.live.debounce.500ms="searchQuery" type="text" placeholder="Search by name, SKU, barcode, or UPC..."
                         class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:ring-2 focus:ring-primary-500 focus:border-transparent" />
                 </div>
 
@@ -16,8 +16,8 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     <!-- Category Filter -->
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Category</label>
-                        <select wire:model.live="categoryFilter"
+                        <label for="vx-search-categoryFilter" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Category</label>
+                        <select id="vx-search-categoryFilter" wire:model.live="categoryFilter"
                             class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent">
                             <option value="">All Categories</option>
                             @foreach(\App\Models\InventoryItem::distinct()->pluck('category')->filter() as $cat)
@@ -28,8 +28,8 @@
 
                     <!-- Vendor Filter -->
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Vendor</label>
-                        <select wire:model.live="vendorFilter"
+                        <label for="vx-search-vendorFilter" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Vendor</label>
+                        <select id="vx-search-vendorFilter" wire:model.live="vendorFilter"
                             class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent">
                             <option value="">All Vendors</option>
                             @foreach(\App\Models\Vendor::orderBy('name')->pluck('name') as $vendor)
@@ -65,8 +65,8 @@
                 <!-- Sort Options -->
                 <div class="grid grid-cols-2 gap-4 pt-4 border-t border-gray-200 dark:border-gray-700">
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Sort By</label>
-                        <select wire:model.live="sortBy"
+                        <label for="vx-search-sortBy" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Sort By</label>
+                        <select id="vx-search-sortBy" wire:model.live="sortBy"
                             class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent">
                             <option value="name">Name</option>
                             <option value="sku">SKU</option>
@@ -77,8 +77,8 @@
                     </div>
 
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Order</label>
-                        <select wire:model.live="sortDirection"
+                        <label for="vx-search-sortDirection" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Order</label>
+                        <select id="vx-search-sortDirection" wire:model.live="sortDirection"
                             class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent">
                             <option value="asc">Ascending</option>
                             <option value="desc">Descending</option>
@@ -129,10 +129,10 @@
             <div class="flex gap-2 flex-wrap">
                 @foreach($savedFilters as $filter)
                 <div class="inline-flex items-center gap-2 px-3 py-1 bg-primary-100 dark:bg-primary-900/30 text-primary-800 dark:text-primary-300 rounded-full text-sm">
-                    <button wire:click="loadFilter('{{ $filter }}')" class="hover:underline font-medium">
+                    <button wire:click="loadFilter(@js($filter))" class="hover:underline font-medium">
                         {{ $filter }}
                     </button>
-                    <button aria-label="Remove filter" wire:click="deleteFilter('{{ $filter }}')" class="hover:text-primary-600 dark:hover:text-primary-200">
+                    <button aria-label="Remove filter" wire:click="deleteFilter(@js($filter))" class="hover:text-primary-600 dark:hover:text-primary-200">
                         <x-heroicon-o-x-mark class="h-4 w-4" />
                     </button>
                 </div>
@@ -153,9 +153,10 @@
             <div class="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                 <x-heroicon-o-magnifying-glass class="h-12 w-12 mx-auto mb-3 opacity-50" />
                 <p>No inventory items found matching your search criteria.</p>
+                <button type="button" wire:click="clearFilters" wire:loading.attr="disabled" wire:target="clearFilters" class="mt-3 min-h-10 rounded-lg border border-gray-300 px-4 py-2 font-semibold dark:border-gray-600">Clear filters</button>
             </div>
             @else
-            <div class="overflow-x-auto">
+            <div class="overflow-x-auto vx-table-scroll" role="region" aria-label="Inventory search results" tabindex="0">
                 <table class="w-full text-sm">
                     <thead class="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-600">
                         <tr>
@@ -163,15 +164,15 @@
                             <th class="px-6 py-3 text-left text-gray-600 dark:text-gray-300 font-medium">SKU / Barcode</th>
                             <th class="px-6 py-3 text-center text-gray-600 dark:text-gray-300 font-medium">Stock</th>
                             <th class="px-6 py-3 text-left text-gray-600 dark:text-gray-300 font-medium">Category</th>
-                            <th class="px-6 py-3 text-right text-gray-600 dark:text-gray-300 font-medium">Item Cost</th>
-                            <th class="px-6 py-3 text-right text-gray-600 dark:text-gray-300 font-medium">Sell Price</th>
+                            <th class="px-6 py-3 text-right text-gray-600 dark:text-gray-300 font-medium">Current Avg Cost</th>
+                            <th class="px-6 py-3 text-right text-gray-600 dark:text-gray-300 font-medium">Target Selling Price</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
                         @foreach($this->results as $item)
                         <tr wire:key="result-{{ $item->id }}" class="hover:bg-gray-50 dark:hover:bg-gray-800 transition">
                             <td class="px-6 py-3">
-                                <a href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('view', ['record' => $item]) }}" class="text-primary-600 hover:underline font-medium">
+                                <a href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('view', ['record' => $item]) }}" class="text-primary-600 underline underline-offset-2 hover:text-primary-700 font-medium dark:text-primary-400">
                                     {{ $item->name }}
                                 </a>
                                 @if(!$item->is_active)
@@ -196,8 +197,8 @@
             </div>
             @if($this->totalResults > count($this->results))
             <div class="border-t border-gray-200 px-6 py-3 text-center dark:border-gray-700">
-                <button type="button" wire:click="showMore" wire:loading.attr="disabled" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700">
-                    Show {{ min($this::PAGE, $this->totalResults - count($this->results)) }} more
+                <button type="button" wire:click="showMore" wire:loading.attr="disabled" wire:target="showMore" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700">
+                    <span wire:loading.remove wire:target="showMore">Show {{ min($this::PAGE, $this->totalResults - count($this->results)) }} more</span><span wire:loading wire:target="showMore">Loading…</span>
                 </button>
             </div>
             @endif

@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\DB;
  * written off before lot tracking existed, or through a path that didn't use
  * up a lot. Those leftover "remaining" units keep a sold-out wave in the
  * average forever (first wave $100, all sold; second wave $50 on hand — the
- * average should read $50, not $75). This uses up the excess from the oldest
- * lots first, the same FIFO order a sale uses, then recomputes the average
+ * average should read $50, not $75). This allocates excess proportionally across remaining
+ * lots, the same weighted-average method a sale uses, then recomputes the average
  * from the lots that are left.
  *
  * The opposite gap (stock no lot covers) is inventory:backfill-lots.
@@ -26,7 +26,7 @@ class SyncInventoryLots extends Command
     protected $signature = 'inventory:sync-lots
         {--apply : Use up the excess and recompute; without this, only previews}';
 
-    protected $description = 'Average cost = average of what is on hand: use up lot quantity that is no longer on the shelves (oldest first) and recompute.';
+    protected $description = 'Average cost = average of what is on hand: use up lot quantity that is no longer on the shelves (proportionally) and recompute.';
 
     public function handle(InventoryLotService $lots): int
     {
@@ -74,16 +74,21 @@ class SyncInventoryLots extends Command
         return $rows;
     }
 
-    /** The average of the lots left once the oldest $excess units are gone (null: nothing left, the last value is kept). */
+    /** The average of the lots left after proportional depletion of $excess units (null: nothing left, the last value is kept). */
     private static function averageAfter(int $productId, float $excess): ?float
     {
-        $val = 0.0; $qty = 0.0;
-        foreach (InventoryLot::where('product_id', $productId)->where('status', InventoryLot::STATUS_ACTIVE)->where('remaining_quantity', '>', 0)
-            ->orderBy('received_at')->orderBy('id')->get(['remaining_quantity', 'unit_cost']) as $lot) {
-            $left = (float) $lot->remaining_quantity;
-            $take = min($left, $excess);
-            $excess -= $take;
-            $left -= $take;
+        $lots = InventoryLot::where('product_id', $productId)->where('status', InventoryLot::STATUS_ACTIVE)->where('remaining_quantity', '>', 0)
+            ->orderBy('received_at')->orderBy('id')->get(['remaining_quantity', 'unit_cost']);
+        $total = (int) round((float) $lots->sum('remaining_quantity') * 100);
+        if ($total <= 0) return null;
+        $take = min($total, (int) round($excess * 100));
+        $cumulative = 0; $allocated = 0; $val = 0.0; $qty = 0.0;
+        foreach ($lots as $lot) {
+            $units = (int) round((float) $lot->remaining_quantity * 100);
+            $cumulative += $units;
+            $target = (int) round($take * $cumulative / $total);
+            $left = ($units - ($target - $allocated)) / 100;
+            $allocated = $target;
             $val += $left * (float) $lot->unit_cost;
             $qty += $left;
         }

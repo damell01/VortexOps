@@ -100,30 +100,100 @@
             <x-filament::button type="submit" icon="heroicon-o-paper-airplane" wire:loading.attr="disabled" wire:target="startChat">Create preview</x-filament::button>
         </form>
     </x-filament::modal>
-    <x-filament::modal id="communication-announcement" width="6xl" sticky-header sticky-footer>
-        <x-slot name="heading">{{ $announcementId ? 'Edit announcement' : 'Create announcement' }}</x-slot><x-slot name="description">Choose who sees it and when.</x-slot>
-        <form wire:submit="saveAnnouncement" class="vxc vxc-form vxc-announcement-editor" x-data="{ draft: $wire.entangle('announcement') }">
-            <div class="vxc-editor-main"><div class="vxc-editor-intro"><x-filament::icon icon="heroicon-o-megaphone" /><div><h3>Announcement details</h3><p>Write an update, choose recipients, and preview before publishing.</p></div></div>
+    <x-filament::modal id="communication-announcement" width="3xl" teleport="body" :autofocus="false">
+        <x-slot name="heading">{{ $announcementId ? 'Edit announcement' : 'Create announcement' }}</x-slot>
+
+        <form class="vxc vxc-form vxc-announcement-wizard" novalidate
+            x-data="{
+                draft: $wire.entangle('announcement'),
+                step: 1,
+                error: '',
+                goTo(step) {
+                    this.step = step;
+                    this.error = '';
+                    this.$nextTick(() => {
+                        this.$refs.body.scrollTop = 0;
+                        this.$refs['heading' + step].focus({ preventScroll: true });
+                    });
+                },
+                advance() {
+                    if (this.step === 1 && (!this.draft.title.trim() || !this.draft.body.trim())) {
+                        this.error = 'Enter a title and message to continue.';
+                        return;
+                    }
+                    if (this.step === 2) {
+                        const ids = this.draft.audience === 'roles' ? this.draft.role_ids : this.draft.user_ids;
+                        if (this.draft.audience !== 'all' && !ids.length) {
+                            this.error = 'Choose at least one role or person.';
+                            return;
+                        }
+                        if (!this.draft.starts_at || !this.draft.ends_at || this.draft.ends_at <= this.draft.starts_at) {
+                            this.error = 'Choose a start time and a later end time.';
+                            return;
+                        }
+                    }
+                    this.goTo(this.step + 1);
+                }
+            }"
+            x-on:open-modal.window="if ($event.detail.id === 'communication-announcement') { step = 1; error = ''; $refs.body.scrollTop = 0 }"
+            x-on:submit.prevent="step === 3 ? $wire.saveAnnouncement() : advance()">
+            <ol class="vxc-wizard-steps" aria-label="Announcement steps">
+                @foreach (['Write', 'Audience & delivery', 'Review'] as $label)
+                    <li :aria-current="step === {{ $loop->iteration }} ? 'step' : null">
+                        <span aria-hidden="true">{{ $loop->iteration }}</span>{{ $label }}
+                    </li>
+                @endforeach
+            </ol>
+
+            <div class="vxc-wizard-body" x-ref="body">
+                <section class="vxc-editor-main" x-show="step === 1" aria-labelledby="announcement-write">
+                    <h3 id="announcement-write" x-ref="heading1" tabindex="-1">Write the announcement</h3>
                 <label>Title<input x-model="draft.title" maxlength="160" required placeholder="Announcement title"></label>
                 <label>Message<textarea x-model="draft.body" rows="5" maxlength="10000" required placeholder="What should your team know?"></textarea></label>
+                <fieldset><legend>Style</legend><div class="vxc-style-options">@foreach (['info' => 'Info', 'success' => 'Success', 'warning' => 'Important', 'danger' => 'Urgent'] as $key => $label)<label :class="draft.tone === '{{ $key }}' ? 'is-selected' : ''"><input type="radio" x-model="draft.tone" value="{{ $key }}" name="announcement-style"><span class="vxc-tone-dot vxc-dot-{{ $key }}"></span>{{ $label }}</label>@endforeach</div></fieldset>
+                </section>
+
+                <section class="vxc-editor-main" x-show="step === 2" x-cloak aria-labelledby="announcement-delivery">
+                    <h3 id="announcement-delivery" x-ref="heading2" tabindex="-1">Choose the audience and delivery</h3>
                 <fieldset><legend>Audience</legend><div class="vxc-segments">@foreach (['all' => 'Everyone', 'roles' => 'Roles', 'users' => 'Specific people'] as $key => $label)<button type="button" wire:click="$set('announcement.audience', '{{ $key }}')" :aria-pressed="draft.audience === '{{ $key }}'">{{ $label }}</button>@endforeach</div></fieldset>
                 @if (($announcement['audience'] ?? '') === 'roles')<fieldset class="vxc-people vxc-role-picker"><legend class="sr-only">Choose roles</legend>@foreach ($roles as $role)<label wire:key="audience-role-{{ $role->id }}"><input type="checkbox" x-model="draft.role_ids" value="{{ $role->id }}">{{ ucwords(str_replace('_', ' ', $role->name)) }}</label>@endforeach</fieldset>@endif
                 @if (($announcement['audience'] ?? '') === 'users')<label class="vxc-search"><x-filament::icon icon="heroicon-o-magnifying-glass" /><input wire:model.live.debounce.300ms="peopleSearch" type="search" placeholder="Search people…" aria-label="Find announcement recipients"></label><fieldset class="vxc-people"><legend class="sr-only">Choose people</legend>@foreach ($people as $person)<label wire:key="audience-user-{{ $person->id }}"><input type="checkbox" x-model="draft.user_ids" value="{{ $person->id }}">{{ $person->name }}</label>@endforeach</fieldset>@endif
-                <fieldset><legend>Style</legend><div class="vxc-style-options">@foreach (['info' => 'Info', 'success' => 'Success', 'warning' => 'Important', 'danger' => 'Urgent'] as $key => $label)<label :class="draft.tone === '{{ $key }}' ? 'is-selected' : ''"><input type="radio" x-model="draft.tone" value="{{ $key }}" name="announcement-style"><span class="vxc-tone-dot vxc-dot-{{ $key }}"></span>{{ $label }}</label>@endforeach</div></fieldset>
                 <fieldset><legend>Schedule</legend><div class="vxc-form-grid"><label>Starts ({{ \App\Support\BusinessTime::zone() }})<input type="datetime-local" x-model="draft.starts_at" required></label><label>Ends ({{ \App\Support\BusinessTime::zone() }})<input type="datetime-local" x-model="draft.ends_at" required></label></div></fieldset>
-                @if ($errors->any())<div class="vxc-error" role="alert">{{ $errors->first() }}</div>@endif
-            </div>
-            <aside class="vxc-editor-preview"><div class="vxc-editor-intro"><x-filament::icon icon="heroicon-o-eye" /><div><h3>Live preview</h3><p>Preview only — nothing is sent to employees.</p></div></div>
-                <span class="vxc-preview-lock"><x-filament::icon icon="heroicon-o-eye" />Only you can see this preview.</span>
-                <div class="vxc-live-preview"><h3>Banner preview</h3><div class="vxc-preview-nav"><img src="/img/pokeball.svg" alt="" width="24" height="24"><b>Vortex Ops</b><span>Dashboard &nbsp; Shows &nbsp; Inventory</span></div><div class="vxc-banner" :class="'vxc-tone-'+draft.tone"><x-filament::icon icon="heroicon-o-megaphone" /><div><strong x-text="draft.title || 'Your announcement title'"></strong><p x-text="draft.body || 'Your message will appear here as you type.'"></p></div><x-filament::icon x-show="draft.dismissible" icon="heroicon-o-x-mark" /></div><small x-show="!draft.show_banner">Banner placement is off. This is a design preview.</small></div>
                 <fieldset class="vxc-delivery"><legend>Placement & delivery</legend>
                     @foreach (['show_banner' => ['heroicon-o-computer-desktop', 'Preview banner', 'Show a banner during admin preview'], 'in_app_requested' => ['heroicon-o-bell', 'In-app notification', 'Add an alert to the notification inbox'], 'email_requested' => ['heroicon-o-envelope', 'Email', 'Send if email alerts are enabled'], 'push_requested' => ['heroicon-o-device-phone-mobile', 'Device push', 'Notify subscribed devices'], 'dismissible' => ['heroicon-o-cog-6-tooth', 'Allow dismissal', 'Let users dismiss the banner']] as $key => [$icon, $label, $help])
                         <label><x-filament::icon :icon="$icon" /><span><b>{{ $label }}</b><small>{{ $help }}</small></span><input type="checkbox" x-model="draft.{{ $key }}" role="switch" aria-label="{{ $label }}"></label>
                     @endforeach
                 </fieldset>
-                <div class="vxc-audience-summary"><x-filament::icon icon="heroicon-o-user-group" /><div><strong x-text="'Audience: '+(draft.audience === 'all' ? 'Everyone' : draft.audience === 'roles' ? draft.role_ids.length+' selected roles' : draft.user_ids.length+' selected people')"></strong><small x-text="'Visible until '+(draft.ends_at || 'an end time is selected').replace('T', ' ')+' ({{ \App\Support\BusinessTime::zone() }})'"></small></div></div>
-            </aside>
-            <div class="vxc-editor-footer"><small><x-filament::icon icon="heroicon-o-lock-closed" />Saved as a draft</small><div class="vxc-actions"><x-filament::button type="submit" color="gray" wire:loading.attr="disabled" wire:target="saveAnnouncement">Save draft</x-filament::button><x-filament::button type="button" wire:click="saveAnnouncement(true)" wire:loading.attr="disabled" wire:target="saveAnnouncement">Preview announcement</x-filament::button></div></div>
+                </section>
+
+                <section class="vxc-editor-main" x-show="step === 3" x-cloak aria-labelledby="announcement-review">
+                    <h3 id="announcement-review" x-ref="heading3" tabindex="-1">Review your announcement</h3>
+                    <div class="vxc-banner vxc-wizard-preview" :class="'vxc-tone-' + draft.tone">
+                        <x-filament::icon icon="heroicon-o-megaphone" />
+                        <div><strong x-text="draft.title"></strong><p x-text="draft.body"></p></div>
+                    </div>
+                    <dl class="vxc-wizard-summary">
+                        <div><dt>Audience</dt><dd x-text="draft.audience === 'all' ? 'Everyone' : draft.audience === 'roles' ? draft.role_ids.length + ' selected roles' : draft.user_ids.length + ' selected people'"></dd></div>
+                        <div><dt>Starts</dt><dd x-text="draft.starts_at.replace('T', ' ')"></dd></div>
+                        <div><dt>Ends</dt><dd x-text="draft.ends_at.replace('T', ' ')"></dd></div>
+                        <div><dt>Delivery on publish</dt><dd x-text="[draft.in_app_requested && 'In-app', draft.email_requested && 'Email', draft.push_requested && 'Device push'].filter(Boolean).join(', ') || 'No channels selected'"></dd></div>
+                    </dl>
+                    <p class="vxc-wizard-note">Schedule uses {{ \App\Support\BusinessTime::zone() }}. Save your draft or activate an admin preview, then publish from the announcements list.</p>
+                </section>
+            </div>
+
+            <p class="vxc-error vxc-wizard-error" x-show="error" x-cloak x-text="error" role="alert"></p>
+            @if ($errors->any())
+                <p class="vxc-error vxc-wizard-error" role="alert">{{ $errors->first() }}</p>
+            @endif
+            <div class="vxc-editor-footer vxc-wizard-footer">
+                <x-filament::button type="button" color="gray" x-show="step > 1" x-cloak x-on:click="goTo(step - 1)">Back</x-filament::button>
+                <div class="vxc-actions">
+                    <x-filament::button type="submit" x-show="step < 3">Continue</x-filament::button>
+                    <x-filament::button type="submit" color="gray" x-show="step === 3" x-cloak wire:loading.attr="disabled" wire:target="saveAnnouncement">Save draft</x-filament::button>
+                    <x-filament::button type="button" x-show="step === 3" x-cloak wire:click="saveAnnouncement(true)" wire:loading.attr="disabled" wire:target="saveAnnouncement">Activate admin preview</x-filament::button>
+                </div>
+            </div>
         </form>
     </x-filament::modal>
 </div>

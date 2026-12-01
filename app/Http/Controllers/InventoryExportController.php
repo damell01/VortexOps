@@ -32,8 +32,7 @@ class InventoryExportController extends Controller
                         'SKU' => $item->sku,
                         'Name' => $item->name,
                         'Category' => $item->category ?? '—',
-                        'Unit Cost' => $item->unit_cost,
-                        'Avg Cost' => $item->costBasis(),
+                        'Current Avg Cost' $item->costBasis(),
                         'Total Stock' => $item->stock->sum('quantity') ?? 0,
                         'Total Value' => (($item->stock->sum('quantity') ?? 0) * ($item->costBasis() ?? 0)),
                         'Locations' => $item->stock->pluck('location.name')->unique()->join(', ') ?: '—',
@@ -42,7 +41,7 @@ class InventoryExportController extends Controller
 
                 public function headings(): array
                 {
-                    return ['SKU', 'Name', 'Category', 'Unit Cost', 'Avg Cost', 'Total Stock', 'Total Value', 'Locations'];
+                    return ['SKU', 'Name', 'Category', 'Current Avg Cost', 'Total Stock', 'Total Value', 'Locations'];
                 }
             },
             'inventory-report-' . now()->format('Y-m-d-His') . '.xlsx'

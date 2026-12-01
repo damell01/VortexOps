@@ -12,7 +12,7 @@ class InventoryHistory
     {
         return Action::make('itemHistory')
             ->label('Item history')->icon('heroicon-o-clock')
-            ->slideOver()->modalWidth('lg')->modalHeading('Stock history')
+            ->modalWidth('7xl')->modalHeading('Stock history')
             ->modalSubmitAction(false)->modalCancelActionLabel('Close')
             ->modalContent(function (array $arguments, $record = null) {
                 abort_unless(InventoryItemResource::canAccess(), 403);

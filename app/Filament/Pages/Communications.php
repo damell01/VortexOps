@@ -288,6 +288,7 @@ class Communications extends Page
 
         $announcements = null;
         $audienceCounts = collect();
+        $deliveryCounts = collect();
         $acknowledgmentCounts = collect();
         $ackRecord = null;
         $ackPeople = null;
@@ -302,6 +303,11 @@ class Communications extends Page
                 ->when($this->announcementFilter === 'scheduled', fn ($q) => $q->where('status', 'published')->where('starts_at', '>', now())->where('ends_at', '>', now()))
                 ->when($this->announcementFilter === 'active', fn ($q) => $q->where('status', 'published')->where('starts_at', '<=', now())->where('ends_at', '>', now()))
                 ->latest('id')->paginate(10, ['*'], 'announcementPage', max(1, $this->announcementPage));
+            $deliveryCounts = DB::table('team_announcement_deliveries')
+                ->whereIn('announcement_id', $announcements->getCollection()->where('tracked_delivery', true)->pluck('id'))
+                ->selectRaw('announcement_id, status, COUNT(*) as total')
+                ->groupBy('announcement_id', 'status')->get()->groupBy('announcement_id')
+                ->map(fn ($rows) => $rows->pluck('total', 'status'));
             $acknowledgmentCounts = $announcements->getCollection()->mapWithKeys(fn ($a) => [
                 $a->id => $a->acknowledgments()->whereIn('user_id', $a->recipients()->select('users.id'))->count(),
             ]);
@@ -336,7 +342,7 @@ class Communications extends Page
             $people = $people->merge($chosenPeople)->unique('id')->sortBy('name');
         }
 
-        return compact('threads', 'selected', 'messages', 'announcements', 'audienceCounts', 'acknowledgmentCounts', 'ackRecord', 'ackPeople', 'people', 'unreadTotal')
+        return compact('threads', 'selected', 'messages', 'announcements', 'audienceCounts', 'deliveryCounts', 'acknowledgmentCounts', 'ackRecord', 'ackPeople', 'people', 'unreadTotal')
             + ['roles' => $showAnnouncements ? Role::where('guard_name', 'web')->orderBy('name')->get(['id', 'name']) : collect()];
     }
 }

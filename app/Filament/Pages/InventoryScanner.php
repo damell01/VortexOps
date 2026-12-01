@@ -495,8 +495,8 @@ class InventoryScanner extends Page
         }
 
         $costInput = $createdItem ? $this->newItemCost : $this->qaReceiptCost;
-        if ($costInput !== '' && (! is_numeric($costInput) || ! is_finite((float) $costInput) || (float) $costInput < 0)) {
-            $this->qaFlash = ['error' => 'Enter a valid non-negative receipt unit cost.'];
+        if ($costInput === '' || ! is_numeric($costInput) || ! is_finite((float) $costInput) || (float) $costInput < 0) {
+            $this->qaFlash = ['error' => 'Enter the actual receipt unit cost (0 if free).'];
             return;
         }
         $receiptCost = $costInput === '' ? null : (float) $costInput;
@@ -508,7 +508,7 @@ class InventoryScanner extends Page
             $item,
             $location,
             $qty,
-            $receiptCost !== null ? 'opening' : 'adjustment',
+            'opening',
             $createdItem ? 'Quick Add via scanner (new item)' : 'Quick Add via scanner',
             $receiptCost,
         );
@@ -1089,6 +1089,14 @@ class InventoryScanner extends Page
             return;
         }
 
+        if (! \App\Support\StockGate::canChange(auth()->user(), $location)) {
+            $this->rcvError = 'You cannot receive stock at this location.';
+            return;
+        }
+        if ($unitCost === null || $unitCost === '' || ! is_numeric($unitCost) || ! is_finite((float) $unitCost) || (float) $unitCost <= 0) {
+            $this->rcvError = 'Enter the actual positive pallet unit cost. For explicitly free stock, use Quick Add with a zero cost.';
+            return;
+        }
         $cases      = max(1, (int) $cases);
         $qtyPerCase = max(1, (float) $qtyPerCase);
 
@@ -1102,11 +1110,7 @@ class InventoryScanner extends Page
                 'inventory_location_id' => $location->id,
                 'case_count'            => $cases,
                 'quantity_per_case'     => $qtyPerCase,
-                // Falls back to what the item is already carrying, so an
-                // unpriced walk-in does not drag the weighted average to zero.
-                'unit_cost'             => $unitCost !== null && $unitCost !== ''
-                    ? (float) $unitCost
-                    : (float) $item->average_cost,
+                'unit_cost'             => (float) $unitCost,
                 'line_status'           => 'pending',
             ]);
 
@@ -1404,7 +1408,7 @@ class InventoryScanner extends Page
             $this->manualItemSearch = $item->name;
             $this->manualItemOptions = null;
             if (! $this->manualUnitCost) {
-                $this->manualUnitCost = (string) ((float) $item->unit_cost ?: '');
+                $this->manualUnitCost = '';
             }
         }
     }

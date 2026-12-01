@@ -245,11 +245,19 @@ class Communications extends Page
         $people = collect();
         if ($needsPeople) {
             $search = mb_substr(trim($this->peopleSearch), 0, 100);
-            $people = TeamCommunications::previewRecipients(User::select('id', 'name'))
+            $candidates = User::select('id', 'name');
+            if ($previewMessages) {
+                $candidates = TeamCommunications::previewRecipients($candidates);
+            }
+
+            $people = (clone $candidates)
                 ->when($search !== '', fn ($q) => $q->where('name', 'like', '%'.addcslashes($search, '%_\\').'%'))
                 ->orderBy('name')->limit(60)->get();
-            $chosenIds = array_slice(array_unique(array_merge($this->members, [$this->directMember], $this->announcement['user_ids'] ?? [])), 0, 500);
-            $chosenPeople = TeamCommunications::previewRecipients(User::select('id', 'name'))->whereIn('id', $chosenIds)->get();
+            $selectedIds = $previewMessages
+                ? array_merge($this->members, [$this->directMember])
+                : ($this->announcement['user_ids'] ?? []);
+            $chosenIds = array_slice(array_unique($selectedIds), 0, 500);
+            $chosenPeople = $candidates->whereIn('id', $chosenIds)->get();
             $people = $people->merge($chosenPeople)->unique('id')->sortBy('name');
         }
 

@@ -90,6 +90,21 @@ class CommunicationsPreviewTest extends TestCase
             ->assertDontSee('aria-label="Communication workspace"', false);
     }
 
+    public function test_specific_people_can_find_non_admin_announcement_recipients(): void
+    {
+        config(['chatify-preview.privileged_preview_enabled' => true, 'chatify-preview.team_enabled' => false]);
+        $this->person->assignRole(Role::findOrCreate('streamer', 'web'));
+
+        Livewire::test(Communications::class)
+            ->call('changeTab', 'announcements')
+            ->set('announcement.audience', 'users')
+            ->set('peopleSearch', 'Preview Recipient')
+            ->assertSee('Preview Recipient')
+            ->set('announcement.user_ids', [$this->person->id])
+            ->set('peopleSearch', 'no matching name')
+            ->assertSee('Preview Recipient');
+    }
+
     public function test_admin_can_delete_archived_and_published_announcements(): void
     {
         $archived = $this->draft(['title' => 'Archived update']);

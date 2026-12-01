@@ -795,7 +795,7 @@ class Show extends Model
             $oldValue = $this->{$field};
 
             // Skip if value hasn't actually changed
-            if ((string) $oldValue === (string) $newValue) {
+            if ((string) $oldValue === (string) $newValue || (in_array($field, ['gross_revenue', 'whatnot_net', 'whatnot_fees', 'tips', 'units_sold'], true) && is_numeric($oldValue) && is_numeric($newValue) && (float) $oldValue === (float) $newValue)) {
                 continue;
             }
 

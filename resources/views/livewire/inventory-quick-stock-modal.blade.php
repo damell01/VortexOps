@@ -33,8 +33,9 @@
                         </label>
 
                         <label class="block">
-                            <span class="mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-200">Quantity Counted / Added <span class="text-red-600" aria-hidden="true">*</span></span>
+                            <span class="mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-200">Quantity to Add <span class="text-red-600" aria-hidden="true">*</span></span>
                             <input required wire:model="quantity" @error('quantity') aria-invalid="true" aria-describedby="vx-stock-error-quantity" @enderror type="number" min="0.01" step="0.01" inputmode="decimal" autofocus class="min-h-11 w-full rounded-lg border-gray-300 bg-white text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white" />
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Adds to existing stock; does not replace the current count.</p>
                             @error('quantity')<div id="vx-stock-error-quantity" data-validation-error class="mt-1 text-xs text-red-600">{{ $message }}</div>@enderror
                         </label>
 
@@ -83,17 +84,19 @@
                         <div class="grid gap-4 sm:grid-cols-2 lg:col-span-2">
                             <label class="block">
                                 <span class="mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-200">Vendor <span class="font-normal text-gray-500">optional</span></span>
-                                <select wire:model="vendorId" class="min-h-11 w-full rounded-lg border-gray-300 bg-white text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                                <select wire:model="vendorId" @error('vendorId') aria-invalid="true" aria-describedby="vx-stock-error-vendorId" @enderror class="min-h-11 w-full rounded-lg border-gray-300 bg-white text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white">
                                     <option value="">No vendor</option>
                                     @foreach($vendors as $id => $name)
                                         <option value="{{ $id }}">{{ $name }}</option>
                                     @endforeach
                                 </select>
+                                @error('vendorId')<div id="vx-stock-error-vendorId" data-validation-error class="mt-1 text-xs text-red-600">{{ $message }}</div>@enderror
                             </label>
 
                             <label class="block">
-                                <span class="mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-200">Unit Cost ($) <span class="font-normal text-gray-500">optional</span></span>
-                                <input wire:model="unitCost" @error('unitCost') aria-invalid="true" aria-describedby="vx-stock-error-unitCost" @enderror type="number" min="0" step="0.01" inputmode="decimal" class="min-h-11 w-full rounded-lg border-gray-300 bg-white text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white" />
+                                <span class="mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-200">Purchase Cost per Unit ($) <span class="text-red-600" aria-hidden="true">*</span></span>
+                                <input required wire:model="unitCost" placeholder="Enter 0 if free" @error('unitCost') aria-invalid="true" aria-describedby="vx-stock-error-unitCost" @enderror type="number" min="0" step="0.01" inputmode="decimal" class="min-h-11 w-full rounded-lg border-gray-300 bg-white text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white" />
+                                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Enter the actual purchase cost, including 0 for free stock.</p>
                                 @error('unitCost')<div id="vx-stock-error-unitCost" data-validation-error class="mt-1 text-xs text-red-600">{{ $message }}</div>@enderror
                             </label>
                         </div>

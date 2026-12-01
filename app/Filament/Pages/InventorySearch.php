@@ -171,14 +171,8 @@ class InventorySearch extends Page
 
     public function saveFilter(): void
     {
-        if (!$this->savedFilterName) {
-            \Filament\Notifications\Notification::make()
-                ->title('Filter name required')
-                ->body('Please enter a name for this saved filter.')
-                ->warning()
-                ->send();
-            return;
-        }
+        $this->savedFilterName = trim((string) $this->savedFilterName);
+        $this->validate(['savedFilterName' => ['required', 'string', 'max:100']]);
 
         $filters = auth()->user()->inventory_saved_filters ?? [];
 
@@ -197,6 +191,8 @@ class InventorySearch extends Page
         auth()->user()->update(['inventory_saved_filters' => $filters]);
         $this->loadSavedFilters();
         $this->savedFilterName = null;
+        $this->resetValidation('savedFilterName');
+        $this->dispatch('inventory-filter-saved');
 
         \Filament\Notifications\Notification::make()
             ->title('Filter saved')

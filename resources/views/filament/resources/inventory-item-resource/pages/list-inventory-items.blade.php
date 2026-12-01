@@ -209,7 +209,7 @@ body:has(.vx-inventory-list) .fi-header{margin-bottom:0!important;padding-bottom
  </div>
  </header>
  <div class="vx-inventory-actions">
-  <livewire:inventory-recent-changes wire:key="inventory-list-recent-changes" /><section class="vx-inventory-desktop-tools">
+  <livewire:inventory-item-history wire:key="inventory-item-history-modal" /><livewire:inventory-recent-changes wire:key="inventory-list-recent-changes" /><section class="vx-inventory-desktop-tools">
   {{-- The page header already names the page; this row is just the shortcuts. --}}
   <div>
    <div class="vx-inv-shortcuts">
@@ -309,7 +309,7 @@ body:has(.vx-inventory-list) .fi-header{margin-bottom:0!important;padding-bottom
       </div>
       @unless($fulfillmentCatalogOnly || \App\Support\InventoryVisibility::isReadOnlyStreamer())
       <div class="vx-card-actions">
-       <button type="button" wire:click="mountAction('itemHistory', { item: {{ $item->getKey() }} })" wire:loading.attr="disabled" class="vx-card-action" title="Item history"><x-heroicon-o-clock /> <span>History</span></button>
+       <button type="button" wire:click="$dispatch('vx-open-item-history', { itemId: {{ $item->getKey() }} })" wire:loading.attr="disabled" class="vx-card-action" title="Item history"><x-heroicon-o-clock /> <span>History</span></button>
        @if($canStock)<button type="button" wire:click="mountAction('add_stock', { product: {{ $item->getKey() }} })" wire:loading.attr="disabled" wire:target="mountAction('add_stock')" class="vx-card-action add-stock" data-stock-product-id="{{ $item->getKey() }}" title="Add stock"><x-heroicon-o-plus-circle /> <span>Add stock</span></button>@endif
        <a href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('view',['record'=>$item]) }}" class="vx-card-action" title="View item"><x-heroicon-o-eye /> <span>View</span></a>
        @if($canEdit)<a href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('edit',['record'=>$item]) }}" class="vx-card-action" title="Edit item"><x-heroicon-o-pencil-square /> <span>Edit</span></a>@endif

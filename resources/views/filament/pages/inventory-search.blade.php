@@ -185,7 +185,7 @@
                                 {{ number_format($item->totalQuantity()) }}
                             </td>
                             <td class="px-6 py-3 text-sm text-gray-600 dark:text-gray-400">{{ $item->category ?? '—' }}</td>
-                            <td class="px-6 py-3 text-right text-gray-900 dark:text-white">${{ number_format((float) $item->unit_cost, 2) }}</td>
+                            <td class="px-6 py-3 text-right text-gray-900 dark:text-white">{{ $item->costBasis() === null ? 'Unknown' : '$'.number_format($item->costBasis(), 2) }}</td>
                             <td class="px-6 py-3 text-right font-semibold text-gray-900 dark:text-white">
                                 ${{ number_format((float) $item->sale_price, 2) }}
                             </td>

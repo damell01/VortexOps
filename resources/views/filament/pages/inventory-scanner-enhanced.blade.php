@@ -481,6 +481,9 @@
                             <button type="button" @click="back()" class="vx-qa-key" aria-label="Delete last digit"><x-heroicon-o-backspace class="mx-auto h-6 w-6" /></button>
                         </div>
 
+                        <label class="mt-3 block text-xs font-bold text-gray-700 dark:text-gray-200" for="vx-qa-cost">Receipt unit cost ($)</label>
+                        <input id="vx-qa-cost" type="number" min="0" step="0.01" inputmode="decimal" wire:model="qaReceiptCost" placeholder="Optional — enter actual purchase cost" class="mt-1 min-h-12 w-full rounded-xl border-gray-300 dark:border-gray-700 dark:bg-gray-800" />
+                        <p class="mt-1 text-xs text-gray-500">Leave blank for an inventory correction without a known receipt cost.</p>
                         <label class="mt-3 block text-xs font-bold text-gray-700 dark:text-gray-200" for="vx-qa-loc">Location</label>
                         <select id="vx-qa-loc" wire:model="qaLocationId" class="mt-1 min-h-12 w-full rounded-xl border-gray-300 text-base font-semibold dark:border-gray-700 dark:bg-gray-800">@foreach($this->locations as $location)<option value="{{ $location->id }}">{{ $location->name }}</option>@endforeach</select>
 

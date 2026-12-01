@@ -626,24 +626,15 @@ class InventoryItemResource extends Resource
             ->columnSpanFull()
             ->schema([
                 Grid::make(2)->schema([
-                    TextInput::make('unit_cost')
-                        ->label('List Unit Cost ($)')
-                        ->numeric()
-                        ->prefix('$')
-                        ->required()
-                        ->default(0)
-                        ->step(0.01)
-                        ->helperText('Fallback cost when no receipts exist'),
                     TextInput::make('average_cost')
                         ->label('Current Avg Cost ($)')
                         ->numeric()
                         ->prefix('$')
                         ->formatStateUsing(fn ($state, $record) => $record
                             ? number_format((float) ($record->costBasis() ?? $state ?? 0), 4, '.', '')
-                            : ($state ?? 0))
-                        ->disabled(fn ($record) => $record !== null)
-                        ->dehydrated(fn ($record) => $record === null)
-                        ->default(0)
+                            : null)
+                        ->disabled()
+                        ->dehydrated(false)
                         ->step(0.0001)
                         ->helperText('Current weighted average cost. This is calculated from stock on hand and updates when costed stock is received or consumed.'),
                     TextInput::make('sale_price')
@@ -658,11 +649,9 @@ class InventoryItemResource extends Resource
                         ->label('Margin Potential')
                         ->content(function ($record, $get) {
                             $sale = (float) ($get('sale_price') ?? 0);
-                            $cost = (float) ($get('average_cost') ?? 0) > 0
-                                ? (float) $get('average_cost')
-                                : (float) ($get('unit_cost') ?? 0);
+                            $cost = $record?->costBasis() ?? (filled($get('initial_stock_cost')) ? (float) $get('initial_stock_cost') : null);
 
-                            if ($sale <= 0 || $cost <= 0) {
+                            if ($sale <= 0 || $cost === null) {
                                 return 'Set a cost and a target to see this';
                             }
 
@@ -728,7 +717,9 @@ class InventoryItemResource extends Resource
                         ->prefix('$')
                         ->step(0.01)
                         ->dehydrated(false)
-                        ->placeholder('Leave blank to use List Unit Cost'),
+                        ->minValue(0)
+                        ->required(fn (Get $get) => filled($get('initial_stock_location_id')) && (float) $get('initial_stock_quantity') > 0)
+                        ->placeholder('Actual purchase cost; 0 if free'),
                 ]),
             ]);
     }

@@ -180,7 +180,7 @@ document.addEventListener('input', (e) => {
 });
 
 document.addEventListener('submit', (event) => {
-    if (event.target.matches?.('form[data-unsaved-warning]:not([wire\\\\:submit])')) formDirty = false;
+    if (event.target.matches?.('form[data-unsaved-warning]') && ![...event.target.attributes].some(attr => attr.name.startsWith('wire:submit'))) formDirty = false;
 });
 
 window.addEventListener('beforeunload', (e) => {
@@ -195,34 +195,7 @@ window.addEventListener('beforeunload', (e) => {
     }
 });
 
-// ── Mobile viewport optimization ───────────────────────────────────
-function optimizeMobileViewport() {
-    const isMobile = window.innerWidth < 768;
-
-    if (isMobile) {
-        // Increase button sizes on mobile
-        document.querySelectorAll('button, [role="button"]').forEach(btn => {
-            if (btn.offsetHeight > 0 && btn.offsetHeight < 44) {
-                btn.style.minHeight = '44px';
-            }
-        });
-
-        // Ensure inputs are at least 44px
-        document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea, select').forEach(input => {
-            if (input.offsetHeight > 0 && input.offsetHeight < 44) {
-                input.style.minHeight = '44px';
-            }
-        });
-    }
-}
-
-let viewportFrame = null;
-window.addEventListener('resize', () => {
-    if (viewportFrame !== null) return;
-    viewportFrame = requestAnimationFrame(() => { viewportFrame = null; optimizeMobileViewport(); });
-});
-document.addEventListener('livewire:navigated', optimizeMobileViewport);
-window.addEventListener('load', optimizeMobileViewport);
+// Mobile touch targets are handled by responsive CSS, not persistent inline styles.
 
 // ── Navigation prefetch ─────────────────────────────────────────────
 // Do not issue speculative authenticated page requests from every screen.

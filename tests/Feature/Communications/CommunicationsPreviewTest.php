@@ -128,13 +128,15 @@ class CommunicationsPreviewTest extends TestCase
         $this->postJson($url)->assertForbidden();
 
         $this->actingAs($this->person);
-        Livewire::test(AnnouncementPreview::class)
+        session()->put('communications.dismissed.'.$announcement->id, $announcement->updated_at->timestamp);
+        $banner = Livewire::test(AnnouncementPreview::class)
             ->assertSee('Live update for one person')
             ->assertDontSee('Private admin preview')
-            ->call('acknowledge', $announcement->id)
-            ->assertSee('Acknowledged')
-            ->call('dismiss', $announcement->id)
-            ->assertDontSee('Live update for one person');
+            ->assertDontSee('Acknowledge')
+            ->assertDontSee('Ends');
+
+        Carbon::setTestNow($announcement->ends_at);
+        $banner->call('$refresh')->assertDontSee('Live update for one person');
     }
 
     public function test_admin_can_delete_archived_and_published_announcements(): void
@@ -282,7 +284,7 @@ class CommunicationsPreviewTest extends TestCase
         $this->assertSame('2026-10-20 15:00:00', $a->starts_at->format('Y-m-d H:i:s'));
         $this->assertCount(0, $this->service->banners($this->owner));
         $this->service->publishPreview($this->owner, $a->id);
-        Livewire::test(AnnouncementPreview::class)->assertSee('Team update')->assertSee('Admin pilot');
+        Livewire::test(AnnouncementPreview::class)->assertSee('Team update')->assertSee('Admin preview');
         Carbon::setTestNow(Carbon::parse('2026-10-20 17:00:00', 'UTC'));
         $this->assertCount(0, $this->service->banners($this->owner));
         Carbon::setTestNow(Carbon::parse('2026-10-20 14:59:59', 'UTC'));
@@ -395,27 +397,18 @@ class CommunicationsPreviewTest extends TestCase
         $this->assertDatabaseCount('team_message_attachments', 1);
     }
 
-    public function test_announcement_filters_preview_activation_and_dismissal_are_persisted(): void
+    public function test_announcement_filters_and_preview_activation_are_persisted(): void
     {
         $a = $this->draft(['title' => 'Scheduled message', 'starts_at' => '2026-10-20T11:30', 'ends_at' => '2026-10-20T12:30']);
         $this->service->publishPreview($this->owner, $a->id);
         $active = $this->draft(['title' => 'Active message', 'dismissible' => true, 'in_app_requested' => false]);
         $this->service->publishPreview($this->owner, $active->id);
         Livewire::test(Communications::class)->call('changeTab', 'announcements')->set('announcementFilter', 'scheduled')->assertSee('Scheduled message')->assertDontSee('Active message');
-        Livewire::test(AnnouncementPreview::class)->assertSee('Active message')->call('dismiss', $active->id)->assertDontSee('Active message');
-        $this->service->publishPreview($this->owner, $active->id);
         Livewire::test(AnnouncementPreview::class)->assertSee('Active message');
         Livewire::test(Communications::class)->call('editAnnouncement', $active->id)->assertSet('announcement.dismissible', true)->assertSet('announcement.in_app_requested', false)
             ->set('announcement.title', 'Preview from editor')->call('saveAnnouncement', true)->assertHasNoErrors();
         $this->assertSame('published', $active->fresh()->status);
         Notification::assertNothingSent(); Mail::assertNothingOutgoing(); Queue::assertNothingPushed();
-    }
-
-    public function test_non_dismissible_banner_rejects_dismissal(): void
-    {
-        $a = $this->draft(['dismissible' => false]);
-        $this->service->publishPreview($this->owner, $a->id);
-        Livewire::test(AnnouncementPreview::class)->call('dismiss', $a->id)->assertForbidden();
     }
 
     public function test_preview_banner_is_visible_to_admin_but_not_staff(): void

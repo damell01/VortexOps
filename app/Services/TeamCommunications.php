@@ -180,7 +180,6 @@ class TeamCommunications
             if ($record->ends_at->lte(now())) throw ValidationException::withMessages(['announcement' => 'Choose an end time in the future before activating this preview.']);
             $record->update(['status' => 'published', 'published_at' => now()]);
         });
-        session()->forget('communications.dismissed.'.$id);
     }
 
     public function publishAnnouncement(User $user, int $id): void
@@ -223,7 +222,6 @@ class TeamCommunications
         $this->authorize($user);
         TeamAnnouncement::where(fn ($query) => $query->where('is_preview', true)->orWhereNotNull('published_at'))
             ->findOrFail($id)->delete();
-        session()->forget('communications.dismissed.'.$id);
     }
 
     public function recipientCount(User $user, TeamAnnouncement $announcement): int
@@ -242,7 +240,7 @@ class TeamCommunications
     {
         abort_unless(config('chatify-preview.available', false), 403);
 
-        return $this->visibleBanners($user)->latest('published_at')->limit(3)->get();
+        return $this->visibleBanners($user)->latest('published_at')->get();
     }
 
     private function visibleBanners(User $user): Builder

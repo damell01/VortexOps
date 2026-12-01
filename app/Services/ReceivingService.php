@@ -823,6 +823,10 @@ class ReceivingService
         DB::table('products')->where('id', $item->id)->increment('total_units_received', $qty);
         $item->total_units_received = (float) $item->total_units_received + $qty;
 
+        // PalletLine currently defaults omitted cost to zero; it cannot distinguish
+        // a free pallet from a missing invoice cost. Keep those gaps visible.
+        if ($unitCost <= 0) return;
+
         app(InventoryLotService::class)->openReceipt($item, $qty, $unitCost, [
             'pallet_line_id' => $line->id,
             'received_by'    => Auth::id(),

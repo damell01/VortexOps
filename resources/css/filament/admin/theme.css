@@ -1964,3 +1964,10 @@ html, body { overflow-x:clip !important; }
   .vx-tabbar-item { min-height:44px; }
   .fi-notification { max-width:calc(100vw - 24px); }
 }
+
+/* Responsive touch targets, scoped to operational actions and text inputs. */
+@media (max-width: 767px) {
+  :where(.fi-main,.fi-modal-window,.vx-quick-stock-modal) :is(.fi-btn,.vxw-btn,.vx-action) { min-height:44px; }
+  :where(.fi-main,.fi-modal-window,.vx-quick-stock-modal) :is(input[type="text"],input[type="number"],input[type="search"],input[type="email"],select,textarea):not(.sr-only,[hidden],.fi-fo-rich-editor *) { font-size:16px; }
+  .fi-modal-footer .fi-modal-footer-actions { flex-wrap:wrap; gap:8px; }
+}

@@ -38,7 +38,7 @@ const hits = (label, terms) => terms.some((term) => label.includes(term));
 const CLASSES = [
     'vx-mobile-title', 'vx-mobile-tile', 'vx-mobile-stat', 'vx-mobile-detail',
     'vx-mobile-foot', 'vx-mobile-highlight', 'vx-mobile-actions', 'vx-mobile-selection',
-    'vx-mobile-omit', 'vx-mobile-inline',
+    'vx-mobile-omit', 'vx-mobile-inline', 'vx-mobile-stat-solo',
 ];
 
 function decorateTable(table) {
@@ -108,7 +108,7 @@ function decorateTable(table) {
                 return;
             }
 
-            if (!readableLog && hits(label, tileTerms)) {
+            if (!readableLog && /^(sku|barcode|code|reference|id|number)$/.test(label) && table.closest('[data-vx-hide-mobile-identifiers]')) {
                 cell.classList.add('vx-mobile-omit');
                 return;
             }
@@ -346,7 +346,9 @@ function decorateTables(root = document) {
             let column = 0;
             row.querySelectorAll(':scope > td, :scope > th').forEach((cell) => {
                 const span = Number(cell.getAttribute('colspan')) || 1;
-                if (span === 1 && labels[column] && !cell.dataset.reportLabel) cell.dataset.reportLabel = labels[column];
+                if (span === 1 && labels[column]) {
+                    if (cell.dataset.reportLabel !== labels[column]) cell.dataset.reportLabel = labels[column];
+                } else if (cell.dataset.reportLabel) delete cell.dataset.reportLabel;
                 column += span;
             });
         });
@@ -370,10 +372,13 @@ function start() {
     decorateTables();
 
     // Livewire replaces table markup after searches, filters, and pagination.
+    let queued = false;
     const observer = new MutationObserver((mutations) => {
         // The debug toolbar's ticking counter is not a table change.
         if (mutations.some((mutation) => mutation.addedNodes.length && !mutation.target.closest?.('.phpdebugbar'))) {
-            window.requestAnimationFrame(() => decorateTables());
+            if (queued) return;
+            queued = true;
+            window.requestAnimationFrame(() => { queued = false; decorateTables(); });
         }
     });
 

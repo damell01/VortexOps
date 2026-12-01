@@ -94,7 +94,7 @@
                     </button>
 
                     <!-- Save Filter Modal Trigger -->
-                    <div x-data="{ open: false }" class="flex-1 flex gap-2">
+                    <div x-data="{ open: false }" x-on:inventory-filter-saved.window="open = false" class="flex-1 flex gap-2">
                         <button @click="open = true" class="px-4 py-2 text-sm font-medium text-white bg-primary-600 hover:bg-primary-500 rounded-lg transition">
                             <x-heroicon-o-bookmark class="h-4 w-4 inline mr-1" />
                             Save Filter
@@ -102,14 +102,15 @@
 
                         <!-- Modal -->
                         {{-- x-cloak: full-viewport overlay, inert until Alpine boots. --}}
-                        <div x-cloak x-show="open" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 rounded-lg">
-                            <div class="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-md w-full mx-4">
-                                <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">Save Search Filter</h3>
-                                <input wire:model="savedFilterName" type="text" placeholder="Filter name (e.g., 'Low Stock Cards')"
+                        <div x-cloak x-show="open" x-on:keydown.escape.stop="open = false" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 rounded-lg">
+                            <div role="dialog" aria-modal="true" aria-labelledby="vx-save-filter-title" x-trap.inert.noscroll="open" class="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-md w-full mx-4">
+                                <h3 id="vx-save-filter-title" class="text-lg font-semibold text-gray-900 dark:text-white mb-4">Save Search Filter</h3>
+                                <input wire:model="savedFilterName" aria-label="Filter name" maxlength="100" @error('savedFilterName') aria-invalid="true" aria-describedby="vx-filter-name-error" @enderror type="text" placeholder="Filter name (e.g., 'Low Stock Cards')"
                                     class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white mb-4" />
+                                @error('savedFilterName')<p id="vx-filter-name-error" data-validation-error class="mb-3 text-sm text-red-600">{{ $message }}</p>@enderror
                                 <div class="flex gap-2">
-                                    <button @click="open = false; @this.call('saveFilter')" class="flex-1 px-4 py-2 bg-primary-600 hover:bg-primary-500 text-white rounded-lg font-medium transition">
-                                        Save
+                                    <button type="button" wire:click="saveFilter" wire:loading.attr="disabled" wire:target="saveFilter" class="flex-1 px-4 py-2 bg-primary-600 hover:bg-primary-500 text-white rounded-lg font-medium transition">
+                                        <span wire:loading.remove wire:target="saveFilter">Save</span><span wire:loading wire:target="saveFilter">Saving…</span>
                                     </button>
                                     <button @click="open = false" class="flex-1 px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-white rounded-lg font-medium transition">
                                         Cancel
@@ -188,7 +189,7 @@
                             <td class="px-6 py-3 text-sm text-gray-600 dark:text-gray-400">{{ $item->category ?? '—' }}</td>
                             <td class="px-6 py-3 text-right text-gray-900 dark:text-white">{{ $item->costBasis() === null ? 'Unknown' : '$'.number_format($item->costBasis(), 2) }}</td>
                             <td class="px-6 py-3 text-right font-semibold text-gray-900 dark:text-white">
-                                ${{ number_format((float) $item->sale_price, 2) }}
+                                {{ $item->sale_price === null ? 'Not set' : '$'.number_format((float) $item->sale_price, 2) }}
                             </td>
                         </tr>
                         @endforeach

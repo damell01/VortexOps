@@ -102,9 +102,15 @@ class InventorySearch extends Page
     #[Computed]
     public function results(): Collection
     {
-        return $this->filtered()
-            ->with('stock:id,inventory_item_id,inventory_location_id,quantity')
-            ->orderBy(in_array($this->sortBy, self::SORTABLE, true) ? $this->sortBy : 'name', $this->sortDirection === 'desc' ? 'desc' : 'asc')
+        $query = $this->filtered()->with('stock:id,inventory_item_id,inventory_location_id,quantity');
+        $sort = in_array($this->sortBy, self::SORTABLE, true) ? $this->sortBy : 'name';
+        $direction = $this->sortDirection === 'desc' ? 'desc' : 'asc';
+        if ($sort === 'average_cost') {
+            $query->orderByRaw(\App\Models\Product::costBasisSql().' '.$direction);
+        } else {
+            $query->orderBy($sort, $direction);
+        }
+        return $query->orderBy('id')
             ->limit($this->shown)
             ->get();
     }
@@ -216,6 +222,7 @@ class InventorySearch extends Page
         $this->activeOnly = $filter['activeOnly'] ?? true;
         $this->sortBy = $filter['sortBy'] ?? 'name';
         $this->sortDirection = $filter['sortDirection'] ?? 'asc';
+        $this->shown = self::PAGE;
     }
 
     public function deleteFilter(string $name): void
@@ -242,6 +249,7 @@ class InventorySearch extends Page
         $this->activeOnly = true;
         $this->sortBy = 'name';
         $this->sortDirection = 'asc';
+        $this->shown = self::PAGE;
     }
 
     private function loadSavedFilters(): void

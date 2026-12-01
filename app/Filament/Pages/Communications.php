@@ -121,7 +121,7 @@ class Communications extends Page
     public function editAnnouncement(int $id): void
     {
         $this->actor();
-        $record = TeamAnnouncement::where('is_preview', true)->findOrFail($id);
+        $record = TeamAnnouncement::where(fn ($q) => $q->where('is_preview', true)->orWhereNotNull('published_at'))->findOrFail($id);
         $this->announcementId = $record->id;
         $this->announcement = $record->only(['title', 'body', 'tone', 'audience', 'role_ids', 'user_ids', 'show_banner', 'in_app_requested', 'dismissible', 'email_requested', 'push_requested']);
         foreach (['starts_at', 'ends_at'] as $field) $this->announcement[$field] = BusinessTime::local($record->$field)->format('Y-m-d\TH:i');
@@ -136,7 +136,8 @@ class Communications extends Page
             $this->dispatch('announcement-preview-changed');
         }
         $this->finishAnnouncementEditor();
-        Notification::make()->title($activate ? 'Admin pilot preview activated' : 'Announcement draft saved')->body('No employee email or push notifications were sent.')->success()->send();
+        $this->dispatch('announcement-preview-changed');
+        Notification::make()->title($activate ? 'Admin pilot preview activated' : ($record->is_preview ? 'Announcement draft saved' : 'Announcement updated'))->body('No employee email or push notifications were sent.')->success()->send();
     }
 
     public function saveAndPublishAnnouncement(): void
@@ -172,6 +173,20 @@ class Communications extends Page
         app(TeamCommunications::class)->publishAnnouncement($this->actor(), $id);
         Notification::make()->title('Announcement published')->body('Delivery follows the start time and selected channels.')->success()->send();
         $this->dispatch('announcement-preview-changed');
+    }
+
+    public function pauseAnnouncement(int $id): void
+    {
+        app(TeamCommunications::class)->pauseAnnouncement($this->actor(), $id);
+        $this->dispatch('announcement-preview-changed');
+        Notification::make()->title('Announcement paused')->success()->send();
+    }
+
+    public function resumeAnnouncement(int $id): void
+    {
+        app(TeamCommunications::class)->resumeAnnouncement($this->actor(), $id);
+        $this->dispatch('announcement-preview-changed');
+        Notification::make()->title('Announcement resumed')->success()->send();
     }
 
     public function archiveAnnouncement(int $id): void
@@ -254,7 +269,8 @@ class Communications extends Page
                 ->when($announcementSearch !== '', fn ($q) => $q->where(fn ($s) => $s
                     ->where('title', 'like', '%'.addcslashes($announcementSearch, '%_\\').'%')
                     ->orWhere('body', 'like', '%'.addcslashes($announcementSearch, '%_\\').'%')))
-                ->when($this->announcementFilter === 'draft', fn ($q) => $q->where('status', 'draft'))
+                ->when($this->announcementFilter === 'paused', fn ($q) => $q->where('status', 'paused'))
+                 ->when($this->announcementFilter === 'draft', fn ($q) => $q->where('status', 'draft'))
                 ->when($this->announcementFilter === 'scheduled', fn ($q) => $q->where('status', 'published')->where('starts_at', '>', now())->where('ends_at', '>', now()))
                 ->when($this->announcementFilter === 'active', fn ($q) => $q->where('status', 'published')->where('starts_at', '<=', now())->where('ends_at', '>', now()))
                 ->latest('id')->paginate(10, ['*'], 'announcementPage', max(1, $this->announcementPage));

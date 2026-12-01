@@ -9,6 +9,14 @@ use Filament\Resources\Pages\EditRecord;
 
 class EditInventoryItem extends EditRecord
 {
+    use HasAverageCostAdjustment;
+
+    protected function afterAverageCostAdjustment(): void
+    {
+        // Refresh only the calculated field; preserve unsaved product edits.
+        $this->data['average_cost'] = $this->record->costBasis();
+    }
+
     protected static string $resource = InventoryItemResource::class;
 
     /** Organize the edit screen into jump-to sections without changing save behavior. */
@@ -53,6 +61,8 @@ class EditInventoryItem extends EditRecord
                 ->icon('heroicon-o-eye')
                 ->color('gray')
                 ->url(fn () => InventoryItemResource::getUrl('view', ['record' => $this->record])),
+
+            $this->adjustAverageCostAction(),
 
             Action::make('stock')
                 ->label('Move / Correct Stock')

@@ -161,9 +161,13 @@ class TeamCommunications
         foreach (['starts_at', 'ends_at'] as $field) $data[$field] = Carbon::createFromFormat('!Y-m-d\TH:i', $data[$field], BusinessTime::zone())->utc();
         return DB::transaction(function () use ($id, $user, $data) {
             $record = $id
-                ? TeamAnnouncement::where('is_preview', true)->lockForUpdate()->findOrFail($id)
+                ? TeamAnnouncement::where(fn ($q) => $q->where('is_preview', true)->orWhereNotNull('published_at'))->lockForUpdate()->findOrFail($id)
                 : new TeamAnnouncement(['created_by' => $user->id, 'is_preview' => true]);
-            $record->fill($data + ['status' => 'draft', 'published_at' => null])->save();
+            $record->fill($data);
+            if ($record->is_preview) {
+                $record->fill(['status' => 'draft', 'published_at' => null]);
+            }
+            $record->save();
             // A materially edited announcement needs fresh acknowledgments.
             // Old confirmations must not count toward a new version.
             $record->acknowledgments()->delete();
@@ -208,6 +212,31 @@ class TeamCommunications
                         ->afterCommit());
                 }
             });
+        });
+    }
+
+    public function pauseAnnouncement(User $user, int $id): void
+    {
+        $this->authorize($user);
+        DB::transaction(function () use ($id) {
+            $record = TeamAnnouncement::lockForUpdate()->findOrFail($id);
+            if ($record->status !== 'published') {
+                throw ValidationException::withMessages(['announcement' => 'Only published announcements can be paused.']);
+            }
+            $record->update(['status' => 'paused']);
+        });
+    }
+
+    public function resumeAnnouncement(User $user, int $id): void
+    {
+        $this->authorize($user);
+        DB::transaction(function () use ($id) {
+            $record = TeamAnnouncement::lockForUpdate()->findOrFail($id);
+            if ($record->status !== 'paused' || $record->ends_at->lte(now())) {
+                throw ValidationException::withMessages(['announcement' => 'Only paused announcements with a future end time can resume.']);
+            }
+            // Resume the banner without re-sending already delivered notifications.
+            $record->update(['status' => 'published']);
         });
     }
 

@@ -3,7 +3,10 @@ let installed = false;
 let pending = 0;
 let navigationGeneration = 0;
 let notice = null;
-function renderFeedback(text, error = false) {
+let noticeOwner = null;
+let requestSequence = 0;
+function renderFeedback(text, error = false, owner = null) {
+    noticeOwner = owner;
     notice?.remove();
     notice = document.createElement('div');
     notice.className = 'vx-action-feedback' + (error ? ' is-error' : '');
@@ -20,7 +23,7 @@ function renderFeedback(text, error = false) {
     document.body.append(notice);
 }
 // Open whatever collapsed section holds the first error, and bring it into view.
-function revealFirstError() {
+function revealFirstError(generation = navigationGeneration) {
     const selector = '.fi-fo-field-wrp-error-message, [data-validation-error]';
     const errors = [...document.querySelectorAll(selector)];
     const visible = el => el.getClientRects().length > 0;
@@ -31,7 +34,7 @@ function revealFirstError() {
         if (el.matches?.('.fi-section.fi-collapsed, .fi-collapsed')) el.querySelector('.fi-section-header')?.click();
     }
     setTimeout(() => {
-        if (!error.isConnected) return;
+        if (!error.isConnected || generation !== navigationGeneration) return;
         const field = error.closest('.fi-fo-field-wrp, .fi-fo-field, label') || error;
         const described = error.id ? [...document.querySelectorAll('[aria-describedby]')].find(el => el.getAttribute('aria-describedby').split(/\s+/).includes(error.id)) : null;
         field.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
@@ -64,8 +67,8 @@ function expectRequest(label) {
     setTimeout(() => {
         if (awaiting !== mine) return;
         awaiting = null;
-        renderFeedback(`\u201c${label}\u201d didn\u2019t go through \u2014 nothing was sent. Reload the page and try again.`, true);
-        report('Pressed but nothing was sent', `${label}${lastScriptError ? ' | script error: ' + lastScriptError : ''}`);
+        renderFeedback(`\u201c${label}\u201d could not be confirmed. Check the record before retrying.`, true);
+        report('Action request not observed', `${label}${lastScriptError ? ' | script error: ' + lastScriptError : ''}`);
     }, 4000);
 }
 document.addEventListener('submit', (event) => {
@@ -96,7 +99,13 @@ function installFeedback() {
         // reading it as an object found no calls, so none of this ever ran.
         let body = payload;
         if (typeof body === 'string') { try { body = JSON.parse(body); } catch (_) { body = null; } }
-        const actions = (body?.components || []).some(component => (component.calls || []).some(call => !['$refresh', '$set', '$dispatch', '__dispatch'].includes(call.method)));
+        const actionKeys = (body?.components || []).flatMap(component => {
+            let id = '';
+            try { id = JSON.parse(component.snapshot || '{}')?.memo?.id || ''; } catch (_) {}
+            return (component.calls || []).filter(call => !['$refresh', '$set', '$dispatch', '__dispatch'].includes(call.method)).map(call => `${id}:${call.method}`);
+        });
+        const actions = actionKeys.length > 0;
+        const owner = { keys: actionKeys, sequence: ++requestSequence };
         if (!actions) return;
         awaiting = null;
         pending++;
@@ -123,11 +132,16 @@ function installFeedback() {
                 try { Object.assign(errors, JSON.parse(component.snapshot)?.memo?.errors || {}); } catch (_) {}
             }
             const messages = Object.values(errors).flat().filter(Boolean);
-            if (!messages.length) return;
+            if (!messages.length) {
+                if (notice?.classList.contains('is-error') && noticeOwner && noticeOwner.sequence < owner.sequence && noticeOwner.keys.every(key => owner.keys.includes(key))) {
+                    notice.remove(); notice = null; noticeOwner = null;
+                }
+                return;
+            }
             const count = Object.keys(errors).length;
-            renderFeedback(`Not saved \u2014 ${count === 1 ? '1 field needs' : count + ' fields need'} fixing: ${messages[0]}`, true);
+            renderFeedback(`Not saved \u2014 ${count === 1 ? '1 field needs' : count + ' fields need'} fixing: ${messages[0]}`, true, owner);
             report('Form did not pass validation', Object.entries(errors).map(([k, v]) => `${k}: ${[].concat(v)[0]}`).join(' | '));
-            setTimeout(() => { if (generation === navigationGeneration) revealFirstError(); }, 60);
+            setTimeout(() => { if (generation === navigationGeneration) revealFirstError(generation); }, 60);
         });
         // Livewire 4 only calls fail() when the network drops. A server error
         // (500) still "responds", so a save that blew up on the server showed
@@ -139,12 +153,12 @@ function installFeedback() {
             finish();
             if (status >= 500) report('Server error on an action', `HTTP ${status}`);
             renderFeedback(status === 419 ? 'Your session expired. Refresh the page and sign in again.'
-                : (status === 403 ? 'You don\u2019t have permission to do that.' : 'The action could not be confirmed. Check the record before retrying, and tell us if it keeps happening.'), true);
+                : (status === 403 ? 'You don\u2019t have permission to do that.' : 'The action could not be confirmed. Check the record before retrying, and tell us if it keeps happening.'), true, owner);
         });
         fail(({ status }) => {
             if (generation !== navigationGeneration || reported) return; // the server's own answer above says it better
             finish();
-            renderFeedback(status === 419 ? 'Your session expired. Refresh the page and sign in again.' : 'The action could not be confirmed. Check the record before retrying.', true);
+            renderFeedback(status === 419 ? 'Your session expired. Refresh the page and sign in again.' : 'The action could not be confirmed. Check the record before retrying.', true, owner);
         });
     });
 }

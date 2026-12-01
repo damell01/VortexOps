@@ -99,7 +99,7 @@ class InventoryReconciliation extends Page implements HasForms
             })
             ->limit(50)
             ->orderBy('name')
-            ->get(['id', 'name', 'sku', 'average_cost']);
+            ->get(['id', 'name', 'sku', 'average_cost', 'unit_cost']);
     }
 
     public function getLocationStockProperty(): array
@@ -117,8 +117,8 @@ class InventoryReconciliation extends Page implements HasForms
                 'name' => $s->item?->name,
                 'sku' => $s->item?->sku,
                 'system_qty' => (float) $s->quantity,
-                'avg_cost' => (float) $s->item?->average_cost ?? 0,
-                'value' => (float) $s->quantity * (float) ($s->item?->average_cost ?? 0),
+                'avg_cost' => (float) $s->item?->costBasis() ?? 0,
+                'value' => (float) $s->quantity * (float) ($s->item?->costBasis() ?? 0),
             ])
             ->toArray();
 

@@ -119,7 +119,7 @@ class StreamerLogItem extends Model
     {
         $typed = (float) ($this->unit_cost ?? 0);
 
-        if ($typed > 0) {
+        if ($this->unit_cost !== null && $typed >= 0) {
             return $typed;
         }
 
@@ -134,7 +134,7 @@ class StreamerLogItem extends Model
 
     public function costIsFromInventory(): bool
     {
-        return $this->inventory_item_id !== null && (float) ($this->unit_cost ?? 0) <= 0;
+        return $this->inventory_item_id !== null && $this->unit_cost === null;
     }
 
     public function getTotalCostAttribute(): float

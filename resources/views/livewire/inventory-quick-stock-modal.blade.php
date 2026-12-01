@@ -6,13 +6,13 @@
 >
     @if($open)
         <div class="vx-quick-stock-overlay fixed inset-0 z-[9999] flex items-start justify-center overflow-y-auto bg-black/60 p-2 pt-[max(.5rem,env(safe-area-inset-top))] pb-[max(.5rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4" wire:key="inventory-quick-stock-modal">
-            <button type="button" class="absolute inset-0 cursor-default" wire:click="close" aria-label="Close Add Stock modal"></button>
+            <button type="button" class="absolute inset-0 cursor-default" wire:click="close" tabindex="-1" aria-label="Close Add Stock modal"></button>
 
-            <div class="vx-quick-stock-modal relative z-10 flex max-h-[calc(100dvh-1rem)] w-full max-w-lg lg:max-w-5xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-900 sm:max-h-[min(92dvh,860px)] lg:max-h-[calc(100dvh-3rem)]">
+            <div role="dialog" aria-labelledby="vx-quick-stock-title" class="vx-quick-stock-modal relative z-10 flex max-h-[calc(100dvh-1rem)] w-full max-w-lg lg:max-w-5xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-900 sm:max-h-[min(92dvh,860px)] lg:max-h-[calc(100dvh-3rem)]">
                 <div class="flex shrink-0 items-start justify-between gap-4 border-b border-gray-200 px-4 py-3 dark:border-gray-700 sm:px-5 sm:py-4">
                     <div class="min-w-0">
                         <div class="text-xs font-bold uppercase tracking-wide text-emerald-600">Add Stock</div>
-                        <h2 class="mt-1 truncate text-base font-bold text-gray-950 dark:text-white sm:text-lg">{{ $productName }}</h2>
+                        <h2 id="vx-quick-stock-title" class="mt-1 break-words text-base font-bold text-gray-950 dark:text-white sm:text-lg">{{ $productName }}</h2>
                     </div>
                     <button type="button" wire:click="close" class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg p-0 text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200" aria-label="Close">
                         <x-heroicon-o-x-mark class="h-5 w-5" />
@@ -22,20 +22,20 @@
                 <form wire:submit="save" class="flex min-h-0 flex-1 flex-col" novalidate>
                     <div class="min-h-0 flex-1 grid content-start grid-cols-1 gap-4 overflow-y-auto overscroll-contain p-4 sm:p-5 lg:grid-cols-2 lg:gap-x-6 lg:gap-y-4">
                         <label class="block">
-                            <span class="mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-200">Location</span>
-                            <select wire:model="locationId" class="min-h-11 w-full rounded-lg border-gray-300 bg-white text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                            <span class="mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-200">Location <span class="text-red-600" aria-hidden="true">*</span></span>
+                            <select required wire:model="locationId" @error('locationId') aria-invalid="true" aria-describedby="vx-stock-error-locationId" @enderror class="min-h-11 w-full rounded-lg border-gray-300 bg-white text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white">
                                 <option value="">Choose location…</option>
                                 @foreach($locations as $id => $name)
                                     <option value="{{ $id }}">{{ $name }}</option>
                                 @endforeach
                             </select>
-                            @error('locationId')<div class="mt-1 text-xs text-red-600">{{ $message }}</div>@enderror
+                            @error('locationId')<div id="vx-stock-error-locationId" data-validation-error class="mt-1 text-xs text-red-600">{{ $message }}</div>@enderror
                         </label>
 
                         <label class="block">
-                            <span class="mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-200">Quantity Counted / Added</span>
-                            <input wire:model="quantity" type="number" min="0.01" step="0.01" inputmode="decimal" autofocus class="min-h-11 w-full rounded-lg border-gray-300 bg-white text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white" />
-                            @error('quantity')<div class="mt-1 text-xs text-red-600">{{ $message }}</div>@enderror
+                            <span class="mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-200">Quantity Counted / Added <span class="text-red-600" aria-hidden="true">*</span></span>
+                            <input required wire:model="quantity" @error('quantity') aria-invalid="true" aria-describedby="vx-stock-error-quantity" @enderror type="number" min="0.01" step="0.01" inputmode="decimal" autofocus class="min-h-11 w-full rounded-lg border-gray-300 bg-white text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white" />
+                            @error('quantity')<div id="vx-stock-error-quantity" data-validation-error class="mt-1 text-xs text-red-600">{{ $message }}</div>@enderror
                         </label>
 
                         <div class="rounded-xl border border-sky-200 bg-sky-50 p-3 dark:border-sky-900 dark:bg-sky-950/30">
@@ -50,19 +50,19 @@
                                         @endif
                                     </div>
                                 </div>
-                                <button type="button" wire:click="startBarcodeScan" class="inline-flex min-h-10 w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-sky-600 px-3 text-xs font-bold text-white hover:bg-sky-700 sm:w-auto">
+                                <button type="button" wire:click="startBarcodeScan" wire:loading.attr="disabled" wire:target="startBarcodeScan" class="inline-flex min-h-10 w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-sky-600 px-3 text-xs font-bold text-white hover:bg-sky-700 sm:w-auto">
                                     <x-heroicon-o-qr-code class="h-4 w-4" />
                                     Scan New Barcode
                                 </button>
                             </div>
 
                             <div class="mt-3 flex min-w-0 flex-col gap-2 sm:flex-row">
-                                <input wire:model="barcode" type="text" autocomplete="off" placeholder="New barcode (existing one stays linked)" class="min-h-11 min-w-0 flex-1 rounded-lg border-gray-300 bg-white font-mono text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white" />
+                                <input wire:model="barcode" @error('barcode') aria-invalid="true" aria-describedby="vx-stock-error-barcode" @enderror aria-label="Additional barcode" type="text" autocomplete="off" placeholder="New barcode (existing one stays linked)" class="min-h-11 min-w-0 flex-1 rounded-lg border-gray-300 bg-white font-mono text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white" />
                                 @if($barcode)
                                     <button type="button" wire:click="clearBarcode" class="inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-lg border border-gray-300 px-3 text-xs font-semibold text-gray-700 dark:border-gray-600 dark:text-gray-200 sm:w-auto">Clear</button>
                                 @endif
                             </div>
-                            @error('barcode')<div class="mt-1 text-xs text-red-600">{{ $message }}</div>@enderror
+                            @error('barcode')<div id="vx-stock-error-barcode" data-validation-error class="mt-1 text-xs text-red-600">{{ $message }}</div>@enderror
                             @if($barcode && $barcode !== $currentBarcode)
                                 <div class="mt-2 break-words text-xs font-semibold text-emerald-600">Additional barcode {{ $barcode }} will be linked. Existing barcodes will remain unchanged.</div>
                             @endif
@@ -93,15 +93,15 @@
 
                             <label class="block">
                                 <span class="mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-200">Unit Cost ($) <span class="font-normal text-gray-500">optional</span></span>
-                                <input wire:model="unitCost" type="number" min="0" step="0.01" inputmode="decimal" class="min-h-11 w-full rounded-lg border-gray-300 bg-white text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white" />
-                                @error('unitCost')<div class="mt-1 text-xs text-red-600">{{ $message }}</div>@enderror
+                                <input wire:model="unitCost" @error('unitCost') aria-invalid="true" aria-describedby="vx-stock-error-unitCost" @enderror type="number" min="0" step="0.01" inputmode="decimal" class="min-h-11 w-full rounded-lg border-gray-300 bg-white text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white" />
+                                @error('unitCost')<div id="vx-stock-error-unitCost" data-validation-error class="mt-1 text-xs text-red-600">{{ $message }}</div>@enderror
                             </label>
                         </div>
 
                         <label class="block lg:col-span-2">
                             <span class="mb-1 block text-sm font-semibold text-gray-700 dark:text-gray-200">Note / Reason <span class="font-normal text-gray-500">optional</span></span>
-                            <textarea wire:model="reason" rows="2" class="w-full rounded-lg border-gray-300 bg-white text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white" placeholder="Restock, count correction, vendor shipment…"></textarea>
-                            @error('reason')<div class="mt-1 text-xs text-red-600">{{ $message }}</div>@enderror
+                            <textarea wire:model="reason" @error('reason') aria-invalid="true" aria-describedby="vx-stock-error-reason" @enderror rows="2" class="w-full rounded-lg border-gray-300 bg-white text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white" placeholder="Restock, count correction, vendor shipment…"></textarea>
+                            @error('reason')<div id="vx-stock-error-reason" data-validation-error class="mt-1 text-xs text-red-600">{{ $message }}</div>@enderror
                         </label>
                     </div>
 

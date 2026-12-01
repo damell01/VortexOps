@@ -8,11 +8,11 @@ use App\Models\PalletLine;
 use App\Models\Product;
 
 /**
- * Single source of truth for FIFO lot costing.
+ * Single source of truth for on-hand weighted-average costing.
  *
  * Every place stock arrives at a known cost opens a lot here; every place
  * stock genuinely leaves (sold, given away, damaged beyond use — not just
- * moved to another location) consumes the oldest lots first. This replaces
+ * moved to another location) consumes remaining lot balances proportionally. This replaces
  * three different "recompute the average" implementations that used to
  * disagree with each other (a lifetime-cumulative WAC, and two separate
  * full-recomputes from PalletLine history using different quantity bases).
@@ -72,16 +72,15 @@ class InventoryLotService
         $onHand = $this->onHand($item);
         $value = $qty * $unitCost;
 
-        // Keep the newest stock after accounting for any excess older lots.
-        foreach ($this->remainingLots($item)->orderByDesc('received_at')->orderByDesc('id')->get() as $lot) {
-            if ($onHand <= 0) {
-                break;
-            }
-
-            $kept = min($onHand, (float) $lot->remaining_quantity);
-            $onHand -= $kept;
+        // Project using the same proportional depletion as the live receipt.
+        $totals = $this->remainingLots($item)
+            ->selectRaw('SUM(remaining_quantity * unit_cost) as val, SUM(remaining_quantity) as qty')
+            ->first();
+        $covered = (float) ($totals?->qty ?? 0);
+        $kept = min($onHand, $covered);
+        if ($covered > 0) {
+            $value += $kept * (float) $totals->val / $covered;
             $qty += $kept;
-            $value += $kept * (float) $lot->unit_cost;
         }
 
         return round($value / $qty, 4);
@@ -101,7 +100,7 @@ class InventoryLotService
     }
 
     /**
-     * Deplete the oldest active lots first for stock that has genuinely
+     * Deplete active lots proportionally for stock that has genuinely
      * left — a sale, a giveaway, damage, a physical-count shrinkage.
      *
      * Capped at whatever the lots actually cover: a gap between
@@ -115,23 +114,28 @@ class InventoryLotService
             return;
         }
 
-        $remaining = $qty;
-
-        // Locked and re-queried here rather than through Product::activeLotsFifo()
-        // so concurrent depletions (a show sale and a physical count landing at
-        // the same instant) can't both read the same remaining_quantity and
-        // over-consume the lot between them.
+        // Receipt lots retain their original prices; consume their remaining
+        // balances proportionally so sales preserve the moving weighted average.
+        // Allocate in hundredths (the lot quantity column's precision).
         $lots = $this->remainingLots($item)
             ->orderBy('received_at')->orderBy('id')
             ->lockForUpdate()
             ->get();
-
+        $total = (int) round((float) $lots->sum('remaining_quantity') * 100);
+        if ($total <= 0) {
+            return;
+        }
+        $take = min($total, (int) round($qty * 100));
+        $cumulative = 0;
+        $allocated = 0;
         foreach ($lots as $lot) {
-            if ($remaining <= 0) {
-                break;
+            $cumulative += (int) round((float) $lot->remaining_quantity * 100);
+            $target = (int) round($take * $cumulative / $total);
+            $deduction = $target - $allocated;
+            if ($deduction > 0) {
+                $lot->deduct($deduction / 100);
             }
-
-            $remaining -= $lot->deduct($remaining);
+            $allocated = $target;
         }
 
         $this->recompute($item);

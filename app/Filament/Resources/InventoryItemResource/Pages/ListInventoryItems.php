@@ -587,7 +587,7 @@ class ListInventoryItems extends ListRecords
                 $form->fill([
                     'location_id' => $mainLocationId,
                     'quantity' => 1,
-                    'unit_cost' => $record && $record->effectiveCost() > 0 ? number_format($record->effectiveCost(), 2, '.', '') : null,
+                    'unit_cost' => null,
                     'received_at' => now()->toDateString(),
                     'movement_type' => 'opening',
                 ]);

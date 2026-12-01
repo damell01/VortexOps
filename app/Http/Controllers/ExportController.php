@@ -175,7 +175,7 @@ class ExportController extends Controller
                 ->select('inventory_stock.*')
                 ->lazy(500)
                 ->each(function (InventoryStock $stock) {
-                    $avgCost = (float) ($stock->item->average_cost > 0 ? $stock->item->average_cost : $stock->item->unit_cost ?? 0);
+                    $avgCost = (float) ($stock->item?->costBasis() ?? 0);
                     $this->row([
                         $stock->item->name ?? '',
                         $stock->item->sku ?? '',

@@ -274,7 +274,9 @@ class Communications extends Page
                 $newestId = (int) $messages->getCollection()->max('id');
                 $lastReadId = (int) ($selected->members->firstWhere('id', $actor->id)?->pivot?->last_read_message_id ?? 0);
                 if ($newestId > $lastReadId) {
-                    $selected->members()->updateExistingPivot($actor->id, ['last_read_message_id' => $newestId]);
+                    DB::table('team_conversation_members')->where('conversation_id', $selected->id)->where('user_id', $actor->id)
+                        ->where(fn ($q) => $q->whereNull('last_read_message_id')->orWhere('last_read_message_id', '<', $newestId))
+                        ->update(['last_read_message_id' => $newestId]);
                 }
             }
         }
@@ -306,10 +308,10 @@ class Communications extends Page
             if ($this->acknowledgmentAnnouncementId) {
                 $ackRecord = TeamAnnouncement::find($this->acknowledgmentAnnouncementId);
                 if ($ackRecord) {
-                    $ackIds = $ackRecord->acknowledgments()->select('user_id');
+                    $ackIds = $ackRecord->acknowledgments()->getQuery()->select('user_id');
                     $ackPeople = $ackRecord->recipients()
                         ->select('users.id', 'users.name')
-                        ->selectSub($ackRecord->acknowledgments()->select('acknowledged_at')->whereColumn('user_id', 'users.id')->limit(1), 'acknowledged_at')
+                        ->selectSub($ackRecord->acknowledgments()->getQuery()->select('acknowledged_at')->whereColumn('user_id', 'users.id')->limit(1), 'acknowledged_at')
                         ->when($this->acknowledgmentFilter === 'acknowledged', fn ($q) => $q->whereIn('users.id', $ackIds))
                         ->when($this->acknowledgmentFilter === 'pending', fn ($q) => $q->whereNotIn('users.id', $ackIds))
                         ->when(trim($this->acknowledgmentSearch) !== '', fn ($q) => $q->where('users.name', 'like', '%'.mb_substr(trim($this->acknowledgmentSearch), 0, 100).'%'))
@@ -330,7 +332,7 @@ class Communications extends Page
                 ->when($search !== '', fn ($q) => $q->where('name', 'like', '%'.addcslashes($search, '%_\\').'%'))
                 ->orderBy('name')->limit(60)->get();
             $chosenIds = array_slice(array_unique(array_merge($this->members, [$this->directMember], $this->announcement['user_ids'] ?? [])), 0, 500);
-            $chosenPeople = TeamCommunications::previewRecipients(User::select('id', 'name'))->whereIn('id', $chosenIds)->get();
+            $chosenPeople = ($showAnnouncements ? User::select('id', 'name') : TeamCommunications::previewRecipients(User::select('id', 'name')))->whereIn('id', $chosenIds)->get();
             $people = $people->merge($chosenPeople)->unique('id')->sortBy('name');
         }
 

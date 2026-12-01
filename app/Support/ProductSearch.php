@@ -89,7 +89,7 @@ class ProductSearch
             'sku' => $product->sku,
             'upc' => $product->upc,
             'barcode' => $product->barcode,
-            'unit_cost' => $product->effectiveCost() > 0 ? $product->effectiveCost() : null,
+            'unit_cost' => $product->costBasis(),
             'is_container' => (bool) $product->is_container,
         ];
     }

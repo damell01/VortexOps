@@ -33,28 +33,25 @@ function bringIntoView(modal) {
     });
 }
 
-const seen = new WeakSet();
-
-function check(node) {
-    if (! (node instanceof HTMLElement)) return;
-
-    const modals = node.matches?.(MODAL) ? [node] : node.querySelectorAll?.(MODAL) ?? [];
-
-    modals.forEach((modal) => {
-        // A modal that closes and reopens is a new element, so WeakSet identity
-        // is the right test — it re-centres on reopen without fighting a modal
-        // that merely re-rendered.
-        if (seen.has(modal)) return;
-        seen.add(modal);
+const visibleModals = new WeakSet();
+let queued = false;
+function check() {
+    document.querySelectorAll(MODAL).forEach(modal => {
+        const visible = modal.getClientRects().length > 0 && !modal.closest('[aria-hidden="true"]');
+        if (!visible) { visibleModals.delete(modal); return; }
+        if (visibleModals.has(modal)) return;
+        visibleModals.add(modal);
         bringIntoView(modal);
     });
 }
-
-const observer = new MutationObserver((records) => {
-    records.forEach((record) => record.addedNodes.forEach(check));
+const observer = new MutationObserver(records => {
+    if (queued || !records.some(record => record.target.closest?.('.fi-modal') ||
+        [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === 1 &&
+            (node.matches?.('.fi-modal, .fi-modal-window') || node.querySelector?.(MODAL))))) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; check(); });
 });
-
-observer.observe(document.body, { childList: true, subtree: true });
+observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'aria-hidden', 'hidden'] });
 
 // Catch any modal already present when this module finishes loading.
-document.querySelectorAll(MODAL).forEach(check);
+check();

@@ -10,10 +10,35 @@ use RuntimeException;
 
 class InventoryAverageCostAdjustment
 {
+    public static function canAdjust(Product $item): bool
+    {
+        $user = auth()->user();
+        if (! $user || ! \App\Filament\Resources\InventoryItemResource::canEdit($item)) return false;
+        if ($user->isOwner()) return true;
+        return $user->hasAnyRole(['admin', 'super_admin']);
+    }
+
+    private static function assertVisibleStock(Product $item): void
+    {
+        $visible = \App\Support\InventoryVisibility::locationIdsFor(auth()->user());
+        if ($visible === null) return;
+        abort_if(InventoryStock::withoutGlobalScope('streamerLocationOverride')
+            ->where('inventory_item_id', $item->id)->where('quantity', '!=', 0)
+            ->whereNotIn('inventory_location_id', $visible)->exists(), 403,
+            'This item has stock in a restricted location. Ask the owner to adjust its average cost.');
+    }
+
+    public function preview(Product $item): array
+    {
+        abort_unless(self::canAdjust($item), 403);
+        self::assertVisibleStock($item);
+        $item->refresh();
+        return ['cost' => $item->costBasis(), 'quantity' => (float) $item->stock()->sum('quantity')];
+    }
+
     public function adjust(Product $item, float $cost, string $reason, ?float $expectedCost, float $expectedQuantity): array
     {
-        abort_unless(\App\Filament\Resources\InventoryItemResource::canEdit($item)
-            && ! \App\Support\InventoryVisibility::isLimited(auth()->user()), 403);
+        abort_unless(self::canAdjust($item), 403);
 
         $reason = trim($reason);
         if (! is_finite($cost) || $cost < 0 || $cost > 999999.9999 || $reason === '' || mb_strlen($reason) > 500) {
@@ -22,7 +47,11 @@ class InventoryAverageCostAdjustment
         $cost = round($cost, 4);
 
         return DB::transaction(function () use ($item, $cost, $reason, $expectedCost, $expectedQuantity) {
-            $stocks = InventoryStock::where('inventory_item_id', $item->id)->orderBy('id')->lockForUpdate()->get();
+            $stocks = InventoryStock::withoutGlobalScope('streamerLocationOverride')->where('inventory_item_id', $item->id)->orderBy('id')->lockForUpdate()->get();
+            $visible = \App\Support\InventoryVisibility::locationIdsFor(auth()->user());
+            abort_if($visible !== null && $stocks->contains(fn ($stock) => (float) $stock->quantity != 0
+                && ! in_array((int) $stock->inventory_location_id, $visible, true)), 403,
+                'This item has stock in a restricted location. Ask the owner to adjust its average cost.');
             $lots = InventoryLot::where('product_id', $item->id)->where('status', InventoryLot::STATUS_ACTIVE)
                 ->where('remaining_quantity', '>', 0)->orderBy('received_at')->orderBy('id')->lockForUpdate()->get();
             $item = Product::query()->lockForUpdate()->findOrFail($item->id);

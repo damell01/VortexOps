@@ -197,7 +197,7 @@ class Shipment extends Model
             ->whereIn('whatnot_order_id', $orderIds->all())
             ->get()
             ->each(function (WhatnotShowOrder $order) use ($shipmentId, $shipmentUrl, $service, $dimensions): void {
-                $order->update(array_filter([
+                $order->fill(array_filter([
                     'whatnot_shipment_id' => $shipmentId,
                     'whatnot_shipment_url' => $shipmentUrl,
                     'tracking_number' => $this->tracking_number,
@@ -208,8 +208,11 @@ class Shipment extends Model
                     'box_height_in' => $dimensions['height_in'] ?? null,
                     'shipping_carrier' => $this->carrier,
                     'shipping_service' => $service,
-                    'shipment_synced_at' => now(),
                 ], fn ($value) => $value !== null && $value !== ''));
+                if ($order->isDirty()) {
+                    $order->shipment_synced_at = now();
+                    $order->save();
+                }
             })
             ->count();
     }

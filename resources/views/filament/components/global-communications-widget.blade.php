@@ -1111,14 +1111,20 @@
                             this.startPolling();
                         },
                         close() {this.open=false;this.showNew=false;this.preview=null;if(this.timer){clearInterval(this.timer);this.timer=null;}if(this.presenceTimer){clearInterval(this.presenceTimer);this.presenceTimer=null;}},
-                        // iPhone: the keyboard shrinks only the visual viewport, so a full-screen
-                        // chat pinned to the layout viewport slid under it. Publish the visible
-                        // area so the phone layout can sit exactly above the keyboard.
                         trackViewport() {
-                            const vv=window.visualViewport;if(!vv || this.onViewport)return;
-                            const root=document.documentElement.style;
-                            this.onViewport=()=>{root.setProperty('--vx-vv-h',Math.round(vv.height)+'px');root.setProperty('--vx-vv-top',Math.round(vv.offsetTop)+'px');};
-                            vv.addEventListener('resize',this.onViewport);vv.addEventListener('scroll',this.onViewport);this.onViewport();
+                            const viewport = window.visualViewport;
+                            if (!viewport || this.onViewport) return;
+
+                            const style = document.documentElement.style;
+                            this.onViewport = () => {
+                                style.setProperty('--vx-vv-top', viewport.offsetTop + 'px');
+                                style.setProperty('--vx-vv-left', viewport.offsetLeft + 'px');
+                                style.setProperty('--vx-vv-h', viewport.height + 'px');
+                                style.setProperty('--vx-vv-w', viewport.width + 'px');
+                            };
+                            viewport.addEventListener('resize', this.onViewport);
+                            viewport.addEventListener('scroll', this.onViewport);
+                            this.onViewport();
                         },
                         destroy() {if(this.onViewport && window.visualViewport){window.visualViewport.removeEventListener('resize',this.onViewport);window.visualViewport.removeEventListener('scroll',this.onViewport);this.onViewport=null;}if(this.chatChannel){this.chatChannel.close();this.chatChannel=null;}if(this.timer){clearInterval(this.timer);this.timer=null;}if(this.presenceTimer){clearInterval(this.presenceTimer);this.presenceTimer=null;}if(this.onVisibilityChange)document.removeEventListener('visibilitychange',this.onVisibilityChange);if(this.onOnline)window.removeEventListener('online',this.onOnline);if(this.onOffline)window.removeEventListener('offline',this.onOffline);this.files.forEach(file=>this.releaseFile(file));}
                     };

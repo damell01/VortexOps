@@ -58,20 +58,7 @@ class InventoryExportService
                     'SKU' => $item->sku,
                     'Name' => $item->name,
                     'Category' => $item->category,
-                    'Current Avg Cost' => $item->costBasis() === null ? 'Unknown' : '
-                    'Total Stock' => $item->stock->sum('quantity') ?? 0,
-                    'Total Value' => '$' . number_format(($item->stock->sum('quantity') ?? 0) * ($item->costBasis() ?? 0), 2),
-                ]);
-            }
-
-            public function headings(): array
-            {
-                return ['SKU', 'Name', 'Category', 'Current Avg Cost', 'Total Stock', 'Total Value'];
-            }
-        };
-    }
-}
- . number_format($item->costBasis(), 2),
+                    'Current Avg Cost' => $item->costBasis() === null ? 'Unknown' : '$' . number_format($item->costBasis(), 2),
                     'Total Stock' => $item->stock->sum('quantity') ?? 0,
                     'Total Value' => '$' . number_format(($item->stock->sum('quantity') ?? 0) * ($item->costBasis() ?? 0), 2),
                 ]);

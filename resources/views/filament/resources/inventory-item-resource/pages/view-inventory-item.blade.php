@@ -125,7 +125,6 @@ body:has(.vx-item-shell) .fi-header .fi-ac{display:none!important}
     <div><dt>Total Stock</dt><dd>{{number_format($totalQty)}}</dd></div>
     <div><dt>Active Lots</dt><dd>{{collect($lots)->where('status','active')->count()}}</dd></div>
     <div><dt>Units Received (all time)</dt><dd>{{number_format((float)$record->total_units_received)}}</dd></div>
-    <div><dt>List Cost</dt><dd>${{number_format((float)$record->unit_cost,2)}}</dd></div>
     <div><dt>Average Cost (weighted, on hand)</dt><dd>${{number_format($cost,2)}}</dd></div>
     <div><dt>Reorder at</dt><dd>{{ $record->reorder_level !== null ? number_format((float)$record->reorder_level) : 'Not set' }}</dd></div>
    </dl>

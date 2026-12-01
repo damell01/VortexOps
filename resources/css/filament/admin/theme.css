@@ -1951,3 +1951,23 @@ html:has(.fi-modal.fi-modal-open .vx-stock-history), body:has(.fi-modal.fi-modal
 .dark .vx-quick-stock-modal :is(input,select,textarea)[aria-invalid="true"] { border-color:#f87171; }
 .vx-quick-stock-modal label:has(input[type="file"]:focus-visible) { outline:2px solid var(--vx-control-focus); outline-offset:3px; }
 .vx-quick-stock-modal [data-validation-error] { overflow-wrap:anywhere; }
+
+/* Table and filter affordances. Keep existing desktop grids and mobile cards. */
+.fi-ta-header-toolbar :is(.fi-btn,.fi-icon-btn), .fi-ta-actions .fi-icon-btn {
+  border:1px solid var(--vx-border); border-radius:9px;
+}
+.fi-ta-header-toolbar :is(.fi-btn,.fi-icon-btn):hover:not(:disabled),
+.fi-ta-actions .fi-icon-btn:hover:not(:disabled) { border-color:var(--vx-control-hover); }
+.fi-ta-filter-indicators { flex-wrap:wrap; row-gap:6px; }
+.fi-ta-table :is(td,th):focus-within { position:relative; }
+.vx-table-scroll:focus-visible { outline:2px solid var(--vx-control-focus); outline-offset:-2px; }
+.vx-table-scroll { overscroll-behavior-x:contain; }
+.fi-ta-empty-state-description { overflow-wrap:anywhere; }
+@media(max-width:767px) {
+  .fi-ta-actions { flex-wrap:wrap; gap:6px; }
+  .fi-ta-actions :is(.fi-icon-btn,.fi-btn), .vx-ml-more { min-height:44px; }
+  .fi-ta-actions .fi-icon-btn { min-width:44px; }
+  .vx-ml-more { border:1px solid var(--vx-control-border); border-radius:9px; padding-inline:10px; }
+  .fi-ta-header-toolbar .fi-input-wrp { min-width:0; }
+  .fi-ta-header-toolbar .fi-input { font-size:16px; }
+}

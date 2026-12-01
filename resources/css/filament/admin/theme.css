@@ -1910,3 +1910,38 @@ html:has(.fi-modal.fi-modal-open .vx-stock-history), body:has(.fi-modal.fi-modal
 @media (max-width: 640px) {
   .vx-quick-stock-modal :is(input:not([type="file"]),select,textarea) { font-size: 16px; }
 }
+
+/* Shared interaction polish: keep controls recognizable, without restyling
+   charts, menus, editor canvases or entire clickable table rows. */
+:where(.fi-main, .fi-modal, .fi-simple-main, .vx-quick-stock-modal)
+  :is(button, a[href], [role="button"], [role="tab"], summary):focus-visible {
+  outline: 2px solid var(--vx-control-focus);
+  outline-offset: 3px;
+}
+:where(.fi-main, .fi-modal, .vx-quick-stock-modal)
+  :is(button, [role="button"], select, summary):not(:disabled):not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+:where(.fi-main, .fi-modal, .vx-quick-stock-modal)
+  :is(button, [role="button"], select):is(:disabled, [aria-disabled="true"]) {
+  cursor: not-allowed;
+}
+:where(.fi-main, .fi-modal, .fi-simple-main, .vx-quick-stock-modal)
+  :is(input:not([type]), input[type="text"], input[type="number"], input[type="email"],
+      input[type="password"], input[type="search"], input[type="tel"], input[type="url"],
+      input[type="date"], input[type="datetime-local"], input[type="time"], select, textarea):not(
+        .fi-input, .fi-select-input, .fi-input-wrp *, .fi-select *, .fi-fo-rich-editor *,
+        .fi-fo-key-value *, .choices *, .ts-wrapper *, .tox *, .tiptap *,
+        .sr-only, .hidden, [hidden], .vx-borderless-control
+      ):is(:disabled, [readonly]) {
+  background-color: var(--vx-control-disabled);
+}
+.fi-input-wrp:has(:is(input, textarea, select):disabled) {
+  background-color: var(--vx-control-disabled);
+}
+:where(.fi-main, .fi-modal) :is(button, a[href])[aria-busy="true"] { cursor: progress; }
+@media (prefers-reduced-motion: reduce) {
+  :where(.fi-main, .fi-modal, .vx-quick-stock-modal) :is(input, select, textarea, button) {
+    scroll-behavior: auto;
+  }
+}

@@ -2,19 +2,18 @@
     x-data
     x-on:inventory-quick-stock.window="$wire.openForProduct($event.detail.productId)"
     x-on:barcode-scanned.window="if ($wire.open) $wire.captureBarcode($event.detail.value)"
-    x-on:keydown.escape.window="if ($wire.open) $wire.close()"
 >
     @if($open)
         <div class="vx-quick-stock-overlay fixed inset-0 z-[9999] flex items-start justify-center overflow-y-auto bg-black/60 p-2 pt-[max(.5rem,env(safe-area-inset-top))] pb-[max(.5rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4" wire:key="inventory-quick-stock-modal">
             <button type="button" class="absolute inset-0 cursor-default" wire:click="close" tabindex="-1" aria-label="Close Add Stock modal"></button>
 
-            <div role="dialog" aria-labelledby="vx-quick-stock-title" class="vx-quick-stock-modal relative z-10 flex max-h-[calc(100dvh-1rem)] w-full max-w-lg lg:max-w-5xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-900 sm:max-h-[min(92dvh,860px)] lg:max-h-[calc(100dvh-3rem)]">
+            <div role="dialog" aria-modal="true" aria-labelledby="vx-quick-stock-title" x-data x-trap.inert.noscroll="true" x-on:keydown.escape.stop="$wire.close()" class="vx-quick-stock-modal relative z-10 flex max-h-[calc(100dvh-1rem)] w-full max-w-lg lg:max-w-5xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-900 sm:max-h-[min(92dvh,860px)] lg:max-h-[calc(100dvh-3rem)]">
                 <div class="flex shrink-0 items-start justify-between gap-4 border-b border-gray-200 px-4 py-3 dark:border-gray-700 sm:px-5 sm:py-4">
                     <div class="min-w-0">
                         <div class="text-xs font-bold uppercase tracking-wide text-emerald-600">Add Stock</div>
                         <h2 id="vx-quick-stock-title" class="mt-1 break-words text-base font-bold text-gray-950 dark:text-white sm:text-lg">{{ $productName }}</h2>
                     </div>
-                    <button type="button" wire:click="close" class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg p-0 text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200" aria-label="Close">
+                    <button type="button" wire:click="close" class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg p-0 text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200" aria-label="Close Add Stock">
                         <x-heroicon-o-x-mark class="h-5 w-5" />
                     </button>
                 </div>

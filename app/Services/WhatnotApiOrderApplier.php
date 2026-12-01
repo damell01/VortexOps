@@ -204,7 +204,9 @@ final class WhatnotApiOrderApplier
 
         if ($existing->isNotEmpty()) {
             $row = $existing->first();
-            $changes = array_filter($fields, fn ($v, $k) => (string) $row->{$k} !== (string) $v, ARRAY_FILTER_USE_BOTH);
+            $probe = clone $row;
+            $probe->forceFill($fields);
+            $changes = array_intersect_key($fields, $probe->getDirty());
             foreach ($fillIfEmpty as $field => $value) {
                 if (blank($row->{$field})) $changes[$field] = $value;
             }
@@ -299,7 +301,7 @@ final class WhatnotApiOrderApplier
         if (blank($row->item_description) && $description) $changes['item_description'] = $description;
         if ((($row->raw_data['_source'] ?? null) === 'seller_api')) {
             if ($quantity > 0 && (int) $row->quantity !== $quantity) $changes['quantity'] = $quantity;
-            if ($unit !== null && (string) $row->unit_price !== (string) $unit) $changes['unit_price'] = $unit;
+            if ($unit !== null && ($row->unit_price === null || (float) $row->unit_price !== (float) $unit)) $changes['unit_price'] = $unit;
         }
         if ($changes === []) {
             return 'unchanged';

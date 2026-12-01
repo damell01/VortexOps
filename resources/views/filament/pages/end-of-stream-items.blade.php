@@ -248,7 +248,7 @@
                                         <p class="vxw-sub">Search or scan the items from this show. Change the type for giveaways or promos.</p>
                                     </div>
                                     <div class="flex flex-wrap gap-2">
-                                        <button type="button" class="vxw-btn vxw-btn--primary" wire:click="toggleBrowse" wire:loading.attr="disabled" wire:target="toggleBrowse">
+                                        <button type="button" class="vxw-btn vxw-btn--primary" wire:click="openBrowse" wire:loading.attr="disabled" wire:target="openBrowse">
                                             <x-filament::icon icon="heroicon-m-magnifying-glass" /> Add items
                                         </button>
                                         <button type="button" class="vxw-btn"
@@ -486,7 +486,7 @@
 
                 {{-- Phone: primary action always within thumb reach --}}
                 <div class="vxw-actionbar" data-vx-mobile-actions>
-                    <button type="button" class="vxw-btn" wire:click="toggleBrowse">Add items</button>
+                    <button type="button" class="vxw-btn" wire:click="openBrowse">Add items</button>
                     @if($reportSubmitted)
                         <button type="button" class="vxw-btn vxw-btn--primary" disabled>Submitted</button>
                     @else
@@ -504,8 +504,8 @@
             @endphp
             @teleport('body')
             <div class="vxw-sheet-wrap" role="dialog" aria-modal="true" aria-labelledby="eos-picker-title"
-                x-data x-init="$nextTick(() => $el.querySelector('input[type=search]')?.focus())" @keydown.escape.window="$wire.toggleBrowse()">
-                <div class="vxw-sheet-backdrop" wire:click="toggleBrowse"></div>
+                x-data x-init="$nextTick(() => $el.querySelector('input[type=search]')?.focus())" @keydown.escape.window="$wire.closeBrowse()">
+                <div class="vxw-sheet-backdrop" wire:click="closeBrowse"></div>
                 <section class="vxw-sheet">
                     <div class="vxw-sheet-grab" aria-hidden="true"></div>
                     <div class="vxw-sheet-head">
@@ -513,7 +513,7 @@
                             <h3 id="eos-picker-title" class="vxw-h2">Add items</h3>
                             <p class="vxw-hint">Search or scan, then set how many were used.</p>
                         </div>
-                        <button type="button" class="vxw-iconbtn" wire:click="toggleBrowse" aria-label="Close"><x-filament::icon icon="heroicon-m-x-mark" /></button>
+                        <button type="button" class="vxw-iconbtn" wire:click="closeBrowse" aria-label="Close"><x-filament::icon icon="heroicon-m-x-mark" /></button>
                     </div>
                     <div class="vxw-sheet-tools">
                         <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_200px_auto] sm:items-center">

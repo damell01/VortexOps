@@ -314,7 +314,7 @@ class AdminPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::CONTENT_START,
-                fn () => \App\Services\TeamCommunications::canAccess(auth()->user())
+                fn () => app(\App\Services\TeamCommunications::class)->canViewBanners(auth()->user())
                     ? Blade::render("@livewire('announcement-preview')") : '',
             )
             ->renderHook(

@@ -153,8 +153,8 @@ class TeamCommunications
             'in_app_requested' => 'required|boolean', 'dismissible' => 'required|boolean', 'show_banner' => 'required|boolean', 'email_requested' => 'required|boolean', 'push_requested' => 'required|boolean',
             'starts_at' => 'required|date_format:Y-m-d\TH:i', 'ends_at' => 'required|date_format:Y-m-d\TH:i|after:starts_at',
         ])->validate();
-        if ($data['audience'] !== 'roles') $data['role_ids'] = [];
-        if ($data['audience'] !== 'users') $data['user_ids'] = [];
+        $data['role_ids'] = $data['audience'] === 'roles' ? array_map('intval', $data['role_ids']) : [];
+        $data['user_ids'] = $data['audience'] === 'users' ? array_map('intval', $data['user_ids']) : [];
         if ($data['audience'] !== 'all' && ! $data[$data['audience'] === 'roles' ? 'role_ids' : 'user_ids']) {
             throw ValidationException::withMessages(['audience' => 'Choose at least one recipient or role.']);
         }
@@ -232,25 +232,42 @@ class TeamCommunications
         return $announcement->recipients()->count();
     }
 
+    public function canViewBanners(?User $user): bool
+    {
+        return $user !== null && config('chatify-preview.available', false)
+            && (self::canAccess($user) || $this->visibleBanners($user)->exists());
+    }
+
     public function banners(User $user)
     {
-        $this->authorize($user);
-        $roleIds = $user->roles()->pluck('roles.id');
-        return TeamAnnouncement::where('is_preview', true)->where('status', 'published')->where('show_banner', true)
+        abort_unless(config('chatify-preview.available', false), 403);
+
+        return $this->visibleBanners($user)->latest('published_at')->limit(3)->get();
+    }
+
+    private function visibleBanners(User $user): Builder
+    {
+        $roleIds = $user->roles()->where('roles.guard_name', 'web')->pluck('roles.id');
+
+        return TeamAnnouncement::query()
+            ->when(! self::canAccess($user), fn ($query) => $query->where('is_preview', false))
+            ->where('status', 'published')->where('show_banner', true)
             ->where('starts_at', '<=', now())->where('ends_at', '>', now())
             ->where(function ($q) use ($user, $roleIds) {
                 $q->where('audience', 'all')
-                    ->orWhere(fn ($target) => $target->where('audience', 'users')->whereJsonContains('user_ids', $user->id))
+                    ->orWhere(fn ($target) => $target->where('audience', 'users')
+                        ->where(fn ($ids) => $ids->whereJsonContains('user_ids', (int) $user->id)
+                            ->orWhereJsonContains('user_ids', (string) $user->id)))
                     ->when($roleIds->isNotEmpty(), function ($audience) use ($roleIds) {
                         $audience->orWhere(function ($target) use ($roleIds) {
                             $target->where('audience', 'roles')->where(function ($roles) use ($roleIds) {
                                 foreach ($roleIds as $roleId) {
-                                    $roles->orWhereJsonContains('role_ids', (int) $roleId);
+                                    $roles->orWhereJsonContains('role_ids', (int) $roleId)
+                                        ->orWhereJsonContains('role_ids', (string) $roleId);
                                 }
                             });
                         });
                     });
-            })
-            ->latest('published_at')->limit(3)->get();
+            });
     }
 }

@@ -646,6 +646,38 @@ class ReceivePallet extends Page
         }
     }
 
+    public function bulkReceivePallet(): void
+    {
+        abort_unless(PalletResource::canEdit($this->record), 403);
+        try {
+            $result = \Illuminate\Support\Facades\DB::transaction(function () {
+                $pallet = Pallet::query()->lockForUpdate()->findOrFail($this->record->id);
+                if (! in_array($pallet->status, ['pending', 'shipped', 'receiving'], true)) {
+                    throw new \RuntimeException('This pallet is already closed.');
+                }
+                $pallet->load(['lines.location', 'lines.inventoryItem']);
+                if ($pallet->lines->isEmpty()) throw new \RuntimeException('Add manifest items first.');
+                foreach ($pallet->lines as $line) {
+                    if (! $line->isFullyMapped() || ! $line->inventoryItem || ! $line->location) {
+                        throw new \RuntimeException("Link line #{$line->line_number} to an inventory item and location first. No barcode is required.");
+                    }
+                    \App\Support\StockGate::authorize($line->location);
+                }
+                $result = app(ReceivingService::class)->receivePallet($pallet);
+                $pallet->update(['received_by_name' => $this->receivedByName, 'attachments_count' => $pallet->attachments()->count()]);
+                return $result;
+            });
+            $this->partialReceiveQuantity = [];
+            session()->forget($this->draftKey());
+            Notification::make()->title("Received {$result['cases_received']} remaining case(s)")->success()->send();
+        } catch (\RuntimeException $e) {
+            Notification::make()->title('Pallet not received')->body($e->getMessage())->danger()->send();
+        }
+        $this->record->refresh();
+        $this->loadRelations();
+        $this->refreshProgress();
+    }
+
     public function finalizePallet(): void
     {
         $this->saveDraft();
@@ -778,13 +810,15 @@ class ReceivePallet extends Page
                 }),
 
             Action::make('map_line')
-                ->label('Map Line to Item')
+                ->label('Link item without barcode')
+                ->fillForm(fn (array $arguments): array => ['pallet_line_id' => $arguments['lineId'] ?? null, 'inventory_location_id' => $this->receivingLocationId])
                 ->icon('heroicon-o-link')
                 ->color('info')
                 ->form([
                     Select::make('pallet_line_id')
                         ->label('Manifest Line')
                         ->options(fn () => $this->record->lines
+                            ->filter(fn ($l) => collect($this->lineProgress)->firstWhere('id', $l->id)['received'] === 0)
                             ->mapWithKeys(fn ($l) => [$l->id => "Line {$l->line_number}: {$l->description}"])
                             ->toArray())
                         ->required()
@@ -828,6 +862,9 @@ class ReceivePallet extends Page
                             ->firstOrFail();
                         $item     = InventoryItem::findOrFail($data['inventory_item_id']);
                         $location = InventoryLocation::visibleTo()->findOrFail($data['inventory_location_id']);
+                        abort_unless(PalletResource::canEdit($this->record), 403);
+                        \App\Support\StockGate::authorize($location);
+                        if ($line->receivedCases() > 0) throw new \RuntimeException('This line already has recorded cases. Use pallet corrections instead.');
                         app(ReceivingService::class)->mapLine($line, $item, $location);
                         Notification::make()->title('Line mapped')->success()->send();
                         $this->record->refresh();

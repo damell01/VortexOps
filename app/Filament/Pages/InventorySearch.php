@@ -17,15 +17,23 @@ class InventorySearch extends Page
     protected static string $moduleSlug = 'inventory';
     protected static ?string $title = 'Advanced Inventory Search';
 
+    #[\Livewire\Attributes\Session]
     public string $searchQuery = '';
+    #[\Livewire\Attributes\Session]
     public string $sortBy = 'name';
+    #[\Livewire\Attributes\Session]
     public string $sortDirection = 'asc';
 
     // Filters
+    #[\Livewire\Attributes\Session]
     public ?string $categoryFilter = null;
+    #[\Livewire\Attributes\Session]
     public ?string $vendorFilter = null;
+    #[\Livewire\Attributes\Session]
     public bool $lowStockOnly = false;
+    #[\Livewire\Attributes\Session]
     public bool $noStockOnly = false;
+    #[\Livewire\Attributes\Session]
     public bool $activeOnly = true;
     public ?string $savedFilterName = null;
 

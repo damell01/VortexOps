@@ -35,7 +35,7 @@ class InventoryLotService
      */
     public function open(Product $item, float $qty, float $unitCost, array $attributes = []): ?InventoryLot
     {
-        if ($qty <= 0 || $unitCost <= 0) {
+        if (! is_finite($qty) || ! is_finite($unitCost) || $qty <= 0 || $unitCost < 0) {
             return null;
         }
 
@@ -108,10 +108,10 @@ class InventoryLotService
      * existed, or before a backfill has run) is a data-quality fact to
      * reconcile later, never a reason to block a real operation.
      */
-    public function consume(Product $item, float $qty): void
+    public function consume(Product $item, float $qty): ?float
     {
         if ($qty <= 0) {
-            return;
+            return null;
         }
 
         // Receipt lots retain their original prices; consume their remaining
@@ -123,22 +123,27 @@ class InventoryLotService
             ->get();
         $total = (int) round((float) $lots->sum('remaining_quantity') * 100);
         if ($total <= 0) {
-            return;
+            return null;
         }
         $take = min($total, (int) round($qty * 100));
         $cumulative = 0;
         $allocated = 0;
+        $value = 0.0;
         foreach ($lots as $lot) {
             $cumulative += (int) round((float) $lot->remaining_quantity * 100);
             $target = (int) round($take * $cumulative / $total);
             $deduction = $target - $allocated;
             if ($deduction > 0) {
+                $value += ($deduction / 100) * (float) $lot->unit_cost;
                 $lot->deduct($deduction / 100);
             }
             $allocated = $target;
         }
 
         $this->recompute($item);
+
+        // A partially covered deduction cannot establish a reliable cost for all units.
+        return $take === (int) round($qty * 100) ? round($value / ($take / 100), 4) : null;
     }
 
     /**

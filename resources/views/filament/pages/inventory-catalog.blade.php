@@ -103,7 +103,7 @@
                             </div>
                             <div class="vx-product-row">
                                 <span class="vx-product-meta">{{ $locations ?: ($item->category ?: 'Inventory') }}</span>
-                                @if($item->sale_price !== null)<span class="vx-product-meta" style="font-weight:700">${{ number_format((float)$item->sale_price,2) }}</span>@endif
+                                <span class="vx-product-meta" style="font-weight:700">Avg cost: {{ $item->costBasis() === null ? 'Unknown' : '$'.number_format($item->costBasis(), 2) }}</span>
                             </div>
                         </div>
                     </a>

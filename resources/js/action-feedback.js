@@ -1,6 +1,7 @@
 import '../css/action-feedback.css';
 let installed = false;
 let pending = 0;
+let navigationGeneration = 0;
 let notice = null;
 function renderFeedback(text, error = false) {
     notice?.remove();
@@ -77,7 +78,7 @@ document.addEventListener('invalid', (event) => {
     const label = field.closest('.fi-fo-field')?.querySelector('label')?.innerText?.replace(/\*/g, '').trim() || field.name || field.id;
     awaiting = null;
     renderFeedback(`Not saved \u2014 ${label}: ${field.validationMessage}`, true);
-    report('Browser blocked a form', `${label}: ${field.validationMessage} (value ${String(field.value).slice(0, 40)})`);
+    report('Browser blocked a form', `${label}: ${field.validationMessage}`);
     field.closest('.fi-fo-field')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }, true);
 
@@ -93,16 +94,21 @@ function installFeedback() {
         if (!actions) return;
         awaiting = null;
         pending++;
+        const generation = navigationGeneration;
         let finished = false;
         // Only for something slow: a quick save flashing "Working…" is just noise.
-        const slow = setTimeout(() => { if (!finished) renderFeedback('Working…'); }, 700);
+        const slow = setTimeout(() => { if (generation === navigationGeneration && !finished && !notice?.classList.contains('is-error')) renderFeedback('Working…'); }, 700);
         const finish = () => {
             if (finished) return;
-            finished = true; pending = Math.max(0, pending - 1);
+            finished = true;
+            clearTimeout(slow);
+            if (generation !== navigationGeneration) return;
+            pending = Math.max(0, pending - 1);
             if (pending === 0 && !notice?.classList.contains('is-error')) { notice?.remove(); notice = null; }
         };
         succeed(({ json }) => {
             finish();
+            if (generation !== navigationGeneration) return;
             // A form that didn't pass validation answers with a normal 200 and
             // marks the fields — often far up a long form, out of sight of the
             // Save button, so the button looked dead. Say so, and go there.
@@ -122,15 +128,15 @@ function installFeedback() {
         // nothing at all and looked like a dead button.
         let reported = false;
         respond(({ status }) => {
-            if (status < 400) return;
+            if (generation !== navigationGeneration || status < 400) return;
             reported = true;
             finish();
             if (status >= 500) report('Server error on an action', `HTTP ${status}`);
             renderFeedback(status === 419 ? 'Your session expired. Refresh the page and sign in again.'
-                : (status === 403 ? 'You don\u2019t have permission to do that.' : 'That didn\u2019t save \u2014 something went wrong on our side. Try again, and tell us if it keeps happening.'), true);
+                : (status === 403 ? 'You don\u2019t have permission to do that.' : 'The action could not be confirmed. Check the record before retrying, and tell us if it keeps happening.'), true);
         });
         fail(({ status }) => {
-            if (reported) return; // the server's own answer above says it better
+            if (generation !== navigationGeneration || reported) return; // the server's own answer above says it better
             finish();
             renderFeedback(status === 419 ? 'Your session expired. Refresh the page and sign in again.' : 'The action could not be confirmed. Check the record before retrying.', true);
         });
@@ -138,4 +144,4 @@ function installFeedback() {
 }
 document.addEventListener('livewire:init', installFeedback);
 installFeedback();
-document.addEventListener('livewire:navigating', () => { pending = 0; notice?.remove(); notice = null; });
+document.addEventListener('livewire:navigating', () => { navigationGeneration++; awaiting = null; pending = 0; notice?.remove(); notice = null; });

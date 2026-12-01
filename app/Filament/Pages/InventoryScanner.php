@@ -120,6 +120,7 @@ class InventoryScanner extends Page
 
     public int    $qaLocationId = 0;
     public string $qaQty        = '1';
+    public string $qaReceiptCost = '';
     public string $qaName       = ''; // optional: creates the item when the scan is unknown
     public ?array $qaFlash      = null; // ['name', 'qty', 'location', 'created']
     public ?int $selectedItemId = null;
@@ -493,6 +494,13 @@ class InventoryScanner extends Page
             return;
         }
 
+        $costInput = $createdItem ? $this->newItemCost : $this->qaReceiptCost;
+        if ($costInput !== '' && (! is_numeric($costInput) || ! is_finite((float) $costInput) || (float) $costInput < 0)) {
+            $this->qaFlash = ['error' => 'Enter a valid non-negative receipt unit cost.'];
+            return;
+        }
+        $receiptCost = $costInput === '' ? null : (float) $costInput;
+
         // Quick Add books real stock in, so it goes through the same path a
         // receipt does — with the before/after and the weighted-average update
         // that the hand-written version never did.
@@ -500,8 +508,9 @@ class InventoryScanner extends Page
             $item,
             $location,
             $qty,
-            'adjustment',
+            $receiptCost !== null ? 'opening' : 'adjustment',
             $createdItem ? 'Quick Add via scanner (new item)' : 'Quick Add via scanner',
+            $receiptCost,
         );
 
         $this->qaFlash = [
@@ -514,6 +523,7 @@ class InventoryScanner extends Page
 
         // Clear the name so the next scan does not silently reuse it.
         $this->qaName = '';
+        $this->qaReceiptCost = '';
     }
 
     /**

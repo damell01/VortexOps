@@ -2,10 +2,12 @@
 <div class="vxc vxc-redesign vxc-2026" data-vx-page="communications">
     <div class="vxc-preview"><span><x-filament::icon icon="heroicon-o-lock-closed" /><strong>Admin pilot</strong></span><p>Only owner, super admin and admin accounts can access this pilot. Published announcements go to the selected audience.</p></div>
     <div class="vxc-workspace">
+    @if ($tab === 'messages')
     <div class="vxc-tabs" role="group" aria-label="Communication workspace">
         <button type="button" wire:click="changeTab('messages')" aria-pressed="{{ $tab === 'messages' ? 'true' : 'false' }}"><x-filament::icon icon="heroicon-o-chat-bubble-left-right" />Messages @if ($unreadTotal)<span class="vxc-unread">{{ $unreadTotal }}</span>@endif</button>
         <button type="button" wire:click="changeTab('announcements')" aria-pressed="{{ $tab === 'announcements' ? 'true' : 'false' }}"><x-filament::icon icon="heroicon-o-megaphone" />Announcements</button>
     </div>
+    @endif
     @if ($tab === 'messages' && config('chatify-preview.enabled', false))
         <section class="vxc-chatify-entry" aria-label="Team messages">
             <span class="vxc-chatify-icon"><x-filament::icon icon="heroicon-o-chat-bubble-left-right" /></span>
@@ -76,6 +78,7 @@
                     @if ($item->status === 'published')
                         <button type="button" wire:click="archiveAnnouncement({{ $item->id }})" wire:loading.attr="disabled" class="vxc-text-button">Stop</button>
                     @endif
+                    <button type="button" wire:click="deleteAnnouncement({{ $item->id }})" wire:confirm="Permanently delete this announcement? Any messages already sent will remain with recipients." wire:loading.attr="disabled" class="vxc-text-button">Delete</button>
                 </div></article>
             @empty
                 <div class="vxc-empty"><x-filament::icon icon="heroicon-o-megaphone" /><h3>No matching announcements</h3><p>Create a draft, choose who it is for, and publish when ready.</p></div>

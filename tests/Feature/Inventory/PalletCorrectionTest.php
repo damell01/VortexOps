@@ -125,6 +125,17 @@ class PalletCorrectionTest extends TestCase
         $this->assertEqualsWithDelta(80.0, (float) $line->fresh()->unit_cost, 0.01);
     }
 
+    public function test_correcting_a_legacy_receipt_without_a_lot_keeps_the_current_average(): void
+    {
+        $line = $this->receivedLine(unitCost: 100, cases: 2, perCase: 5);
+        \App\Models\InventoryLot::where('pallet_line_id', $line->id)->delete();
+
+        $this->service->correctUnitCost($line, 80);
+
+        $this->assertEquals(80.0, (float) $line->fresh()->unit_cost);
+        $this->assertEquals(100.0, (float) $line->inventoryItem->fresh()->average_cost);
+    }
+
     public function test_a_negative_cost_is_refused(): void
     {
         $this->expectExceptionMessage('cannot be negative');

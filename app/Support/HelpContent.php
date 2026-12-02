@@ -219,9 +219,29 @@ class HelpContent
             ],
             'page.report' => [
                 'title' => 'Reviewing a report',
-                'intro' => 'One show\'s report: every item used, hours, notes and what it costs.',
-                'steps' => ['Check each line\'s usage (Sold, Giveaway, Promo, Other) and quantity.', 'Match any unlisted item to the real product.', 'Approve, or request changes with a clear reason.'],
-                'related' => ['guide.shows'],
+                'intro' => 'Review a submitted show report before approving it or returning it to the streamer.',
+                'steps' => [
+                    'Open the submitted report and confirm the show and streamer.',
+                    'Review the hours, notes, shipment counts and each item quantity and usage type.',
+                    'Match unlisted items to the correct inventory product before approval.',
+                    'Select Approve Report when the information is correct, or Reject & Return when it needs correction.',
+                ],
+                'sections' => [
+                    ['heading' => 'Approve a report', 'items' => [
+                        'Check that Sold, Giveaway, Promo and Other usage reflects the actual show.',
+                        'Verify quantities and product identities. Review the recorded costs rather than guessing or changing inventory to force a match.',
+                        'Select Approve Report, enter optional Approval Notes and confirm.',
+                    ]],
+                    ['heading' => 'Return a report for corrections', 'items' => [
+                        'Select Reject & Return. Enter the required Rejection Reason and identify the specific lines, hours or information that need correction.',
+                        'Review the updated report when the streamer resubmits it.',
+                    ]],
+                    ['heading' => 'Handle a request to reopen', 'items' => [
+                        'Read the revision request and reason. Select Approve Edit Request to reopen it, or Decline Edit Request and enter the reason visible to the streamer.',
+                        'For an administrator-initiated correction, use Reopen for Editing when available. Review the corrected report before approving again.',
+                    ]],
+                ],
+                'related' => ['guide.shows', 'page.inbox'],
             ],
             'page.end-of-stream' => [
                 'title' => 'Show report',
@@ -522,13 +542,27 @@ class HelpContent
             ],
             'page.fulfillment' => [
                 'title' => 'Fulfillment center',
-                'intro' => 'Pick, pack and close out each show\'s shipments.',
-                'steps' => ['Open a show with open shipments.', 'Work its packing lines and keep tracking current.', 'Close it out.'],
+                'intro' => 'Manage packing work and shipment tracking for approved shows.',
+                'steps' => [
+                    'Open Fulfillment and choose the show you need to work on.',
+                    'Confirm the show, assigned team and outstanding packing work.',
+                    'Review the packing lines, record actual packed quantities and resolve any discrepancies.',
+                    'Review shipment tracking and outstanding issues before completing the show.',
+                ],
                 'sections' => [
+                    ['heading' => 'Assign packing work', 'items' => [
+                        'Open the show. Use Assign Fulfillment when no team is assigned, or Change Assignment to update the team.',
+                        'Select the Fulfillment Team and confirm the assignment. Open Station Board to review the work at packing stations.',
+                    ]],
+                    ['heading' => 'Shipping and package counts', 'items' => [
+                        'Open Shipping & Labels to work with shipment information and labels.',
+                        'Use Envelope / package counts to record the actual Envelopes (PWE) and Packages. Verify the counts before saving.',
+                        'Use All Shipment Tracking in the Go to menu when checking shipments across shows.',
+                    ]],
                     ['heading' => 'Handling a packing issue', 'items' => [
                         'Confirm the show and assigned packing work before changing quantities.',
                         'If a logged item cannot be packed, record the actual quantity and flag the issue with a clear reason.',
-                        'Resolve outstanding exceptions before completing fulfillment.',
+                        'Resolve outstanding exceptions before completing fulfillment. Use Fulfillment Home to return to the queue.',
                     ]],
                 ],
             ],

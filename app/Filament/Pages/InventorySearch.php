@@ -43,6 +43,7 @@ class InventorySearch extends Page
     /** Rows drawn at once. Redrawing 500 table rows on every keystroke took the browser seconds. */
     public const PAGE = 50;
 
+    #[\Livewire\Attributes\Locked]
     public int $shown = self::PAGE;
 
     private const SORTABLE = ['name', 'sku', 'category', 'average_cost', 'created_at', 'updated_at'];
@@ -57,7 +58,7 @@ class InventorySearch extends Page
 
     public function showMore(): void
     {
-        $this->shown += self::PAGE;
+        if ($this->shown < $this->totalResults) $this->shown += self::PAGE;
     }
 
     public function mount(): void
@@ -113,11 +114,7 @@ class InventorySearch extends Page
         $query = $this->filtered()->with('stock:id,inventory_item_id,inventory_location_id,quantity');
         $sort = in_array($this->sortBy, self::SORTABLE, true) ? $this->sortBy : 'name';
         $direction = $this->sortDirection === 'desc' ? 'desc' : 'asc';
-        if ($sort === 'average_cost') {
-            $query->orderByRaw(\App\Models\Product::costBasisSql().' '.$direction);
-        } else {
-            $query->orderBy($sort, $direction);
-        }
+        $query->orderBy($sort, $direction);
         return $query->orderBy('id')
             ->limit($this->shown)
             ->get();
@@ -134,12 +131,13 @@ class InventorySearch extends Page
         $query = InventoryItem::query();
 
         // Text search
-        if ($this->searchQuery) {
-            $query->where(function ($q) {
-                $q->whereRaw("LOWER(name) LIKE ?", ['%' . strtolower($this->searchQuery) . '%'])
-                    ->orWhereRaw("LOWER(sku) LIKE ?", ['%' . strtolower($this->searchQuery) . '%'])
-                    ->orWhereRaw("LOWER(barcode) LIKE ?", ['%' . strtolower($this->searchQuery) . '%'])
-                    ->orWhereRaw("LOWER(upc) LIKE ?", ['%' . strtolower($this->searchQuery) . '%']);
+        $term = mb_substr(trim($this->searchQuery), 0, 200);
+        if ($term !== '') {
+            $query->where(function ($q) use ($term) {
+                $q->whereRaw("LOWER(name) LIKE ?", ['%' . mb_strtolower($term) . '%'])
+                    ->orWhereRaw("LOWER(sku) LIKE ?", ['%' . mb_strtolower($term) . '%'])
+                    ->orWhereRaw("LOWER(barcode) LIKE ?", ['%' . mb_strtolower($term) . '%'])
+                    ->orWhereRaw("LOWER(upc) LIKE ?", ['%' . mb_strtolower($term) . '%']);
             });
         }
 
@@ -162,16 +160,20 @@ class InventorySearch extends Page
             });
         }
 
-        // Stock levels
-        if ($this->lowStockOnly) {
-            $tableName = (new InventoryItem())->getTable();
-            $query->whereNotNull('reorder_level')
-                ->whereRaw("(SELECT COALESCE(SUM(quantity), 0) FROM inventory_stock WHERE inventory_item_id = $tableName.id) <= reorder_level");
-        }
-
-        if ($this->noStockOnly) {
-            $tableName = (new InventoryItem())->getTable();
-            $query->whereRaw("(SELECT COALESCE(SUM(quantity), 0) FROM inventory_stock WHERE inventory_item_id = $tableName.id) = 0");
+        // Match the location visibility used by the displayed stock totals.
+        if ($this->lowStockOnly || $this->noStockOnly) {
+            $stock = \App\Models\InventoryStock::query()
+                ->selectRaw('COALESCE(SUM(inventory_stock.quantity), 0)')
+                ->whereColumn('inventory_stock.inventory_item_id', 'products.id');
+            $base = $stock->toBase();
+            $sql = '('.$base->toSql().')';
+            $bindings = $base->getBindings();
+            if ($this->noStockOnly) {
+                $query->whereRaw($sql.' = 0', $bindings);
+                if ($this->lowStockOnly) $query->whereNotNull('reorder_level')->where('reorder_level', '>=', 0);
+            } else {
+                $query->whereNotNull('reorder_level')->whereRaw($sql.' <= products.reorder_level', $bindings);
+            }
         }
 
         return $query;

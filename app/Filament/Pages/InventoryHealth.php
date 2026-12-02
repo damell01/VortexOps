@@ -76,7 +76,7 @@ class InventoryHealth extends Page
                 return [
                     'state' => $qty <= 0 ? 'out' : (($i->reorder_level !== null && $qty <= (float) $i->reorder_level) ? 'low' : 'in'),
                     'qty' => $qty,
-                    'value' => $qty * $i->effectiveCost(),
+                    'value' => $qty * ((float) ($i->average_cost ?? 0)),
                     'category' => filled($i->category) ? $i->category : 'Uncategorised',
                     'vendor_id' => $i->preferred_vendor_id,
                 ];

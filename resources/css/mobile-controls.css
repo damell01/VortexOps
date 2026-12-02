@@ -100,3 +100,14 @@ html body .fi-main .fi-ta-table > tbody > tr.fi-ta-row > td.fi-ta-cell.vx-mobile
 .vx-mobile-picker-sheet.is-wide .vx-picker-options button,.vx-mobile-picker-sheet.is-xl .vx-picker-options button{min-height:42px;padding:9px 12px;font-size:14px}
 .vx-mobile-picker-sheet.is-wide .vx-picker-options p,.vx-mobile-picker-sheet.is-xl .vx-picker-options p{grid-column:1/-1}
 @media(max-width:767px){.vx-mobile-picker-sheet.is-wide .vx-picker-options,.vx-mobile-picker-sheet.is-xl .vx-picker-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Keep dialogs inside the visible phone viewport while the keyboard is open. */
+@media(max-width:767px){
+    html.vx-keyboard-open .vx-picker-overlay{top:var(--vx-visible-top,0px);bottom:auto;height:var(--vx-visible-height,100dvh);padding:8px;backdrop-filter:none}
+    html.vx-keyboard-open .vx-mobile-picker-sheet{max-height:calc(var(--vx-visible-height,100dvh) - 16px);overflow:hidden}
+    html.vx-keyboard-open .vx-mobile-picker-sheet header,html.vx-keyboard-open .vx-mobile-picker-sheet input{flex-shrink:0}
+    html.vx-keyboard-open .vx-picker-options{overflow-y:auto;min-height:0}
+    html.vx-keyboard-open .fi-modal-window{max-height:calc(var(--vx-visible-height,100dvh) - 16px)!important}
+    html.vx-keyboard-open .fi-modal-footer{padding-bottom:12px!important}
+    .fi-modal-window input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),.fi-modal-window textarea,.vx-mobile-picker-sheet input{font-size:16px!important;scroll-margin-block:16px}
+}

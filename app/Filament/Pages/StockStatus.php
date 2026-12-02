@@ -83,7 +83,7 @@ class StockStatus extends Page
             ->map(function ($i) {
                 $qty = (float) ($this->location !== '' ? ($i->location_quantity ?? 0) : ($i->stock_sum_quantity ?? 0));
                 $state = $qty <= 0 ? 'out' : (($i->reorder_level !== null && $qty <= (float) $i->reorder_level) ? 'low' : 'in');
-                return ['id' => $i->id, 'name' => $i->name, 'sku' => $i->sku, 'image' => $i->imageUrl(), 'qty' => $qty, 'state' => $state, 'cost' => $i->effectiveCost()];
+                return ['id' => $i->id, 'name' => $i->name, 'sku' => $i->sku, 'image' => $i->imageUrl(), 'qty' => $qty, 'state' => $state, 'cost' => ((float) ($i->average_cost ?? 0))];
             });
     }
 

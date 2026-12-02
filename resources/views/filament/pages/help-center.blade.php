@@ -103,6 +103,46 @@
                 'page.value-dashboard' => ['value-dashboard'],
                 'page.product-insights' => ['product-insights'],
             ];
+            // Prefer reviewed current captures when published, without reusing coordinates
+            // from a different image. Older screenshots remain useful as a fallback.
+            $freshScreens = [
+                'page.admin-dashboard' => [['ops-dashboard']],
+                'page.my-dashboard' => [['ops-streamer-dashboard', 'streamer-home']],
+                'tour.my-shows' => [['ops-streamer-dashboard', 'streamer-home']],
+                'page.end-of-stream' => [['ops-streamer-report'], ['ops-streamer-item-picker'], ['ops-streamer-unlisted-item']],
+                'tour.show-report' => [['ops-streamer-report'], ['ops-streamer-item-picker'], ['ops-streamer-unlisted-item']],
+                'guide.inventory' => [['inventory-hub'], ['ops-inventory-list', 'items-list'], ['ops-receiving-list', 'pallets-list']],
+                'page.inventory' => [['ops-inventory-list', 'items-list'], ['ops-inventory-create', 'item-create'], ['items-filters'], ['ops-inventory-action-menu', 'item-actions'], ['ops-inventory-add-stock'], ['ops-inventory-manage-stock']],
+                'page.locations' => [['ops-inventory-locations', 'locations'], ['ops-location-create', 'location-create']],
+                'page.receiving' => [['ops-receiving-list', 'pallets-list'], ['ops-receiving-create', 'pallet-create'], ['pallet-add-lines'], ['pallet-receive']],
+                'page.receiving-sessions' => [['ops-receiving-sessions', 'receiving-sessions'], ['ops-receiving-session-create']],
+                'page.receiving-analytics' => [['ops-receiving-analytics', 'receiving-analytics']],
+                'page.scanner' => [['ops-inventory-scanner', 'scanner-lookup'], ['scanner-receive'], ['scanner-addstock']],
+                'page.movements' => [['ops-inventory-movements']],
+                'page.stock-levels' => [['ops-inventory-stock', 'stock-levels']],
+                'page.inventory-health' => [['ops-product-health', 'product-health']],
+                'page.vendors' => [['ops-vendors', 'vendors'], ['ops-vendor-create', 'vendor-create']],
+                'page.reports' => [['ops-reports', 'rep-overview']],
+                'page.inbox' => [['report-inbox'], ['ops-admin-review']],
+                'page.channels' => [['ops-whatnot-channels']],
+                'page.ingestion-log' => [['ops-ingestion-logs']],
+                'page.streamers' => [['ops-streamers']],
+                'page.users' => [['ops-users']],
+                'page.settings' => [['ops-settings']],
+                'page.activity-log' => [['ops-activity-log']],
+            ];
+            foreach ($freshScreens as $topic => $slots) {
+                $manualImages[$topic] = [];
+                foreach ($slots as $alternatives) {
+                    foreach ($alternatives as $candidate) {
+                        if (is_file(public_path('guide/manual/'.$candidate.'.png'))) {
+                            $manualImages[$topic][] = $candidate;
+                            break;
+                        }
+                    }
+                }
+            }
+            $streamerScreenshotTopics = ['page.my-dashboard', 'tour.my-shows', 'page.end-of-stream', 'tour.show-report'];
             $groups = [
                 'Getting started' => ['page.admin-dashboard','page.my-dashboard','page.profile','guide.streamer','guide.shows'],
                 'Inventory & receiving' => ['guide.inventory','page.inventory','page.item','page.locations','page.receiving','page.transfer','page.count','page.import-sheet','page.scanner','page.vendors','page.inventory-overview','page.inventory-catalog','page.inventory-search','page.inventory-activity','page.movements','page.stock-levels','page.inventory-health','page.inventory-age','page.inventory-report','page.inventory-analytics','page.stock-status','page.velocity','page.value-dashboard','page.product-insights','page.reconciliation','page.duplicates','page.barcodes','page.product-codes','page.quick-add','page.container-scan','page.importer','page.receiving-history','page.pallet-tracking','page.receiving-sessions','page.archived-pallets','page.cost-history','page.receiving-analytics','tour.inventory'],
@@ -231,7 +271,7 @@
                             @php
                                 $article = $articles[$key];
                                 $anchor = 'doc-'.str_replace('.', '-', $key);
-                                $screens = array_values(array_filter($manualImages[$key] ?? [], fn ($image) => is_file(public_path('guide/manual/'.$image.'.png'))));
+                                $screens = ($isAdmin || in_array($key, $streamerScreenshotTopics, true)) ? array_values(array_filter($manualImages[$key] ?? [], fn ($image) => is_file(public_path('guide/manual/'.$image.'.png')))) : [];
                                 $jumps = [];
                                 if (!empty($article['steps'])) $jumps[$anchor.'-steps'] = 'How to use it';
                                 foreach ($article['sections'] ?? [] as $index => $part) $jumps[$anchor.'-section-'.$index] = $part['heading'];
@@ -260,7 +300,7 @@
                                 @foreach($article['sections'] ?? [] as $index => $part)
                                     <section id="{{ $anchor }}-section-{{ $index }}" tabindex="-1"><h3 class="mb-3 text-lg font-bold">{{ $part['heading'] }}</h3><ul class="list-disc space-y-2 pl-6">@foreach($part['items'] as $item)<li><template x-for="(fragment, index) in fragments(@js($item))" :key="index"><span x-text="fragment.text" :class="fragment.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></li>@endforeach</ul></section>
                                 @endforeach
-                                @if(($isAdmin || in_array($key, ['page.my-dashboard', 'tour.my-shows'], true)) && $screens)
+                                @if($screens)
                                     <section id="{{ $anchor }}-screens" tabindex="-1">
                                         <h3 class="mb-3 text-lg font-bold">Screen reference</h3>
                                         <p class="mb-3 text-sm text-gray-500">Existing VortexOps guide screenshots. Controls may look slightly different after updates. Select an image to enlarge it without leaving the manual.</p>

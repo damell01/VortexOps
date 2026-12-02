@@ -243,7 +243,7 @@ class InventoryReport extends Page
                 if ((float) $stock->quantity > 0) $inStockAt[$name] = true;
             }
             $quantity = max(0, $quantity);
-            $cost = (float) ($product->costBasis() ?? 0);
+            $cost = (float) ($product->average_cost ?? 0);
             $lastMoved = $product->movements_max_created_at ?? $product->created_at;
 
             return [
@@ -294,7 +294,7 @@ class InventoryReport extends Page
         $locationsByItem = $stockRows->map(fn ($rows) => $rows->map(fn ($stock) => [
             'item_id' => $stock->inventory_item_id,
             'quantity' => (float) $stock->quantity,
-            'value' => (float) $stock->quantity * (float) ($stock->item?->costBasis() ?? 0),
+            'value' => (float) $stock->quantity * (float) ($stock->item?->average_cost ?? 0),
         ])->all())->all();
 
         $locations = $stockRows
@@ -302,7 +302,7 @@ class InventoryReport extends Page
                 return [
                     'name' => $name,
                     'quantity' => (float) $rows->sum('quantity'),
-                    'value' => (float) $rows->sum(fn ($stock) => (float) $stock->quantity * (float) ($stock->item?->costBasis() ?? 0)),
+                    'value' => (float) $rows->sum(fn ($stock) => (float) $stock->quantity * (float) ($stock->item?->average_cost ?? 0)),
                 ];
             })->sortByDesc('quantity')->values();
 

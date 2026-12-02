@@ -80,6 +80,15 @@
                     [2, 45, 93, 11, 'Enter the invoice reference and purchase order from the paperwork.'],
                     [1, 70, 8, 10, 'Select Create to open the session and start reviewing the delivery.'],
                 ],
+                'ops-admin-review' => [
+                    [73, 20, 24, 6, 'Approve a complete report or return it with a reason.'],
+                    [8, 48, 84, 10, 'Review the reported quantities, hours, costs, and draft pay here.'],
+                    [8, 71, 84, 14, 'Check the items the streamer used before approving.'],
+                ],
+                'ops-pay-run-workspace' => [
+                    [4, 43, 91, 7, 'The timeline shows the review, finalization, ADP submission, and payment stages.'],
+                    [4, 61, 91, 9, 'Check total payroll, the people included, and any blockers.'],
+                ],
                 'pallet-create' => [
                     [37, 40, 27, 7, 'Select the vendor for the delivery.'],
                     [65, 40, 28, 6, 'Enter the PO or reference number from the vendor paperwork.'],

@@ -13,33 +13,92 @@
             $setupGuides = collect($isAdmin ? ['guide.payroll', 'guide.estill', 'guide.inventory', 'guide.streamer', 'guide.shows'] : ['guide.shows'])
                 ->mapWithKeys(fn ($key) => [$key => \App\Support\HelpTopics::get($key)])->filter();
         @endphp
-        <section aria-labelledby="setup-guides-heading">
-            <h2 id="setup-guides-heading" class="mb-1 text-lg font-bold">Setup guides</h2>
-            <p class="mb-3 text-sm text-gray-500">Short, step-by-step. Every page also has "How this page works" beside its title.</p>
-            <div class="grid gap-3 md:grid-cols-3">
-                @foreach($setupGuides as $key => $guide)
-                    <button type="button" x-show="matches($el.dataset.search)" data-search="{{ json_encode($guide) }}" data-vx-help="{{ $key }}" class="rounded-2xl border border-gray-200 bg-white p-4 text-left transition hover:border-primary-400 hover:shadow-sm dark:border-gray-700 dark:bg-gray-900">
-                        <span class="flex items-center gap-2 font-bold"><x-heroicon-o-light-bulb class="h-5 w-5 shrink-0 text-primary-500"/>{{ $guide['title'] }}</span>
-                        <span class="mt-2 block text-sm text-gray-500">{{ $guide['intro'] }}</span>
-                    </button>
-                @endforeach
+        @php
+            $articles = $setupGuides->all();
+            $workspaceLinks = [];
+            if ($isAdmin) {
+                $articles += \App\Support\HelpContent::pages();
+                foreach (\App\Support\HelpContent::pageMap() as $class => $topic) {
+                    $topic = is_array($topic) ? ($topic['admin'] ?? null) : $topic;
+                    if (!$topic || isset($workspaceLinks[$topic]) || !isset($articles[$topic])) continue;
+                    try {
+                        if (!is_subclass_of($class, \Filament\Pages\Page::class) && !is_subclass_of($class, \Filament\Resources\Resource::class)) continue;
+                        if (!$class::canAccess() || \App\Support\NavVisibility::isHiddenForUser($class, auth()->user())) continue;
+                        $workspaceLinks[$topic] = is_subclass_of($class, \Filament\Resources\Resource::class) ? $class::getUrl('index') : $class::getUrl(panel: 'admin');
+                    } catch (\Throwable) {
+                        // Record-specific pages may require a record; do not generate broken links.
+                    }
+                }
+            }
+            foreach (\App\Support\GuidedHelp::tours() as $id => $tour) {
+                $key = 'tour.'.$id;
+                $articles[$key] = ['title' => $tour['title'], 'intro' => $tour['description'], 'sections' => array_map(fn ($step) => ['heading' => $step['title'], 'items' => [$step['body']]], $tour['steps'])];
+                $workspaceLinks[$key] = $tour['url'];
+            }
+            $groups = [
+                'Getting started' => ['page.admin-dashboard','page.my-dashboard','page.profile','guide.streamer','guide.shows'],
+                'Inventory & receiving' => ['guide.inventory','page.inventory','page.item','page.locations','page.receiving','page.transfer','page.count','page.import-sheet','page.scanner','page.vendors','page.inventory-overview','page.inventory-catalog','page.inventory-search','page.inventory-activity','page.movements','page.stock-levels','page.inventory-health','page.inventory-age','page.inventory-report','page.inventory-analytics','page.stock-status','page.velocity','page.value-dashboard','page.product-insights','page.reconciliation','page.duplicates','page.barcodes','page.product-codes','page.quick-add','page.container-scan','page.importer','page.receiving-history','page.pallet-tracking','page.receiving-sessions','page.archived-pallets','page.cost-history','page.receiving-analytics','tour.inventory'],
+                'Shows & Whatnot' => ['page.shows','page.show','page.inbox','page.my-reports','page.report','page.end-of-stream','page.shows-overview','page.show-pipeline','page.show-shipments','page.show-audit','page.show-formats','page.no-shows','page.sheet-check','page.scraper','page.ingestion-log','page.channels','tour.my-shows','tour.show-report'],
+                'Payroll & timekeeping' => ['guide.payroll','guide.estill','page.payroll','page.pay-runs','page.pay-run','page.new-pay-run','page.rates','page.simulator','page.time','page.timekeeping','page.payouts','page.loans','page.surcharges','page.backfill','page.deductions','tour.payroll'],
+                'Fulfillment' => ['page.fulfillment','page.missing-items','tour.fulfillment'],
+                'Reports & finance' => ['page.profit-loss','page.reports','page.whatnot-losses','page.whatnot-performance','page.streamer-analytics','page.statement','page.packet','page.ledger'],
+                'Administration' => ['page.businesses','page.streamers','page.users','page.notifications','page.settings','page.roles','page.navigation','page.my-notifications','page.activity-log','page.email-log','page.feedback','page.system-health','page.flags','tour.users'],
+            ];
+            $groups['Other topics'] = array_diff(array_keys($articles), array_merge(...array_values($groups)));
+            $groups = array_filter(array_map(fn ($keys) => array_values(array_intersect($keys, array_keys($articles))), $groups));
+            $ordered = array_merge(...array_values($groups));
+            $initial = request()->query('article');
+            $selected = is_string($initial) && isset($articles[$initial]) ? $initial : ($ordered[0] ?? null);
+        @endphp
+        <section aria-label="VortexOps manual" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, choose(key) { if (!this.order.includes(key)) return; this.active = key; const url = new URL(window.location.href); url.searchParams.set('article', key); history.replaceState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 p-3 dark:border-gray-700">
+                <button type="button" @click="sidebar = !sidebar" :aria-expanded="sidebar.toString()" aria-controls="vx-manual-contents" class="rounded-lg border px-3 py-2 text-sm font-semibold">Contents</button>
+                <div class="flex gap-2">
+                    <button type="button" @click="choose(order[order.indexOf(active)-1])" :disabled="order.indexOf(active) <= 0" class="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Previous</button>
+                    <button type="button" @click="choose(order[order.indexOf(active)+1])" :disabled="order.indexOf(active) >= order.length-1" class="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Next</button>
+                </div>
             </div>
-        </section>
-        @php($walkthroughs = \App\Support\GuidedHelp::tours())
-        @if($walkthroughs)
-            <section aria-labelledby="walkthroughs-heading">
-                <h2 id="walkthroughs-heading" class="mb-3 text-lg font-bold">Workflow walkthroughs</h2>
-                <div class="grid gap-3 md:grid-cols-3">
-                    @foreach($walkthroughs as $tour)
-                        <article x-show="matches($el.dataset.search)" data-search="{{ json_encode($tour['steps']) }} {{ $tour['title'] }} {{ $tour['description'] }}" class="rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
-                            <h3 class="font-bold">{{ $tour['title'] }}</h3>
-                            <p class="mt-2 text-sm text-gray-500">{{ $tour['description'] }}</p>
-                            <a href="{{ $tour['url'] }}" class="mt-3 inline-block font-semibold text-primary-600 underline">Open workspace</a>
-                        </article>
+            <div class="flex flex-col md:flex-row">
+                <nav id="vx-manual-contents" x-show="sidebar" aria-label="Manual contents" class="max-h-72 overflow-y-auto border-b border-gray-200 p-3 dark:border-gray-700 md:max-h-none md:w-72 md:shrink-0 md:border-b-0 md:border-r" style="max-height:75vh">
+                    <p class="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-gray-500" x-text="query.trim() ? 'Search results' : 'Table of contents'"></p>
+                    @foreach($groups as $group => $keys)
+                        <details open class="mb-2">
+                            <summary class="cursor-pointer rounded-md px-2 py-2 text-sm font-bold">{{ $group }}</summary>
+                            @foreach($keys as $key)
+                                <button type="button" x-show="matches($el.dataset.search)" data-search="{{ json_encode($articles[$key]) }}" @click="choose(@js($key))" :aria-current="active === @js($key) ? 'page' : null" :class="active === @js($key) ? 'bg-primary-50 text-primary-700 dark:bg-primary-900 dark:text-primary-200 font-semibold' : 'hover:bg-gray-100 dark:hover:bg-gray-800'" class="block w-full rounded-md px-3 py-2 text-left text-sm">{{ $articles[$key]['title'] }}</button>
+                            @endforeach
+                        </details>
+                    @endforeach
+                </nav>
+                <div x-ref="reader" tabindex="-1" class="min-w-0 flex-1 overflow-y-auto p-5 sm:p-8" style="min-height:28rem;max-height:75vh">
+                    @foreach($groups as $group => $keys)
+                        @foreach($keys as $key)
+                            @php($article = $articles[$key])
+                            <article x-show="active === @js($key)" x-cloak class="mx-auto max-w-4xl space-y-5">
+                                <p class="text-xs font-semibold text-gray-500">Manual / {{ $group }}</p>
+                                <h2 class="text-2xl font-bold sm:text-3xl">{{ $article['title'] }}</h2>
+                                <p class="text-base leading-relaxed">{{ $article['intro'] ?? '' }}</p>
+                                @if(isset($workspaceLinks[$key]))
+                                    <a href="{{ $workspaceLinks[$key] }}" class="inline-block rounded-lg border border-primary-500 px-4 py-2 text-sm font-semibold text-primary-600 dark:text-primary-300">Open workspace</a>
+                                @endif
+                                @if(!empty($article['steps']))
+                                    <section><h3 class="mb-3 text-lg font-bold">How to use it</h3><ol class="list-decimal space-y-3 pl-6">@foreach($article['steps'] as $step)<li>{{ $step }}</li>@endforeach</ol></section>
+                                @endif
+                                @foreach($article['sections'] ?? [] as $part)
+                                    <section><h3 class="mb-3 text-lg font-bold">{{ $part['heading'] }}</h3><ul class="list-disc space-y-2 pl-6">@foreach($part['items'] as $item)<li>{{ $item }}</li>@endforeach</ul></section>
+                                @endforeach
+                                @if(!empty($article['tips']))
+                                    <section class="rounded-xl border border-gray-200 p-4 dark:border-gray-700"><h3 class="mb-2 font-bold">Things to know</h3><ul class="list-disc space-y-2 pl-6">@foreach($article['tips'] as $tip)<li>{{ $tip }}</li>@endforeach</ul></section>
+                                @endif
+                                @if(!empty($article['related']))
+                                    <section><h3 class="mb-2 font-bold">Related topics</h3><div class="flex flex-wrap gap-2">@foreach($article['related'] as $related) @if(isset($articles[$related]))<button type="button" @click="choose(@js($related))" class="rounded-lg border px-3 py-2 text-sm text-primary-600 underline">{{ $articles[$related]['title'] }}</button>@endif @endforeach</div></section>
+                                @endif
+                            </article>
+                        @endforeach
                     @endforeach
                 </div>
-            </section>
-        @endif
+            </div>
+        </section>
         <section aria-labelledby="pdf-guides-heading">
             <h2 id="pdf-guides-heading" class="mb-3 text-lg font-bold">PDF guides</h2>
             <div class="grid gap-4 md:grid-cols-3">

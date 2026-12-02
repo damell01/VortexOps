@@ -19,20 +19,20 @@
             if ($isAdmin) {
                 $articles += \App\Support\HelpContent::pages() + \App\Support\HelpTopics::fields();
                 unset($articles['page.roles']);
-                foreach (\App\Support\HelpContent::pageMap() as $class => $topic) {
-                    $topic = is_array($topic) ? ($topic['admin'] ?? null) : $topic;
-                    if (!$topic || isset($workspaceLinks[$topic]) || !isset($articles[$topic])) continue;
-                    try {
-                        if (!is_subclass_of($class, \Filament\Pages\Page::class) && !is_subclass_of($class, \Filament\Resources\Resource::class)) continue;
-                        if (!$class::canAccess() || \App\Support\NavVisibility::isHiddenForUser($class, auth()->user())) continue;
-                        $workspaceLinks[$topic] = is_subclass_of($class, \Filament\Resources\Resource::class) ? $class::getUrl('index') : $class::getUrl(panel: 'admin');
-                    } catch (\Throwable) {
-                        // Record-specific pages may require a record; do not generate broken links.
-                    }
-                }
             }
             if (!$isAdmin && (auth()->user()?->isStreamer() || auth()->user()?->streamer)) {
                 $articles += array_intersect_key(\App\Support\HelpContent::pages(), array_flip(['page.my-dashboard','page.my-reports','page.end-of-stream','page.profile']));
+            }
+            foreach (\App\Support\HelpContent::pageMap() as $class => $topic) {
+                $topic = is_array($topic) ? ($topic[$isAdmin ? 'admin' : 'streamer'] ?? null) : $topic;
+                if (!$topic || isset($workspaceLinks[$topic]) || !isset($articles[$topic])) continue;
+                try {
+                    if (!is_subclass_of($class, \Filament\Pages\Page::class) && !is_subclass_of($class, \Filament\Resources\Resource::class)) continue;
+                    if (!$class::canAccess() || \App\Support\NavVisibility::isHiddenForUser($class, auth()->user())) continue;
+                    $workspaceLinks[$topic] = is_subclass_of($class, \Filament\Resources\Resource::class) ? $class::getUrl('index') : $class::getUrl(panel: 'admin');
+                } catch (\Throwable) {
+                    // Record-specific pages may require a record; do not generate broken links.
+                }
             }
             if ($isAdmin) {
                 $articles['troubleshoot.stock'] = ['title' => 'Stock quantity or average cost looks wrong', 'intro' => 'Investigate inventory discrepancies without changing purchase history.', 'steps' => ['Check the product and location, then compare physical stock with the recorded balance.', 'Review receiving history, movements and cost history before making an adjustment.', 'Escalate an unexplained difference rather than repeating receipts or transfers.'], 'related' => ['page.item','page.receiving','page.count','page.cost-history']];
@@ -46,6 +46,8 @@
                 $workspaceLinks[$key] = $tour['url'];
             }
             $manualImages = [
+                'page.my-dashboard' => ['streamer-home'],
+                'tour.my-shows' => ['streamer-home'],
                 'guide.inventory' => ['inventory-hub', 'items-list', 'pallets-list'],
                 'page.inventory' => ['items-list', 'items-filters', 'item-actions'],
                 'page.item' => ['item-view', 'item-stock', 'cost-adjustments'],
@@ -97,6 +99,12 @@
                 'Field & action reference' => array_keys(\App\Support\HelpTopics::fields()),
                 'Administration' => ['page.businesses','page.streamers','page.users','page.notifications','page.settings','page.navigation','page.my-notifications','page.activity-log','page.email-log','page.feedback','page.system-health','page.flags','tour.users'],
             ];
+            if (!$isAdmin) {
+                $groups = [
+                    'Getting started' => ['page.my-dashboard','page.profile','tour.my-shows'],
+                    'Show reports' => ['page.my-reports','page.end-of-stream','tour.show-report','guide.shows'],
+                ];
+            }
             $groups['Other topics'] = array_diff(array_keys($articles), array_merge(...array_values($groups)));
             $groups = array_filter(array_map(fn ($keys) => array_values(array_intersect($keys, array_keys($articles))), $groups));
             $ordered = array_merge(...array_values($groups));
@@ -119,7 +127,7 @@
                 #vx-manual figure { break-inside: avoid; }
             }
         </style>
-        <section id="vx-manual" aria-label="VortexOps manual" @popstate.window="const key = new URL(window.location.href).searchParams.get('article'); active = order.includes(key) ? key : order[0]; $refs.reader.scrollTop = 0" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, printArticle() { window.print(); }, choose(key) { if (!this.order.includes(key)) return; this.active = key; const url = new URL(window.location.href); url.searchParams.set('article', key); history.pushState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+        <section wire:ignore id="vx-manual" aria-label="VortexOps manual" @popstate.window="const key = new URL(window.location.href).searchParams.get('article'); active = order.includes(key) ? key : order[0]; $refs.reader.scrollTop = 0" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, printArticle() { window.print(); }, choose(key) { if (!this.order.includes(key) || this.active === key) return; this.active = key; const url = new URL(window.location.href); url.searchParams.set('article', key); history.pushState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 p-3 dark:border-gray-700">
                 <button type="button" @click="sidebar = !sidebar" :aria-expanded="sidebar.toString()" aria-controls="vx-manual-contents" class="rounded-lg border px-3 py-2 text-sm font-semibold">Contents</button>
                 <div class="flex flex-wrap gap-2">
@@ -154,12 +162,12 @@
                                     <a href="{{ $workspaceLinks[$key] }}" class="inline-block rounded-lg border border-primary-500 px-4 py-2 text-sm font-semibold text-primary-600 dark:text-primary-300">Open workspace</a>
                                 @endif
                                 @if(!empty($article['steps']))
-                                    <section><h3 class="mb-3 text-lg font-bold">How to use it</h3><ol class="list-decimal space-y-3 pl-6">@foreach($article['steps'] as $step)<li>{{ $step }}</li>@endforeach</ol></section>
+                                    <section><h3 class="mb-3 text-lg font-bold">How to use it</h3><ol class="list-decimal space-y-3 pl-6">@foreach($article['steps'] as $step)<li><template x-for="(fragment, index) in fragments(@js($step))" :key="index"><span x-text="fragment.text" :class="fragment.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></li>@endforeach</ol></section>
                                 @endif
                                 @foreach($article['sections'] ?? [] as $part)
-                                    <section><h3 class="mb-3 text-lg font-bold">{{ $part['heading'] }}</h3><ul class="list-disc space-y-2 pl-6">@foreach($part['items'] as $item)<li>{{ $item }}</li>@endforeach</ul></section>
+                                    <section><h3 class="mb-3 text-lg font-bold">{{ $part['heading'] }}</h3><ul class="list-disc space-y-2 pl-6">@foreach($part['items'] as $item)<li><template x-for="(fragment, index) in fragments(@js($item))" :key="index"><span x-text="fragment.text" :class="fragment.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></li>@endforeach</ul></section>
                                 @endforeach
-                                @if($isAdmin && !empty($manualImages[$key]))
+                                @if(($isAdmin || in_array($key, ['page.my-dashboard', 'tour.my-shows'], true)) && !empty($manualImages[$key]))
                                     <section>
                                         <h3 class="mb-3 text-lg font-bold">Screen reference</h3>
                                         <p class="mb-3 text-sm text-gray-500">Existing VortexOps guide screenshots. Controls may look slightly different after updates. Select an image to open it at full size.</p>

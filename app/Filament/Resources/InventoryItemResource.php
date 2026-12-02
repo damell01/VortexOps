@@ -230,6 +230,7 @@ class InventoryItemResource extends Resource
     public static function canDeleteAny(): bool
     {
         if (\App\Support\InventoryVisibility::isReadOnlyStreamer()) return false;
+        if (\App\Support\StockGate::isFulfillmentOnly(auth()->user())) return false;
         $user = auth()->user();
         return (bool) ($user?->isAdmin() || $user?->isOwner());
     }
@@ -258,6 +259,7 @@ class InventoryItemResource extends Resource
     public static function canCreate(): bool
     {
         if (\App\Support\InventoryVisibility::isReadOnlyStreamer()) return false;
+        if (\App\Support\StockGate::isFulfillmentOnly(auth()->user())) return false;
         $user = auth()->user();
         return ($user?->isAdmin() ?? false) || ($user?->isOwner() ?? false);
     }
@@ -265,6 +267,7 @@ class InventoryItemResource extends Resource
     public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool
     {
         if (\App\Support\InventoryVisibility::isReadOnlyStreamer()) return false;
+        if (\App\Support\StockGate::isFulfillmentOnly(auth()->user())) return false;
         // Inventory maintenance is admin-only. Streamers may view stock and
         // select existing products in their show reports, not edit stock.
         return auth()->user()?->isAdmin() ?? false;

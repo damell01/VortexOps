@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    <div class="space-y-5" x-data="{ query: '', matches(value) { return this.query.toLowerCase().trim().split(/\s+/).every(word => value.toLowerCase().includes(word)) } }">
+    <div class="space-y-5" x-data="{ query: '', matches(value) { return this.query.toLowerCase().trim().split(/\s+/).every(word => value.toLowerCase().includes(word)) }, fragments(value) { const words = this.query.trim().toLowerCase().split(/\s+/).filter(Boolean); const lower = value.toLowerCase(); if (!words.length) return [{ text: value, hit: false }]; const result = []; let cursor = 0; while (cursor < value.length) { let start = -1; let length = 0; for (const word of words) { const at = lower.indexOf(word, cursor); if (at !== -1 && (start === -1 || at < start || (at === start && word.length > length))) { start = at; length = word.length; } } if (start === -1) { result.push({ text: value.slice(cursor), hit: false }); break; } if (start > cursor) result.push({ text: value.slice(cursor, start), hit: false }); result.push({ text: value.slice(start, start + length), hit: true }); cursor = start + length; } return result; } }">
         <section class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
             <h2 class="text-xl font-bold">Your guides, ready when you need them</h2>
             <p class="mt-2 text-sm text-gray-500">Search instructions, open a walkthrough, or read and download a PDF. The guides below follow your account's access.</p>
@@ -121,7 +121,7 @@
                         <details open x-effect="if (query.trim()) $el.open = true" x-show="Array.from($el.querySelectorAll('[data-search]')).some(el => matches(el.dataset.search))" class="mb-2">
                             <summary class="cursor-pointer rounded-md px-2 py-2 text-sm font-bold">{{ $group }}</summary>
                             @foreach($keys as $key)
-                                <button type="button" x-show="matches($el.dataset.search)" data-search="{{ json_encode($articles[$key]) }}" @click="choose(@js($key))" :aria-current="active === @js($key) ? 'page' : null" :class="active === @js($key) ? 'bg-primary-50 text-primary-700 dark:bg-primary-900 dark:text-primary-200 font-semibold' : 'hover:bg-gray-100 dark:hover:bg-gray-800'" class="block w-full rounded-md px-3 py-2 text-left text-sm">{{ $articles[$key]['title'] }}</button>
+                                <button type="button" x-show="matches($el.dataset.search)" data-search="{{ json_encode($articles[$key]) }}" @click="choose(@js($key))" :aria-current="active === @js($key) ? 'page' : null" :class="active === @js($key) ? 'bg-primary-50 text-primary-700 dark:bg-primary-900 dark:text-primary-200 font-semibold' : 'hover:bg-gray-100 dark:hover:bg-gray-800'" class="block w-full rounded-md px-3 py-2 text-left text-sm"><span class="sr-only">{{ $articles[$key]['title'] }}</span><span aria-hidden="true"><template x-for="(part, index) in fragments(@js($articles[$key]['title']))" :key="index"><span x-text="part.text" :class="part.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></span></button>
                             @endforeach
                         </details>
                     @endforeach
@@ -132,8 +132,8 @@
                             @php($article = $articles[$key])
                             <article :data-print-active="active === @js($key) ? 'yes' : 'no'" x-show="active === @js($key)" x-cloak class="mx-auto max-w-4xl space-y-5">
                                 <p class="text-xs font-semibold text-gray-500">Manual / {{ $group }}</p>
-                                <h2 class="text-2xl font-bold sm:text-3xl">{{ $article['title'] }}</h2>
-                                <p class="text-base leading-relaxed">{{ $article['intro'] ?? '' }}</p>
+                                <h2 class="text-2xl font-bold sm:text-3xl"><span class="sr-only">{{ $article['title'] }}</span><span aria-hidden="true"><template x-for="(part, index) in fragments(@js($article['title']))" :key="index"><span x-text="part.text" :class="part.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></span></h2>
+                                <p class="text-base leading-relaxed"><template x-for="(part, index) in fragments(@js($article['intro'] ?? ''))" :key="index"><span x-text="part.text" :class="part.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></p>
                                 @if(isset($workspaceLinks[$key]))
                                     <a href="{{ $workspaceLinks[$key] }}" class="inline-block rounded-lg border border-primary-500 px-4 py-2 text-sm font-semibold text-primary-600 dark:text-primary-300">Open workspace</a>
                                 @endif

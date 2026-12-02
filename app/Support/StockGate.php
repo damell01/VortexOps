@@ -28,7 +28,7 @@ class StockGate
 {
     public static function canChange(?User $user, InventoryLocation|int|null $location): bool
     {
-        if ($user === null || $location === null || ($user->isFulfillmentAdmin() && ! $user->isAdmin()) || InventoryVisibility::isReadOnlyStreamer($user)) {
+        if ($user === null || $location === null || static::isFulfillmentOnly($user) || InventoryVisibility::isReadOnlyStreamer($user)) {
             return false;
         }
 
@@ -50,6 +50,12 @@ class StockGate
         return static::runsSharedLocations($user);
     }
 
+    public static function isFulfillmentOnly(?User $user): bool
+    {
+        return $user !== null && ! $user->isOwner() && $user->isFulfillmentAdmin()
+            && ! $user->hasAnyRole(['admin', 'super_admin']);
+    }
+
     /** Admins, the owner, or staff with no streamer profile who are not assistants. */
     private static function runsSharedLocations(User $user): bool
     {
@@ -59,7 +65,7 @@ class StockGate
 
         // A streamer is a streamer even with an admin role on top: they run
         // their own shelf, not Main.
-        if ($user->isFulfillmentAdmin() || $user->streamer?->isStreamer() || $user->isStreamerAssistant() || $user->hasRole('streamer')) {
+        if (static::isFulfillmentOnly($user) || $user->streamer?->isStreamer() || $user->isStreamerAssistant() || $user->hasRole('streamer')) {
             return false;
         }
 
@@ -69,7 +75,7 @@ class StockGate
     /** @return list<int> Location ids this user may change stock in. */
     public static function changeableIds(?User $user): array
     {
-        if ($user === null || ($user->isFulfillmentAdmin() && ! $user->isAdmin()) || InventoryVisibility::isReadOnlyStreamer($user)) {
+        if ($user === null || static::isFulfillmentOnly($user) || InventoryVisibility::isReadOnlyStreamer($user)) {
             return [];
         }
 

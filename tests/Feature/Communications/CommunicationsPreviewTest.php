@@ -172,26 +172,46 @@ class CommunicationsPreviewTest extends TestCase
         $this->service->publishAnnouncement($this->owner, $announcement->id);
         $this->service->publishAnnouncement($this->owner, $announcement->id);
 
-        $jobs = Queue::pushed(\Illuminate\Notifications\SendQueuedNotifications::class);
+        $jobs = Queue::pushed(\App\Jobs\DeliverTrackedAnnouncement::class);
         $this->assertCount(3, $jobs);
-        $this->assertEqualsCanonicalizing(
-            ['mail', 'database', \App\Notifications\Channels\AnnouncementPush::class],
-            $jobs->flatMap(fn ($job) => $job->channels)->all(),
-        );
+        $rows = \Illuminate\Support\Facades\DB::table('team_announcement_deliveries')
+            ->where('announcement_id', $announcement->id)->get();
+        $this->assertCount(3, $rows);
+        $this->assertEqualsCanonicalizing(['mail', 'database', 'push'], $rows->pluck('channel')->all());
         foreach ($jobs as $job) {
-            $this->assertSame([$this->person->id], $job->notifiables->modelKeys());
+            $row = $rows->firstWhere('id', $job->deliveryId);
+            $this->assertNotNull($row);
+            $this->assertEquals($this->person->id, $row->user_id);
+            $this->assertSame('pending', $row->status);
             $this->assertTrue($job->delay->equalTo($announcement->starts_at));
             $this->assertTrue($job->afterCommit);
-            $this->assertTrue($job->deleteWhenMissingModels);
         }
 
-        $notification = $jobs->first()->notification;
+        $notification = new \App\Notifications\TeamAnnouncementAlert($announcement->fresh());
         $this->assertFalse($notification->shouldSend($this->person, 'mail'));
         Carbon::setTestNow($announcement->starts_at);
         $this->assertTrue($notification->shouldSend($this->person, 'mail'));
         $this->service->archive($this->owner, $announcement->id);
         $notification->announcement->refresh();
         $this->assertFalse($notification->shouldSend($this->person, 'mail'));
+    }
+
+    public function test_push_without_registered_devices_is_skipped_and_not_retried(): void
+    {
+        $announcement = $this->draft([
+            'audience' => 'users', 'user_ids' => [$this->person->id],
+            'starts_at' => '2026-10-20T10:00',
+        ]);
+        $this->service->publishAnnouncement($this->owner, $announcement->id);
+        $delivery = \Illuminate\Support\Facades\DB::table('team_announcement_deliveries')
+            ->where('announcement_id', $announcement->id)->where('user_id', $this->person->id)
+            ->where('channel', 'push')->first();
+        $this->assertNotNull($delivery);
+        $job = new \App\Jobs\DeliverTrackedAnnouncement((int) $delivery->id);
+        $job->handle();
+        $this->assertDatabaseHas('team_announcement_deliveries', ['id' => $delivery->id, 'status' => 'skipped', 'sent_at' => null]);
+        $job->handle();
+        $this->assertDatabaseHas('team_announcement_deliveries', ['id' => $delivery->id, 'status' => 'skipped', 'sent_at' => null]);
     }
 
     public function test_preview_gates_recheck_access_on_livewire_updates(): void

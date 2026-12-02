@@ -18,7 +18,7 @@
 
     async function tick() {
         timer = null;
-        if (document.hidden || !document.querySelector('[data-vxf-pulse]')) return schedule(EVERY * 2);
+        if (document.hidden || !navigator.onLine || !document.querySelector('[data-vxf-pulse]')) return;
         if (busy) return schedule(EVERY);
         busy = true;
         try {
@@ -32,7 +32,7 @@
             failures++;
         }
         busy = false;
-        schedule(failures ? Math.min(60000, EVERY * 2 ** failures) : EVERY);
+        if (!document.hidden && navigator.onLine && document.querySelector('[data-vxf-pulse]')) schedule(failures ? Math.min(60000, EVERY * 2 ** failures) : EVERY);
     }
     function schedule(ms) { if (!timer) timer = setTimeout(tick, ms); }
 
@@ -45,7 +45,9 @@
     };
 
     window.vxfPulse = { now: () => { clearTimeout(timer); timer = null; tick(); } };
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) window.vxfPulse.now(); });
-    document.addEventListener('livewire:navigated', () => schedule(500));
+    document.addEventListener('visibilitychange', () => window.vxfPulse.now());
+    document.addEventListener('livewire:navigated', () => window.vxfPulse.now());
+    window.addEventListener('online', () => window.vxfPulse.now());
+    window.addEventListener('offline', () => { clearTimeout(timer); timer = null; });
     schedule(1500);
 })();

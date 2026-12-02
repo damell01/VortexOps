@@ -91,3 +91,12 @@ body:has(.vx-login-experience) .fi-simple-layout{min-height:100lvh!important}
 body:has(.vx-login-experience) .vx-login-art{top:calc(22px + env(safe-area-inset-top,0px))}
 body:has(.vx-login-experience) .fi-simple-main{margin-top:calc(230px + env(safe-area-inset-top,0px))!important;margin-bottom:calc(24px + env(safe-area-inset-bottom,0px))!important}
 }
+
+/* Keep the entry reveal on compositor-friendly opacity and transforms. */
+.vx-workspace-entry{background:rgba(20,12,37,.96);backdrop-filter:none;transition:opacity .2s cubic-bezier(.2,.7,.3,1)}
+.vx-workspace-entry.is-ready{background:rgba(20,12,37,.96);backdrop-filter:none}
+.vx-workspace-entry.is-ready .vx-ball-top{transition:transform .32s cubic-bezier(.16,1,.3,1)}
+.vx-workspace-entry.is-ready .vx-ball-bottom{transition:translate .32s cubic-bezier(.16,1,.3,1)}
+.vx-workspace-entry.is-ready .vx-entry-light{transition:opacity .25s ease,scale .32s ease-out}
+.vx-workspace-entry.is-ready .vx-trading-card{transition:translate .32s cubic-bezier(.16,1,.3,1)}
+@media(prefers-reduced-motion:reduce){.vx-workspace-entry,.vx-workspace-entry *{transition:none!important;animation:none!important}}

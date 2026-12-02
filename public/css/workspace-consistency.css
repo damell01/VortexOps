@@ -176,3 +176,33 @@
 @media (prefers-reduced-motion: reduce) {
     .fi-body .fi-main .fi-ta-row { transition: none; }
 }
+
+/* Desktop action cells must retain their intrinsic width. A 1% cell makes
+   wrapped controls stack vertically, even on tables with room to spare. */
+@media(min-width:768px) {
+    .fi-body .fi-main table.fi-ta-table td:has(> .fi-ta-actions),
+    .fi-body .fi-main table.fi-ta-table td.fi-ta-cell-action {
+        display:table-cell!important;
+        width:auto!important;
+        white-space:nowrap;
+        vertical-align:middle;
+        padding:8px 12px!important;
+    }
+    .fi-body .fi-main table.fi-ta-table td .fi-ta-actions {
+        display:flex!important;
+        flex-direction:row!important;
+        flex-wrap:nowrap!important;
+        align-items:center!important;
+        justify-content:flex-end!important;
+        gap:6px!important;
+        width:max-content!important;
+        min-width:max-content!important;
+        max-width:none!important;
+        margin-inline-start:auto;
+        overflow:visible!important;
+    }
+    .fi-body .fi-main table.fi-ta-table td .fi-ta-actions > * {flex:0 0 auto!important}
+    .fi-body .fi-main table.fi-ta-table :is(.fi-ta-cell,.fi-ta-header-cell) {padding-inline:clamp(6px,.65vw,12px)}
+    .fi-body .fi-main table.fi-ta-table .fi-ta-cell {padding-block:8px}
+    .fi-body .fi-main table.fi-ta-table .fi-ta-actions .fi-icon-btn {min-width:36px!important;min-height:36px!important}
+}

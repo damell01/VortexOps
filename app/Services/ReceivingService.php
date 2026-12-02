@@ -230,7 +230,7 @@ class ReceivingService
 
     private function projectAverageCost(?Product $item, float $incomingQty, float $incomingUnitCost): ?float
     {
-        if (! $item || $incomingQty <= 0 || $incomingUnitCost <= 0) {
+        if (! $item || $incomingQty <= 0 || $incomingUnitCost < 0) {
             return null;
         }
 

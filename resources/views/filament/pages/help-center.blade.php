@@ -92,14 +92,22 @@
             $selected = is_string($initial) && isset($articles[$initial]) ? $initial : ($ordered[0] ?? null);
         @endphp
         <style>
-            @media (min-width: 768px) {
+            @@media (min-width: 768px) {
                 #vx-manual-contents { resize: horizontal; min-width: 12rem; max-width: 65%; }
             }
+            @@media print {
+                body * { visibility: hidden !important; }
+                #vx-manual article[data-print-active="yes"], #vx-manual article[data-print-active="yes"] * { visibility: visible !important; }
+                #vx-manual article[data-print-active="yes"] { position: absolute; inset: 0 auto auto 0; width: 100%; max-width: none; color: #111; background: white; }
+                #vx-manual [x-ref="reader"], #vx-manual { overflow: visible !important; max-height: none !important; }
+                #vx-manual figure { break-inside: avoid; }
+            }
         </style>
-        <section aria-label="VortexOps manual" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, choose(key) { if (!this.order.includes(key)) return; this.active = key; const url = new URL(window.location.href); url.searchParams.set('article', key); history.replaceState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+        <section id="vx-manual" aria-label="VortexOps manual" @popstate.window="const key = new URL(window.location.href).searchParams.get('article'); active = order.includes(key) ? key : order[0]; $refs.reader.scrollTop = 0" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, printArticle() { window.print(); }, choose(key) { if (!this.order.includes(key)) return; this.active = key; const url = new URL(window.location.href); url.searchParams.set('article', key); history.pushState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 p-3 dark:border-gray-700">
                 <button type="button" @click="sidebar = !sidebar" :aria-expanded="sidebar.toString()" aria-controls="vx-manual-contents" class="rounded-lg border px-3 py-2 text-sm font-semibold">Contents</button>
-                <div class="flex gap-2">
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" @click="printArticle()" class="rounded-lg border px-3 py-2 text-sm">Print article</button>
                     <button type="button" @click="query = ''; $nextTick(() => document.getElementById('vx-help-search').focus())" class="rounded-lg border px-3 py-2 text-sm">Search</button>
                     <button type="button" @click="choose(order[order.indexOf(active)-1])" :disabled="order.indexOf(active) <= 0" class="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Previous</button>
                     <button type="button" @click="choose(order[order.indexOf(active)+1])" :disabled="order.indexOf(active) >= order.length-1" class="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Next</button>
@@ -110,7 +118,7 @@
                     <p class="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-gray-500" x-text="query.trim() ? 'Search results' : 'Table of contents'"></p>
                     <p role="status" x-show="query.trim() && !Array.from($refs.contents.querySelectorAll('button[data-search]')).some(el => matches(el.dataset.search))" x-cloak class="px-2 py-3 text-sm text-gray-500">No matching articles. Try another search term.</p>
                     @foreach($groups as $group => $keys)
-                        <details open x-effect="if (query.trim()) $el.open = true" x-show="Array.from($el.querySelectorAll(\'[data-search]\')).some(el => matches(el.dataset.search))" class="mb-2">
+                        <details open x-effect="if (query.trim()) $el.open = true" x-show="Array.from($el.querySelectorAll('[data-search]')).some(el => matches(el.dataset.search))" class="mb-2">
                             <summary class="cursor-pointer rounded-md px-2 py-2 text-sm font-bold">{{ $group }}</summary>
                             @foreach($keys as $key)
                                 <button type="button" x-show="matches($el.dataset.search)" data-search="{{ json_encode($articles[$key]) }}" @click="choose(@js($key))" :aria-current="active === @js($key) ? 'page' : null" :class="active === @js($key) ? 'bg-primary-50 text-primary-700 dark:bg-primary-900 dark:text-primary-200 font-semibold' : 'hover:bg-gray-100 dark:hover:bg-gray-800'" class="block w-full rounded-md px-3 py-2 text-left text-sm">{{ $articles[$key]['title'] }}</button>
@@ -122,7 +130,7 @@
                     @foreach($groups as $group => $keys)
                         @foreach($keys as $key)
                             @php($article = $articles[$key])
-                            <article x-show="active === @js($key)" x-cloak class="mx-auto max-w-4xl space-y-5">
+                            <article :data-print-active="active === @js($key) ? 'yes' : 'no'" x-show="active === @js($key)" x-cloak class="mx-auto max-w-4xl space-y-5">
                                 <p class="text-xs font-semibold text-gray-500">Manual / {{ $group }}</p>
                                 <h2 class="text-2xl font-bold sm:text-3xl">{{ $article['title'] }}</h2>
                                 <p class="text-base leading-relaxed">{{ $article['intro'] ?? '' }}</p>

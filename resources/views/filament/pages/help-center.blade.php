@@ -149,7 +149,12 @@
             .vx-docs .vx-doc-image-toolbar h2 { font-size:15px; font-weight:650; }
             .vx-docs .vx-doc-image-toolbar button, .vx-docs .vx-doc-image-toolbar a { min-height:40px; display:inline-flex; align-items:center; padding:8px 12px; border:1px solid var(--doc-border); border-radius:8px; color:var(--doc-accent); font-size:13px; }
             .vx-docs .vx-doc-image-scroll { overflow:auto; max-height:74dvh; padding:12px; }
-            .vx-docs .vx-doc-image-fit { max-width:100%; max-height:70dvh; object-fit:contain; margin:auto; }
+            .vx-docs .vx-doc-image-stage { position:relative; width:max-content; margin:0 auto; }
+            .vx-docs .vx-doc-image-stage.is-fit { max-width:100%; }
+            .vx-docs .vx-doc-image-stage.is-actual { margin:0; }
+            .vx-docs .vx-doc-image-fit { display:block; width:auto; height:auto; max-width:100%; max-height:65dvh; object-fit:contain; }
+            .vx-docs .vx-doc-image-stage img { display:block; }
+            .vx-docs .vx-doc-image-scroll > .vx-doc-legend { margin-top:16px; border:1px solid var(--doc-border); border-radius:8px; }
             .vx-docs .vx-doc-image-actual { max-width:none; width:auto; height:auto; }
             .vx-docs .vx-doc-toolbar button:disabled { opacity: .45; }
             .vx-docs .vx-doc-toolbar button:focus-visible, .vx-docs #vx-manual-contents button:focus-visible, .vx-docs summary:focus-visible, .vx-docs input:focus-visible { outline: 2px solid var(--doc-accent); outline-offset: 2px; }
@@ -193,7 +198,7 @@
                 #vx-manual figure { break-inside: avoid; }
             }
         </style>
-        <section wire:ignore id="vx-manual" aria-label="VortexOps manual" @popstate.window="const key = new URL(window.location.href).searchParams.get('article'); active = order.includes(key) ? key : order[0]; $refs.reader.scrollTop = 0" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, screenshot: null, zoomed: false, openScreenshot(url, caption) { this.screenshot = {url, caption}; this.zoomed = false; this.$nextTick(() => this.$refs.screenshotDialog.showModal()); }, closeScreenshot() { this.$refs.screenshotDialog.close(); }, jump(id) { const section = document.getElementById(id); if (!section || !$refs.reader.contains(section)) return; section.scrollIntoView({block: 'start'}); section.focus({preventScroll: true}); }, printArticle() { window.print(); }, choose(key) { if (!this.order.includes(key) || this.active === key) return; this.active = key; const url = new URL(window.location.href); url.searchParams.set('article', key); history.pushState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+        <section wire:ignore id="vx-manual" aria-label="VortexOps manual" @popstate.window="const key = new URL(window.location.href).searchParams.get('article'); active = order.includes(key) ? key : order[0]; $refs.reader.scrollTop = 0" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, screenshot: null, zoomed: false, openScreenshot(url, caption, notes = []) { this.screenshot = {url, caption, notes}; this.zoomed = false; this.$nextTick(() => this.$refs.screenshotDialog.showModal()); }, closeScreenshot() { this.$refs.screenshotDialog.close(); }, jump(id) { const section = document.getElementById(id); if (!section || !$refs.reader.contains(section)) return; section.scrollIntoView({block: 'start'}); section.focus({preventScroll: true}); }, printArticle() { window.print(); }, choose(key) { if (!this.order.includes(key) || this.active === key) return; this.active = key; const url = new URL(window.location.href); url.searchParams.set('article', key); history.pushState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
             <div class="vx-doc-toolbar flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-3"><span class="vx-doc-brand"><x-heroicon-o-book-open class="h-6 w-6"/></span><div><p class="text-sm font-bold">VortexOps documentation</p><p class="text-xs text-gray-500 dark:text-gray-400">{{ $isAdmin ? 'Administrator manual' : 'Streamer manual' }}</p></div><button type="button" @click="sidebar = !sidebar" :aria-expanded="sidebar.toString()" aria-controls="vx-manual-contents" class="rounded-lg border px-3 py-2 text-sm font-semibold">Contents</button></div>
                 <div class="flex flex-wrap gap-2">
@@ -262,7 +267,7 @@
                                         @foreach($screens as $image)
                                             @if(is_file(public_path('guide/manual/'.$image.'.png')))
                                                 <figure class="mb-5 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
-                                                    <a href="{{ asset('guide/manual/'.$image.'.png') }}" class="vx-doc-annotated" target="_blank" rel="noopener" @click.prevent="openScreenshot(@js(asset('guide/manual/'.$image.'.png')), @js(ucfirst(str_replace('-', ' ', $image))))">
+                                                    <a href="{{ asset('guide/manual/'.$image.'.png') }}" class="vx-doc-annotated" target="_blank" rel="noopener" @click.prevent="openScreenshot(@js(asset('guide/manual/'.$image.'.png')), @js(ucfirst(str_replace('-', ' ', $image))), @js($screenNotes[$image] ?? []))">
                                                         <img loading="lazy" class="h-auto w-full" src="{{ asset('guide/manual/'.$image.'.png') }}" alt="{{ ucfirst(str_replace('-', ' ', $image)) }} — VortexOps screen reference">
                                                         @foreach($screenNotes[$image] ?? [] as $note)
                                                             <span class="vx-doc-marker" aria-hidden="true" style="left:{{ $note[0] }}%;top:{{ $note[1] }}%;width:{{ $note[2] }}%;height:{{ $note[3] }}%"><span>{{ $loop->iteration }}</span></span>
@@ -304,7 +309,17 @@
                             </div>
                         </header>
                         <div class="vx-doc-image-scroll">
-                            <img :src="screenshot.url" :alt="screenshot.caption + ' — VortexOps screen reference'" :class="zoomed ? 'vx-doc-image-actual' : 'vx-doc-image-fit'">
+                            <div class="vx-doc-image-stage" :class="zoomed ? 'is-actual' : 'is-fit'">
+                                <img :src="screenshot.url" :alt="screenshot.caption + ' — VortexOps screen reference'" :class="zoomed ? 'vx-doc-image-actual' : 'vx-doc-image-fit'">
+                                <template x-for="(note, index) in screenshot.notes" :key="index">
+                                    <span class="vx-doc-marker" aria-hidden="true" :style="{left: note[0]+'%', top: note[1]+'%', width: note[2]+'%', height: note[3]+'%'}"><span x-text="index + 1"></span></span>
+                                </template>
+                            </div>
+                            <ol class="vx-doc-legend" aria-label="Numbered screen instructions" x-show="screenshot.notes.length">
+                                <template x-for="(note, index) in screenshot.notes" :key="index">
+                                    <li><strong aria-hidden="true" x-text="index + 1"></strong><span x-text="note[4]"></span></li>
+                                </template>
+                            </ol>
                         </div>
                     </div>
                 </template>

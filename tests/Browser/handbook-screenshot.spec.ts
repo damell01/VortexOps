@@ -54,6 +54,48 @@ async function shot(page: Page, name: string) {
 }
 
 test.describe('Current operational handbook screenshots', () => {
+    test('interactive manual search, navigation and screenshot', async ({ page }) => {
+        await login(page);
+        await visit(page, '/admin/help-guides?article=page.receiving');
+
+        const manual = page.locator('#vx-manual');
+        const reader = manual.locator('[x-ref="reader"]');
+        const contents = manual.getByRole('navigation', { name: 'Manual contents' });
+        const search = page.getByRole('searchbox', { name: 'Search help guides' });
+
+        await expect(reader.getByRole('heading', { name: 'Receiving', exact: true })).toBeVisible();
+        await expect(contents.getByRole('button', { name: 'Receiving', exact: true })).toHaveAttribute('aria-current', 'page');
+        await expect(reader.getByRole('heading', { name: 'Screen reference' })).toBeVisible();
+        await shot(page, 'ops-interactive-manual');
+
+        await search.fill('stock quantity or average cost looks wrong');
+        const result = contents.getByRole('button', { name: 'Stock quantity or average cost looks wrong', exact: true });
+        await expect(result).toBeVisible();
+        await result.click();
+        await expect(reader.getByRole('heading', { name: 'Stock quantity or average cost looks wrong', exact: true })).toBeVisible();
+        await expect(page).toHaveURL(/article=troubleshoot\.stock/);
+
+        await search.fill('no-such-manual-topic-91283');
+        await expect(contents.getByText('No matching articles. Try another search term.')).toBeVisible();
+        await search.fill('');
+        await page.goBack();
+        await expect(reader.getByRole('heading', { name: 'Receiving', exact: true })).toBeVisible();
+
+        await manual.getByRole('button', { name: 'Next', exact: true }).click();
+        await expect(page).not.toHaveURL(/article=page\.receiving$/);
+        await manual.getByRole('button', { name: 'Previous', exact: true }).click();
+        await expect(reader.getByRole('heading', { name: 'Receiving', exact: true })).toBeVisible();
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await manual.getByRole('button', { name: 'Contents', exact: true }).click();
+        await expect(contents).toBeHidden();
+        await expect(reader.getByRole('heading', { name: 'Receiving', exact: true })).toBeVisible();
+        await manual.getByRole('button', { name: 'Contents', exact: true }).click();
+        await expect(contents).toBeVisible();
+        await expect(manual).toBeVisible();
+        await page.screenshot({ path: 'tests/Browser/output/manual-mobile.png', fullPage: true });
+    });
+
     test('shows and admin review', async ({ page }) => {
         const data = fixtures();
         await login(page);

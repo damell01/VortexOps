@@ -105,7 +105,9 @@ function openPicker(select, trigger) {
     trigger.setAttribute('aria-expanded', 'true');
     document.addEventListener('keydown', keyboard, true);
     dismiss = close; render();
-    (long ? search : (list.querySelector('[aria-pressed="true"]') || list.querySelector('button')))?.focus();
+    // On touch devices keep the keyboard closed until search is requested.
+    const initialFocus = long && !phone.matches ? search : (list.querySelector('[aria-pressed="true"]') || list.querySelector('button:not(:disabled)') || done);
+    initialFocus?.focus({preventScroll: true});
 }
 function syncControl(select, trigger) {
     if (trigger === select) return;
@@ -191,6 +193,32 @@ document.addEventListener('keydown', e => {
     if (!(select instanceof HTMLSelectElement) || !pickable(select) || select.getAttribute('aria-expanded') === 'true') return;
     if (e.key === ' ' || e.key === 'Enter' || (e.altKey && e.key === 'ArrowDown') || e.key === 'F4') { e.preventDefault(); openPicker(select, select); }
 }, true);
+
+// The visual viewport shrinks when a phone keyboard opens, unlike many
+// layout viewports. Only apply the measurements on mobile, at normal zoom.
+let viewportFrame = 0;
+function syncMobileViewport() {
+    if (viewportFrame) return;
+    viewportFrame = requestAnimationFrame(() => {
+        viewportFrame = 0;
+        const root = document.documentElement;
+        const viewport = window.visualViewport;
+        if (!phone.matches || !viewport || Math.abs(viewport.scale - 1) > .05) {
+            root.style.removeProperty('--vx-visible-height');
+            root.style.removeProperty('--vx-visible-top');
+            root.classList.remove('vx-keyboard-open');
+            return;
+        }
+        root.style.setProperty('--vx-visible-height', Math.round(viewport.height) + 'px');
+        root.style.setProperty('--vx-visible-top', Math.max(0, Math.round(viewport.offsetTop)) + 'px');
+        root.classList.toggle('vx-keyboard-open', window.innerHeight - viewport.height > 120);
+    });
+}
+window.visualViewport?.addEventListener('resize', syncMobileViewport, {passive: true});
+window.visualViewport?.addEventListener('scroll', syncMobileViewport, {passive: true});
+window.addEventListener('resize', syncMobileViewport, {passive: true});
+document.addEventListener('livewire:navigated', syncMobileViewport);
+syncMobileViewport();
 
 let scheduled = false;
 function schedule() {

@@ -63,6 +63,32 @@ class LedgerAttributionTest extends TestCase
         $this->assertNull($service->suggestedShow($entry));
     }
 
+    public function test_explicit_livestream_cannot_attribute_a_tip_to_another_channel(): void
+    {
+        $first = \App\Models\WhatnotChannel::create(['name' => 'Breaks', 'whatnot_username' => 'breaks']);
+        $second = \App\Models\WhatnotChannel::create(['name' => 'Collects', 'whatnot_username' => 'collects']);
+        $uuid = '086df56b-c77d-436d-bff5-5ac154016aac';
+        $show = Show::withoutEvents(fn () => Show::create([
+            'title' => 'Channel-specific show', 'show_date' => today(),
+            'whatnot_channel_id' => $first->id, 'whatnot_show_id' => $uuid,
+            'created_by' => User::factory()->create()->id,
+        ]));
+        $entry = WhatnotLedgerEntry::create([
+            'dedup_key' => 'cross-channel-tip', 'whatnot_channel_id' => $second->id,
+            'amount' => 25, 'transaction_type' => 'Tip',
+            'raw_data' => ['livestream_id' => $uuid],
+        ]);
+        $service = app(LedgerAttributionService::class);
+        $this->assertNull($service->suggestedShow($entry));
+        $this->assertSame('categorized', app(\App\Services\LedgerAutoMatcher::class)->match($entry));
+        $this->assertDatabaseHas('ledger_attributions', [
+            'whatnot_ledger_entry_id' => $entry->id, 'status' => 'pending',
+            'target' => 'unassigned', 'show_id' => null, 'streamer_id' => null,
+        ]);
+        $entry->whatnot_channel_id = $first->id;
+        $this->assertSame($show->id, $service->suggestedShow($entry)?->id);
+    }
+
     public function test_approved_manual_show_assignment_is_counted_once_in_streamer_tip_totals(): void
     {
         $author = User::factory()->create();

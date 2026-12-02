@@ -186,7 +186,15 @@
                 <div x-ref="reader" tabindex="-1" class="vx-doc-reader min-w-0 flex-1 overflow-y-auto" style="min-height:28rem;max-height:75vh">
                     @foreach($groups as $group => $keys)
                         @foreach($keys as $key)
-                            @php($article = $articles[$key])
+                            @php
+                                $article = $articles[$key];
+                                $anchor = 'doc-'.str_replace('.', '-', $key);
+                                $screens = array_values(array_filter($manualImages[$key] ?? [], fn ($image) => is_file(public_path('guide/manual/'.$image.'.png'))));
+                                $jumps = [];
+                                if (!empty($article['steps'])) $jumps[$anchor.'-steps'] = 'How to use it';
+                                foreach ($article['sections'] ?? [] as $index => $part) $jumps[$anchor.'-section-'.$index] = $part['heading'];
+                                if ($screens) $jumps[$anchor.'-screens'] = 'Screen reference';
+                            @endphp
                             <article :data-print-active="active === @js($key) ? 'yes' : 'no'" x-show="active === @js($key)" x-cloak class="mx-auto max-w-4xl space-y-5">
                                 <p class="vx-doc-breadcrumb">Documentation / {{ $group }}</p>
                                 <h2 class="text-2xl font-bold sm:text-3xl"><span class="sr-only">{{ $article['title'] }}</span><span aria-hidden="true"><template x-for="(part, index) in fragments(@js($article['title']))" :key="index"><span x-text="part.text" :class="part.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></span></h2>
@@ -194,13 +202,6 @@
                                 @if(isset($workspaceLinks[$key]))
                                     <a href="{{ $workspaceLinks[$key] }}" class="inline-block rounded-lg border border-primary-500 px-4 py-2 text-sm font-semibold text-primary-600 dark:text-primary-300">Open workspace</a>
                                 @endif
-                                @php
-                                    $anchor = 'doc-'.str_replace('.', '-', $key);
-                                    $jumps = [];
-                                    if (!empty($article['steps'])) $jumps[$anchor.'-steps'] = 'How to use it';
-                                    foreach ($article['sections'] ?? [] as $index => $part) $jumps[$anchor.'-section-'.$index] = $part['heading'];
-                                    if (!empty($manualImages[$key])) $jumps[$anchor.'-screens'] = 'Screen reference';
-                                @endphp
                                 @if(count($jumps) > 1)
                                     <nav class="vx-doc-jumps" aria-label="On this page">
                                         <p class="mb-2 text-xs font-bold uppercase tracking-wide">On this page</p>
@@ -217,11 +218,11 @@
                                 @foreach($article['sections'] ?? [] as $index => $part)
                                     <section id="{{ $anchor }}-section-{{ $index }}" tabindex="-1"><h3 class="mb-3 text-lg font-bold">{{ $part['heading'] }}</h3><ul class="list-disc space-y-2 pl-6">@foreach($part['items'] as $item)<li><template x-for="(fragment, index) in fragments(@js($item))" :key="index"><span x-text="fragment.text" :class="fragment.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></li>@endforeach</ul></section>
                                 @endforeach
-                                @if(($isAdmin || in_array($key, ['page.my-dashboard', 'tour.my-shows'], true)) && !empty($manualImages[$key]))
+                                @if(($isAdmin || in_array($key, ['page.my-dashboard', 'tour.my-shows'], true)) && $screens)
                                     <section id="{{ $anchor }}-screens" tabindex="-1">
                                         <h3 class="mb-3 text-lg font-bold">Screen reference</h3>
                                         <p class="mb-3 text-sm text-gray-500">Existing VortexOps guide screenshots. Controls may look slightly different after updates. Select an image to open it at full size.</p>
-                                        @foreach($manualImages[$key] as $image)
+                                        @foreach($screens as $image)
                                             @if(is_file(public_path('guide/manual/'.$image.'.png')))
                                                 <figure class="mb-5 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
                                                     <a href="{{ asset('guide/manual/'.$image.'.png') }}" target="_blank" rel="noopener">

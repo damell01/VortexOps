@@ -11,6 +11,8 @@ type Fixtures = {
     review_log_id: number;
     fulfillment_show_id: number;
     pay_run_id: number;
+    streamer_email: string | null;
+    streamer_show_id: number;
 };
 
 function fixtures(): Fixtures {
@@ -33,10 +35,10 @@ async function visit(page: Page, url: string) {
     throw lastError;
 }
 
-async function login(page: Page) {
+async function login(page: Page, email = EMAIL, password = PASSWORD) {
     await visit(page, '/admin/login');
-    await page.fill('input[type="email"]', EMAIL);
-    await page.fill('input[type="password"]', PASSWORD);
+    await page.fill('input[type="email"]', email);
+    await page.fill('input[type="password"]', password);
     await page.click('button[type="submit"]');
     await page.waitForURL(url => url.pathname.startsWith('/admin') && !url.pathname.startsWith('/admin/login'));
     await expect(page.locator('input[type="password"]')).toHaveCount(0);
@@ -135,6 +137,35 @@ test.describe('Current operational handbook screenshots', () => {
             await shot(page, name);
         });
     }
+
+    test('streamer documentation and workflow references', async ({ page }) => {
+        const data = fixtures();
+        expect(data.streamer_email, 'Seeded streamer account is required').toBeTruthy();
+        await login(page, data.streamer_email!, 'demopassword');
+
+        await visit(page, '/admin');
+        await expect(page.locator('.fi-main')).toBeVisible();
+        await shot(page, 'ops-streamer-dashboard');
+
+        await visit(page, '/admin/help-guides?article=page.my-dashboard');
+        const manual = page.locator('#vx-manual');
+        await expect(manual).toBeVisible();
+        await expect(manual.getByText('Streamer manual', { exact: true })).toBeVisible();
+        await expect(manual.getByRole('heading', { name: 'Your dashboard', exact: true })).toBeVisible();
+        await expect(manual.getByText('Setting up payroll', { exact: true })).toHaveCount(0);
+        await shot(page, 'ops-streamer-manual');
+
+        await visit(page, '/admin/end-of-stream?showId=' + data.streamer_show_id);
+        await expect(page).toHaveURL(/\\/admin\\/end-of-stream/);
+        await expect(page.locator('.fi-main')).toBeVisible();
+        await expect(page.getByText(/Show Report:/).first()).toBeVisible();
+        await shot(page, 'ops-streamer-report');
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await visit(page, '/admin/help-guides?article=page.end-of-stream');
+        await expect(manual.getByRole('heading', { name: 'Show report', exact: true })).toBeVisible();
+        await page.screenshot({ path: 'tests/Browser/output/streamer-manual-mobile.png', fullPage: true });
+    });
 
     test('shows and admin review', async ({ page }) => {
         const data = fixtures();

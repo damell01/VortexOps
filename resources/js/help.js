@@ -30,7 +30,7 @@ function pageTour() {
     } catch { return null; }
 }
 
-function body(help, canGoBack) {
+function body(help, canGoBack, topic) {
     const sections = (help.sections || []).map((s) => `<h3>${esc(s.heading)}</h3>${list(s.items, 'ul class="vx-help-plain"')}`).join('');
     const related = (help.related || []).filter((k) => topics?.[k]);
     const tour = pageTour();
@@ -46,6 +46,7 @@ function body(help, canGoBack) {
         ${help.tips?.length ? `<h3>Good to know</h3>${list(help.tips, 'ul class="vx-help-tips"')}` : ''}
         ${related.length ? `<h3>Related guides</h3><div class="vx-help-related">${related.map((k) => `<button type="button" data-topic="${esc(k)}">${esc(topics[k].title)} <span aria-hidden="true">→</span></button>`).join('')}</div>` : ''}
         <div class="vx-help-foot">
+            <a class="vx-help-tour" href="/admin/help-guides?article=${encodeURIComponent(topic)}">Open full manual</a>
             ${tour ? '<button type="button" data-tour class="vx-help-tour">Show me around</button>' : ''}
             <button type="button" data-close class="vx-help-ok">Got it</button>
         </div>`;
@@ -61,7 +62,7 @@ async function open(topic, opener) {
     dialog.setAttribute('aria-labelledby', 'vx-help-title');
     const trail = [topic];
     const show = () => {
-        dialog.innerHTML = body(topics[trail.at(-1)], trail.length > 1);
+        dialog.innerHTML = body(topics[trail.at(-1)], trail.length > 1, trail.at(-1));
         dialog.scrollTop = 0;
         dialog.querySelector('.vx-help-ok')?.focus();
     };

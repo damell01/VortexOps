@@ -1025,7 +1025,7 @@ class InventoryItemResource extends Resource
                     // Sortable through the same arithmetic the accessor does,
                     // so the column can be ordered without a stored copy.
                     ->sortable(query: fn (Builder $query, string $direction) => $query->orderByRaw(
-                        'CASE WHEN products.sale_price IS NULL THEN 1 ELSE 0 END, (products.sale_price - ' . \App\Models\Product::costBasisSql() . ') ' . $direction
+                        'CASE WHEN products.sale_price IS NULL OR products.sale_price <= 0 OR products.average_cost IS NULL OR (products.average_cost = 0 AND NOT EXISTS (SELECT 1 FROM inventory_lots WHERE inventory_lots.product_id = products.id AND inventory_lots.status = \'active\' AND inventory_lots.remaining_quantity > 0)) THEN 1 ELSE 0 END, (products.sale_price - products.average_cost) ' . $direction
                     ))
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('inventory_value')
@@ -1176,7 +1176,7 @@ class InventoryItemResource extends Resource
                         ->whereNotNull('sale_price')
                         ->where('sale_price', '>', 0)
                         ->whereRaw(
-                            '(products.sale_price - ' . \App\Models\Product::costBasisSql() . ') < (products.sale_price * 0.25)'
+                            '(products.sale_price - products.average_cost) < (products.sale_price * 0.25)'
                         )),
                 Filter::make('is_active')
                     ->label('Active Only')

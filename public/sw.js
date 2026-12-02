@@ -109,6 +109,19 @@ self.addEventListener('notificationclick', event => {
     event.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(async clients => {
         const client = clients.find(c => c.url === target.href);
         if (client) return client.focus();
+        // Do not navigate an arbitrary open form: this could discard an
+        // employee's unsaved work. Prefer an existing app dashboard or login.
+        const idle = clients.find(c => {
+            const url = new URL(c.url);
+            return url.origin === self.location.origin && ['/admin','/admin/','/admin/login'].includes(url.pathname)
+                && !url.search && !url.hash;
+        });
+        if (idle && typeof idle.navigate === 'function') {
+            try {
+                const navigated = await idle.navigate(target.href);
+                if (navigated) return navigated.focus();
+            } catch (_) {}
+        }
         // A normal navigation rechecks the signed-in user's page permissions.
         return self.clients.openWindow(target.href);
     }));

@@ -120,6 +120,14 @@
             .vx-docs .vx-doc-jumps button { color: var(--doc-accent); text-align: left; text-decoration: underline; text-underline-offset: 3px; font-size: 13px; }
             .vx-docs .vx-doc-reader section[id] { scroll-margin-top: 20px; }
             .vx-docs .vx-doc-reader figure a { display: block; cursor: zoom-in; }
+            .vx-docs .vx-doc-image-dialog { position: fixed; inset: 0; margin: auto; width: min(94vw, 1400px); max-width: 94vw; max-height: 92dvh; padding: 0; border: 1px solid var(--doc-border); border-radius: 12px; background: var(--doc-bg); color: var(--doc-text); overflow: hidden; }
+            .vx-docs .vx-doc-image-dialog::backdrop { background: rgb(11 16 34 / .8); }
+            .vx-docs .vx-doc-image-toolbar { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--doc-border); }
+            .vx-docs .vx-doc-image-toolbar h2 { font-size:15px; font-weight:650; }
+            .vx-docs .vx-doc-image-toolbar button, .vx-docs .vx-doc-image-toolbar a { min-height:40px; display:inline-flex; align-items:center; padding:8px 12px; border:1px solid var(--doc-border); border-radius:8px; color:var(--doc-accent); font-size:13px; }
+            .vx-docs .vx-doc-image-scroll { overflow:auto; max-height:74dvh; padding:12px; }
+            .vx-docs .vx-doc-image-fit { max-width:100%; max-height:70dvh; object-fit:contain; margin:auto; }
+            .vx-docs .vx-doc-image-actual { max-width:none; width:auto; height:auto; }
             .vx-docs .vx-doc-toolbar button:disabled { opacity: .45; }
             .vx-docs .vx-doc-toolbar button:focus-visible, .vx-docs #vx-manual-contents button:focus-visible, .vx-docs summary:focus-visible, .vx-docs input:focus-visible { outline: 2px solid var(--doc-accent); outline-offset: 2px; }
             .vx-docs #vx-manual-contents { background: var(--doc-panel); border-color: var(--doc-border); padding: 12px 8px; }
@@ -156,7 +164,7 @@
                 #vx-manual figure { break-inside: avoid; }
             }
         </style>
-        <section wire:ignore id="vx-manual" aria-label="VortexOps manual" @popstate.window="const key = new URL(window.location.href).searchParams.get('article'); active = order.includes(key) ? key : order[0]; $refs.reader.scrollTop = 0" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, jump(id) { const section = document.getElementById(id); if (!section || !$refs.reader.contains(section)) return; section.scrollIntoView({block: 'start'}); section.focus({preventScroll: true}); }, printArticle() { window.print(); }, choose(key) { if (!this.order.includes(key) || this.active === key) return; this.active = key; const url = new URL(window.location.href); url.searchParams.set('article', key); history.pushState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+        <section wire:ignore id="vx-manual" aria-label="VortexOps manual" @popstate.window="const key = new URL(window.location.href).searchParams.get('article'); active = order.includes(key) ? key : order[0]; $refs.reader.scrollTop = 0" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, screenshot: null, zoomed: false, openScreenshot(url, caption) { this.screenshot = {url, caption}; this.zoomed = false; this.$nextTick(() => this.$refs.screenshotDialog.showModal()); }, closeScreenshot() { this.$refs.screenshotDialog.close(); }, jump(id) { const section = document.getElementById(id); if (!section || !$refs.reader.contains(section)) return; section.scrollIntoView({block: 'start'}); section.focus({preventScroll: true}); }, printArticle() { window.print(); }, choose(key) { if (!this.order.includes(key) || this.active === key) return; this.active = key; const url = new URL(window.location.href); url.searchParams.set('article', key); history.pushState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
             <div class="vx-doc-toolbar flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-3"><span class="vx-doc-brand"><x-heroicon-o-book-open class="h-6 w-6"/></span><div><p class="text-sm font-bold">VortexOps documentation</p><p class="text-xs text-gray-500 dark:text-gray-400">{{ $isAdmin ? 'Administrator manual' : 'Streamer manual' }}</p></div><button type="button" @click="sidebar = !sidebar" :aria-expanded="sidebar.toString()" aria-controls="vx-manual-contents" class="rounded-lg border px-3 py-2 text-sm font-semibold">Contents</button></div>
                 <div class="flex flex-wrap gap-2">
@@ -221,11 +229,11 @@
                                 @if(($isAdmin || in_array($key, ['page.my-dashboard', 'tour.my-shows'], true)) && $screens)
                                     <section id="{{ $anchor }}-screens" tabindex="-1">
                                         <h3 class="mb-3 text-lg font-bold">Screen reference</h3>
-                                        <p class="mb-3 text-sm text-gray-500">Existing VortexOps guide screenshots. Controls may look slightly different after updates. Select an image to open it at full size.</p>
+                                        <p class="mb-3 text-sm text-gray-500">Existing VortexOps guide screenshots. Controls may look slightly different after updates. Select an image to enlarge it without leaving the manual.</p>
                                         @foreach($screens as $image)
                                             @if(is_file(public_path('guide/manual/'.$image.'.png')))
                                                 <figure class="mb-5 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
-                                                    <a href="{{ asset('guide/manual/'.$image.'.png') }}" target="_blank" rel="noopener">
+                                                    <a href="{{ asset('guide/manual/'.$image.'.png') }}" target="_blank" rel="noopener" @click.prevent="openScreenshot(@js(asset('guide/manual/'.$image.'.png')), @js(ucfirst(str_replace('-', ' ', $image))))">
                                                         <img loading="lazy" class="h-auto w-full" src="{{ asset('guide/manual/'.$image.'.png') }}" alt="{{ ucfirst(str_replace('-', ' ', $image)) }} — VortexOps screen reference">
                                                     </a>
                                                     <figcaption class="border-t px-3 py-2 text-sm text-gray-500">{{ ucfirst(str_replace('-', ' ', $image)) }} (reference {{ $loop->iteration }})</figcaption>
@@ -245,6 +253,23 @@
                     @endforeach
                 </div>
             </div>
+            <dialog x-ref="screenshotDialog" class="vx-doc-image-dialog" aria-labelledby="vx-doc-image-title" @close="screenshot = null; zoomed = false" @click.self="closeScreenshot()">
+                <template x-if="screenshot">
+                    <div class="vx-doc-image-body">
+                        <header class="vx-doc-image-toolbar">
+                            <h2 id="vx-doc-image-title" x-text="screenshot.caption"></h2>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" @click="zoomed = !zoomed" :aria-pressed="zoomed.toString()" x-text="zoomed ? 'Fit image' : 'Actual size'"></button>
+                                <a :href="screenshot.url" target="_blank" rel="noopener">Open original</a>
+                                <button type="button" @click="closeScreenshot()" autofocus aria-label="Close screenshot">Close</button>
+                            </div>
+                        </header>
+                        <div class="vx-doc-image-scroll">
+                            <img :src="screenshot.url" :alt="screenshot.caption + ' — VortexOps screen reference'" :class="zoomed ? 'vx-doc-image-actual' : 'vx-doc-image-fit'">
+                        </div>
+                    </div>
+                </template>
+            </dialog>
         </section>
         <details class="vx-doc-resources">
             <summary id="pdf-guides-heading">PDF guides &amp; offline downloads</summary>

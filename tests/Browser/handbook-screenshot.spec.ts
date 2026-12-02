@@ -38,7 +38,8 @@ async function login(page: Page) {
     await page.fill('input[type="email"]', EMAIL);
     await page.fill('input[type="password"]', PASSWORD);
     await page.click('button[type="submit"]');
-    await page.waitForURL('**/admin**');
+    await page.waitForURL(url => url.pathname.startsWith('/admin') && !url.pathname.startsWith('/admin/login'));
+    await expect(page.locator('input[type="password"]')).toHaveCount(0);
     await page.waitForTimeout(900);
 }
 
@@ -53,12 +54,16 @@ async function shot(page: Page, name: string) {
     await page.screenshot({ path: `${ROOT}/${name}.png`, fullPage: true });
 }
 
+test.use({ serviceWorkers: 'block' });
+
 test.describe('Current operational handbook screenshots', () => {
     test('interactive manual search, navigation and screenshot', async ({ page }) => {
         await login(page);
         await visit(page, '/admin/help-guides?article=page.receiving');
 
+        await expect(page).toHaveURL(/\/admin\/help-guides\?article=page\.receiving/);
         const manual = page.locator('#vx-manual');
+        await expect(manual).toBeVisible();
         const reader = manual.locator('[x-ref="reader"]');
         const contents = manual.getByRole('navigation', { name: 'Manual contents' });
         const search = page.getByRole('searchbox', { name: 'Search help guides' });

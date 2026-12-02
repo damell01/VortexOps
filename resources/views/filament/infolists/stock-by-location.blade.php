@@ -38,7 +38,7 @@
         <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 pt-2">
             <span class="text-xs font-medium text-gray-500 dark:text-gray-400">Total</span>
             <span class="font-bold text-gray-900 dark:text-white tabular-nums">{{ number_format($total, 0) }}</span>
-            <span class="text-xs text-gray-500">Est. value: ${{ number_format($total * $record->effectiveCost(), 2) }}</span>
+            <span class="text-xs text-gray-500">Est. value: ${{ number_format($total * ((float) ($record->average_cost ?? 0)), 2) }}</span>
         </div>
     </div>
 @endif

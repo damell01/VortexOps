@@ -77,8 +77,9 @@ class InventoryValueDashboard extends Page
             ->with('stock:id,inventory_item_id,inventory_location_id,quantity')
             ->get()
             ->each(function (InventoryItem $item): void {
-                $item->setAttribute('on_hand_qty', $item->totalQuantity());
-                $item->setAttribute('stock_value', $item->totalQuantity() * (float) ($item->costBasis() ?? 0));
+                $qty = $item->totalQuantity();
+                $item->setAttribute('on_hand_qty', $qty);
+                $item->setAttribute('stock_value', $qty * (float) ($item->average_cost ?? 0));
             });
     }
 
@@ -108,8 +109,8 @@ class InventoryValueDashboard extends Page
                         'name'  => $loc->name,
                         'type'  => $loc->type,
                         'count' => $rows->count(),
-                        // Same figure as before: each stocked item's whole value.
-                        'value' => $rows->sum(fn ($row) => (float) $items->get($row->inventory_item_id)?->stock_value),
+                        // Value only the units held at this location, not the product's global stock.
+                        'value' => $rows->sum(fn ($row) => (float) $row->quantity * (float) ($items->get($row->inventory_item_id)?->average_cost ?? 0)),
                     ];
                 })->values()->toArray();
         });

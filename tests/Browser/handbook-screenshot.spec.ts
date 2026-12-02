@@ -127,7 +127,13 @@ test.describe('Current operational handbook screenshots', () => {
 
     for (const [name, route] of catalogue) {
         test('refresh ' + name, async ({ page }) => {
-            await login(page);
+            // The seeded admin role explicitly includes the Pallets workflow.
+            // Production authorization remains unchanged; this exercises the real role.
+            if (route === '/admin/pallets' || route === '/admin/pallets/create') {
+                await login(page, 'admin@vortexbreaks.com', 'password');
+            } else {
+                await login(page);
+            }
             const response = await page.goto(route, { waitUntil: 'domcontentloaded' });
             expect(response?.ok(), 'Successful navigation to ' + route).toBeTruthy();
             await expect(page).toHaveURL(url => url.pathname === route);

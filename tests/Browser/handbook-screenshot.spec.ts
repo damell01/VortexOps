@@ -176,6 +176,8 @@ test.describe('Current operational handbook screenshots', () => {
     test('inventory action menu and stock forms', async ({ page }) => {
         await login(page);
         await visit(page, '/admin/inventory-items');
+        // Cards are the default view; the action overflow is on the desktop table.
+        await page.getByRole('button', { name: 'Table', exact: true }).click();
         const row = page.locator('tr.fi-ta-row:visible').first();
         await expect(row).toBeVisible();
         const menu = row.locator('.fi-dropdown-trigger').last();
@@ -191,8 +193,9 @@ test.describe('Current operational handbook screenshots', () => {
         await page.keyboard.press('Escape');
         await expect(dialog).toBeHidden();
         await menu.click();
-        await page.getByRole('button', { name: 'Move or correct stock', exact: true }).filter({ visible: true }).first().click();
-        await expect(dialog).toBeVisible();
+        await page.getByRole('link', { name: 'Move or correct stock', exact: true }).filter({ visible: true }).first().click();
+        await expect(page).toHaveURL(/\/admin\/inventory-items\/\d+\/stock(?:\?.*)?$/);
+        await expect(page.getByText('Move stock', { exact: true }).first()).toBeVisible();
         await shot(page, 'ops-inventory-manage-stock');
         // No mutation is submitted: these are documentation captures only.
     });

@@ -658,7 +658,10 @@ class ReceivingService
             $count = $cases->count();
             if ($count === 0) return 0;
             $totalQty = $qty * $count;
-            $totalUnitCost = $unitCost + ($totalQty > 0 ? $allocatedExtraCost / $totalQty : 0);
+            // Preserve the original per-unit allocation if another receiver
+            // claimed part of the batch before we obtained the case locks.
+            $allocatedExtraCost = $extraCostPerUnit * $totalQty;
+            $totalUnitCost = $unitCost + $extraCostPerUnit;
 
             // Bulk-mark all cases received
             InventoryCase::whereIn('id', $cases->pluck('id'))

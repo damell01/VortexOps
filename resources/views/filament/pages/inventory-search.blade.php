@@ -188,7 +188,27 @@
                                 {{ number_format($item->totalQuantity()) }}
                             </td>
                             <td class="px-6 py-3 text-sm text-gray-600 dark:text-gray-400">{{ $item->category ?? '—' }}</td>
-                            <td class="px-6 py-3 text-right text-gray-900 dark:text-white">{{ $item->costBasis() === null ? 'Unknown' : '$'.number_format($item->costBasis(), 2) }}</td>
+                            <td class="px-6 py-3 text-right text-gray-900 dark:text-white">{{ $item->average_cost === null ? 'Unknown' : ' }}</td>
+                            <td class="px-6 py-3 text-right font-semibold text-gray-900 dark:text-white">
+                                {{ $item->sale_price === null ? 'Not set' : '$'.number_format((float) $item->sale_price, 2) }}
+                            </td>
+                        </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            @if($this->totalResults > count($this->results))
+            <div class="border-t border-gray-200 px-6 py-3 text-center dark:border-gray-700">
+                <button type="button" wire:click="showMore" wire:loading.attr="disabled" wire:target="showMore" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700">
+                    <span wire:loading.remove wire:target="showMore">Show {{ min($this::PAGE, $this->totalResults - count($this->results)) }} more</span><span wire:loading wire:target="showMore">Loading…</span>
+                </button>
+            </div>
+            @endif
+            @endif
+        </div>
+    </div>
+</x-filament-panels::page>
+.number_format((float) $item->average_cost, 2) }}</td>
                             <td class="px-6 py-3 text-right font-semibold text-gray-900 dark:text-white">
                                 {{ $item->sale_price === null ? 'Not set' : '$'.number_format((float) $item->sale_price, 2) }}
                             </td>

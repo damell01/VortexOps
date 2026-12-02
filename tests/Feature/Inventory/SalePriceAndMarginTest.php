@@ -42,7 +42,7 @@ class SalePriceAndMarginTest extends TestCase
         $this->assertSame(53.8, $product->marginPercent());
     }
 
-    public function test_margin_falls_back_to_the_list_cost_before_anything_is_received(): void
+    public function test_purchase_cost_is_preserved_but_does_not_supply_inventory_margin(): void
     {
         // An item imported from a cost sheet is exactly this: a price and a
         // cost, no receipts. Reporting the whole sale price as margin until
@@ -50,7 +50,7 @@ class SalePriceAndMarginTest extends TestCase
         $product = $this->product(['unit_cost' => 50, 'average_cost' => 0, 'sale_price' => 92]);
 
         $this->assertSame(50.0, $product->costBasis());
-        $this->assertSame(42.0, $product->marginPotential());
+        $this->assertNull($product->marginPotential());
     }
 
     public function test_margin_is_null_rather_than_zero_when_either_side_is_unknown(): void
@@ -64,7 +64,7 @@ class SalePriceAndMarginTest extends TestCase
 
     public function test_a_target_below_cost_reports_a_negative_margin(): void
     {
-        $product = $this->product(['unit_cost' => 100, 'sale_price' => 80]);
+        $product = $this->product(['unit_cost' => 110, 'average_cost' => 100, 'sale_price' => 80]);
 
         $this->assertSame(-20.0, $product->marginPotential());
         $this->assertSame(-25.0, $product->marginPercent());
@@ -72,7 +72,7 @@ class SalePriceAndMarginTest extends TestCase
 
     public function test_margin_on_hand_multiplies_by_what_is_actually_on_the_shelf(): void
     {
-        $product  = $this->product(['unit_cost' => 50, 'sale_price' => 92]);
+        $product  = $this->product(['unit_cost' => 60, 'average_cost' => 50, 'sale_price' => 92]);
         $location = InventoryLocation::create(['name' => 'Main', 'is_active' => true]);
 
         InventoryStock::create([
@@ -103,7 +103,7 @@ class SalePriceAndMarginTest extends TestCase
         Setting::set('enabled_admin_modules', json_encode(array_keys(AdminModules::definitions())));
         AdminModules::flushMemo();
 
-        $product = $this->product(['unit_cost' => 50, 'sale_price' => 92]);
+        $product = $this->product(['unit_cost' => 60, 'average_cost' => 50, 'sale_price' => 92]);
 
         Livewire::test(ListInventoryItems::class)
             ->set('inventoryLocation', 'all') // unstocked products are listed under All locations

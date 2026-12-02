@@ -17,7 +17,7 @@
             $articles = $setupGuides->all();
             $workspaceLinks = [];
             if ($isAdmin) {
-                $articles += \App\Support\HelpContent::pages();
+                $articles += \App\Support\HelpContent::pages() + \App\Support\HelpTopics::fields();
                 foreach (\App\Support\HelpContent::pageMap() as $class => $topic) {
                     $topic = is_array($topic) ? ($topic['admin'] ?? null) : $topic;
                     if (!$topic || isset($workspaceLinks[$topic]) || !isset($articles[$topic])) continue;
@@ -29,6 +29,14 @@
                         // Record-specific pages may require a record; do not generate broken links.
                     }
                 }
+            }
+            if (!$isAdmin && auth()->user()?->streamer) {
+                $articles += array_intersect_key(\App\Support\HelpContent::pages(), array_flip(['page.my-dashboard','page.my-reports','page.end-of-stream','page.profile']));
+            }
+            if ($isAdmin) {
+                $articles['troubleshoot.stock'] = ['title' => 'Stock quantity or average cost looks wrong', 'intro' => 'Investigate inventory discrepancies without changing purchase history.', 'steps' => ['Check the product and location, then compare physical stock with the recorded balance.', 'Review receiving history, movements and cost history before making an adjustment.', 'Escalate an unexplained difference rather than repeating receipts or transfers.'], 'related' => ['page.item','page.receiving','page.count','page.cost-history']];
+                $articles['troubleshoot.sync'] = ['title' => 'Whatnot import failed or data is missing', 'intro' => 'Identify the affected channel and missing date range before retrying.', 'steps' => ['Check the import log and last successful synchronization.', 'Compare the same channel and dates in Whatnot and VortexOps.', 'Record the exact error and ask the administrator to resolve expired sessions or repeated failures.'], 'related' => ['page.scraper','page.ingestion-log','page.channels','page.ledger']];
+                $articles['troubleshoot.report'] = ['title' => 'A show report needs corrections', 'intro' => 'Review missing or incorrect report information without altering finalized payroll.', 'steps' => ['Open the correct show report in the inbox.', 'Identify missing quantities, hours or notes and request changes with a reason.', 'Escalate corrections affecting finalized pay runs rather than resetting a report to force recalculation.'], 'related' => ['page.inbox','page.report','page.pay-runs']];
             }
             foreach (\App\Support\GuidedHelp::tours() as $id => $tour) {
                 $key = 'tour.'.$id;
@@ -83,6 +91,8 @@
                 'Payroll & timekeeping' => ['guide.payroll','guide.estill','page.payroll','page.pay-runs','page.pay-run','page.new-pay-run','page.rates','page.simulator','page.time','page.timekeeping','page.payouts','page.loans','page.surcharges','page.backfill','page.deductions','tour.payroll'],
                 'Fulfillment' => ['page.fulfillment','page.missing-items','tour.fulfillment'],
                 'Reports & finance' => ['page.profit-loss','page.reports','page.whatnot-losses','page.whatnot-performance','page.streamer-analytics','page.statement','page.packet','page.ledger'],
+                'Troubleshooting' => ['troubleshoot.stock','troubleshoot.sync','troubleshoot.report'],
+                'Field & action reference' => array_keys(\App\Support\HelpTopics::fields()),
                 'Administration' => ['page.businesses','page.streamers','page.users','page.notifications','page.settings','page.roles','page.navigation','page.my-notifications','page.activity-log','page.email-log','page.feedback','page.system-health','page.flags','tour.users'],
             ];
             $groups['Other topics'] = array_diff(array_keys($articles), array_merge(...array_values($groups)));

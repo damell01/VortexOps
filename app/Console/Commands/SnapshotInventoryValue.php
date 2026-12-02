@@ -45,7 +45,7 @@ class SnapshotInventoryValue extends Command
         }
 
         $totals = $query->selectRaw(
-            'SUM(inventory_stock.quantity * COALESCE(' . \App\Models\Product::costBasisSql() . ', 0)) as total_value, ' .
+            'SUM(inventory_stock.quantity * COALESCE(products.average_cost, 0)) as total_value, ' .
             'SUM(inventory_stock.quantity) as total_quantity, ' .
             'COUNT(DISTINCT products.id) as total_items'
         )->first();

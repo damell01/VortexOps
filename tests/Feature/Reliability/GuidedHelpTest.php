@@ -65,6 +65,47 @@ class GuidedHelpTest extends TestCase
         Livewire::test(HelpCenter::class,['guide'=>'admin'])->assertDontSee('Admin, users &amp; payroll',false);
     }
 
+    public function test_admin_manual_contains_search_navigation_and_troubleshooting(): void
+    {
+        Role::findOrCreate('admin', 'web');
+        $user = User::factory()->create();
+        $user->assignRole('admin');
+        $this->actingAs($user);
+        NavVisibility::flushMemo();
+
+        $this->get('/admin/help-guides?article=troubleshoot.stock')
+            ->assertOk()
+            ->assertSee('vx-help-search', false)
+            ->assertSee('vx-manual-contents', false)
+            ->assertSee('Stock quantity or average cost looks wrong')
+            ->assertSee('Print article')
+            ->assertSee('Previous')
+            ->assertSee('Next')
+            ->assertSee('Field &amp; action reference', false)
+            ->assertDontSee('That article is not available in your manual');
+    }
+
+    public function test_streamer_manual_does_not_render_admin_only_troubleshooting(): void
+    {
+        Role::findOrCreate('streamer', 'web');
+        $user = User::factory()->create();
+        $user->assignRole('streamer');
+        $this->actingAs($user);
+        NavVisibility::flushMemo();
+
+        $this->get('/admin/help-guides?article=troubleshoot.stock')
+            ->assertOk()
+            ->assertSee('That article is not available in your manual')
+            ->assertDontSee('Stock quantity or average cost looks wrong')
+            ->assertDontSee('Setting up payroll')
+            ->assertSee('Your show reports');
+
+        $this->get('/admin/help-guides?article=page.my-reports')
+            ->assertOk()
+            ->assertDontSee('That article is not available in your manual')
+            ->assertSee('Your show reports');
+    }
+
     public function test_pdf_routes_require_login(): void
     {
         $this->get('/admin/guides/admin')->assertRedirect();

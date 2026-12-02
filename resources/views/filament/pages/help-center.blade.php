@@ -35,6 +35,47 @@
                 $articles[$key] = ['title' => $tour['title'], 'intro' => $tour['description'], 'sections' => array_map(fn ($step) => ['heading' => $step['title'], 'items' => [$step['body']]], $tour['steps'])];
                 $workspaceLinks[$key] = $tour['url'];
             }
+            $manualImages = [
+                'guide.inventory' => ['inventory-hub', 'items-list', 'pallets-list'],
+                'page.inventory' => ['items-list', 'items-filters', 'item-actions'],
+                'page.item' => ['item-view', 'item-stock', 'cost-adjustments'],
+                'page.locations' => ['locations', 'location-create'],
+                'page.receiving' => ['pallets-list', 'pallet-create', 'pallet-add-lines', 'pallet-receive'],
+                'page.transfer' => ['transfer'],
+                'page.scanner' => ['scanner-lookup', 'scanner-receive', 'scanner-addstock'],
+                'page.import-sheet' => ['import-sheet', 'import-sheet-2', 'import-sheet-3'],
+                'page.inventory-report' => ['inventory-report'],
+                'page.receiving-history' => ['receiving-history'],
+                'page.receiving-sessions' => ['receiving-sessions'],
+                'page.receiving-analytics' => ['receiving-analytics'],
+                'page.payroll' => ['ops-payroll-command-center'],
+                'page.pay-runs' => ['ops-pay-run-workspace'],
+                'page.new-pay-run' => ['pay-run-new'],
+                'page.rates' => ['pay-team-rates', 'pay-run-types'],
+                'page.shows' => ['ops-shows-command-center'],
+                'page.show' => ['ops-show-workspace'],
+                'page.inbox' => ['report-inbox'],
+                'page.fulfillment' => ['ops-fulfillment-center', 'ops-packing-workstation'],
+                'page.ledger' => ['rep-ledger'],
+                'page.profit-loss' => ['rep-profit'],
+                'page.reports' => ['rep-overview'],
+                'page.show-shipments' => ['shipments'],
+                'page.inventory-search' => ['inventory-search'],
+                'page.inventory-health' => ['product-health'],
+                'page.cost-history' => ['cost-adjustments'],
+                'page.pallet-tracking' => ['pallet-status'],
+                'page.stock-levels' => ['stock-levels'],
+                'page.vendors' => ['vendors', 'vendor-create'],
+                'page.barcodes' => ['barcode-printer'],
+                'page.product-codes' => ['product-identities'],
+                'page.quick-add' => ['quick-add-stock'],
+                'page.reconciliation' => ['reconciliation'],
+                'page.duplicates' => ['duplicate-detector'],
+                'page.inventory-age' => ['inventory-age'],
+                'page.inventory-analytics' => ['inventory-analytics'],
+                'page.value-dashboard' => ['value-dashboard'],
+                'page.product-insights' => ['product-insights'],
+            ];
             $groups = [
                 'Getting started' => ['page.admin-dashboard','page.my-dashboard','page.profile','guide.streamer','guide.shows'],
                 'Inventory & receiving' => ['guide.inventory','page.inventory','page.item','page.locations','page.receiving','page.transfer','page.count','page.import-sheet','page.scanner','page.vendors','page.inventory-overview','page.inventory-catalog','page.inventory-search','page.inventory-activity','page.movements','page.stock-levels','page.inventory-health','page.inventory-age','page.inventory-report','page.inventory-analytics','page.stock-status','page.velocity','page.value-dashboard','page.product-insights','page.reconciliation','page.duplicates','page.barcodes','page.product-codes','page.quick-add','page.container-scan','page.importer','page.receiving-history','page.pallet-tracking','page.receiving-sessions','page.archived-pallets','page.cost-history','page.receiving-analytics','tour.inventory'],
@@ -54,15 +95,16 @@
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 p-3 dark:border-gray-700">
                 <button type="button" @click="sidebar = !sidebar" :aria-expanded="sidebar.toString()" aria-controls="vx-manual-contents" class="rounded-lg border px-3 py-2 text-sm font-semibold">Contents</button>
                 <div class="flex gap-2">
+                    <button type="button" @click="query = ''; $nextTick(() => document.getElementById('vx-help-search').focus())" class="rounded-lg border px-3 py-2 text-sm">Search</button>
                     <button type="button" @click="choose(order[order.indexOf(active)-1])" :disabled="order.indexOf(active) <= 0" class="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Previous</button>
                     <button type="button" @click="choose(order[order.indexOf(active)+1])" :disabled="order.indexOf(active) >= order.length-1" class="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Next</button>
                 </div>
             </div>
             <div class="flex flex-col md:flex-row">
-                <nav id="vx-manual-contents" x-show="sidebar" aria-label="Manual contents" class="max-h-72 overflow-y-auto border-b border-gray-200 p-3 dark:border-gray-700 md:max-h-none md:w-72 md:shrink-0 md:border-b-0 md:border-r" style="max-height:75vh">
+                <nav x-ref="contents" id="vx-manual-contents" x-show="sidebar" aria-label="Manual contents" class="max-h-72 overflow-y-auto border-b border-gray-200 p-3 dark:border-gray-700 md:max-h-none md:w-72 md:shrink-0 md:border-b-0 md:border-r" style="max-height:75vh;resize:horizontal;max-width:65%;min-width:12rem">
                     <p class="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-gray-500" x-text="query.trim() ? 'Search results' : 'Table of contents'"></p>
                     @foreach($groups as $group => $keys)
-                        <details open class="mb-2">
+                        <details open x-effect="if (query.trim()) $el.open = true" x-show="Array.from($el.querySelectorAll(\'[data-search]\')).some(el => matches(el.dataset.search))" class="mb-2">
                             <summary class="cursor-pointer rounded-md px-2 py-2 text-sm font-bold">{{ $group }}</summary>
                             @foreach($keys as $key)
                                 <button type="button" x-show="matches($el.dataset.search)" data-search="{{ json_encode($articles[$key]) }}" @click="choose(@js($key))" :aria-current="active === @js($key) ? 'page' : null" :class="active === @js($key) ? 'bg-primary-50 text-primary-700 dark:bg-primary-900 dark:text-primary-200 font-semibold' : 'hover:bg-gray-100 dark:hover:bg-gray-800'" class="block w-full rounded-md px-3 py-2 text-left text-sm">{{ $articles[$key]['title'] }}</button>
@@ -87,6 +129,22 @@
                                 @foreach($article['sections'] ?? [] as $part)
                                     <section><h3 class="mb-3 text-lg font-bold">{{ $part['heading'] }}</h3><ul class="list-disc space-y-2 pl-6">@foreach($part['items'] as $item)<li>{{ $item }}</li>@endforeach</ul></section>
                                 @endforeach
+                                @if($isAdmin && !empty($manualImages[$key]))
+                                    <section>
+                                        <h3 class="mb-3 text-lg font-bold">Screen reference</h3>
+                                        <p class="mb-3 text-sm text-gray-500">Existing VortexOps guide screenshots. Controls may look slightly different after updates. Select an image to open it at full size.</p>
+                                        @foreach($manualImages[$key] as $image)
+                                            @if(is_file(public_path('guide/manual/'.$image.'.png')))
+                                                <figure class="mb-5 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
+                                                    <a href="{{ asset('guide/manual/'.$image.'.png') }}" target="_blank" rel="noopener">
+                                                        <img loading="lazy" class="h-auto w-full" src="{{ asset('guide/manual/'.$image.'.png') }}" alt="{{ ucfirst(str_replace('-', ' ', $image)) }} — VortexOps screen reference">
+                                                    </a>
+                                                    <figcaption class="border-t px-3 py-2 text-sm text-gray-500">{{ ucfirst(str_replace('-', ' ', $image)) }} (reference {{ $loop->iteration }})</figcaption>
+                                                </figure>
+                                            @endif
+                                        @endforeach
+                                    </section>
+                                @endif
                                 @if(!empty($article['tips']))
                                     <section class="rounded-xl border border-gray-200 p-4 dark:border-gray-700"><h3 class="mb-2 font-bold">Things to know</h3><ul class="list-disc space-y-2 pl-6">@foreach($article['tips'] as $tip)<li>{{ $tip }}</li>@endforeach</ul></section>
                                 @endif

@@ -23,7 +23,7 @@ class InventoryExportService
             'exportTime' => now()->format('h:i A'),
             'totalItems' => $items->count(),
             'totalValue' => $items->sum(fn ($item) =>
-                ($item->stock->sum('quantity') ?? 0) * ($item->costBasis() ?? 0)
+                ($item->stock->sum('quantity') ?? 0) * ($item->average_cost ?? 0)
             ),
         ];
 
@@ -58,9 +58,9 @@ class InventoryExportService
                     'SKU' => $item->sku,
                     'Name' => $item->name,
                     'Category' => $item->category,
-                    'Current Avg Cost' => $item->costBasis() === null ? 'Unknown' : '$' . number_format($item->costBasis(), 2),
+                    'Current Avg Cost' => $item->average_cost === null ? 'Unknown' : '$' . number_format($item->average_cost, 2),
                     'Total Stock' => $item->stock->sum('quantity') ?? 0,
-                    'Total Value' => '$' . number_format(($item->stock->sum('quantity') ?? 0) * ($item->costBasis() ?? 0), 2),
+                    'Total Value' => '$' . number_format(($item->stock->sum('quantity') ?? 0) * ($item->average_cost ?? 0), 2),
                 ]);
             }
 

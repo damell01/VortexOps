@@ -58,6 +58,28 @@ async function shot(page: Page, name: string) {
 
 test.use({ serviceWorkers: 'block' });
 
+for (const role of ['Admin', 'Streamer']) {
+    test(`${role} workspace links resolve`, async ({ page }) => {
+        const data = fixtures();
+        const isAdmin = role === 'Admin';
+        if (!isAdmin) expect(data.streamer_email).toBeTruthy();
+        await login(page, isAdmin ? EMAIL : data.streamer_email!, isAdmin ? PASSWORD : 'demopassword');
+        await visit(page, isAdmin ? '/admin/help-guides?article=page.receiving' : '/admin/help-guides?article=page.end-of-stream');
+
+        const manual = page.getByRole('region', { name: 'VortexOps manual' });
+        await expect(manual).toBeVisible();
+        const links = await manual.getByRole('link', { name: 'Open workspace', includeHidden: true })
+            .evaluateAll(elements => [...new Set(elements.map(element => (element as HTMLAnchorElement).href))]);
+        expect(links.length).toBeGreaterThan(0);
+        for (const href of links) {
+            const response = await page.request.get(href);
+            expect.soft(response.status(), href).toBe(200);
+            expect.soft(new URL(response.url()).pathname, href).not.toMatch(/\/login|two-factor/);
+            await response.dispose();
+        }
+    });
+}
+
 test.describe('Current operational handbook screenshots', () => {
     test('interactive manual search, navigation and screenshot', async ({ page }) => {
         await login(page);
@@ -263,8 +285,14 @@ test.describe('Current operational handbook screenshots', () => {
         const viewer = manual.locator('dialog[open]');
         await expect(viewer).toBeVisible();
         await expect(viewer.locator('.vx-doc-marker')).toHaveCount(4);
+        await viewer.getByRole('button', { name: 'Actual size' }).click();
+        await expect(viewer.getByRole('button', { name: 'Fit image' })).toHaveAttribute('aria-pressed', 'true');
+        await expect(viewer.locator('.vx-doc-image-stage')).toHaveClass(/is-actual/);
+        await viewer.getByRole('button', { name: 'Fit image' }).click();
+        await expect(viewer.getByRole('button', { name: 'Actual size' })).toHaveAttribute('aria-pressed', 'false');
         await page.keyboard.press('Escape');
         await expect(viewer).toHaveCount(0);
+        await expect(unlisted.locator('a')).toBeFocused();
     });
 
     test('streamer documentation and workflow references', async ({ page }) => {

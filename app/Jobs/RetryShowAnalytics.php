@@ -26,13 +26,16 @@ class RetryShowAnalytics implements ShouldQueue, ShouldBeUnique
     public int $timeout = 120;
     public int $uniqueFor = 300;
 
-    public function __construct(public int $showId) { $this->onQueue('whatnot'); }
+    public bool $manual = false;
+
+    public function __construct(public int $showId, bool $manual = false) { $this->manual = $manual; $this->onQueue('whatnot'); }
     public function uniqueId(): string { return (string) $this->showId; }
 
     public function handle(WhatnotSellerApiClient $client, WhatnotApiShowAnalyticsApplier $applier): void
     {
         try {
-            $show = Show::readyForAnalytics()->find($this->showId);
+            $show = $this->manual ? Show::find($this->showId) : Show::readyForAnalytics()->find($this->showId);
+            if ($this->manual && $show && ! $show->canRetryAnalyticsManually()) return;
             if (! $show || ! $show->whatnot_show_id || ! $show->whatnot_channel_id) return;
             $meta = is_array($show->raw_import_payload) ? $show->raw_import_payload : [];
             if (! empty($meta['_analytics_api_generated_at'])) return;

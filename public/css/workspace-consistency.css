@@ -206,3 +206,25 @@
     .fi-body .fi-main table.fi-ta-table .fi-ta-cell {padding-block:8px}
     .fi-body .fi-main table.fi-ta-table .fi-ta-actions .fi-icon-btn {min-width:36px!important;min-height:36px!important}
 }
+
+/* Dock the closed messenger in the desktop navigation gutter on table pages.
+   Keep its open drawer in the original position and preserve mobile behavior. */
+@media(min-width:1024px) {
+    body:has(.fi-main .fi-ta-table) .vx-chatify-shell:not(.is-open) .vx-chatify-launch {
+        right:12px!important;
+        bottom:24px!important;
+        width:44px!important;
+        min-width:44px!important;
+        height:44px!important;
+        padding:0!important;
+        justify-content:center!important;
+        gap:0!important;
+    }
+    body:has(.fi-main .fi-ta-table) .vx-chatify-shell:not(.is-open) .vx-chatify-launch > span:not(.vx-chatify-launch-unread) {
+        position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%);
+    }
+    body:has(.fi-main .fi-ta-table) .vx-chatify-shell:not(.is-open) .vx-chatify-launch-unread {
+        position:absolute!important;top:-6px;right:-4px;
+    }
+    body:has(.fi-main .fi-ta-table):has(.vx-chatify-launch) .fi-main {padding-inline-end:64px!important}
+}

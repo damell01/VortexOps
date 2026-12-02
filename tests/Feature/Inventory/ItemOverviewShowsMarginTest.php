@@ -55,7 +55,7 @@ class ItemOverviewShowsMarginTest extends TestCase
 
     public function test_the_sale_target_and_margin_are_on_the_overview(): void
     {
-        $item = $this->item(['sale_price' => 140.00]);
+        $item = $this->item(['sale_price' => 140.00, 'average_cost' => 89.50]);
 
         // 140.00 - 89.50 = 50.50, which is 36.1% of the target.
         $this->page($item)

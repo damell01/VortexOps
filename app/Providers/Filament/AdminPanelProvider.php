@@ -433,6 +433,55 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::BODY_END,
                 fn (): string => file_exists(public_path('sw.js')) ? <<<'HTML'
                     <script>
+                    if (!window.vxPwaConnectionBound) {
+                        window.vxPwaConnectionBound = true;
+                        let lastBadgeCheck = 0, badgeBusy = false;
+                        const syncBadge = async (force = false) => {
+                            if (!('setAppBadge' in navigator) || document.hidden || !navigator.onLine || badgeBusy) return;
+                            if (!force && Date.now() - lastBadgeCheck < 60000) return;
+                            if (Date.now() - lastBadgeCheck < 3000) return;
+                            lastBadgeCheck = Date.now();
+                            badgeBusy = true;
+                            try {
+                                const response = await fetch('/admin/pwa/unread-count', {
+                                    credentials: 'same-origin', cache: 'no-store', headers: {Accept: 'application/json'}
+                                });
+                                if ([401,403,419].includes(response.status) || response.redirected) {
+                                    await navigator.clearAppBadge?.();
+                                    return;
+                                }
+                                if (!response.ok) return;
+                                const data = await response.json();
+                                if (!Number.isSafeInteger(data.count) || data.count < 0) return;
+                                if (data.count > 0) await navigator.setAppBadge(data.count);
+                                else await navigator.clearAppBadge?.();
+                            } catch (_) {} finally { badgeBusy = false; }
+                        };
+                        let restoredTimer;
+                        const connection = (restored = false) => {
+                            clearTimeout(restoredTimer);
+                            let notice = document.getElementById('vx-pwa-connection');
+                            if (navigator.onLine && !restored) { notice?.remove(); return; }
+                            if (!notice) {
+                                notice = document.createElement('div');
+                                notice.id = 'vx-pwa-connection';
+                                notice.setAttribute('role', 'status');
+                                notice.style.cssText = 'position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:12px;right:12px;max-width:440px;margin:auto;padding:12px 16px;border-radius:10px;background:#172033;color:white;text-align:center;z-index:2147483000;box-shadow:0 4px 18px #0003;pointer-events:none;font-size:14px';
+                                document.body.append(notice);
+                            }
+                            notice.textContent = navigator.onLine ? 'Connection restored. Review any interrupted action before retrying.' : 'You are offline. Keep this page open; changes may not save until you reconnect.';
+                            if (navigator.onLine) restoredTimer = setTimeout(() => notice.remove(), 6000);
+                        };
+                        window.addEventListener('offline', () => connection());
+                        window.addEventListener('online', () => { connection(true); syncBadge(true); });
+                        document.addEventListener('visibilitychange', () => { if (!document.hidden) { connection(); syncBadge(); } });
+                        document.addEventListener('livewire:navigated', () => { connection(); syncBadge(); });
+                        // Read state is reconciled with the server, not incremented
+                        // optimistically. Hidden tabs do not poll.
+                        setInterval(syncBadge, 60000);
+                        connection();
+                        syncBadge(true);
+                    }
                     if ('serviceWorker' in navigator && !window.vxPwaUpdatesBound) {
                         window.vxPwaUpdatesBound = true;
                         let registration, lastCheck = 0;

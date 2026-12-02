@@ -61,6 +61,10 @@ class InventoryService
             throw new \RuntimeException('Stock quantity must be greater than zero.');
         }
 
+        if ($unitCost !== null && (! is_finite($unitCost) || $unitCost < 0)) {
+            throw new \RuntimeException('Receipt cost must be a finite, nonnegative amount.');
+        }
+
         return \App\Support\InventoryVisibility::withoutLocationRestrictions(fn () => DB::transaction(function () use ($item, $location, $quantity, $movementType, $reason, $unitCost, $receivedAt) {
             $stock = $this->lockedStock($item, $location);
 
@@ -346,6 +350,13 @@ class InventoryService
         float $quantity,
         ?string $reason = null
     ): InventoryMovement {
+        if (! is_finite($quantity) || $quantity <= 0) {
+            throw new \RuntimeException('Transfer quantity must be greater than zero.');
+        }
+        if ($from->is($damagedLocation)) {
+            throw new \RuntimeException('Choose a different destination location.');
+        }
+
         return \App\Support\InventoryVisibility::withoutLocationRestrictions(fn () => DB::transaction(function () use ($item, $from, $damagedLocation, $quantity, $reason) {
             $fromStock = InventoryStock::where('inventory_item_id', $item->id)
                 ->where('inventory_location_id', $from->id)
@@ -397,6 +408,13 @@ class InventoryService
         float $quantity,
         ?string $reason = null
     ): InventoryMovement {
+        if (! is_finite($quantity) || $quantity <= 0) {
+            throw new \RuntimeException('Transfer quantity must be greater than zero.');
+        }
+        if ($from->is($returnsLocation)) {
+            throw new \RuntimeException('Choose a different destination location.');
+        }
+
         return \App\Support\InventoryVisibility::withoutLocationRestrictions(fn () => DB::transaction(function () use ($item, $from, $returnsLocation, $quantity, $reason) {
             $fromStock = InventoryStock::where('inventory_item_id', $item->id)
                 ->where('inventory_location_id', $from->id)
@@ -440,6 +458,10 @@ class InventoryService
         ?string $reason = null,
         ?int $referenceId = null
     ): InventoryMovement {
+        if (! is_finite($quantity) || $quantity <= 0) {
+            throw new \RuntimeException('Deduction quantity must be greater than zero.');
+        }
+
         return \App\Support\InventoryVisibility::withoutLocationRestrictions(fn () => DB::transaction(function () use ($item, $location, $quantity, $reason, $referenceId) {
             $stock = InventoryStock::where('inventory_item_id', $item->id)
                 ->where('inventory_location_id', $location->id)

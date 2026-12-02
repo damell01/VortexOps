@@ -167,6 +167,16 @@ class HelpContent
                 ],
                 'tips' => ['Amber on a card means something pay or stock depends on is missing.', 'Shows before the report start date are history: listed, never counted as waiting.'],
                 'related' => ['guide.shows'],
+                'sections' => [
+                    ['heading' => 'Reviewing submitted reports', 'items' => [
+                        'Open the correct show and confirm the streamer, quantities, hours and any outstanding warnings.',
+                        'Approve only when the report is ready. If information is missing, request changes and explain what needs correcting.',
+                    ]],
+                    ['heading' => 'Corrections and administrative actions', 'items' => [
+                        'Submit for streamer is for entering a report on their behalf. Verify the person and show before submitting.',
+                        'Reset returns a report to its initial state; do not use it as a general troubleshooting step or to force an existing pay run to change.',
+                    ]],
+                ],
             ],
             'page.my-reports' => [
                 'title' => 'Your show reports',
@@ -288,6 +298,19 @@ class HelpContent
                 ],
                 'tips' => ['Switch to Table for a sortable list.'],
                 'related' => ['guide.inventory'],
+                'sections' => [
+                    ['heading' => 'Finding products', 'items' => [
+                        'Search for a product by its name, SKU, UPC, barcode or brand. Use the In stock, Low or Out tile to narrow the results.',
+                        'Switch to Table when comparing several products or sorting the catalogue.',
+                    ]],
+                    ['heading' => 'Product actions', 'items' => [
+                        'History: review previous changes before correcting a discrepancy.',
+                        'View: inspect the product and its quantities by location. Edit: change the product record, rather than using it to record a stock movement.',
+                        'Add stock: record incoming quantities in the correct location. Stock: move or correct existing quantities.',
+                        'Scan: associate the correct barcode with the product. Verify that the barcode belongs to that product before saving.',
+                        'Delete: confirm that the selected record is the one intended for removal; do not use deletion to reconcile a physical stock discrepancy.',
+                    ]],
+                ],
             ],
             'page.item' => [
                 'title' => 'A product',
@@ -346,22 +369,59 @@ class HelpContent
                 'intro' => 'Move stock between locations.',
                 'steps' => ['Pick where from and where to.', 'Add the items and quantities.', 'Transfer. Moving stock never changes its cost.'],
                 'related' => ['guide.inventory'],
+                'sections' => [
+                    ['heading' => 'Before transferring', 'items' => [
+                        'Confirm both locations and the quantity physically being moved. A transfer is not a new purchase or a sale.',
+                        'Review the source balance before submitting.',
+                    ]],
+                    ['heading' => 'After transferring', 'items' => [
+                        'Check the destination and source balances in the product record. If the quantities do not agree, inspect movements before entering another transfer.',
+                    ]],
+                ],
             ],
             'page.count' => [
                 'title' => 'Inventory count',
                 'intro' => 'Count a location and correct the system to match.',
                 'steps' => ['Pick the location.', 'Scan or find each item and enter what you counted.', 'Save: the differences become adjustments.'],
+                'sections' => [
+                    ['heading' => 'Performing a count', 'items' => [
+                        'Count physical inventory at the selected location, not across the entire warehouse. Enter actual quantities, including zero where stock is absent.',
+                        'Review discrepancies before saving. The differences are recorded as adjustments.',
+                    ]],
+                    ['heading' => 'Investigating a mismatch', 'items' => [
+                        'Check recent receiving and transfers, and confirm the correct product and location before accepting a discrepancy.',
+                    ]],
+                ],
             ],
             'page.import-sheet' => [
                 'title' => 'Import inventory sheet',
                 'intro' => 'Read a product spreadsheet into the catalogue, after you\'ve seen what it will do.',
                 'steps' => ['Upload the sheet.', 'Read the preview: new, updated and skipped rows.', 'Apply.'],
                 'tips' => ['A price cell with a formula is skipped and reported, never turned into $0.'],
+                'sections' => [
+                    ['heading' => 'Review the preview', 'items' => [
+                        'Check which records will be created, updated or skipped before applying the import.',
+                        'Confirm product identifiers and prices against the original spreadsheet. Resolve unexpected skipped rows or incorrect matches before applying.',
+                    ]],
+                    ['heading' => 'After importing', 'items' => [
+                        'Open the affected products and check their identifiers and saved values. Do not repeatedly apply a file just to investigate an unexpected preview.',
+                    ]],
+                ],
             ],
             'page.scanner' => [
                 'title' => 'Inventory scanner',
                 'intro' => 'Scan to look items up, add stock, or receive a delivery.',
                 'steps' => ['Choose what you\'re doing.', 'Scan, or type the code.'],
+                'sections' => [
+                    ['heading' => 'Choose the right scanner mode', 'items' => [
+                        'Lookup: identify a product without intentionally changing stock.',
+                        'Add stock: record a stock addition for the scanned item.',
+                        'Receive: match the scanned item to the delivery being received. Confirm the pallet and its line before crediting cases.',
+                    ]],
+                    ['heading' => 'When a barcode is not recognized', 'items' => [
+                        'Check the printed barcode, try entering the code manually, and search the product catalogue by SKU or name. Verify the product identity before associating a new code.',
+                    ]],
+                ],
             ],
             'page.vendors' => [
                 'title' => 'Vendors',
@@ -527,6 +587,12 @@ class HelpContent
                 'title' => 'Receiving sessions',
                 'intro' => 'Each barcode-scanning session used while receiving, with the items scanned.',
                 'steps' => ['Open a session to see what was scanned.', 'Export it as a PDF.'],
+                'sections' => [
+                    ['heading' => 'Review a session', 'items' => [
+                        'Locate the relevant session and compare its scanned items with the actual delivery and receiving history.',
+                        'Export the session as a PDF when a record of the scan activity is needed.',
+                    ]],
+                ],
             ],
             'page.archived-pallets' => [
                 'title' => 'Archived pallets',

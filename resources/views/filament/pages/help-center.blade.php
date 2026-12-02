@@ -1,8 +1,12 @@
 <x-filament-panels::page>
-    <div class="space-y-5">
+    <div class="space-y-5" x-data="{ query: '', matches(value) { return this.query.toLowerCase().trim().split(/\s+/).every(word => value.toLowerCase().includes(word)) } }">
         <section class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
             <h2 class="text-xl font-bold">Your guides, ready when you need them</h2>
-            <p class="mt-2 text-sm text-gray-500">Choose a PDF guide to read here, open it in your browser, or download a copy. The guides below follow your account's access.</p>
+            <p class="mt-2 text-sm text-gray-500">Search instructions, open a walkthrough, or read and download a PDF. The guides below follow your account's access.</p>
+            <div class="mt-4">
+                <label for="vx-help-search" class="block text-sm font-semibold">Search help guides</label>
+                <input id="vx-help-search" type="search" x-model="query" placeholder="Search receiving, inventory, shows…" class="mt-2 w-full rounded-lg border-gray-300 bg-white text-sm dark:border-gray-600 dark:bg-gray-800" />
+            </div>
         </section>
         @php
             $isAdmin = auth()->user()?->isAdmin() || auth()->user()?->isOwner();
@@ -14,18 +18,33 @@
             <p class="mb-3 text-sm text-gray-500">Short, step-by-step. Every page also has "How this page works" beside its title.</p>
             <div class="grid gap-3 md:grid-cols-3">
                 @foreach($setupGuides as $key => $guide)
-                    <button type="button" data-vx-help="{{ $key }}" class="rounded-2xl border border-gray-200 bg-white p-4 text-left transition hover:border-primary-400 hover:shadow-sm dark:border-gray-700 dark:bg-gray-900">
+                    <button type="button" x-show="matches($el.dataset.search)" data-search="{{ json_encode($guide) }}" data-vx-help="{{ $key }}" class="rounded-2xl border border-gray-200 bg-white p-4 text-left transition hover:border-primary-400 hover:shadow-sm dark:border-gray-700 dark:bg-gray-900">
                         <span class="flex items-center gap-2 font-bold"><x-heroicon-o-light-bulb class="h-5 w-5 shrink-0 text-primary-500"/>{{ $guide['title'] }}</span>
                         <span class="mt-2 block text-sm text-gray-500">{{ $guide['intro'] }}</span>
                     </button>
                 @endforeach
             </div>
         </section>
+        @php($walkthroughs = \App\Support\GuidedHelp::tours())
+        @if($walkthroughs)
+            <section aria-labelledby="walkthroughs-heading">
+                <h2 id="walkthroughs-heading" class="mb-3 text-lg font-bold">Workflow walkthroughs</h2>
+                <div class="grid gap-3 md:grid-cols-3">
+                    @foreach($walkthroughs as $tour)
+                        <article x-show="matches($el.dataset.search)" data-search="{{ json_encode($tour['steps']) }} {{ $tour['title'] }} {{ $tour['description'] }}" class="rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+                            <h3 class="font-bold">{{ $tour['title'] }}</h3>
+                            <p class="mt-2 text-sm text-gray-500">{{ $tour['description'] }}</p>
+                            <a href="{{ $tour['url'] }}" class="mt-3 inline-block font-semibold text-primary-600 underline">Open workspace</a>
+                        </article>
+                    @endforeach
+                </div>
+            </section>
+        @endif
         <section aria-labelledby="pdf-guides-heading">
             <h2 id="pdf-guides-heading" class="mb-3 text-lg font-bold">PDF guides</h2>
             <div class="grid gap-4 md:grid-cols-3">
                 @forelse($documents as $id => $doc)
-                    <article class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
+                    <article x-show="matches($el.dataset.search)" data-search="{{ $doc['title'] }} {{ $doc['description'] }}" class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
                         <div class="flex items-center gap-3"><x-heroicon-o-document-text class="h-6 w-6 shrink-0 text-primary-500"/><h3 class="font-bold">{{ $doc['title'] }}</h3></div>
                         <p class="mt-3 text-sm text-gray-500">{{ $doc['description'] }}</p>
                         <div class="mt-4 flex flex-wrap gap-2">

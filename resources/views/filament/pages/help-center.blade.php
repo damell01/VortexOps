@@ -223,7 +223,11 @@
             $ordered = array_merge(...array_values($groups));
             $initial = request()->query('article');
             $articleUnavailable = $initial !== null && (!is_string($initial) || !isset($articles[$initial]));
-            $selected = !$articleUnavailable && is_string($initial) ? $initial : ($ordered[0] ?? null);
+            $selected = !$articleUnavailable && is_string($initial) ? $initial : null;
+            $quickTopics = $isAdmin
+                ? ['page.inventory' => 'Find or update a product', 'page.receiving' => 'Receive a shipment', 'page.inbox' => 'Review show reports', 'page.fulfillment' => 'Manage fulfillment', 'page.payroll' => 'Review payroll', 'page.activity-log' => 'Review activity']
+                : ['page.my-dashboard' => 'Find my next show', 'page.end-of-stream' => 'Submit a show report', 'page.my-reports' => 'Correct a submitted report', 'page.profile' => 'Manage my profile'];
+            $quickTopics = array_intersect_key($quickTopics, $articles);
         @endphp
         @if($articleUnavailable)
             <p role="status" class="rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">That article is not available in your manual. Choose a topic from the contents below.</p>
@@ -288,6 +292,40 @@
             @@media (min-width: 768px) {
                 #vx-manual-contents { resize: horizontal; min-width: 12rem; max-width: 65%; }
             }
+            .vx-doc-home { max-width: 1050px; margin:auto; }
+            .vx-doc-welcome { padding: 28px; border-radius: 14px; background:var(--doc-selected); border:1px solid var(--doc-border); }
+            .vx-doc-welcome h2 { font-size:clamp(25px,3vw,36px); font-weight:750; line-height:1.2; margin:8px 0; letter-spacing:-.025em; }
+            .vx-doc-kicker { color:var(--doc-accent); font-size:11px; font-weight:750; letter-spacing:.12em; }
+            .vx-doc-welcome p:not(.vx-doc-kicker) { color:var(--doc-muted); font-size:14px; }
+            .vx-doc-welcome input { display:block; width:100%; margin-top:18px; border:1px solid var(--doc-border); border-radius:9px; padding:13px 16px; background:var(--doc-bg); color:var(--doc-text); }
+            .vx-doc-home h3 { margin:24px 0 12px; font-size:17px; font-weight:700; }
+            .vx-doc-task-grid,.vx-doc-topic-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr)); gap:10px; }
+            .vx-doc-task-grid button,.vx-doc-topic-grid button,.vx-doc-home-results button { display:flex; align-items:center; gap:12px; text-align:left; padding:14px; background:var(--doc-bg); border:1px solid var(--doc-border); border-radius:10px; color:var(--doc-text); font-size:14px; }
+            .vx-doc-task-grid button { justify-content:space-between; font-weight:600; }
+            .vx-doc-topic-grid button > span { flex:1; min-width:0; }
+            .vx-doc-topic-grid button small { display:block; color:var(--doc-muted); margin-top:4px; font-size:12px; }
+            .vx-doc-topic-grid button svg,.vx-doc-task-grid button svg { color:var(--doc-accent); }
+            .vx-doc-home button:hover { border-color:var(--doc-accent); background:var(--doc-selected); }
+            .vx-doc-home button:focus-visible { outline:2px solid var(--doc-accent); outline-offset:2px; }
+            .vx-doc-home-results button { display:flex; flex-direction:column; align-items:flex-start; width:100%; margin-bottom:8px; gap:4px; }
+            .vx-doc-home-results button span { color:var(--doc-muted); font-size:13px; }
+            .vx-docs #vx-manual-contents summary { padding:10px; border-radius:7px; }
+            .vx-docs #vx-manual-contents summary:hover { background:var(--doc-selected); }
+            .vx-docs #vx-manual-contents button[data-search] { padding-block:9px; }
+            .vx-docs .vx-doc-reader article { font-size:15px; line-height:1.65; }
+            .vx-docs .vx-doc-reader article ol.list-decimal { padding-left:28px; }
+            .vx-docs .vx-doc-reader article ol.list-decimal li::marker { font-weight:700; color:var(--doc-accent); }
+            .vx-docs .vx-doc-reader article section[id] { padding-top:6px; }
+            .vx-docs .vx-doc-toolbar button[aria-current="page"] { background:var(--doc-selected); color:var(--doc-accent); }
+            @@media(min-width:768px) {
+                .vx-docs #vx-manual-contents { width:280px; resize:none; }
+                .vx-docs .vx-doc-reader { padding:clamp(22px,3vw,40px); }
+            }
+            @@media(max-width:767px) {
+                .vx-doc-welcome { padding:20px; }
+                .vx-docs .vx-doc-reader { max-height:none!important; }
+                .vx-docs #vx-manual-contents { max-height:300px!important; }
+            }
             @@media print {
                 body * { visibility: hidden !important; }
                 #vx-manual article[data-print-active="yes"], #vx-manual article[data-print-active="yes"] * { visibility: visible !important; }
@@ -296,11 +334,12 @@
                 #vx-manual figure { break-inside: avoid; }
             }
         </style>
-        <section wire:ignore id="vx-manual" aria-label="VortexOps manual" @popstate.window="const key = new URL(window.location.href).searchParams.get('article'); active = order.includes(key) ? key : order[0]; $refs.reader.scrollTop = 0" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, screenshot: null, zoomed: false, openScreenshot(url, caption, notes = []) { this.screenshot = {url, caption, notes}; this.zoomed = false; this.$nextTick(() => this.$refs.screenshotDialog.showModal()); }, closeScreenshot() { this.$refs.screenshotDialog.close(); }, jump(id) { const section = document.getElementById(id); if (!section || !$refs.reader.contains(section)) return; section.scrollIntoView({block: 'start'}); section.focus({preventScroll: true}); }, printArticle() { window.print(); }, choose(key) { if (!this.order.includes(key) || this.active === key) return; this.active = key; const url = new URL(window.location.href); url.searchParams.set('article', key); history.pushState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+        <section wire:ignore id="vx-manual" aria-label="VortexOps manual" @popstate.window="const key = new URL(window.location.href).searchParams.get('article'); active = order.includes(key) ? key : null; $refs.reader.scrollTop = 0" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, screenshot: null, zoomed: false, openScreenshot(url, caption, notes = []) { this.screenshot = {url, caption, notes}; this.zoomed = false; this.$nextTick(() => this.$refs.screenshotDialog.showModal()); }, closeScreenshot() { this.$refs.screenshotDialog.close(); }, jump(id) { const section = document.getElementById(id); if (!section || !$refs.reader.contains(section)) return; section.scrollIntoView({block: 'start'}); section.focus({preventScroll: true}); }, printArticle() { window.print(); }, choose(key) { if ((key !== null && !this.order.includes(key)) || this.active === key) return; this.active = key; const url = new URL(window.location.href); if (key === null) url.searchParams.delete('article'); else url.searchParams.set('article', key); history.pushState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
             <div class="vx-doc-toolbar flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-3"><span class="vx-doc-brand"><x-heroicon-o-book-open class="h-6 w-6"/></span><div><p class="text-sm font-bold">VortexOps documentation</p><p class="text-xs text-gray-500 dark:text-gray-400">{{ $isAdmin ? 'Administrator manual' : 'Streamer manual' }}</p></div><button type="button" @click="sidebar = !sidebar" :aria-expanded="sidebar.toString()" aria-controls="vx-manual-contents" class="rounded-lg border px-3 py-2 text-sm font-semibold">Contents</button></div>
+                <div class="flex items-center gap-3"><span class="vx-doc-brand"><x-heroicon-o-book-open class="h-6 w-6"/></span><div><p class="text-sm font-bold">VortexOps Help Center</p><p class="text-xs text-gray-500 dark:text-gray-400">{{ $isAdmin ? 'Administrator guides & workflows' : 'Streamer guides & workflows' }}</p></div><button type="button" @click="sidebar = !sidebar" :aria-expanded="sidebar.toString()" aria-controls="vx-manual-contents" class="rounded-lg border px-3 py-2 text-sm font-semibold">Contents</button></div>
                 <div class="flex flex-wrap gap-2">
-                    <button type="button" @click="printArticle()" class="rounded-lg border px-3 py-2 text-sm">Print article</button>
+                    <button type="button" @click="choose(null); query = ''" :aria-current="active === null ? 'page' : null">Help home</button>
+                    <button type="button" :disabled="active === null" @click="printArticle()" class="rounded-lg border px-3 py-2 text-sm">Print article</button>
                     <button type="button" @click="sidebar = true; $nextTick(() => document.getElementById('vx-help-search').focus())" class="rounded-lg border px-3 py-2 text-sm">Search</button>
                     <button type="button" @click="choose(order[order.indexOf(active)-1])" :disabled="order.indexOf(active) <= 0" class="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Previous</button>
                     <button type="button" @click="choose(order[order.indexOf(active)+1])" :disabled="order.indexOf(active) >= order.length-1" class="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Next</button>
@@ -310,12 +349,12 @@
                 <nav x-ref="contents" id="vx-manual-contents" x-show="sidebar" aria-label="Manual contents" class="max-h-72 overflow-y-auto border-b border-gray-200 p-3 dark:border-gray-700 md:max-h-none md:w-72 md:shrink-0 md:border-b-0 md:border-r" style="max-height:75vh">
                     <div class="vx-doc-search">
                         <label for="vx-help-search" class="sr-only">Search help guides</label>
-                        <input id="vx-help-search" type="search" x-model="query" placeholder="Search documentation…" />
+                        <input id="vx-help-search" type="search" x-model="query" placeholder="Search a task or question…" />
                     </div>
                     <p class="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-gray-500" x-text="query.trim() ? 'Search results' : 'Table of contents'"></p>
                     <p role="status" x-show="query.trim() && !Array.from($refs.contents.querySelectorAll('button[data-search]')).some(el => matches(el.dataset.search))" x-cloak class="px-2 py-3 text-sm text-gray-500">No matching articles. Try another search term.</p>
                     @foreach($groups as $group => $keys)
-                        <details @if(in_array($selected, $keys, true)) open @endif x-effect="if (query.trim() || @js($keys).includes(active)) $el.open = true" x-show="Array.from($el.querySelectorAll('[data-search]')).some(el => matches(el.dataset.search))" class="mb-2">
+                        <details @if(in_array($selected, $keys, true)) open @endif x-effect="if (query.trim() || @js($keys).includes(active)) $el.open = true; else $el.open = false" x-show="Array.from($el.querySelectorAll('[data-search]')).some(el => matches(el.dataset.search))" class="mb-2">
                             <summary class="cursor-pointer rounded-md px-2 py-2 text-sm font-bold">{{ $group }}</summary>
                             @foreach($keys as $key)
                                 <button type="button" x-show="matches($el.dataset.search)" data-search="{{ json_encode($articles[$key]) }}" @click="choose(@js($key))" :aria-current="active === @js($key) ? 'page' : null" :class="active === @js($key) ? 'bg-primary-50 text-primary-700 dark:bg-primary-900 dark:text-primary-200 font-semibold' : 'hover:bg-gray-100 dark:hover:bg-gray-800'" class="block w-full rounded-md px-3 py-2 text-left text-sm"><span class="sr-only">{{ $articles[$key]['title'] }}</span><span aria-hidden="true"><template x-for="(part, index) in fragments(@js($articles[$key]['title']))" :key="index"><span x-text="part.text" :class="part.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></span></button>
@@ -324,6 +363,38 @@
                     @endforeach
                 </nav>
                 <div x-ref="reader" tabindex="-1" class="vx-doc-reader min-w-0 flex-1 overflow-y-auto" style="min-height:28rem;max-height:75vh">
+                    <div class="vx-doc-home" x-show="active === null" x-cloak>
+                        <div class="vx-doc-welcome">
+                            <p class="vx-doc-kicker">VORTEXOPS SUPPORT</p>
+                            <h2>What do you need help with?</h2>
+                            <p>Find a task, follow a step-by-step guide, or open the workspace directly.</p>
+                            <label for="vx-home-search" class="sr-only">Search help</label>
+                            <input id="vx-home-search" type="search" x-model="query" @input="sidebar = true" placeholder="Search inventory, shows, reports…" />
+                        </div>
+                        <div x-show="!query.trim()">
+                            <h3>Common tasks</h3>
+                            <div class="vx-doc-task-grid">
+                                @foreach($quickTopics as $key => $label)
+                                    <button type="button" @click="choose(@js($key))"><span>{{ $label }}</span><x-heroicon-o-arrow-right class="h-4 w-4 shrink-0"/></button>
+                                @endforeach
+                            </div>
+                            <h3>Browse by topic</h3>
+                            <div class="vx-doc-topic-grid">
+                                @foreach($groups as $group => $keys)
+                                    @if(count($keys))
+                                        <button type="button" @click="choose(@js($keys[0]))"><x-heroicon-o-folder class="h-5 w-5 shrink-0"/><span><strong>{{ $group }}</strong><small>{{ count($keys) }} articles</small></span><x-heroicon-o-chevron-right class="h-4 w-4 shrink-0"/></button>
+                                    @endif
+                                @endforeach
+                            </div>
+                        </div>
+                        <div x-show="query.trim()" class="vx-doc-home-results">
+                            <h3>Matching articles</h3>
+                            @foreach($articles as $key => $article)
+                                <button type="button" x-show="matches(@js(json_encode($article)))" @click="choose(@js($key))"><strong>{{ $article['title'] }}</strong><span>{{ $article['intro'] ?? '' }}</span></button>
+                            @endforeach
+                            <p x-show="!Array.from($refs.contents.querySelectorAll('button[data-search]')).some(el => matches(el.dataset.search))">No matches. Try a different search term.</p>
+                        </div>
+                    </div>
                     @foreach($groups as $group => $keys)
                         @foreach($keys as $key)
                             @php

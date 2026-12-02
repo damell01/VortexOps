@@ -225,23 +225,29 @@ class HelpContent
             ],
             'page.end-of-stream' => [
                 'title' => 'Show report',
-                'intro' => 'Log what you used in this show, in three steps.',
+                'intro' => 'Record the products used, hours and notes for your assigned show, then submit the completed report.',
                 'steps' => [
-                    'Items: add every item used and mark it Sold, Giveaway, Promo or Other.',
+                    'From your dashboard, select Log hours & items for the correct show, or open End of Stream and choose your show.',
+                    'Check the selected show before entering any quantities. Choose Change show if it is not the one you worked.',
+                    'Open Add items to browse the inventory catalogue. Add every product used and mark it Sold, Giveaway, Promo or Other.',
                     'Time & notes: check your hours and explain anything unusual.',
                     'Review everything, then submit.',
                 ],
                 'tips' => ['Not in the catalogue? Use Unlisted Item rather than something close.', 'After submitting it locks; ask to reopen it if you need a change.'],
                 'sections' => [
                     ['heading' => '1. Add items', 'items' => [
-                        'Confirm the selected show. Open Add items and search by product name, SKU or barcode.',
-                        'Enter the actual quantity and select Sold, Giveaway, Promo or Other for each line. Use Unlisted Item if the correct product is not in the catalogue.',
+                        'Confirm the selected show. Open Add items to bring up the inventory picker. Search by product name, SKU or barcode.',
+                        'Stage the quantities using the plus and minus controls. Check the product and amount before adding the staged items to the report.',
+                        'If the correct product is missing, close the picker and open Unlisted Item. Enter its actual name, quantity and usage type, then choose Add.',
+                        'Review the report lines. Use the quantity controls to correct counts and choose Sold, Giveaway, Promo or Other for each line. Remove a line only if it was entered in error.',
                     ]],
                     ['heading' => '2. Time and notes', 'items' => [
-                        'Review the hours for the selected show. Include relevant notes about unusual usage, missing items or special handling.',
+                        'Review the hours for the selected show. If clocked hours are available, choose Use clocked time and verify the result against your actual working time.',
+                        'Complete the requested shipment information and notes applicable to your show. Explain unusual usage, missing items or special handling clearly.',
                     ]],
                     ['heading' => '3. Review and submit', 'items' => [
-                        'Check the show, each product, quantity, usage type, hours and notes. Submit only after reviewing the complete report.',
+                        'Check the show, each product, quantity, usage type, hours and notes. Select Submit report only after reviewing the complete report, and confirm when prompted.',
+                        'Return to your dashboard and look in Submitted to confirm the report has been filed.',
                         'Once submitted, the report is locked. Use the correction request if a change is needed.',
                     ]],
                 ],
@@ -380,7 +386,10 @@ class HelpContent
                     ['heading' => 'Product actions', 'items' => [
                         'History: review previous changes before correcting a discrepancy.',
                         'View: inspect the product and its quantities by location. Edit: change the product record, rather than using it to record a stock movement.',
-                        'Add stock: record incoming quantities in the correct location. Stock: move or correct existing quantities.',
+                        'Add Stock: open the product action menu, select Add Stock, choose the destination location and enter the actual quantity and unit cost. Verify the vendor where applicable before saving.',
+                        'Move or correct stock: choose the appropriate action and verify both the product and affected location. Use a transfer for stock that physically moves between locations.',
+                        'Mark Damaged and Move to Returns: use these actions for their specific physical stock conditions; do not delete a product merely because some units are damaged or returned.',
+                        'Check the resulting quantities and average cost after recording a receipt. Previous purchase costs remain in the historical records.',
                         'Scan: associate the correct barcode with the product. Verify that the barcode belongs to that product before saving.',
                         'Delete: confirm that the selected record is the one intended for removal; do not use deletion to reconcile a physical stock discrepancy.',
                     ]],
@@ -421,12 +430,21 @@ class HelpContent
                     'Add its lines: item, location, cases and unit cost — or import the manifest.',
                     'Receive by scanning each case, or "Receive all" on a line.',
                 ],
-                'tips' => ['A partly received pallet keeps its place; carry on later.', 'Receiving sets each item\'s cost.'],
+                'tips' => ['A partly received pallet keeps its place; carry on later.', 'Receiving updates current weighted average cost while retaining the historical purchase cost.'],
                 'related' => ['guide.inventory'],
                 'sections' => [
                     ['heading' => 'Before receiving', 'items' => [
                         'Confirm the vendor, PO, expected case count, units per case and invoice unit cost against the delivery paperwork.',
                         'Map every line to the correct product and destination before crediting stock.',
+                    ]],
+                    ['heading' => 'Create the delivery record', 'items' => [
+                        'Open Receiving and choose Create Pallet. Select the vendor and enter the PO or reference number. Enter the invoice, shipping and payment costs if applicable.',
+                        'Choose the correct status for the physical shipment. Save the pallet before adding its manifest lines.',
+                    ]],
+                    ['heading' => 'Add the manifest', 'items' => [
+                        'Open the pallet and add its manifest lines. Choose a destination location or leave the destination to be decided when the shipment arrives.',
+                        'Match each line to an existing product or identify a new product. Check whether the line represents cases or individual units, and enter the invoice unit cost.',
+                        'Compare the line totals and quantities with the vendor paperwork before adding the lines to the pallet.',
                     ]],
                     ['heading' => 'When a shipment is short', 'items' => [
                         'Scan only the cases that physically arrived. Do not use Receive all on an incomplete line.',

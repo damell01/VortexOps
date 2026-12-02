@@ -18,17 +18,30 @@ function bringIntoView(modal) {
     // dialog was mid-animation.
     requestAnimationFrame(() => {
         requestAnimationFrame(() => {
+            if (!modal.isConnected || !modal.getClientRects().length || modal.closest('[aria-hidden="true"]')) return;
             const rect = modal.getBoundingClientRect();
+            const viewport = window.visualViewport;
+            const top = viewport?.offsetTop ?? 0;
+            const bottom = top + (viewport?.height ?? window.innerHeight);
 
-            // Already fully visible — leave it alone rather than nudging the
-            // page under someone who is reading it.
-            if (rect.top >= 0 && rect.bottom <= window.innerHeight) return;
+            if (rect.top >= top && rect.bottom <= bottom) return;
 
-            modal.scrollIntoView({
-                behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-                block: rect.height > window.innerHeight ? 'start' : 'center',
-                inline: 'nearest',
-            });
+            // Scroll only a dialog-owned overflow container, never the page.
+            // Fixed dialogs are sized by CSS; scrolling their ancestors can
+            // shift the user's inventory/report position beneath the backdrop.
+            const boundary = modal.closest('.fi-modal');
+            for (let parent = modal.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+                if (!boundary || !boundary.contains(parent)) break;
+                const style = getComputedStyle(parent);
+                if (/(auto|scroll)/.test(style.overflowY) && parent.scrollHeight > parent.clientHeight + 1) {
+                    const box = parent.getBoundingClientRect();
+                    const visibleTop = Math.max(top, box.top);
+                    const visibleBottom = Math.min(bottom, box.bottom);
+                    const delta = rect.top < visibleTop ? rect.top - visibleTop : rect.bottom > visibleBottom ? rect.bottom - visibleBottom : 0;
+                    if (delta) parent.scrollBy({top: delta, behavior: 'auto'});
+                    break;
+                }
+            }
         });
     });
 }

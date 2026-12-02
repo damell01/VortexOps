@@ -26,7 +26,7 @@ async function syncBrowserTimezone() {
     if (!timezone || !csrf) return;
 
     const cacheKey = 'vortexops-timezone';
-    if (localStorage.getItem(cacheKey) === timezone) return;
+    try { if (localStorage.getItem(cacheKey) === timezone) return; } catch (_) {}
 
     try {
         const response = await fetch('/admin/timezone', {
@@ -137,9 +137,24 @@ function installVortexNavigationLoader() {
     // full-screen layer over the page for 12 seconds. So: decide after the click
     // has finished bubbling, skip download-shaped links, give a click that never
     // unloaded the page only a few seconds, and let a tap or Esc dismiss it.
-    const show=(event=null,limit=12000)=>{clearTimeout(timer);clearTimeout(watchdog);resetStatus();timer=setTimeout(()=>{if(event?.defaultPrevented)return;runStatus();loader.classList.add('vx-show');watchdog=setTimeout(()=>{loader.classList.remove('vx-show');resetStatus()},limit)},75)};
+    const loginTransition=()=>Boolean(document.querySelector('.vx-login-experience') || document.documentElement.classList.contains('vx-workspace-pending') || document.body.classList.contains('vx-login-entering'));
+    const show=(event=null,limit=12000)=>{
+        clearTimeout(timer);clearTimeout(watchdog);resetStatus();
+        if(loginTransition() || document.hidden)return;
+        timer=setTimeout(()=>{
+            if(event?.defaultPrevented || loginTransition() || document.hidden)return;
+            showBar(limit);
+            // Reserve the animated pack for slower transitions; fast pages
+            // should never flash a full-screen overlay.
+            timer=setTimeout(()=>{
+                if(loginTransition() || document.hidden)return;
+                runStatus();loader.classList.add('vx-show');
+                watchdog=setTimeout(()=>{loader.classList.remove('vx-show');resetStatus()},limit);
+            },500);
+        },120);
+    };
     let bar=document.getElementById('vx-nav-bar');if(!bar){bar=document.createElement('div');bar.id='vx-nav-bar';bar.setAttribute('aria-hidden','true');document.body.appendChild(bar)}
-    // Every page change gets the full pack opening; the slim bar is kept for anything that asks for it.
+    // Brief navigation uses a slim progress bar; slower navigation gets the branded animation.
     let barTimer=null;const showBar=(limit=8000)=>{clearTimeout(barTimer);bar.classList.remove('vx-done');void bar.offsetWidth;bar.classList.add('vx-run');barTimer=setTimeout(()=>bar.classList.remove('vx-run'),limit)};
     const hide=()=>{clearTimeout(timer);clearTimeout(watchdog);resetStatus();loader.classList.remove('vx-show');if(bar.classList.contains('vx-run')){bar.classList.add('vx-done');clearTimeout(barTimer);barTimer=setTimeout(()=>bar.classList.remove('vx-run','vx-done'),350)}};
     if(!window.__vortexNavLoaderBound){window.__vortexNavLoaderBound=true;document.addEventListener('livewire:navigate',(e)=>{if(!e.defaultPrevented)window.__vortexNavLoader?.show()});document.addEventListener('livewire:navigated',()=>{window.__vxPackNext=false;window.__vortexNavLoader?.hide()})}

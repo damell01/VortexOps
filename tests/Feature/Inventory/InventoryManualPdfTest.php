@@ -3,6 +3,7 @@
 namespace Tests\Feature\Inventory;
 
 use App\Models\User;
+use App\Support\HelpCenterScreenshots;
 use App\Support\InventoryManual;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -56,7 +57,7 @@ class InventoryManualPdfTest extends TestCase
         // becomes a 90-file folder nobody dares tidy.
         $referenced = [];
 
-        // The folder is shared by every module's handbook.
+        // Printed manuals and the interactive Help Center share this directory.
         $manuals = [InventoryManual::class, \App\Support\PayrollManual::class, \App\Support\ShowsManual::class, \App\Support\FulfillmentManual::class, \App\Support\ReportsManual::class];
         foreach ($manuals as $manual) {
             foreach ($manual::sections() as $section) {
@@ -68,12 +69,16 @@ class InventoryManualPdfTest extends TestCase
             }
         }
 
+        foreach (HelpCenterScreenshots::ownedFiles() as $shot) {
+            $referenced[$shot] = true;
+        }
+
         $onDisk = array_map('basename', glob(public_path(InventoryManual::IMAGE_DIR . '/*.png')) ?: []);
 
         $this->assertSame(
             [],
             array_values(array_diff($onDisk, array_keys($referenced))),
-            'screenshots on disk that the handbook never shows',
+            'screenshots on disk without a printed or interactive handbook reference',
         );
     }
 

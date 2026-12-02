@@ -136,7 +136,7 @@ class ActivityLogResource extends Resource
                 TextColumn::make('id')
                     ->label('#')
                     ->sortable()
-                    ->width('60px'),
+                    ->extraCellAttributes(['class' => 'vx-log-compact'])->extraHeaderAttributes(['class' => 'vx-log-compact']),
 
                 TextColumn::make('log_name')
                     ->label('Log')
@@ -157,6 +157,7 @@ class ActivityLogResource extends Resource
                     }),
 
                 TextColumn::make('description')
+                    ->extraCellAttributes(['class' => 'vx-log-description'])
                     ->badge()
                     ->color(fn (string $state): string => match (strtolower($state)) {
                         'created' => 'success',
@@ -174,7 +175,7 @@ class ActivityLogResource extends Resource
 
                 TextColumn::make('subject_id')
                     ->label('ID')
-                    ->width('60px'),
+                    ->extraCellAttributes(['class' => 'vx-log-compact'])->extraHeaderAttributes(['class' => 'vx-log-compact']),
 
                 TextColumn::make('changed_fields')
                     ->label('Changed')
@@ -187,11 +188,15 @@ class ActivityLogResource extends Resource
 
                 TextColumn::make('causer.name')
                     ->label('By')
+                    ->extraCellAttributes(['class' => 'vx-log-compact vx-log-person'])
+                    ->extraHeaderAttributes(['class' => 'vx-log-person'])
                     ->default('System'),
 
                 TextColumn::make('created_at')
                     ->label('When')
                     ->dateTime('M j, Y g:i A')
+                    ->extraCellAttributes(['class' => 'vx-log-compact vx-log-date'])
+                    ->extraHeaderAttributes(['class' => 'vx-log-date'])
                     ->sortable(),
             ])
             ->filters([

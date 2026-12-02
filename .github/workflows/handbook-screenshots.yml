@@ -101,7 +101,7 @@ jobs:
             exit 1
           fi
 
-          if ! npx playwright test tests/Browser/handbook-screenshot.spec.ts --project=desktop; then
+          if ! npx playwright test tests/Browser/handbook-screenshot.spec.ts --workers=1; then
             echo "--- Laravel server log ---"
             cat /tmp/vortexops-handbook-screenshots.log
             echo "--- Laravel application log ---"

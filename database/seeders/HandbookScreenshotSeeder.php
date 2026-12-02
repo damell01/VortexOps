@@ -4,11 +4,14 @@ namespace Database\Seeders;
 
 use App\Models\InventoryItem;
 use App\Models\Show;
+use App\Models\Streamer;
 use App\Models\StreamerLogEntry;
 use App\Models\StreamerLogItem;
 use App\Models\User;
 use App\Models\WeeklyPayoutBatch;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
+use Spatie\Permission\Models\Role;
 
 class HandbookScreenshotSeeder extends Seeder
 {
@@ -101,11 +104,43 @@ class HandbookScreenshotSeeder extends Seeder
             throw new \RuntimeException('Handbook screenshots require at least one pay run.');
         }
 
+        $guideUser = User::firstOrCreate(
+            ['email' => 'handbook-streamer@example.test'],
+            [
+                'name' => 'Sample Streamer',
+                'password' => Hash::make('HandbookFixture123!'),
+                'email_verified_at' => now(),
+                'must_change_password' => false,
+            ],
+        );
+        $guideUser->assignRole(Role::findOrCreate('streamer', 'web'));
+        $guideStreamer = Streamer::firstOrCreate(
+            ['user_id' => $guideUser->id],
+            ['name' => $guideUser->name, 'status' => 'active'],
+        );
+        $guideShow = Show::firstOrCreate(
+            ['title' => 'Sample show for the handbook'],
+            [
+                'show_date' => today()->subDay(),
+                'status' => 'draft',
+                'is_operational' => true,
+                'created_by' => $admin->id,
+                'whatnot_channel_id' => $reviewShow->whatnot_channel_id,
+            ],
+        );
+        $guideShow->streamers()->syncWithoutDetaching([$guideStreamer->id]);
+        $upcomingShow = $guideShow->replicate();
+        $upcomingShow->title = 'Upcoming sample show';
+        $upcomingShow->show_date = today()->addDays(2);
+        $upcomingShow->save();
+        $upcomingShow->streamers()->attach($guideStreamer->id);
+
         $fixtures = [
             'show_id' => $fulfillmentShow->id,
             'review_log_id' => $reviewLog->id,
             'fulfillment_show_id' => $fulfillmentShow->id,
             'pay_run_id' => $payRun->id,
+            'streamer_show_id' => $guideShow->id,
         ];
 
         file_put_contents(

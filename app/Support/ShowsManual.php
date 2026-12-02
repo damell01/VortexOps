@@ -58,17 +58,20 @@ class ShowsManual
             [
                 'title' => 'Streamer report and admin review',
                 'icon' => 'heroicon-o-clipboard-document-check',
-                'blurb' => 'One report moves through Items, Details and Review before fulfillment can begin.',
+                'blurb' => 'Record the work from a show, submit the report, and follow up if an admin requests changes.',
                 'steps' => [
                     [
                         'title' => 'Start from the streamer home page',
                         'where' => 'My Dashboard (a streamer\'s home page)',
                         'screen' => \App\Filament\Pages\DashboardImproved::class,
+                        'open_page' => true,
                         'body' => [
-                            'Streamers land on My Dashboard — it is their one page for shows. The banner counts down to their next show; under it are their numbers for the month, the time clock, and every show report as a card.',
+                            'My Dashboard shows your next scheduled show and your show reports. Each report card takes you to the form or shows what happened after submission.',
                             'To complete lists every show still waiting on a report, oldest included. Needs changes is what an admin sent back, Submitted is filed, Upcoming is what they are scheduled for, and All shows has everything, including previous shows from before reports started.',
                         ],
                         'shot' => 'streamer-home.png',
+                        'annotated_shot' => 'ops-streamer-home.png',
+                        'callouts' => ['Next scheduled show', 'Report status filters', 'Open the report from its show card'],
                         'fields' => [
                             ['Next show', 'Countdown to their next show; Upcoming shows lists the rest.'],
                             ['Shows / Gross sales / Recorded paid / Approved unpaid', 'Their numbers for the period picked on the right: this month, last month or this year.'],
@@ -82,23 +85,27 @@ class ShowsManual
                     ],
                     [
                         'title' => 'Complete the streamer report',
-                        'where' => 'Show Workspace → Streamer Report',
-                        'screen' => \App\Filament\Resources\StreamerLogResource::class,
+                        'where' => 'My Dashboard → Your show reports → Log hours & items',
+                        'screen' => \App\Filament\Pages\EndOfStreamForm::class,
+                        'open_page' => true,
                         'body' => [
-                            'The report is a three-step workspace: Items → Details → Review & Submit.',
-                            'Add the products sold first, complete the stream details second, and submit only after the review summary matches what happened on the show.',
+                            'Open the show and enter your hours in Your time. Add any inventory used and choose the correct quantities and usage types.',
+                            'Add a note if anything needs explaining. Check the report summary, then select Submit report.',
                         ],
-                        'shot' => 'ops-admin-review.png',
+                        'shot' => null,
+                        'annotated_shot' => 'ops-streamer-report.png',
+                        'callouts' => ['Enter your hours', 'Add inventory used', 'Submit the checked report'],
                         'fields' => [
-                            ['Items', 'Inventory items and quantities sold in the show.'],
-                            ['Details', 'Required stream and financial inputs.'],
-                            ['Review & Submit', 'Summary before the report is sent to admin review.'],
-                            ['Status', 'Draft, Awaiting Review, Changes Requested or Approved.'],
+                            ['Your time', 'Enter the hours you worked. The clock record, when available, is there for comparison.'],
+                            ['What did you use?', 'Add inventory for sales, giveaways, promotions or other usage.'],
+                            ['Report summary', 'Check the totals and any missing information before filing.'],
+                            ['Show notes', 'Explain discrepancies or anything the reviewer should know.'],
                         ],
                         'note' => 'If an admin requests changes, return to the same report, correct it, then resubmit.',
                     ],
                     [
                         'title' => 'Work the Show Report Inbox',
+                        'admin_only' => true,
                         'where' => 'Shows → Show Report Inbox',
                         'screen' => \App\Filament\Resources\StreamerLogResource::class,
                         'body' => [
@@ -123,6 +130,7 @@ class ShowsManual
                     ],
                     [
                         'title' => 'Review as an admin',
+                        'admin_only' => true,
                         'where' => 'Streamer Report → Admin Review Workspace',
                         'screen' => \App\Filament\Resources\StreamerLogResource::class,
                         'body' => [

@@ -30,7 +30,8 @@ class HandbookVisibility
         foreach ($sections as $section) {
             $steps = array_values(array_filter(
                 $section['steps'],
-                fn (array $step) => static::canSee($step['screen'] ?? null),
+                fn (array $step) => (! ($step['admin_only'] ?? false) || auth()->user()?->isAdmin())
+                    && static::canSee($step['screen'] ?? null),
             ));
 
             if ($steps === []) {

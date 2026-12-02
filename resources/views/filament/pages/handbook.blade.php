@@ -33,7 +33,7 @@
                 </h2>
                 <p class="mt-1.5 max-w-2xl text-sm leading-6 text-gray-500 dark:text-gray-400">
                     Every screen, every button, and what each field on it is for — with a picture of the real
-                    thing, taken from this installation. The same material as the printed handbook.
+                    thing, captured with sample data. The same material as the printed handbook.
                 </p>
 
                 <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
@@ -91,6 +91,7 @@
     <div class="relative">
         <x-heroicon-o-magnifying-glass class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
         <input type="search"
+               aria-label="Search handbook"
                wire:model.live.debounce.350ms="search"
                placeholder="Search everything — a field name, a button, a screen, or what went wrong"
                class="w-full rounded-xl border-gray-300 bg-white py-3 pl-10 pr-3 text-sm shadow-sm placeholder:text-gray-400 focus:border-primary-500 focus:ring-primary-500 dark:border-gray-700 dark:bg-gray-900 dark:text-white">

@@ -28,6 +28,13 @@
                 </div>
             @endif
 
+            @if ($step['open_page'] ?? false)
+                <a class="ml-2 inline-flex items-center gap-1 text-xs font-semibold text-primary-700 underline dark:text-primary-300"
+                   href="{{ $step['screen']::getUrl(panel: 'admin') }}">
+                    Open page <span class="sr-only">for {{ $step['title'] }}</span>
+                </a>
+            @endif
+
             <div class="mt-2.5 space-y-2 text-sm leading-6 text-gray-600 dark:text-gray-300">
                 @foreach ($step['body'] as $paragraph)
                     <p>{!! $paragraph !!}</p>
@@ -65,6 +72,10 @@
         // A long form is captured in parts, so a step can carry more than one
         // picture — shown top to bottom, the way you meet the form.
         $shots = array_values(array_filter(array_merge([$step['shot'] ?? null], $step['more'] ?? [])));
+        $annotated = $step['annotated_shot'] ?? null;
+        if ($annotated && is_file(public_path(\App\Support\InventoryManual::IMAGE_DIR . '/' . $annotated))) {
+            $shots[0] = $annotated;
+        }
 
         // Every image carries its real size, so the browser reserves the space
         // before the file arrives. Without it, lazy-loaded screenshots grow the
@@ -96,6 +107,13 @@
                         @endif
                     </span>
                 </a>
+                @if ($shot === $annotated && ! empty($step['callouts']))
+                    <ol class="list-decimal space-y-1 pl-6 text-sm text-gray-700 dark:text-gray-200" aria-label="Screenshot annotations">
+                        @foreach ($step['callouts'] as $callout)
+                            <li>{{ $callout }}</li>
+                        @endforeach
+                    </ol>
+                @endif
             @endforeach
         </div>
     @endif

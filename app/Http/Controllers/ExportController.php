@@ -39,7 +39,7 @@ class ExportController extends Controller
                         $item->sku,
                         $item->name,
                         $item->category,
-                        $item->costBasis() === null ? '' : number_format($item->costBasis(), 4, '.', ''),
+                        $item->average_cost === null ? '' : number_format($item->average_cost, 4, '.', ''),
                         number_format((float) $item->total_units_received, 2),
                         $item->reorder_level ?? '',
                         number_format($item->totalQuantity(), 2),

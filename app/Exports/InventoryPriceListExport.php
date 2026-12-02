@@ -29,7 +29,7 @@ class InventoryPriceListExport extends DefaultValueBinder implements FromQuery, 
     public function map($item): array
     {
         return [$item->sku, $item->name, $item->category,
-            $item->costBasis(), $item->sale_price === null ? null : (float) $item->sale_price,
+            $item->average_cost === null ? null : (float) $item->average_cost, $item->sale_price === null ? null : (float) $item->sale_price,
             (float) ($item->stock_sum_quantity ?? 0), $item->is_active ? 'Active' : 'Inactive', $item->created_at?->format('Y-m-d')];
     }
     public function columnFormats(): array

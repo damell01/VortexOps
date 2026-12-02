@@ -294,6 +294,16 @@ class HelpContent
                 'intro' => 'One product in full: stock by location, cost, history and codes.',
                 'steps' => ['See where its stock is.', 'Add, move or correct stock from the actions.', 'History shows every change and who made it.'],
                 'related' => ['guide.inventory'],
+                'sections' => [
+                    ['heading' => 'Understanding cost', 'items' => [
+                        'Average cost is the recorded weighted average of inventory costs; original purchase prices are retained separately.',
+                        'Current inventory valuation uses the stored average cost multiplied by stock quantity.',
+                    ]],
+                    ['heading' => 'Investigating a discrepancy', 'items' => [
+                        'Compare stock by location with the physical quantity, then inspect movements and cost history.',
+                        'Check receiving records and remaining lot quantities before making a correction. Do not alter a purchase price just to change a displayed average.',
+                    ]],
+                ],
             ],
             'page.locations' => [
                 'title' => 'Inventory locations',
@@ -316,6 +326,20 @@ class HelpContent
                 ],
                 'tips' => ['A partly received pallet keeps its place; carry on later.', 'Receiving sets each item\'s cost.'],
                 'related' => ['guide.inventory'],
+                'sections' => [
+                    ['heading' => 'Before receiving', 'items' => [
+                        'Confirm the vendor, PO, expected case count, units per case and invoice unit cost against the delivery paperwork.',
+                        'Map every line to the correct product and destination before crediting stock.',
+                    ]],
+                    ['heading' => 'When a shipment is short', 'items' => [
+                        'Scan only the cases that physically arrived. Do not use Receive all on an incomplete line.',
+                        'Review outstanding cases before finishing. A partial delivery should retain its missing quantities in the receiving history.',
+                    ]],
+                    ['heading' => 'Troubleshooting', 'items' => [
+                        'If a scan does not match, verify the product barcode or SKU and that the pallet line is mapped.',
+                        'If a case is already received, check the receiving history before attempting another stock adjustment.',
+                    ]],
+                ],
             ],
             'page.transfer' => [
                 'title' => 'Stock transfer',
@@ -348,6 +372,13 @@ class HelpContent
                 'title' => 'Fulfillment center',
                 'intro' => 'Pick, pack and close out each show\'s shipments.',
                 'steps' => ['Open a show with open shipments.', 'Work its packing lines and keep tracking current.', 'Close it out.'],
+                'sections' => [
+                    ['heading' => 'Handling a packing issue', 'items' => [
+                        'Confirm the show and assigned packing work before changing quantities.',
+                        'If a logged item cannot be packed, record the actual quantity and flag the issue with a clear reason.',
+                        'Resolve outstanding exceptions before completing fulfillment.',
+                    ]],
+                ],
             ],
             'page.whatnot-losses' => [
                 'title' => 'Whatnot losses',
@@ -556,6 +587,17 @@ class HelpContent
                 'intro' => 'Whether the Whatnot import is running, and recovery tools when it isn\'t.',
                 'steps' => ['Check the status and last run.', 'Upload an analytics CSV to backfill older shows.'],
                 'tips' => ['If it says signed out, the Whatnot session lapsed: sign in again with whatnot:login.'],
+                'sections' => [
+                    ['heading' => 'Troubleshooting a stopped import', 'items' => [
+                        'Select the affected channel and check its most recent successful run in the import log.',
+                        'Distinguish an expired session from a missing report or an incomplete source response. Record the channel, date range and error before retrying.',
+                        'If Whatnot reports a sign-in failure, ask the system administrator to refresh the session.',
+                    ]],
+                    ['heading' => 'Missing financial data', 'items' => [
+                        'Compare the same date range and channel in Whatnot and VortexOps before deciding that rows are missing.',
+                        'Avoid manually creating a second transaction for an existing import. Leave ambiguous transactions for review.',
+                    ]],
+                ],
             ],
             'page.ingestion-log' => [
                 'title' => 'Import log',
@@ -608,6 +650,15 @@ class HelpContent
                 'title' => 'Ledger',
                 'intro' => 'Money in and out by channel, with a running total.',
                 'steps' => ['Filter by channel and dates.'],
+                'sections' => [
+                    ['heading' => 'Review a discrepancy', 'items' => [
+                        'Select the same channel and dates on both sources. Compare transaction amounts, types and identifiers rather than only the number of rows.',
+                        'A transaction can be present in the ledger without a verified show or streamer allocation. Review unassigned entries separately.',
+                    ]],
+                    ['heading' => 'Protect existing pay runs', 'items' => [
+                        'Do not create a duplicate tip or reassign an approved transaction to force totals to agree. Escalate ambiguous allocations for review.',
+                    ]],
+                ],
             ],
             'page.backfill' => [
                 'title' => 'Pay run backfill',
@@ -659,6 +710,13 @@ class HelpContent
                 'title' => 'System health',
                 'intro' => 'Checks that the queue, database, storage and scraper are actually working.',
                 'steps' => ['Anything red needs looking at.'],
+                'sections' => [
+                    ['heading' => 'When a check fails', 'items' => [
+                        'Note the failed component and time of the check. Check the affected workflow and its most recent successful run.',
+                        'For a stalled import or background report, inspect its status before starting another attempt.',
+                        'Escalate repeated failures to the administrator with the exact error and affected page.',
+                    ]],
+                ],
             ],
             'page.flags' => [
                 'title' => 'Feature flags',

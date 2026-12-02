@@ -1,13 +1,5 @@
 <x-filament-panels::page>
-    <div class="space-y-5" x-data="{ query: '', matches(value) { return this.query.toLowerCase().trim().split(/\s+/).every(word => value.toLowerCase().includes(word)) }, fragments(value) { const words = this.query.trim().toLowerCase().split(/\s+/).filter(Boolean); const lower = value.toLowerCase(); if (!words.length) return [{ text: value, hit: false }]; const result = []; let cursor = 0; while (cursor < value.length) { let start = -1; let length = 0; for (const word of words) { const at = lower.indexOf(word, cursor); if (at !== -1 && (start === -1 || at < start || (at === start && word.length > length))) { start = at; length = word.length; } } if (start === -1) { result.push({ text: value.slice(cursor), hit: false }); break; } if (start > cursor) result.push({ text: value.slice(cursor, start), hit: false }); result.push({ text: value.slice(start, start + length), hit: true }); cursor = start + length; } return result; } }">
-        <section class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
-            <h2 class="text-xl font-bold">{{ auth()->user()?->isAdmin() || auth()->user()?->isOwner() ? 'Administrator manual' : 'Streamer manual' }}</h2>
-            <p class="mt-2 text-sm text-gray-500">Search instructions, open a walkthrough, or read and download a PDF. The guides below follow your account's access.</p>
-            <div class="mt-4">
-                <label for="vx-help-search" class="block text-sm font-semibold">Search help guides</label>
-                <input id="vx-help-search" type="search" x-model="query" placeholder="Search receiving, inventory, shows…" class="mt-2 w-full rounded-lg border-gray-300 bg-white text-sm dark:border-gray-600 dark:bg-gray-800" />
-            </div>
-        </section>
+    <div class="vx-docs space-y-3" x-data="{ query: '', matches(value) { return this.query.toLowerCase().trim().split(/\s+/).every(word => value.toLowerCase().includes(word)) }, fragments(value) { const words = this.query.trim().toLowerCase().split(/\s+/).filter(Boolean); const lower = value.toLowerCase(); if (!words.length) return [{ text: value, hit: false }]; const result = []; let cursor = 0; while (cursor < value.length) { let start = -1; let length = 0; for (const word of words) { const at = lower.indexOf(word, cursor); if (at !== -1 && (start === -1 || at < start || (at === start && word.length > length))) { start = at; length = word.length; } } if (start === -1) { result.push({ text: value.slice(cursor), hit: false }); break; } if (start > cursor) result.push({ text: value.slice(cursor, start), hit: false }); result.push({ text: value.slice(start, start + length), hit: true }); cursor = start + length; } return result; } }">
         @php
             $isAdmin = auth()->user()?->isAdmin() || auth()->user()?->isOwner();
             $setupGuides = collect($isAdmin ? ['guide.payroll', 'guide.estill', 'guide.inventory', 'guide.streamer', 'guide.shows'] : ['guide.shows'])
@@ -116,6 +108,37 @@
             <p role="status" class="rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">That article is not available in your manual. Choose a topic from the contents below.</p>
         @endif
         <style>
+            .vx-docs { --doc-border: #e2e8f0; --doc-panel: #f8fafc; --doc-text: #172033; --doc-muted: #475569; --doc-accent: #5540a5; --doc-selected: #ede9fe; --doc-bg: #fff; }
+            .dark .vx-docs { --doc-border: #364052; --doc-panel: #18212e; --doc-text: #e7edf7; --doc-muted: #b0bed0; --doc-accent: #c4b5fd; --doc-selected: #352857; --doc-bg: #111827; }
+            .fi-main:has(.vx-docs) { max-width: none !important; }
+            .vx-docs #vx-manual { background: var(--doc-bg); color: var(--doc-text); border: 1px solid var(--doc-border); border-radius: 8px; }
+            .vx-docs .vx-doc-toolbar { background: var(--doc-panel); border-bottom: 1px solid var(--doc-border); padding: 10px 14px; }
+            .vx-docs .vx-doc-toolbar button, .vx-docs .vx-doc-toolbar a { min-height: 36px; border: 1px solid var(--doc-border); background: var(--doc-bg); border-radius: 5px; padding: 6px 11px; color: var(--doc-text); }
+            .vx-docs .vx-doc-toolbar button:disabled { opacity: .45; }
+            .vx-docs .vx-doc-toolbar button:focus-visible, .vx-docs #vx-manual-contents button:focus-visible, .vx-docs summary:focus-visible, .vx-docs input:focus-visible { outline: 2px solid var(--doc-accent); outline-offset: 2px; }
+            .vx-docs #vx-manual-contents { background: var(--doc-panel); border-color: var(--doc-border); padding: 12px 8px; }
+            .vx-docs .vx-doc-search { padding: 2px 7px 12px; border-bottom: 1px solid var(--doc-border); margin-bottom: 12px; }
+            .vx-docs .vx-doc-search input { width: 100%; color: var(--doc-text); background: var(--doc-bg); border: 1px solid var(--doc-border); border-radius: 5px; padding: 9px 10px; font-size: 14px; }
+            .vx-docs #vx-manual-contents summary { color: var(--doc-text); font-size: 13px; font-weight: 650; padding: 7px 8px; }
+            .vx-docs #vx-manual-contents details { margin-bottom: 2px; }
+            .vx-docs #vx-manual-contents button[data-search] { font-size: 13px; line-height: 1.45; padding: 7px 8px 7px 25px; position: relative; border-radius: 4px; }
+            .vx-docs #vx-manual-contents button[data-search]::before { content: ''; position: absolute; top: 10px; left: 10px; width: 9px; height: 11px; border: 1px solid var(--doc-muted); border-radius: 1px; opacity: .7; }
+            .vx-docs #vx-manual-contents button[aria-current="page"] { background: var(--doc-selected); color: var(--doc-accent); box-shadow: inset 3px 0 var(--doc-accent); }
+            .vx-docs .vx-doc-reader { padding: clamp(18px,3vw,44px); background: var(--doc-bg); color: var(--doc-text); }
+            .vx-docs .vx-doc-reader article { max-width: 920px; margin: 0 auto; line-height: 1.75; }
+            .vx-docs .vx-doc-reader article h2 { font-size: clamp(25px,2.4vw,36px); font-weight: 700; line-height: 1.2; letter-spacing: -.025em; padding-bottom: 18px; border-bottom: 1px solid var(--doc-border); }
+            .vx-docs .vx-doc-reader article h3 { font-size: 18px; font-weight: 650; line-height: 1.4; margin-top: 24px; }
+            .vx-docs .vx-doc-reader article li { padding-left: 4px; }
+            .vx-docs .vx-doc-reader figure { max-width: 100%; border-radius: 5px; background: var(--doc-panel); }
+            .vx-docs .vx-doc-reader figcaption { color: var(--doc-muted); }
+            .vx-docs .vx-doc-reader a { color: var(--doc-accent); }
+            .vx-docs .vx-doc-reader .vx-doc-breadcrumb { color: var(--doc-muted); font-size: 12px; letter-spacing: .02em; }
+            .vx-docs .vx-doc-resources { border: 1px solid var(--doc-border); border-radius: 6px; background: var(--doc-panel); padding: 10px 14px; }
+            .vx-docs .vx-doc-resources > summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+            @@media (min-width: 768px) {
+                .vx-docs #vx-manual-contents { width: 310px; }
+                .vx-docs #vx-manual-contents, .vx-docs .vx-doc-reader { height: max(500px, calc(100dvh - 225px)); max-height: none !important; }
+            }
             @@media (min-width: 768px) {
                 #vx-manual-contents { resize: horizontal; min-width: 12rem; max-width: 65%; }
             }
@@ -128,21 +151,25 @@
             }
         </style>
         <section wire:ignore id="vx-manual" aria-label="VortexOps manual" @popstate.window="const key = new URL(window.location.href).searchParams.get('article'); active = order.includes(key) ? key : order[0]; $refs.reader.scrollTop = 0" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, printArticle() { window.print(); }, choose(key) { if (!this.order.includes(key) || this.active === key) return; this.active = key; const url = new URL(window.location.href); url.searchParams.set('article', key); history.pushState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 p-3 dark:border-gray-700">
-                <button type="button" @click="sidebar = !sidebar" :aria-expanded="sidebar.toString()" aria-controls="vx-manual-contents" class="rounded-lg border px-3 py-2 text-sm font-semibold">Contents</button>
+            <div class="vx-doc-toolbar flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-3"><x-heroicon-o-book-open class="h-6 w-6 shrink-0"/><div><p class="text-sm font-bold">VortexOps documentation</p><p class="text-xs text-gray-500 dark:text-gray-400">{{ $isAdmin ? 'Administrator manual' : 'Streamer manual' }}</p></div><button type="button" @click="sidebar = !sidebar" :aria-expanded="sidebar.toString()" aria-controls="vx-manual-contents" class="rounded-lg border px-3 py-2 text-sm font-semibold">Contents</button></div>
                 <div class="flex flex-wrap gap-2">
                     <button type="button" @click="printArticle()" class="rounded-lg border px-3 py-2 text-sm">Print article</button>
-                    <button type="button" @click="query = ''; $nextTick(() => document.getElementById('vx-help-search').focus())" class="rounded-lg border px-3 py-2 text-sm">Search</button>
+                    <button type="button" @click="sidebar = true; $nextTick(() => document.getElementById('vx-help-search').focus())" class="rounded-lg border px-3 py-2 text-sm">Search</button>
                     <button type="button" @click="choose(order[order.indexOf(active)-1])" :disabled="order.indexOf(active) <= 0" class="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Previous</button>
                     <button type="button" @click="choose(order[order.indexOf(active)+1])" :disabled="order.indexOf(active) >= order.length-1" class="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Next</button>
                 </div>
             </div>
             <div class="flex flex-col md:flex-row">
                 <nav x-ref="contents" id="vx-manual-contents" x-show="sidebar" aria-label="Manual contents" class="max-h-72 overflow-y-auto border-b border-gray-200 p-3 dark:border-gray-700 md:max-h-none md:w-72 md:shrink-0 md:border-b-0 md:border-r" style="max-height:75vh">
+                    <div class="vx-doc-search">
+                        <label for="vx-help-search" class="sr-only">Search help guides</label>
+                        <input id="vx-help-search" type="search" x-model="query" placeholder="Search documentation…" />
+                    </div>
                     <p class="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-gray-500" x-text="query.trim() ? 'Search results' : 'Table of contents'"></p>
                     <p role="status" x-show="query.trim() && !Array.from($refs.contents.querySelectorAll('button[data-search]')).some(el => matches(el.dataset.search))" x-cloak class="px-2 py-3 text-sm text-gray-500">No matching articles. Try another search term.</p>
                     @foreach($groups as $group => $keys)
-                        <details open x-effect="if (query.trim()) $el.open = true" x-show="Array.from($el.querySelectorAll('[data-search]')).some(el => matches(el.dataset.search))" class="mb-2">
+                        <details @if(in_array($selected, $keys, true)) open @endif x-effect="if (query.trim() || @js($keys).includes(active)) $el.open = true" x-show="Array.from($el.querySelectorAll('[data-search]')).some(el => matches(el.dataset.search))" class="mb-2">
                             <summary class="cursor-pointer rounded-md px-2 py-2 text-sm font-bold">{{ $group }}</summary>
                             @foreach($keys as $key)
                                 <button type="button" x-show="matches($el.dataset.search)" data-search="{{ json_encode($articles[$key]) }}" @click="choose(@js($key))" :aria-current="active === @js($key) ? 'page' : null" :class="active === @js($key) ? 'bg-primary-50 text-primary-700 dark:bg-primary-900 dark:text-primary-200 font-semibold' : 'hover:bg-gray-100 dark:hover:bg-gray-800'" class="block w-full rounded-md px-3 py-2 text-left text-sm"><span class="sr-only">{{ $articles[$key]['title'] }}</span><span aria-hidden="true"><template x-for="(part, index) in fragments(@js($articles[$key]['title']))" :key="index"><span x-text="part.text" :class="part.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></span></button>
@@ -150,12 +177,12 @@
                         </details>
                     @endforeach
                 </nav>
-                <div x-ref="reader" tabindex="-1" class="min-w-0 flex-1 overflow-y-auto p-5 sm:p-8" style="min-height:28rem;max-height:75vh">
+                <div x-ref="reader" tabindex="-1" class="vx-doc-reader min-w-0 flex-1 overflow-y-auto" style="min-height:28rem;max-height:75vh">
                     @foreach($groups as $group => $keys)
                         @foreach($keys as $key)
                             @php($article = $articles[$key])
                             <article :data-print-active="active === @js($key) ? 'yes' : 'no'" x-show="active === @js($key)" x-cloak class="mx-auto max-w-4xl space-y-5">
-                                <p class="text-xs font-semibold text-gray-500">Manual / {{ $group }}</p>
+                                <p class="vx-doc-breadcrumb">Documentation / {{ $group }}</p>
                                 <h2 class="text-2xl font-bold sm:text-3xl"><span class="sr-only">{{ $article['title'] }}</span><span aria-hidden="true"><template x-for="(part, index) in fragments(@js($article['title']))" :key="index"><span x-text="part.text" :class="part.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></span></h2>
                                 <p class="text-base leading-relaxed"><template x-for="(part, index) in fragments(@js($article['intro'] ?? ''))" :key="index"><span x-text="part.text" :class="part.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></p>
                                 @if(isset($workspaceLinks[$key]))
@@ -195,8 +222,9 @@
                 </div>
             </div>
         </section>
-        <section aria-labelledby="pdf-guides-heading">
-            <h2 id="pdf-guides-heading" class="mb-3 text-lg font-bold">PDF guides</h2>
+        <details class="vx-doc-resources">
+            <summary id="pdf-guides-heading">PDF guides &amp; offline downloads</summary>
+            <div class="pt-3">
             <div class="grid gap-4 md:grid-cols-3">
                 @forelse($documents as $id => $doc)
                     <article x-show="matches($el.dataset.search)" data-search="{{ $doc['title'] }} {{ $doc['description'] }}" class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
@@ -211,7 +239,8 @@
                     <p class="text-sm text-gray-500">A dedicated PDF for your role has not been added yet. Ask an admin for the guide you need.</p>
                 @endforelse
             </div>
-        </section>
+            </div>
+        </details>
         @if($selectedDocument)
         <div wire:key="guide-reader-{{ $selectedGuide }}" x-data="{ view: 'flip' }" x-trap.noscroll="true" x-on:keydown.escape="$wire.closeReader()"
             class="vx-guide-overlay fixed inset-0 flex flex-col" style="z-index:100;background:radial-gradient(ellipse at top,#2a1b4d 0%,#120c26 70%)" role="dialog" aria-modal="true" aria-label="{{ $selectedDocument['title'] }}">

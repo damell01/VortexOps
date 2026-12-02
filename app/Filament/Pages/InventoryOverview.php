@@ -102,7 +102,7 @@ class InventoryOverview extends Page
         foreach ($items as $item) {
             $onHand = (float) ($this->overviewLocation !== '' ? ($item->location_stock_quantity ?? 0) : ($item->stock_sum_quantity ?? 0));
             $units += max(0, $onHand);
-            $value += max(0, $onHand) * $item->effectiveCost();
+            $value += max(0, $onHand) * ((float) ($item->average_cost ?? 0));
 
             if ($onHand <= 0) {
                 $out++;
@@ -254,8 +254,8 @@ class InventoryOverview extends Page
                     'name' => $item->name,
                     'sku' => $item->sku,
                     'quantity' => $quantity,
-                    'cost' => $item->effectiveCost(),
-                    'value' => $quantity * $item->effectiveCost(),
+                    'cost' => ((float) ($item->average_cost ?? 0)),
+                    'value' => $quantity * ((float) ($item->average_cost ?? 0)),
                 ];
             })
             ->filter(fn ($item) => $item['value'] > 0)

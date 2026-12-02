@@ -438,6 +438,19 @@ class AdminPanelProvider extends PanelProvider
                         let lastBadgeCheck = 0, badgeBusy = false;
                         const syncBadge = async (force = false) => {
                             if (!('setAppBadge' in navigator) || document.hidden || !navigator.onLine || badgeBusy) return;
+                            // The Filament bell already obtains this count from the server.
+                            // Reuse it rather than issuing another request on every poll.
+                            const bell = document.querySelector('[data-vx-unread-count]');
+                            if (bell) {
+                                const count = Number(bell.dataset.vxUnreadCount);
+                                if (Number.isSafeInteger(count) && count >= 0) {
+                                    try {
+                                        if (count > 0) await navigator.setAppBadge(count);
+                                        else await navigator.clearAppBadge?.();
+                                    } catch (_) {}
+                                    return;
+                                }
+                            }
                             if (!force && Date.now() - lastBadgeCheck < 60000) return;
                             if (Date.now() - lastBadgeCheck < 3000) return;
                             lastBadgeCheck = Date.now();

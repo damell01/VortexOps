@@ -30,8 +30,16 @@
                     }
                 }
             }
-            if (!$isAdmin && auth()->user()?->streamer) {
+            if (!$isAdmin && (auth()->user()?->isStreamer() || auth()->user()?->streamer)) {
                 $articles += array_intersect_key(\App\Support\HelpContent::pages(), array_flip(['page.my-dashboard','page.my-reports','page.end-of-stream','page.profile']));
+            }
+            if (!$isAdmin && isset($documents['inventory'])) {
+                $articles += array_intersect_key(\App\Support\HelpContent::guides(), array_flip(['guide.inventory']));
+                $articles += array_intersect_key(\App\Support\HelpContent::pages(), array_flip(['page.inventory','page.item','page.locations','page.receiving','page.transfer','page.count','page.scanner','page.receiving-history','page.receiving-sessions']));
+                $articles += array_intersect_key(\App\Support\HelpTopics::fields(), array_flip(['locations.overview','locations.type','locations.audience','inventory.catalog']));
+            }
+            if (!$isAdmin && auth()->user()?->isFulfillment()) {
+                $articles += array_intersect_key(\App\Support\HelpContent::pages(), array_flip(['page.fulfillment','page.missing-items']));
             }
             if ($isAdmin) {
                 $articles['troubleshoot.stock'] = ['title' => 'Stock quantity or average cost looks wrong', 'intro' => 'Investigate inventory discrepancies without changing purchase history.', 'steps' => ['Check the product and location, then compare physical stock with the recorded balance.', 'Review receiving history, movements and cost history before making an adjustment.', 'Escalate an unexplained difference rather than repeating receipts or transfers.'], 'related' => ['page.item','page.receiving','page.count','page.cost-history']];
@@ -99,8 +107,12 @@
             $groups = array_filter(array_map(fn ($keys) => array_values(array_intersect($keys, array_keys($articles))), $groups));
             $ordered = array_merge(...array_values($groups));
             $initial = request()->query('article');
-            $selected = is_string($initial) && isset($articles[$initial]) ? $initial : ($ordered[0] ?? null);
+            $articleUnavailable = $initial !== null && (!is_string($initial) || !isset($articles[$initial]));
+            $selected = !$articleUnavailable && is_string($initial) ? $initial : ($ordered[0] ?? null);
         @endphp
+        @if($articleUnavailable)
+            <p role="status" class="rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">That article is not available in your manual. Choose a topic from the contents below.</p>
+        @endif
         <style>
             @@media (min-width: 768px) {
                 #vx-manual-contents { resize: horizontal; min-width: 12rem; max-width: 65%; }

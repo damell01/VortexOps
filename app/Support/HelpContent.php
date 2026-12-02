@@ -144,6 +144,16 @@ class HelpContent
                     'Clock in and out from the time clock strip.',
                 ],
                 'tips' => ['Filed a report and need to fix it? "Need to change something?" asks an admin to reopen it.', 'Click your buddy to say hi; change it under Profile.'],
+                'sections' => [
+                    ['heading' => 'Find your next action', 'items' => [
+                        'To complete: open a show that still needs a report using Log hours & items.',
+                        'Needs changes: open the returned report, read the requested corrections and submit it again.',
+                        'Submitted: check reports already filed. Upcoming: check your scheduled shows.',
+                    ]],
+                    ['heading' => 'Time clock', 'items' => [
+                        'Use the time clock strip to clock in when starting work and clock out when finished. Check the recorded status before leaving the page.',
+                    ]],
+                ],
             ],
             'page.shows' => [
                 'title' => 'Shows',
@@ -182,6 +192,12 @@ class HelpContent
                 'title' => 'Your show reports',
                 'intro' => 'Every report you\'ve filed or need to file.',
                 'steps' => ['Open a show to log what you used.', 'Submitted reports are locked; ask an admin to reopen one if you need to change it.'],
+                'sections' => [
+                    ['heading' => 'Correct a submitted report', 'items' => [
+                        'Open the relevant report from your dashboard. Use Need to change something? to request reopening.',
+                        'Explain what needs correcting so the administrator can review the request. Once the report is returned for changes, correct the specified information and submit again.',
+                    ]],
+                ],
             ],
             'page.report' => [
                 'title' => 'Reviewing a report',
@@ -198,6 +214,19 @@ class HelpContent
                     'Review everything, then submit.',
                 ],
                 'tips' => ['Not in the catalogue? Use Unlisted Item rather than something close.', 'After submitting it locks; ask to reopen it if you need a change.'],
+                'sections' => [
+                    ['heading' => '1. Add items', 'items' => [
+                        'Confirm the selected show. Open Add items and search by product name, SKU or barcode.',
+                        'Enter the actual quantity and select Sold, Giveaway, Promo or Other for each line. Use Unlisted Item if the correct product is not in the catalogue.',
+                    ]],
+                    ['heading' => '2. Time and notes', 'items' => [
+                        'Review the hours for the selected show. Include relevant notes about unusual usage, missing items or special handling.',
+                    ]],
+                    ['heading' => '3. Review and submit', 'items' => [
+                        'Check the show, each product, quantity, usage type, hours and notes. Submit only after reviewing the complete report.',
+                        'Once submitted, the report is locked. Use the correction request if a change is needed.',
+                    ]],
+                ],
             ],
             'page.payroll' => [
                 'title' => 'Payroll',
@@ -793,6 +822,12 @@ class HelpContent
                 'title' => 'Your profile',
                 'intro' => 'Your name, email, password and dashboard buddy.',
                 'steps' => ['Change what you need and save.'],
+                'sections' => [
+                    ['heading' => 'Updating your account', 'items' => [
+                        'Open your profile and review your name and email. Save changes when finished.',
+                        'Change your dashboard buddy from the profile. Check the dashboard to confirm the selection.',
+                    ]],
+                ],
             ],
         ];
     }

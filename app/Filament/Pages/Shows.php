@@ -841,9 +841,9 @@ class Shows extends Page
             Notification::make()->title('That show is not in the channel you are viewing')->warning()->send();
             return;
         }
-        if (! Show::query()->readyForAnalytics()->whereKey($show->id)->exists()) {
+        if (! $show->canRetryAnalyticsManually()) {
             Notification::make()->title('This show has not ended yet')
-                ->body('Analytics are checked automatically once it ends. If it already ended, set its end time on the show and retry.')->warning()->send();
+                ->body('Analytics cannot be requested for a live, upcoming or cancelled show. Check the show schedule and Whatnot status.')->warning()->send();
             return;
         }
         if (! $show->whatnot_show_id || ! $show->whatnot_channel_id) {
@@ -855,7 +855,7 @@ class Shows extends Page
         $meta['_analytics_queued_at'] = now()->toIso8601String();
         $show->raw_import_payload = $meta;
         $show->save();
-        \App\Jobs\RetryShowAnalytics::dispatch($show->id);
+        \App\Jobs\RetryShowAnalytics::dispatch($show->id, true);
         Notification::make()->title('Analytics retry queued')->body('The Whatnot API check has been queued. Analytics will appear once Whatnot generates them and the queue worker processes the job.')->success()->send();
     }
 

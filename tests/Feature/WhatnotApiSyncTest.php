@@ -237,6 +237,49 @@ class WhatnotApiSyncTest extends TestCase
         $this->assertSame(self::SHOW_UUID, $scraped->fresh()->raw_data['livestream_id']);
     }
 
+    public function test_distinct_api_tips_cannot_claim_the_same_scraper_row(): void
+    {
+        config()->set('services.whatnot_seller.ledger_start', now()->subDays(3)->toDateString());
+        $when = now()->subDay();
+        $scraped = WhatnotLedgerEntry::create([
+            'whatnot_channel_id' => $this->channel->id,
+            'created_date' => $when->copy()->setTimezone(config('app.timezone'))->toDateTimeString(),
+            'amount' => 5, 'transaction_type' => 'Tip',
+            'dedup_key' => md5('shared-candidate'), 'raw_data' => [],
+        ]);
+        $at = $when->copy()->utc()->format('Y-m-d H:i:s');
+        $csv = $this->financialCsv([
+            $this->tipRow('TIP-A', '5.00', $at),
+            $this->tipRow('TIP-A', '5.00', $at),
+            $this->tipRow('TIP-B', '5.00', $at),
+        ]);
+        $importer = app(WhatnotApiLedgerImporter::class);
+        $preview = $importer->import($this->channel->id, $csv, dryRun: true);
+        $this->assertSame(1, $preview['counts']['linked']);
+        $this->assertSame(1, $preview['counts']['created']);
+        $this->assertSame(1, $preview['counts']['unchanged']);
+        $this->assertSame(1, WhatnotLedgerEntry::count());
+
+        $actual = $importer->import($this->channel->id, $csv, dryRun: false);
+        $this->assertSame(1, $actual['counts']['linked']);
+        $this->assertSame(1, $actual['counts']['created']);
+        $this->assertSame(2, WhatnotLedgerEntry::count());
+        $this->assertSame('TIP-A', $scraped->fresh()->raw_data['ledger_transaction_id']);
+        $this->assertDatabaseHas('whatnot_ledger_entries', ['dedup_key' => 'wn_api:TIP-B']);
+        $importer->import($this->channel->id, $csv, dryRun: false);
+        $this->assertSame(2, WhatnotLedgerEntry::count());
+        $this->assertEquals(10.0, (float) WhatnotLedgerEntry::sum('amount'));
+    }
+
+    public function test_ledger_rejects_missing_completion_timestamp(): void
+    {
+        config()->set('services.whatnot_seller.ledger_start', now()->subDays(3)->toDateString());
+        $csv = $this->financialCsv([$this->tipRow('NO-DATE', '5.00', '')]);
+        $result = app(WhatnotApiLedgerImporter::class)->import($this->channel->id, $csv, dryRun: false);
+        $this->assertSame(1, $result['counts']['invalid']);
+        $this->assertSame(0, WhatnotLedgerEntry::count());
+    }
+
     public function test_analytics_not_ready_change_nothing_and_a_locked_show_is_flagged(): void
     {
         $applier = app(WhatnotApiShowAnalyticsApplier::class);

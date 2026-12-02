@@ -19,7 +19,7 @@ class InventoryOverviewWidget extends BaseWidget
     protected function getStats(): array
     {
         $visible = \App\Support\InventoryVisibility::locationIdsFor(auth()->user());
-        $cacheKey = 'widget:inventory_overview:' . (ChannelContext::currentId() ?? 'all')
+        $cacheKey = 'widget:inventory_overview:v2:' . (ChannelContext::currentId() ?? 'all')
             . ':locations:' . ($visible === null ? 'all' : sha1(json_encode($visible)));
 
         [$totalQty, $totalItems, $lowStockCount, $activeLocations, $activeStreamers, $inventoryValue] =
@@ -33,7 +33,7 @@ class InventoryOverviewWidget extends BaseWidget
                     ->when(ChannelContext::isScoped(), fn ($q) => $q
                         ->join('inventory_locations', 'inventory_locations.id', '=', 'inventory_stock.inventory_location_id')
                         ->where('inventory_locations.whatnot_channel_id', ChannelContext::currentId()))
-                    ->selectRaw('SUM(inventory_stock.quantity * COALESCE(' . \App\Models\Product::costBasisSql() . ', 0)) as total_value')
+                    ->selectRaw('SUM(inventory_stock.quantity * COALESCE(products.average_cost, 0)) as total_value')
                     ->value('total_value') ?? 0;
 
                 return [

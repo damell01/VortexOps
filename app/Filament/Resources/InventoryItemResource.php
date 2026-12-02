@@ -168,8 +168,7 @@ class InventoryItemResource extends Resource
                     ->prefixAction($step(-1))->suffixAction($step(1))
                     ->live(onBlur: true),
                 TextInput::make('unit_cost')->label('Cost Per Unit')->numeric()->minValue(0)->prefix('$')
-                    ->required(fn (\Filament\Schemas\Components\Utilities\Get $get) => ($get('movement_type') ?? 'opening') === 'opening')
-                    ->helperText('Actual purchase price per unit. Enter 0 for free stock.')
+                    ->helperText('Actual purchase price per unit. Blank preserves the current average; 0 means free stock.')
                     ->extraInputAttributes(['inputmode' => 'decimal'])
                     ->live(onBlur: true),
             ]),
@@ -197,8 +196,8 @@ class InventoryItemResource extends Resource
         }
         $cost = isset($data['unit_cost']) && $data['unit_cost'] !== null && $data['unit_cost'] !== '' ? (float) $data['unit_cost'] : null;
 
-        if (($data['movement_type'] ?? 'opening') === 'opening' && ($cost === null || ! is_finite($cost) || $cost < 0)) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['unit_cost' => 'Enter the actual receipt unit cost (0 if free).']);
+        if ($cost !== null && (! is_finite($cost) || $cost < 0)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['unit_cost' => 'Enter a nonnegative receipt cost, or leave it blank if unknown.']);
         }
 
         app(InventoryService::class)->addStock(
@@ -721,7 +720,6 @@ class InventoryItemResource extends Resource
                         ->step(0.01)
                         ->dehydrated(false)
                         ->minValue(0)
-                        ->required(fn (Get $get) => filled($get('initial_stock_location_id')) && (float) $get('initial_stock_quantity') > 0)
                         ->placeholder('Actual purchase cost; 0 if free'),
                 ]),
             ]);
@@ -1330,7 +1328,7 @@ class InventoryItemResource extends Resource
                                 ->label('Unit Cost ($)')
                                 ->numeric()
                                 ->minValue(0)
-                                ->required()->helperText('Enter actual purchase cost per unit, or 0 if free.'),
+                                ->helperText('Enter actual purchase cost per unit, 0 if free, or leave blank if unknown.'),
                             Textarea::make('reason')->rows(2)->placeholder('e.g., Restock from Vendor, damaged replacement, etc.'),
                         ])
                         ->action(function (InventoryItem $record, array $data): void {

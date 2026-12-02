@@ -86,7 +86,7 @@ class QuickAddInventoryItem extends Page
             'preferred_vendor_id' => ['nullable', 'integer', 'exists:vendors,id'],
             'location_id'         => ['nullable', 'integer', 'exists:inventory_locations,id'],
             'quantity'            => ['nullable', 'numeric', 'min:0'],
-            'cost'                => [\Illuminate\Validation\Rule::requiredIf(fn () => filled($this->data['location_id'] ?? null) && (float) ($this->data['quantity'] ?? 0) > 0), 'nullable', 'numeric', 'min:0'],
+            'cost'                => ['nullable', 'numeric', 'min:0'],
         ], [
             'sku.unique'     => 'That SKU is already used by another item.',
             'barcode.unique' => 'That barcode already belongs to another item. Search or scan it instead of creating a duplicate.',
@@ -154,7 +154,7 @@ class QuickAddInventoryItem extends Page
                         (float) $validatedData['quantity'],
                         'opening',
                         'Initial stock added via Quick Add',
-                        (float) $validatedData['cost'],
+                        isset($validatedData['cost']) ? (float) $validatedData['cost'] : null,
                     );
                 }
 

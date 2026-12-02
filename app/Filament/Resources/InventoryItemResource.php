@@ -634,7 +634,7 @@ class InventoryItemResource extends Resource
                         ->numeric()
                         ->prefix('$')
                         ->formatStateUsing(fn ($state, $record) => $record
-                            ? number_format((float) ($record->costBasis() ?? $state ?? 0), 4, '.', '')
+                            ? ($record->average_cost === null ? null : number_format((float) $record->average_cost, 4, '.', ''))
                             : null)
                         ->disabled()
                         ->dehydrated(false)
@@ -652,7 +652,7 @@ class InventoryItemResource extends Resource
                         ->label('Margin Potential')
                         ->content(function ($record, $get) {
                             $sale = (float) ($get('sale_price') ?? 0);
-                            $cost = $record?->costBasis() ?? (filled($get('initial_stock_cost')) ? (float) $get('initial_stock_cost') : null);
+                            $cost = $record ? ($record->average_cost === null ? null : (float) $record->average_cost) : (filled($get('initial_stock_cost')) ? (float) $get('initial_stock_cost') : null);
 
                             if ($sale <= 0 || $cost === null) {
                                 return 'Set a cost and a target to see this';
@@ -982,33 +982,16 @@ class InventoryItemResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('average_cost')
                     ->label('Avg Cost')
-                    // A weighted average only exists once something has been
-                    // received. Until then the column read $0.00 for every item
-                    // that had a perfectly good list cost, which looks like the
-                    // stock is worth nothing rather than like nothing has been
-                    // received yet. effectiveCost() is what the rest of the app
-                    // already values stock at.
-                    ->getStateUsing(fn ($record) => $record->effectiveCost())
+                    ->getStateUsing(fn ($record) => $record->average_cost)
                     ->money('USD')
-                    // Sort on the number shown, not the raw column — otherwise
-                    // every not-yet-received item sorts as if it cost nothing.
-                    ->sortable(query: fn ($query, string $direction) => $query->orderByRaw(
-                        \App\Models\Product::costBasisSql() . ' ' . $direction
-                    ))
+                    ->placeholder('Unknown')
+                    ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->description(function ($record) {
-                        $units = (int) ($record->stock_sum_quantity ?? 0);
-
-                        if ($units > 0) {
-                            return number_format($units) . ' units • $'
-                                . number_format($units * $record->effectiveCost(), 2);
-                        }
-
-                        // Say which number is on show, so a list cost is never
-                        // mistaken for an average nothing has earned yet.
-                        return ((float) $record->average_cost) > 0
-                            ? '(' . number_format((float) $record->total_units_received, 0) . ' units received)'
-                            : 'list cost — nothing received yet';
+                        $units = (float) ($record->stock_sum_quantity ?? 0);
+                        if ($record->average_cost === null) return 'Average cost not recorded';
+                        if ($units > 0) return number_format($units, 2) . ' units • $' . number_format($units * (float) $record->average_cost, 2);
+                        return '(' . number_format((float) $record->total_units_received, 0) . ' units received)';
                     }),
                 TextColumn::make('sold_as')
                     ->label('Sold as')
@@ -1047,7 +1030,7 @@ class InventoryItemResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('inventory_value')
                     ->label('Inventory Value')
-                    ->getStateUsing(fn ($record) => ((float) ($record->stock_sum_quantity ?? 0)) * ((float) ($record->costBasis() ?? 0)))
+                    ->getStateUsing(fn ($record) => ((float) ($record->stock_sum_quantity ?? 0)) * ((float) ($record->average_cost ?? 0)))
                     ->money('USD')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('is_active')

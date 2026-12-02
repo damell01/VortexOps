@@ -232,22 +232,15 @@
             .vx-docs { --doc-border: var(--vx-border, #e7e7ef); --doc-panel: var(--vx-surface-2, #fafafd); --doc-text: var(--vx-text, #16161d); --doc-muted: var(--vx-muted, #5a5a68); --doc-accent: var(--primary-700, #5b21b6); --doc-selected: var(--vx-brand-soft, #f3eefe); --doc-bg: var(--vx-surface, #fff); }
             .dark .vx-docs { --doc-panel: var(--vx-page, #16161d); --doc-accent: var(--primary-300, #c4b5fd); --doc-selected: color-mix(in srgb, var(--primary-600, #7c3aed) 24%, var(--doc-bg)); }
             .fi-main:has(.vx-docs) { max-width: none !important; }
-            .vx-docs #vx-manual { background: var(--doc-bg); color: var(--doc-text); border: 1px solid var(--doc-border); border-radius: var(--vx-ui-radius, 12px); }
-            .vx-docs .vx-doc-toolbar { background: var(--doc-panel); border-bottom: 1px solid var(--doc-border); padding: 10px 14px; }
             .vx-docs .vx-doc-toolbar button, .vx-docs .vx-doc-toolbar a { min-height: 36px; border: 1px solid var(--doc-border); background: var(--doc-bg); border-radius: 5px; padding: 6px 11px; color: var(--doc-text); }
             .vx-docs .vx-doc-brand { color: var(--doc-accent); background: var(--doc-selected); border-radius: 10px; display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; }
             .vx-docs .vx-doc-toolbar button:hover:not(:disabled) { background: var(--doc-selected); color: var(--doc-accent); }
-            .vx-docs .vx-doc-jumps { background: var(--doc-panel); border: 1px solid var(--doc-border); border-radius: 10px; padding: 14px 18px; }
-            .vx-docs .vx-doc-jumps button { color: var(--doc-accent); text-align: left; text-decoration: underline; text-underline-offset: 3px; font-size: 13px; }
             .vx-docs .vx-doc-reader section[id] { scroll-margin-top: 20px; }
             .vx-docs .vx-doc-reader figure a { display: block; cursor: zoom-in; }
             .vx-docs .vx-doc-image-dialog { position: fixed; inset: 0; margin: auto; width: min(94vw, 1400px); max-width: 94vw; max-height: 92dvh; padding: 0; border: 1px solid var(--doc-border); border-radius: 12px; background: var(--doc-bg); color: var(--doc-text); overflow: hidden; }
             .vx-docs .vx-doc-image-dialog::backdrop { background: rgb(11 16 34 / .8); }
-            .vx-docs .vx-doc-image-toolbar { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--doc-border); }
             .vx-docs .vx-doc-image-toolbar h2 { font-size:15px; font-weight:650; }
             .vx-docs .vx-doc-image-toolbar button, .vx-docs .vx-doc-image-toolbar a { min-height:40px; display:inline-flex; align-items:center; padding:8px 12px; border:1px solid var(--doc-border); border-radius:8px; color:var(--doc-accent); font-size:13px; }
-            .vx-docs .vx-doc-image-scroll { overflow:auto; max-height:74dvh; padding:12px; }
-            .vx-docs .vx-doc-image-stage { position:relative; width:max-content; margin:0 auto; }
             .vx-docs .vx-doc-image-stage.is-fit { max-width:100%; }
             .vx-docs .vx-doc-image-stage.is-actual { margin:0; }
             .vx-docs .vx-doc-image-fit { display:block; width:auto; height:auto; max-width:100%; max-height:65dvh; object-fit:contain; }
@@ -256,20 +249,10 @@
             .vx-docs .vx-doc-image-actual { max-width:none; width:auto; height:auto; }
             .vx-docs .vx-doc-toolbar button:disabled { opacity: .45; }
             .vx-docs .vx-doc-toolbar button:focus-visible, .vx-docs #vx-manual-contents button:focus-visible, .vx-docs summary:focus-visible, .vx-docs input:focus-visible { outline: 2px solid var(--doc-accent); outline-offset: 2px; }
-            .vx-docs #vx-manual-contents { background: var(--doc-panel); border-color: var(--doc-border); padding: 12px 8px; }
-            .vx-docs .vx-doc-search { padding: 2px 7px 12px; border-bottom: 1px solid var(--doc-border); margin-bottom: 12px; }
-            .vx-docs .vx-doc-search input { width: 100%; color: var(--doc-text); background: var(--doc-bg); border: 1px solid var(--doc-border); border-radius: 5px; padding: 9px 10px; font-size: 14px; }
-            .vx-docs #vx-manual-contents summary { color: var(--doc-text); font-size: 13px; font-weight: 650; padding: 7px 8px; }
             .vx-docs #vx-manual-contents details { margin-bottom: 2px; }
-            .vx-docs #vx-manual-contents button[data-search] { font-size: 13px; line-height: 1.45; padding: 7px 8px 7px 25px; position: relative; border-radius: 4px; }
-            .vx-docs #vx-manual-contents button[data-search]::before { content: ''; position: absolute; top: 10px; left: 10px; width: 9px; height: 11px; border: 1px solid var(--doc-muted); border-radius: 1px; opacity: .7; }
             .vx-docs #vx-manual-contents button[aria-current="page"] { background: var(--doc-selected); color: var(--doc-accent); box-shadow: inset 3px 0 var(--doc-accent); }
-            .vx-docs .vx-doc-reader { padding: clamp(18px,3vw,44px); background: var(--doc-bg); color: var(--doc-text); }
-            .vx-docs .vx-doc-reader article { max-width: 920px; margin: 0 auto; line-height: 1.75; }
-            .vx-docs .vx-doc-reader article h2 { font-size: clamp(25px,2.4vw,36px); font-weight: 700; line-height: 1.2; letter-spacing: -.025em; padding-bottom: 18px; border-bottom: 1px solid var(--doc-border); }
             .vx-docs .vx-doc-reader article h3 { font-size: 18px; font-weight: 650; line-height: 1.4; margin-top: 24px; }
             .vx-docs .vx-doc-reader article li { padding-left: 4px; }
-            .vx-docs .vx-doc-reader figure { max-width: 100%; border-radius: 5px; background: var(--doc-panel); }
             .vx-docs .vx-doc-annotated { position:relative; display:block; }
             .vx-docs .vx-doc-marker { position:absolute; border:2px solid #7c3aed; border-radius:4px; pointer-events:none; box-shadow:0 0 0 1px #fff; }
             .vx-docs .vx-doc-marker span { position:absolute; top:0; left:0; transform:translate(-35%,-45%); display:grid; place-items:center; width:24px; height:24px; background:#6d28d9; color:#fff; font:700 12px/1 sans-serif; border:2px solid white; border-radius:50%; }
@@ -278,39 +261,103 @@
             .vx-docs .vx-doc-legend strong { flex-shrink:0; display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:#6d28d9; color:white; }
             .vx-docs .vx-doc-reader figcaption { color: var(--doc-muted); }
             .vx-docs .vx-doc-reader a { color: var(--doc-accent); }
-            .vx-docs .vx-doc-reader .vx-doc-breadcrumb { color: var(--doc-muted); font-size: 12px; letter-spacing: .02em; }
             .vx-docs .vx-doc-resources { border: 1px solid var(--doc-border); border-radius: 6px; background: var(--doc-panel); padding: 10px 14px; }
             .vx-docs .vx-doc-resources > summary { cursor: pointer; font-size: 13px; font-weight: 600; }
-            @@media (min-width: 768px) {
-                .vx-docs #vx-manual-contents { width: 310px; }
-                .vx-docs #vx-manual-contents, .vx-docs .vx-doc-reader { height: max(500px, calc(100dvh - 225px)); max-height: none !important; }
+            .vx-docs #vx-manual { background: var(--doc-bg); color: var(--doc-text); border: 1px solid var(--doc-border); border-radius: 20px; box-shadow: 0 14px 40px rgb(38 16 68 / .07); }
+            .vx-docs .vx-doc-toolbar { background: var(--doc-panel); border-bottom: 1px solid var(--doc-border); padding: 16px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+            .vx-docs .vx-doc-identity, .vx-docs .vx-doc-tools, .vx-docs .vx-doc-pagination { display: flex; align-items: center; gap: 8px; }
+            .vx-docs .vx-doc-identity { gap: 12px; }
+            .vx-docs .vx-doc-title { font-size: 15px; font-weight: 750; }
+            .vx-docs .vx-doc-role { color: var(--doc-muted); font-size: 12px; }
+            .vx-docs .vx-doc-tools { flex-wrap: wrap; }
+            .vx-docs .vx-doc-pagination { gap: 3px; padding-inline-start: 8px; border-inline-start: 1px solid var(--doc-border); }
+            .vx-docs .vx-doc-toolbar button { display: inline-flex; align-items: center; gap: 6px; border-radius: 9px; font-size: 13px; font-weight: 600; }
+            .vx-docs .vx-doc-toolbar button[aria-expanded="true"] { background: var(--doc-selected); color: var(--doc-accent); }
+            .vx-docs .vx-doc-toolbar button svg, .vx-docs .vx-doc-article-actions svg, .vx-docs .vx-doc-enlarge svg { width: 16px; height: 16px; flex: none; }
+            .vx-docs .vx-doc-layout { display: flex; flex-direction: column; }
+            .vx-docs #vx-manual-contents { background: var(--doc-panel); border-color: var(--doc-border); padding: 0 12px 14px; overflow-y: auto; max-height: 46dvh; border-bottom: 1px solid var(--doc-border); }
+            .vx-docs .vx-doc-search { padding: 14px 0; border-bottom: 1px solid var(--doc-border); margin-bottom: 12px; position: sticky; top: 0; z-index: 1; background: var(--doc-panel); }
+            .vx-docs .vx-doc-search-field { position: relative; }
+            .vx-docs .vx-doc-search-field svg { position: absolute; top: 50%; inset-inline-start: 12px; width: 17px; height: 17px; transform: translateY(-50%); color: var(--doc-muted); pointer-events: none; }
+            .vx-docs .vx-doc-search input { width: 100%; color: var(--doc-text); background: var(--doc-bg); border: 1px solid var(--doc-border); border-radius: 10px; padding: 9px 10px; font-size: 14px; min-height: 42px; padding-inline-start: 38px; }
+            .vx-docs #vx-manual-contents summary { color: var(--doc-text); font-size: 13px; font-weight: 650; padding: 9px 8px; border-radius: 8px; }
+            .vx-docs #vx-manual-contents summary:hover { background: var(--doc-selected); }
+            .vx-docs #vx-manual-contents button[data-search] { font-size: 13px; line-height: 1.45; padding: 8px 10px; position: relative; border-radius: 8px; }
+            .vx-docs #vx-manual-contents button[data-search]::before { content: none; position: absolute; top: 10px; left: 10px; width: 9px; height: 11px; border: 1px solid var(--doc-muted); border-radius: 1px; opacity: .7; }
+            .vx-docs .vx-doc-reader { padding: clamp(14px, 3vw, 38px); background: var(--doc-bg); color: var(--doc-text); flex: 1; min-width: 0; scroll-margin-top: 75px; }
+            .vx-docs .vx-doc-reader article { max-width: 830px; margin: 0 auto; line-height: 1.75; }
+            .vx-docs .vx-doc-article-head {
+                padding: clamp(18px, 3.4vw, 32px);
+                background: linear-gradient(130deg, var(--doc-selected), var(--doc-bg) 86%);
+                border: 1px solid var(--doc-border);
+                border-radius: 16px;
             }
+            .vx-docs .vx-doc-reader .vx-doc-breadcrumb { color: var(--doc-accent); font-size: 13px; letter-spacing: .02em; font-weight: 650; }
+            .vx-docs .vx-doc-reader article h2 { font-size: clamp(25px, 3vw, 42px); font-weight: 760; line-height: 1.2; letter-spacing: -.025em; padding-bottom: 18px; border-bottom: 1px solid var(--doc-border); margin-block: 5px 10px; padding: 0; border: 0; overflow-wrap: anywhere; }
+            .vx-docs .vx-doc-article-head > p:last-of-type { color: var(--doc-muted); }
+            .vx-docs .vx-doc-article-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+            .vx-docs .vx-doc-article-actions { margin-top: 16px; }
+            .vx-docs .vx-doc-article-actions > * { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 7px 12px; border-radius: 9px; font-size: 13px; font-weight: 650; }
+            .vx-docs .vx-doc-reader .vx-doc-workspace { background: #6536a7; color: white; }
+            .vx-docs .vx-doc-workspace:hover { background: #512989; }
+            .vx-docs .vx-doc-screen-jump { background: var(--doc-bg); color: var(--doc-accent); border: 1px solid var(--doc-border); }
+            .vx-docs .vx-doc-screen-jump:hover { background: var(--doc-selected); }
+            .vx-docs .vx-doc-jumps { background: var(--doc-panel); border: 1px solid var(--doc-border); border-radius: 12px; padding: 13px 16px; }
+            .vx-docs .vx-doc-jumps button { color: var(--doc-accent); text-align: left; text-decoration: underline; text-underline-offset: 3px; font-size: 13px; min-height: 26px; }
+            .vx-docs .vx-doc-steps { list-style: none; margin: 0; padding: 0; counter-reset: doc-step; }
+            .vx-docs .vx-doc-reader .vx-doc-steps > li { display: flex; align-items: flex-start; gap: 12px; border-bottom: 1px solid var(--doc-border); padding: 11px 0; counter-increment: doc-step; }
+            .vx-docs .vx-doc-steps li::before { content: counter(doc-step); display: grid; place-items: center; flex: none; width: 25px; height: 25px; background: var(--doc-selected); color: var(--doc-accent); border-radius: 8px; font-size: 13px; font-weight: 750; }
+            .vx-docs .vx-doc-reader figure { max-width: 100%; border-radius: 12px; background: var(--doc-panel); }
+            .vx-docs .vx-doc-reader figure:focus-within { outline: 2px solid var(--doc-accent); outline-offset: 2px; }
+            .vx-docs .vx-doc-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; border-top: 1px solid var(--doc-border); padding: 9px 13px; font-size: 13px; }
+            .vx-docs .vx-doc-enlarge { position: absolute; inset-inline-end: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid var(--doc-border); border-radius: 7px; background: var(--doc-bg); color: var(--doc-accent); font-size: 12px; font-weight: 650; }
+            .vx-docs .vx-doc-image-toolbar { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--doc-border); background: var(--doc-panel); }
+            .vx-docs .vx-doc-image-scroll { overflow:auto; max-height: 76dvh; padding:12px; background: var(--doc-panel); }
+            .vx-docs .vx-doc-image-stage { position:relative; width:max-content; margin:0 auto; background: var(--doc-bg); }
+            .vx-docs .vx-doc-article-actions > :focus-visible, .vx-docs .vx-doc-jumps button:focus-visible, .vx-docs .vx-doc-image-toolbar :focus-visible { outline: 2px solid var(--doc-accent); outline-offset: 2px; }
             @@media (min-width: 768px) {
-                #vx-manual-contents { resize: horizontal; min-width: 12rem; max-width: 65%; }
+                .vx-docs .vx-doc-layout { flex-direction: row; }
+                .vx-docs #vx-manual-contents { flex: none; width: clamp(225px, 22vw, 302px); min-width: 12rem; max-width: 45%; resize: horizontal; border-right: 1px solid var(--doc-border); border-bottom: 0; }
+                .vx-docs #vx-manual-contents, .vx-docs .vx-doc-reader { height: max(470px, calc(100dvh - 245px)); max-height: none; overflow-y: auto; }
+            }
+            @@media (max-width: 767px) {
+                .vx-docs .vx-doc-toolbar { padding: 13px; }
+                .vx-docs .vx-doc-toolbar button { min-height: 42px; padding-inline: 9px; }
+                .vx-docs .vx-doc-reader section[id] { scroll-margin-top: 75px; }
+                .vx-docs .vx-doc-image-dialog { max-height: 95dvh; }
+                .vx-docs .vx-doc-image-toolbar { padding: 10px; }
             }
             @@media print {
                 body * { visibility: hidden !important; }
                 #vx-manual article[data-print-active="yes"], #vx-manual article[data-print-active="yes"] * { visibility: visible !important; }
                 #vx-manual article[data-print-active="yes"] { position: absolute; inset: 0 auto auto 0; width: 100%; max-width: none; color: #111; background: white; }
-                #vx-manual [x-ref="reader"], #vx-manual { overflow: visible !important; max-height: none !important; }
+                #vx-manual [x-ref="reader"], #vx-manual { overflow: visible !important; max-height: none !important; height: auto !important; }
+                #vx-manual .vx-doc-article-head { background: white; }
+                #vx-manual .vx-doc-enlarge, #vx-manual .vx-doc-article-actions { display: none; }
                 #vx-manual figure { break-inside: avoid; }
             }
         </style>
-        <section wire:ignore id="vx-manual" aria-label="VortexOps manual" @popstate.window="const key = new URL(window.location.href).searchParams.get('article'); active = order.includes(key) ? key : order[0]; $refs.reader.scrollTop = 0" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, screenshot: null, zoomed: false, openScreenshot(url, caption, notes = []) { this.screenshot = {url, caption, notes}; this.zoomed = false; this.$nextTick(() => this.$refs.screenshotDialog.showModal()); }, closeScreenshot() { this.$refs.screenshotDialog.close(); }, jump(id) { const section = document.getElementById(id); if (!section || !$refs.reader.contains(section)) return; section.scrollIntoView({block: 'start'}); section.focus({preventScroll: true}); }, printArticle() { window.print(); }, choose(key) { if (!this.order.includes(key) || this.active === key) return; this.active = key; const url = new URL(window.location.href); url.searchParams.set('article', key); history.pushState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
-            <div class="vx-doc-toolbar flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-3"><span class="vx-doc-brand"><x-heroicon-o-book-open class="h-6 w-6"/></span><div><p class="text-sm font-bold">VortexOps documentation</p><p class="text-xs text-gray-500 dark:text-gray-400">{{ $isAdmin ? 'Administrator manual' : 'Streamer manual' }}</p></div><button type="button" @click="sidebar = !sidebar" :aria-expanded="sidebar.toString()" aria-controls="vx-manual-contents" class="rounded-lg border px-3 py-2 text-sm font-semibold">Contents</button></div>
-                <div class="flex flex-wrap gap-2">
-                    <button type="button" @click="printArticle()" class="rounded-lg border px-3 py-2 text-sm">Print article</button>
-                    <button type="button" @click="sidebar = true; $nextTick(() => document.getElementById('vx-help-search').focus())" class="rounded-lg border px-3 py-2 text-sm">Search</button>
-                    <button type="button" @click="choose(order[order.indexOf(active)-1])" :disabled="order.indexOf(active) <= 0" class="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Previous</button>
-                    <button type="button" @click="choose(order[order.indexOf(active)+1])" :disabled="order.indexOf(active) >= order.length-1" class="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Next</button>
+        <section wire:ignore id="vx-manual" aria-label="VortexOps manual" @popstate.window="const key = new URL(window.location.href).searchParams.get('article'); active = order.includes(key) ? key : order[0]; $refs.reader.scrollTop = 0" x-data="{ active: @js($selected), order: @js($ordered), sidebar: window.matchMedia('(min-width: 768px)').matches, screenshot: null, zoomed: false, openScreenshot(url, caption, notes = []) { this.screenshot = {url, caption, notes}; this.zoomed = false; this.$nextTick(() => this.$refs.screenshotDialog.showModal()); }, closeScreenshot() { this.$refs.screenshotDialog.close(); }, jump(id) { const section = document.getElementById(id); if (!section || !$refs.reader.contains(section)) return; section.scrollIntoView({block: 'start'}); section.focus({preventScroll: true}); }, printArticle() { window.print(); }, choose(key) { if (!this.order.includes(key)) return; const mobile = !window.matchMedia('(min-width: 768px)').matches; if (mobile) this.sidebar = false; if (this.active === key) return; this.active = key; const url = new URL(window.location.href); url.searchParams.set('article', key); history.pushState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; if (mobile) this.$refs.reader.scrollIntoView({block: 'start'}); this.$refs.reader.focus({preventScroll: true}); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+            <header class="vx-doc-toolbar">
+                <div class="vx-doc-identity">
+                    <span class="vx-doc-brand" aria-hidden="true"><x-heroicon-o-book-open class="h-6 w-6"/></span>
+                    <div><p class="vx-doc-title">VortexOps documentation</p><p class="vx-doc-role">{{ $isAdmin ? 'Administrator manual' : 'Streamer manual' }}</p></div>
                 </div>
-            </div>
-            <div class="flex flex-col md:flex-row">
-                <nav x-ref="contents" id="vx-manual-contents" x-show="sidebar" aria-label="Manual contents" class="max-h-72 overflow-y-auto border-b border-gray-200 p-3 dark:border-gray-700 md:max-h-none md:w-72 md:shrink-0 md:border-b-0 md:border-r" style="max-height:75vh">
+                <div class="vx-doc-tools">
+                    <button type="button" @click="sidebar = !sidebar" :aria-expanded="sidebar.toString()" aria-controls="vx-manual-contents"><x-heroicon-m-list-bullet aria-hidden="true" /> Contents</button>
+                    <button type="button" @click="sidebar = true; $nextTick(() => document.getElementById('vx-help-search').focus())"><x-heroicon-m-magnifying-glass aria-hidden="true" /> Search</button>
+                    <button type="button" @click="printArticle()"><x-heroicon-m-printer aria-hidden="true" /> Print article</button>
+                    <div class="vx-doc-pagination" role="group" aria-label="Article navigation">
+                        <button type="button" @click="choose(order[order.indexOf(active)-1])" :disabled="order.indexOf(active) <= 0"><x-heroicon-m-chevron-left aria-hidden="true" /> Previous</button>
+                        <button type="button" @click="choose(order[order.indexOf(active)+1])" :disabled="order.indexOf(active) >= order.length-1">Next <x-heroicon-m-chevron-right aria-hidden="true" /></button>
+                    </div>
+                </div>
+            </header>
+            <div class="vx-doc-layout">
+                <nav x-ref="contents" id="vx-manual-contents" x-show="sidebar" x-cloak aria-label="Manual contents">
                     <div class="vx-doc-search">
                         <label for="vx-help-search" class="sr-only">Search help guides</label>
-                        <input id="vx-help-search" type="search" x-model="query" placeholder="Search documentation…" />
+                        <div class="vx-doc-search-field"><x-heroicon-m-magnifying-glass aria-hidden="true" /><input id="vx-help-search" type="search" x-model="query" placeholder="Search documentation…" /></div>
                     </div>
                     <p class="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-gray-500" x-text="query.trim() ? 'Search results' : 'Table of contents'"></p>
                     <p role="status" x-show="query.trim() && !Array.from($refs.contents.querySelectorAll('button[data-search]')).some(el => matches(el.dataset.search))" x-cloak class="px-2 py-3 text-sm text-gray-500">No matching articles. Try another search term.</p>
@@ -323,7 +370,7 @@
                         </details>
                     @endforeach
                 </nav>
-                <div x-ref="reader" tabindex="-1" class="vx-doc-reader min-w-0 flex-1 overflow-y-auto" style="min-height:28rem;max-height:75vh">
+                <div x-ref="reader" tabindex="-1" class="vx-doc-reader">
                     @foreach($groups as $group => $keys)
                         @foreach($keys as $key)
                             @php
@@ -343,12 +390,21 @@
                                 if ($screens) $jumps[$anchor.'-screens'] = 'Screen reference';
                             @endphp
                             <article :data-print-active="active === @js($key) ? 'yes' : 'no'" x-show="active === @js($key)" x-cloak class="mx-auto max-w-4xl space-y-5">
-                                <p class="vx-doc-breadcrumb">Documentation / {{ $group }}</p>
-                                <h2 class="text-2xl font-bold sm:text-3xl"><span class="sr-only">{{ $article['title'] }}</span><span aria-hidden="true"><template x-for="(part, index) in fragments(@js($article['title']))" :key="index"><span x-text="part.text" :class="part.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></span></h2>
-                                <p class="text-base leading-relaxed"><template x-for="(part, index) in fragments(@js($article['intro'] ?? ''))" :key="index"><span x-text="part.text" :class="part.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></p>
-                                @if(isset($workspaceLinks[$key]))
-                                    <a href="{{ $workspaceLinks[$key] }}" @if($workspaceShot && empty($manualImages[$key])) data-handbook-capture="{{ $workspaceShot }}" @endif class="inline-block rounded-lg border border-primary-500 px-4 py-2 text-sm font-semibold text-primary-600 dark:text-primary-300">Open workspace</a>
-                                @endif
+                                <header class="vx-doc-article-head">
+                                    <p class="vx-doc-breadcrumb">{{ $group }}</p>
+                                    <h2 class="text-2xl font-bold sm:text-3xl"><span class="sr-only">{{ $article['title'] }}</span><span aria-hidden="true"><template x-for="(part, index) in fragments(@js($article['title']))" :key="index"><span x-text="part.text" :class="part.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></span></h2>
+                                    <p class="text-base leading-relaxed"><template x-for="(part, index) in fragments(@js($article['intro'] ?? ''))" :key="index"><span x-text="part.text" :class="part.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></p>
+                                    @if(isset($workspaceLinks[$key]) || $screens)
+                                        <div class="vx-doc-article-actions">
+                                            @if(isset($workspaceLinks[$key]))
+                                                <a href="{{ $workspaceLinks[$key] }}" @if($workspaceShot && empty($manualImages[$key])) data-handbook-capture="{{ $workspaceShot }}" @endif class="vx-doc-workspace">Open workspace <x-heroicon-m-arrow-up-right aria-hidden="true" /></a>
+                                            @endif
+                                            @if($screens)
+                                                <button type="button" class="vx-doc-screen-jump" @click="jump(@js($anchor.'-screens'))"><x-heroicon-m-photo aria-hidden="true" /> View screenshots</button>
+                                            @endif
+                                        </div>
+                                    @endif
+                                </header>
                                 @if(count($jumps) > 1)
                                     <nav class="vx-doc-jumps" aria-label="On this page">
                                         <p class="mb-2 text-xs font-bold uppercase tracking-wide">On this page</p>
@@ -360,7 +416,7 @@
                                     </nav>
                                 @endif
                                 @if(!empty($article['steps']))
-                                    <section id="{{ $anchor }}-steps" tabindex="-1"><h3 class="mb-3 text-lg font-bold">How to use it</h3><ol class="list-decimal space-y-3 pl-6">@foreach($article['steps'] as $step)<li><template x-for="(fragment, index) in fragments(@js($step))" :key="index"><span x-text="fragment.text" :class="fragment.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></li>@endforeach</ol></section>
+                                    <section id="{{ $anchor }}-steps" tabindex="-1"><h3 class="mb-3 text-lg font-bold">How to use it</h3><ol class="vx-doc-steps" role="list">@foreach($article['steps'] as $step)<li><span><template x-for="(fragment, index) in fragments(@js($step))" :key="index"><span x-text="fragment.text" :class="fragment.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></span></li>@endforeach</ol></section>
                                 @endif
                                 @foreach($article['sections'] ?? [] as $index => $part)
                                     <section id="{{ $anchor }}-section-{{ $index }}" tabindex="-1"><h3 class="mb-3 text-lg font-bold">{{ $part['heading'] }}</h3><ul class="list-disc space-y-2 pl-6">@foreach($part['items'] as $item)<li><template x-for="(fragment, index) in fragments(@js($item))" :key="index"><span x-text="fragment.text" :class="fragment.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></li>@endforeach</ul></section>
@@ -368,7 +424,7 @@
                                 @if($screens)
                                     <section id="{{ $anchor }}-screens" tabindex="-1">
                                         <h3 class="mb-3 text-lg font-bold">Screen reference</h3>
-                                        <p class="mb-3 text-sm text-gray-500">Existing VortexOps guide screenshots. Controls may look slightly different after updates. Select an image to enlarge it without leaving the manual.</p>
+                                        <p class="mb-3 text-sm text-gray-500">Select a screenshot to enlarge it and read its callouts.</p>
                                         @foreach($screens as $image)
                                             @if(is_file(public_path('guide/manual/'.$image.'.png')))
                                                 @php($caption = $image === $workspaceShot ? $article['title'] : ucfirst(str_replace('-', ' ', preg_replace('/^ops-/', '', $image))))
@@ -378,6 +434,7 @@
                                                         @foreach($screenNotes[$image] ?? [] as $note)
                                                             <span class="vx-doc-marker" aria-hidden="true" style="left:{{ $note[0] }}%;top:{{ $note[1] }}%;width:{{ $note[2] }}%;height:{{ $note[3] }}%"><span>{{ $loop->iteration }}</span></span>
                                                         @endforeach
+                                                        <span class="vx-doc-enlarge" aria-hidden="true"><x-heroicon-m-arrows-pointing-out /> Enlarge</span>
                                                     </a>
                                                     @if(!empty($screenNotes[$image]))
                                                         <ol class="vx-doc-legend" aria-label="Numbered screen instructions">
@@ -386,7 +443,7 @@
                                                             @endforeach
                                                         </ol>
                                                     @endif
-                                                    <figcaption class="border-t px-3 py-2 text-sm text-gray-500">{{ $caption }}</figcaption>
+                                                    <figcaption class="vx-doc-caption">{{ $caption }}</figcaption>
                                                 </figure>
                                             @endif
                                         @endforeach

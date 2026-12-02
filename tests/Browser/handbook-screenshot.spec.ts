@@ -146,6 +146,8 @@ test.describe('Current operational handbook screenshots', () => {
         await expect(contents.getByRole('button', { name: 'Receiving', exact: true })).toHaveAttribute('aria-current', 'page');
         await expect(reader.getByRole('heading', { name: 'Screen reference' })).toBeVisible();
         await shot(page, 'ops-interactive-manual');
+        await reader.getByRole('button', { name: 'View screenshots' }).click();
+        await expect(reader.locator('#doc-page-receiving-screens')).toBeFocused();
 
         await search.fill('stock quantity or average cost looks wrong');
         const result = contents.getByRole('button', { name: 'Stock quantity or average cost looks wrong', exact: true });
@@ -364,6 +366,17 @@ test.describe('Current operational handbook screenshots', () => {
 
         await page.setViewportSize({ width: 390, height: 844 });
         await visit(page, '/admin/help-guides?article=page.end-of-stream');
+        await expect(manual.getByRole('heading', { name: 'Show report', exact: true })).toBeVisible();
+        const contents = manual.getByRole('navigation', { name: 'Manual contents' });
+        await expect(contents).toBeHidden();
+        await manual.getByRole('button', { name: 'Search', exact: true }).click();
+        const search = contents.getByRole('searchbox', { name: 'Search help guides' });
+        await expect(search).toBeFocused();
+        await search.fill('Your dashboard');
+        await contents.getByRole('button', { name: 'Your dashboard', exact: true }).click();
+        await expect(contents).toBeHidden();
+        await expect(manual.getByRole('heading', { name: 'Your dashboard', exact: true })).toBeVisible();
+        await page.goBack();
         await expect(manual.getByRole('heading', { name: 'Show report', exact: true })).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
         await page.screenshot({ path: 'tests/Browser/output/streamer-manual-mobile.png', fullPage: true });

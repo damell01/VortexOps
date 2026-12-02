@@ -108,12 +108,18 @@
             <p role="status" class="rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">That article is not available in your manual. Choose a topic from the contents below.</p>
         @endif
         <style>
-            .vx-docs { --doc-border: #e2e8f0; --doc-panel: #f8fafc; --doc-text: #172033; --doc-muted: #475569; --doc-accent: #5540a5; --doc-selected: #ede9fe; --doc-bg: #fff; }
-            .dark .vx-docs { --doc-border: #364052; --doc-panel: #18212e; --doc-text: #e7edf7; --doc-muted: #b0bed0; --doc-accent: #c4b5fd; --doc-selected: #352857; --doc-bg: #111827; }
+            .vx-docs { --doc-border: var(--vx-border, #e7e7ef); --doc-panel: var(--vx-surface-2, #fafafd); --doc-text: var(--vx-text, #16161d); --doc-muted: var(--vx-muted, #5a5a68); --doc-accent: var(--primary-700, #5b21b6); --doc-selected: var(--vx-brand-soft, #f3eefe); --doc-bg: var(--vx-surface, #fff); }
+            .dark .vx-docs { --doc-panel: var(--vx-page, #16161d); --doc-accent: var(--primary-300, #c4b5fd); --doc-selected: color-mix(in srgb, var(--primary-600, #7c3aed) 24%, var(--doc-bg)); }
             .fi-main:has(.vx-docs) { max-width: none !important; }
-            .vx-docs #vx-manual { background: var(--doc-bg); color: var(--doc-text); border: 1px solid var(--doc-border); border-radius: 8px; }
+            .vx-docs #vx-manual { background: var(--doc-bg); color: var(--doc-text); border: 1px solid var(--doc-border); border-radius: var(--vx-ui-radius, 12px); }
             .vx-docs .vx-doc-toolbar { background: var(--doc-panel); border-bottom: 1px solid var(--doc-border); padding: 10px 14px; }
             .vx-docs .vx-doc-toolbar button, .vx-docs .vx-doc-toolbar a { min-height: 36px; border: 1px solid var(--doc-border); background: var(--doc-bg); border-radius: 5px; padding: 6px 11px; color: var(--doc-text); }
+            .vx-docs .vx-doc-brand { color: var(--doc-accent); background: var(--doc-selected); border-radius: 10px; display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; }
+            .vx-docs .vx-doc-toolbar button:hover:not(:disabled) { background: var(--doc-selected); color: var(--doc-accent); }
+            .vx-docs .vx-doc-jumps { background: var(--doc-panel); border: 1px solid var(--doc-border); border-radius: 10px; padding: 14px 18px; }
+            .vx-docs .vx-doc-jumps button { color: var(--doc-accent); text-align: left; text-decoration: underline; text-underline-offset: 3px; font-size: 13px; }
+            .vx-docs .vx-doc-reader section[id] { scroll-margin-top: 20px; }
+            .vx-docs .vx-doc-reader figure a { display: block; cursor: zoom-in; }
             .vx-docs .vx-doc-toolbar button:disabled { opacity: .45; }
             .vx-docs .vx-doc-toolbar button:focus-visible, .vx-docs #vx-manual-contents button:focus-visible, .vx-docs summary:focus-visible, .vx-docs input:focus-visible { outline: 2px solid var(--doc-accent); outline-offset: 2px; }
             .vx-docs #vx-manual-contents { background: var(--doc-panel); border-color: var(--doc-border); padding: 12px 8px; }
@@ -150,9 +156,9 @@
                 #vx-manual figure { break-inside: avoid; }
             }
         </style>
-        <section wire:ignore id="vx-manual" aria-label="VortexOps manual" @popstate.window="const key = new URL(window.location.href).searchParams.get('article'); active = order.includes(key) ? key : order[0]; $refs.reader.scrollTop = 0" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, printArticle() { window.print(); }, choose(key) { if (!this.order.includes(key) || this.active === key) return; this.active = key; const url = new URL(window.location.href); url.searchParams.set('article', key); history.pushState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+        <section wire:ignore id="vx-manual" aria-label="VortexOps manual" @popstate.window="const key = new URL(window.location.href).searchParams.get('article'); active = order.includes(key) ? key : order[0]; $refs.reader.scrollTop = 0" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, jump(id) { const section = document.getElementById(id); if (!section || !$refs.reader.contains(section)) return; section.scrollIntoView({block: 'start'}); section.focus({preventScroll: true}); }, printArticle() { window.print(); }, choose(key) { if (!this.order.includes(key) || this.active === key) return; this.active = key; const url = new URL(window.location.href); url.searchParams.set('article', key); history.pushState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
             <div class="vx-doc-toolbar flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-3"><x-heroicon-o-book-open class="h-6 w-6 shrink-0"/><div><p class="text-sm font-bold">VortexOps documentation</p><p class="text-xs text-gray-500 dark:text-gray-400">{{ $isAdmin ? 'Administrator manual' : 'Streamer manual' }}</p></div><button type="button" @click="sidebar = !sidebar" :aria-expanded="sidebar.toString()" aria-controls="vx-manual-contents" class="rounded-lg border px-3 py-2 text-sm font-semibold">Contents</button></div>
+                <div class="flex items-center gap-3"><span class="vx-doc-brand"><x-heroicon-o-book-open class="h-6 w-6"/></span><div><p class="text-sm font-bold">VortexOps documentation</p><p class="text-xs text-gray-500 dark:text-gray-400">{{ $isAdmin ? 'Administrator manual' : 'Streamer manual' }}</p></div><button type="button" @click="sidebar = !sidebar" :aria-expanded="sidebar.toString()" aria-controls="vx-manual-contents" class="rounded-lg border px-3 py-2 text-sm font-semibold">Contents</button></div>
                 <div class="flex flex-wrap gap-2">
                     <button type="button" @click="printArticle()" class="rounded-lg border px-3 py-2 text-sm">Print article</button>
                     <button type="button" @click="sidebar = true; $nextTick(() => document.getElementById('vx-help-search').focus())" class="rounded-lg border px-3 py-2 text-sm">Search</button>
@@ -188,14 +194,31 @@
                                 @if(isset($workspaceLinks[$key]))
                                     <a href="{{ $workspaceLinks[$key] }}" class="inline-block rounded-lg border border-primary-500 px-4 py-2 text-sm font-semibold text-primary-600 dark:text-primary-300">Open workspace</a>
                                 @endif
-                                @if(!empty($article['steps']))
-                                    <section><h3 class="mb-3 text-lg font-bold">How to use it</h3><ol class="list-decimal space-y-3 pl-6">@foreach($article['steps'] as $step)<li><template x-for="(fragment, index) in fragments(@js($step))" :key="index"><span x-text="fragment.text" :class="fragment.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></li>@endforeach</ol></section>
+                                @php
+                                    $anchor = 'doc-'.str_replace('.', '-', $key);
+                                    $jumps = [];
+                                    if (!empty($article['steps'])) $jumps[$anchor.'-steps'] = 'How to use it';
+                                    foreach ($article['sections'] ?? [] as $index => $part) $jumps[$anchor.'-section-'.$index] = $part['heading'];
+                                    if (!empty($manualImages[$key])) $jumps[$anchor.'-screens'] = 'Screen reference';
+                                @endphp
+                                @if(count($jumps) > 1)
+                                    <nav class="vx-doc-jumps" aria-label="On this page">
+                                        <p class="mb-2 text-xs font-bold uppercase tracking-wide">On this page</p>
+                                        <div class="flex flex-wrap gap-x-5 gap-y-2">
+                                            @foreach($jumps as $id => $label)
+                                                <button type="button" @click="jump(@js($id))">{{ $label }}</button>
+                                            @endforeach
+                                        </div>
+                                    </nav>
                                 @endif
-                                @foreach($article['sections'] ?? [] as $part)
-                                    <section><h3 class="mb-3 text-lg font-bold">{{ $part['heading'] }}</h3><ul class="list-disc space-y-2 pl-6">@foreach($part['items'] as $item)<li><template x-for="(fragment, index) in fragments(@js($item))" :key="index"><span x-text="fragment.text" :class="fragment.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></li>@endforeach</ul></section>
+                                @if(!empty($article['steps']))
+                                    <section id="{{ $anchor }}-steps" tabindex="-1"><h3 class="mb-3 text-lg font-bold">How to use it</h3><ol class="list-decimal space-y-3 pl-6">@foreach($article['steps'] as $step)<li><template x-for="(fragment, index) in fragments(@js($step))" :key="index"><span x-text="fragment.text" :class="fragment.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></li>@endforeach</ol></section>
+                                @endif
+                                @foreach($article['sections'] ?? [] as $index => $part)
+                                    <section id="{{ $anchor }}-section-{{ $index }}" tabindex="-1"><h3 class="mb-3 text-lg font-bold">{{ $part['heading'] }}</h3><ul class="list-disc space-y-2 pl-6">@foreach($part['items'] as $item)<li><template x-for="(fragment, index) in fragments(@js($item))" :key="index"><span x-text="fragment.text" :class="fragment.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></li>@endforeach</ul></section>
                                 @endforeach
                                 @if(($isAdmin || in_array($key, ['page.my-dashboard', 'tour.my-shows'], true)) && !empty($manualImages[$key]))
-                                    <section>
+                                    <section id="{{ $anchor }}-screens" tabindex="-1">
                                         <h3 class="mb-3 text-lg font-bold">Screen reference</h3>
                                         <p class="mb-3 text-sm text-gray-500">Existing VortexOps guide screenshots. Controls may look slightly different after updates. Select an image to open it at full size.</p>
                                         @foreach($manualImages[$key] as $image)

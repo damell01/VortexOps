@@ -24,14 +24,19 @@
             flushing: false,
             flushNote: '',
             timer: null,
+            initialFlush: null,
+            onOnline: null,
+            onOffline: null,
             init() {
                 this.queued = this.load();
-                window.addEventListener('online', () => { this.online = true; this.flush(); });
-                window.addEventListener('offline', () => { this.online = false; });
+                this.onOnline = () => { this.online = true; this.flush(); };
+                this.onOffline = () => { this.online = false; };
+                window.addEventListener('online', this.onOnline);
+                window.addEventListener('offline', this.onOffline);
                 this.timer = setInterval(() => { if (this.queued.length && navigator.onLine) this.flush(); }, 20000);
-                if (this.queued.length && navigator.onLine) setTimeout(() => this.flush(), 1500);
+                if (this.queued.length && navigator.onLine) this.initialFlush = setTimeout(() => this.flush(), 1500);
             },
-            destroy() { clearInterval(this.timer); },
+            destroy() { clearInterval(this.timer); clearTimeout(this.initialFlush); window.removeEventListener('online', this.onOnline); window.removeEventListener('offline', this.onOffline); },
             load() { try { return JSON.parse(localStorage.getItem(this.queueKey) || '[]'); } catch (e) { return []; } },
             save() { try { localStorage.setItem(this.queueKey, JSON.stringify(this.queued)); } catch (e) {} },
             newId() {

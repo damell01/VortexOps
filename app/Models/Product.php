@@ -269,9 +269,15 @@ class Product extends Model
         return static::soldAsOptions()[$this->sold_as] ?? $this->sold_as;
     }
 
+    /** Current inventory margin never substitutes purchase cost for average cost. */
     public function marginPotential(): ?float
     {
-        $cost = $this->costBasis();
+        $cost = $this->average_cost === null ? null : (float) $this->average_cost;
+        // The legacy default of zero also represents an uncosted product.
+        // A zero margin basis is valid only when zero-cost stock is recorded.
+        if ($cost === 0.0 && ! $this->lots()->where('status', InventoryLot::STATUS_ACTIVE)->where('remaining_quantity', '>', 0)->exists()) {
+            $cost = null;
+        }
         $sale = (float) ($this->sale_price ?? 0);
 
         if ($cost === null || $sale <= 0) {

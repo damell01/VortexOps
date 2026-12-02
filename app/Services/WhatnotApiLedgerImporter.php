@@ -75,6 +75,8 @@ final class WhatnotApiLedgerImporter
             // counters and cached coverage so reported totals stay accurate.
             $counts = $initialCounts;
             $coveredDays = [];
+            $processedIds = [];
+            $claimedScraperIds = [];
             foreach ($rows as $row) {
                 $entry = $this->toEntry($channelId, $row);
                 if ($entry === null) {
@@ -93,6 +95,13 @@ final class WhatnotApiLedgerImporter
                         $counts[$known ? 'tips_with_known_show' : 'tips_missing_show']++;
                     }
                 }
+                $apiId = (string) $entry['raw_data']['ledger_transaction_id'];
+                if (isset($processedIds[$apiId])) {
+                    $counts['unchanged']++;
+                    if ($isTip) $counts['tips_unchanged']++;
+                    continue;
+                }
+                $processedIds[$apiId] = true;
                 if ($this->showViaShipment($channelId, $entry)) $counts['show_via_shipment']++;
 
                 $existingApiEntry = WhatnotLedgerEntry::where('whatnot_channel_id', $channelId)
@@ -135,7 +144,7 @@ final class WhatnotApiLedgerImporter
                 }
                 $candidates = $idMatches->isNotEmpty()
                     ? WhatnotLedgerEntry::query()->whereKey($idMatches->all())->get()
-                    : $this->scraperMatches($channelId, $entry);
+                    : $this->scraperMatches($channelId, $entry, $claimedScraperIds);
                 if ($isTip && $candidates->isEmpty()) {
                     // Diagnostic only: do not associate tips by approximate time or
                     // amount. This reveals scraper/API discrepancies safely.
@@ -170,6 +179,7 @@ final class WhatnotApiLedgerImporter
                     continue;
                 }
                 if ($candidates->count() === 1) {
+                    $claimedScraperIds[] = $candidates->first()->id;
                     $counts['linked']++;
                     if ($isTip) $counts['tips_linked']++;
                     if (! $dryRun) {
@@ -259,8 +269,11 @@ final class WhatnotApiLedgerImporter
         if ($id === '' || $type === '' || ! is_numeric($amount) || ($row['transaction_currency'] ?? null) !== 'USD') {
             return null;
         }
+        $completedRaw = trim((string) ($row['transaction_completed_at_utc'] ?? ''));
+        if ($completedRaw === '') return null;
         try {
-            $completed = Carbon::parse((string) $row['transaction_completed_at_utc'], 'UTC')->setTimezone(config('app.timezone'));
+            $completed = Carbon::parse($completedRaw, 'UTC')->setTimezone(config('app.timezone'));
+            if ($completed->year < 2000) return null;
             $placedRaw = trim((string) ($row['order_placed_at_utc'] ?? ''));
             $placed = $placedRaw !== ''
                 ? Carbon::parse($placedRaw, 'UTC')->setTimezone(config('app.timezone'))
@@ -276,6 +289,7 @@ final class WhatnotApiLedgerImporter
         }
 
         $raw = array_diff_key($row, array_flip(self::DROP));
+        $raw['ledger_transaction_id'] = $id;
         $raw['_source'] = 'seller_api_report';
         if (filled($row['livestream_id'] ?? null)) $raw['livestream_id'] = strtolower((string) $row['livestream_id']);
 
@@ -334,12 +348,14 @@ final class WhatnotApiLedgerImporter
     }
 
     /** Scraper rows that are this same transaction. */
-    private function scraperMatches(int $channelId, array $entry)
+    private function scraperMatches(int $channelId, array $entry, array $claimedScraperIds = [])
     {
         $base = WhatnotLedgerEntry::query()
             ->where('whatnot_channel_id', $channelId)
             ->where(fn ($q) => $q->whereNull('dedup_key')->orWhere('dedup_key', 'not like', 'wn_api:%'))
-            ->whereRaw('ABS(amount - ?) < 0.005', [$entry['amount']]);
+            ->whereRaw('ABS(amount - ?) < 0.005', [$entry['amount']])
+            ->whereNotIn('id', $claimedScraperIds)
+            ->where(fn ($q) => $q->whereNull('raw_data->ledger_transaction_id')->orWhere('raw_data->ledger_transaction_id', ''));
 
         $isTip = $entry['transaction_type'] === 'Tip';
         if ($entry['whatnot_order_id'] !== null && ! $isTip) {

@@ -14,6 +14,9 @@ class HandbookScreenshotSeeder extends Seeder
 {
     public function run(): void
     {
+        if (! app()->environment(['local', 'testing'])) {
+            throw new \RuntimeException('Handbook fixtures are restricted to local and testing environments.');
+        }
         $admin = User::where('email', 'dev@vortexbreaks.com')->firstOrFail();
         $shows = Show::query()->orderBy('id')->take(2)->get();
 
@@ -101,7 +104,11 @@ class HandbookScreenshotSeeder extends Seeder
             throw new \RuntimeException('Handbook screenshots require at least one pay run.');
         }
 
+        // Use a seeded streamer account only; never expose or modify real credentials.
+        $streamerUser = $reviewStreamer->user;
         $fixtures = [
+            'streamer_email' => $streamerUser?->email,
+            'streamer_show_id' => $reviewShow->id,
             'show_id' => $fulfillmentShow->id,
             'review_log_id' => $reviewLog->id,
             'fulfillment_show_id' => $fulfillmentShow->id,

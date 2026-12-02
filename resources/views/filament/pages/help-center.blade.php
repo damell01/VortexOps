@@ -91,6 +91,11 @@
             $initial = request()->query('article');
             $selected = is_string($initial) && isset($articles[$initial]) ? $initial : ($ordered[0] ?? null);
         @endphp
+        <style>
+            @media (min-width: 768px) {
+                #vx-manual-contents { resize: horizontal; min-width: 12rem; max-width: 65%; }
+            }
+        </style>
         <section aria-label="VortexOps manual" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, choose(key) { if (!this.order.includes(key)) return; this.active = key; const url = new URL(window.location.href); url.searchParams.set('article', key); history.replaceState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 p-3 dark:border-gray-700">
                 <button type="button" @click="sidebar = !sidebar" :aria-expanded="sidebar.toString()" aria-controls="vx-manual-contents" class="rounded-lg border px-3 py-2 text-sm font-semibold">Contents</button>
@@ -101,8 +106,9 @@
                 </div>
             </div>
             <div class="flex flex-col md:flex-row">
-                <nav x-ref="contents" id="vx-manual-contents" x-show="sidebar" aria-label="Manual contents" class="max-h-72 overflow-y-auto border-b border-gray-200 p-3 dark:border-gray-700 md:max-h-none md:w-72 md:shrink-0 md:border-b-0 md:border-r" style="max-height:75vh;resize:horizontal;max-width:65%;min-width:12rem">
+                <nav x-ref="contents" id="vx-manual-contents" x-show="sidebar" aria-label="Manual contents" class="max-h-72 overflow-y-auto border-b border-gray-200 p-3 dark:border-gray-700 md:max-h-none md:w-72 md:shrink-0 md:border-b-0 md:border-r" style="max-height:75vh">
                     <p class="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-gray-500" x-text="query.trim() ? 'Search results' : 'Table of contents'"></p>
+                    <p role="status" x-show="query.trim() && !Array.from($refs.contents.querySelectorAll('button[data-search]')).some(el => matches(el.dataset.search))" x-cloak class="px-2 py-3 text-sm text-gray-500">No matching articles. Try another search term.</p>
                     @foreach($groups as $group => $keys)
                         <details open x-effect="if (query.trim()) $el.open = true" x-show="Array.from($el.querySelectorAll(\'[data-search]\')).some(el => matches(el.dataset.search))" class="mb-2">
                             <summary class="cursor-pointer rounded-md px-2 py-2 text-sm font-bold">{{ $group }}</summary>

@@ -218,6 +218,46 @@ test.describe('Current operational handbook screenshots', () => {
         await shot(page, 'ops-streamer-unlisted-item');
     });
 
+    test('inventory search renders the current cost and selling price', async ({ page }) => {
+        await login(page);
+        const response = await page.goto('/admin/inventory-search', { waitUntil: 'domcontentloaded' });
+        expect(response?.ok(), 'Inventory Search should render instead of returning a server error').toBeTruthy();
+        await expect(page).toHaveURL(url => url.pathname === '/admin/inventory-search');
+        const table = page.getByRole('region', { name: 'Inventory search results' }).getByRole('table');
+        await expect(table.getByRole('columnheader', { name: 'Current Avg Cost', exact: true })).toBeVisible();
+        await expect(table.getByRole('columnheader', { name: 'Target Selling Price', exact: true })).toBeVisible();
+        await expect(table.locator('tbody tr').first().locator('td')).toHaveCount(6);
+    });
+
+    test('streamer report handbook displays the published annotated guide photos', async ({ page }) => {
+        const data = fixtures();
+        expect(data.streamer_email).toBeTruthy();
+        await login(page, data.streamer_email!, 'demopassword');
+        await visit(page, '/admin/help-guides?article=page.end-of-stream');
+
+        const manual = page.locator('#vx-manual');
+        const article = manual.locator('article[data-print-active="yes"]');
+        await expect(article.getByRole('heading', { name: 'Show report', exact: true })).toBeVisible();
+        for (const [name, count] of [
+            ['ops-streamer-report-guide', 3],
+            ['ops-streamer-unlisted-item-guide', 4],
+        ] as const) {
+            const figure = article.locator('figure').filter({ has: page.locator(`img[src$="/${name}.png"]`) });
+            const image = figure.locator('img');
+            await image.scrollIntoViewIfNeeded();
+            await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
+            await expect(figure.locator('.vx-doc-legend li')).toHaveCount(count);
+        }
+
+        const unlisted = article.locator('figure').filter({ has: page.locator('img[src$="/ops-streamer-unlisted-item-guide.png"]') });
+        await unlisted.locator('a').click();
+        const viewer = manual.locator('dialog[open]');
+        await expect(viewer).toBeVisible();
+        await expect(viewer.locator('.vx-doc-marker')).toHaveCount(4);
+        await page.keyboard.press('Escape');
+        await expect(viewer).toHaveCount(0);
+    });
+
     test('streamer documentation and workflow references', async ({ page }) => {
         const data = fixtures();
         expect(data.streamer_email, 'Seeded streamer account is required').toBeTruthy();

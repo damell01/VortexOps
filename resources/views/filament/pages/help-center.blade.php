@@ -38,6 +38,17 @@
                 $workspaceLinks[$key] = $tour['url'];
             }
             $screenNotes = [
+                'ops-streamer-report-guide' => [
+                    [2, 4, 35, 13, 'Confirm this is the show you are reporting. Use Change show if needed.'],
+                    [2, 60, 35, 11, 'Review your recorded hours, or enter the hours you worked if needed.'],
+                    [47, 86, 26, 12, 'Use Add items to search inventory, Scan to use a barcode, or Unlisted item for a product not in the catalogue.'],
+                ],
+                'ops-streamer-unlisted-item-guide' => [
+                    [85, 7, 13, 19, 'Select Unlisted item to open the manual entry form.'],
+                    [2, 75, 60, 19, 'Enter the item name as it should appear on the report.'],
+                    [63, 75, 28, 19, 'Enter the quantity and choose the type.'],
+                    [93, 77, 5, 18, 'Select Add and review the new line in the report.'],
+                ],
                 'pallet-create' => [
                     [37, 40, 27, 7, 'Select the vendor for the delivery.'],
                     [65, 40, 28, 6, 'Enter the PO or reference number from the vendor paperwork.'],
@@ -109,8 +120,8 @@
                 'page.admin-dashboard' => [['ops-dashboard']],
                 'page.my-dashboard' => [['ops-streamer-dashboard', 'streamer-home']],
                 'tour.my-shows' => [['ops-streamer-dashboard', 'streamer-home']],
-                'page.end-of-stream' => [['ops-streamer-report'], ['ops-streamer-item-picker'], ['ops-streamer-unlisted-item']],
-                'tour.show-report' => [['ops-streamer-report'], ['ops-streamer-item-picker'], ['ops-streamer-unlisted-item']],
+                'page.end-of-stream' => [['ops-streamer-report-guide', 'ops-streamer-report'], ['ops-streamer-item-picker'], ['ops-streamer-unlisted-item-guide', 'ops-streamer-unlisted-item']],
+                'tour.show-report' => [['ops-streamer-report-guide', 'ops-streamer-report'], ['ops-streamer-item-picker'], ['ops-streamer-unlisted-item-guide', 'ops-streamer-unlisted-item']],
                 'guide.inventory' => [['inventory-hub'], ['ops-inventory-list', 'items-list'], ['ops-receiving-list', 'pallets-list']],
                 'page.inventory' => [['ops-inventory-list', 'items-list'], ['ops-inventory-create', 'item-create'], ['items-filters'], ['ops-inventory-action-menu', 'item-actions'], ['ops-inventory-add-stock'], ['ops-inventory-manage-stock']],
                 'page.locations' => [['ops-inventory-locations', 'locations'], ['ops-location-create', 'location-create']],

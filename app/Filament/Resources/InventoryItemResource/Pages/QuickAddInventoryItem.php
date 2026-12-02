@@ -122,44 +122,48 @@ class QuickAddInventoryItem extends Page
         }
 
         try {
-            $item = InventoryItem::create([
-                'name' => $validatedData['name'],
-                'sku' => $validatedData['sku'] ?? null,
-                'barcode' => $validatedData['barcode'] ?? null,
-                'category' => $validatedData['category'] ?? null,
-                'preferred_vendor_id' => $validatedData['preferred_vendor_id'] ?? null,
-                'is_active' => true,
-            ]);
+            $item = \Illuminate\Support\Facades\DB::transaction(function () use ($validatedData) {
+                $item = InventoryItem::create([
+                    'name' => $validatedData['name'],
+                    'sku' => $validatedData['sku'] ?? null,
+                    'barcode' => $validatedData['barcode'] ?? null,
+                    'category' => $validatedData['category'] ?? null,
+                    'preferred_vendor_id' => $validatedData['preferred_vendor_id'] ?? null,
+                    'is_active' => true,
+                ]);
 
-            if ($this->photo) {
-                $path = $this->photo->store('products', 'public');
-                if (! $path || ! Storage::disk('public')->exists($path)) {
-                    throw new \RuntimeException('The inventory photo could not be stored.');
+                if ($this->photo) {
+                    $path = $this->photo->store('products', 'public');
+                    if (! $path || ! Storage::disk('public')->exists($path)) {
+                        throw new \RuntimeException('The inventory photo could not be stored.');
+                    }
+                    $item->forceFill(['image_path' => $path])->save();
+                    try {
+                        app(\App\Services\ImageCompressor::class)->compress('public', $path);
+                    } catch (\Throwable $e) {
+                        report($e); // Compression must not prevent the saved photo being used.
+                    }
                 }
-                $item->forceFill(['image_path' => $path])->save();
-                try {
-                    app(\App\Services\ImageCompressor::class)->compress('public', $path);
-                } catch (\Throwable $e) {
-                    report($e); // Compression must not prevent the saved photo being used.
-                }
-            }
 
-            if (($validatedData['location_id'] ?? null) && (float) ($validatedData['quantity'] ?? 0) > 0) {
-                $location = InventoryLocation::findOrFail($validatedData['location_id']);
-                \App\Support\StockGate::authorize($location);
-                app(InventoryService::class)->addStock(
-                    $item,
-                    $location,
-                    (float) $validatedData['quantity'],
-                    'opening',
-                    'Initial stock added via Quick Add',
-                    (float) $validatedData['cost'],
-                );
-            }
+                if (($validatedData['location_id'] ?? null) && (float) ($validatedData['quantity'] ?? 0) > 0) {
+                    $location = InventoryLocation::findOrFail($validatedData['location_id']);
+                    \App\Support\StockGate::authorize($location);
+                    app(InventoryService::class)->addStock(
+                        $item,
+                        $location,
+                        (float) $validatedData['quantity'],
+                        'opening',
+                        'Initial stock added via Quick Add',
+                        (float) $validatedData['cost'],
+                    );
+                }
+
+                return $item;
+            });
 
             Notification::make()
                 ->title('Item added')
-                ->body((float) ($validatedData['quantity'] ?? 0) > 0 ? 'Product and starting stock were saved.' : 'Product was saved with no starting stock.')
+                ->body(filled($validatedData['location_id'] ?? null) && (float) ($validatedData['quantity'] ?? 0) > 0 ? 'Product and starting stock were saved.' : 'Product was saved with no starting stock.')
                 ->success()
                 ->send();
 

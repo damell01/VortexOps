@@ -2001,7 +2001,7 @@ body:has(.fi-modal.fi-modal-open) :is(.fi-topbar-ctn,.vx-tabbar):not(:has(.fi-mo
   .fi-main .fi-ta-table:not(.vx-mlist):not([data-vx-keep-table]) { width:100%; }
   .fi-main :is(.fi-ta-cell,.fi-ta-header-cell) { padding-inline:clamp(6px, .65vw, 12px); }
   .fi-main .fi-ta-header-cell-label { white-space:normal; }
-  .fi-main .fi-ta-cell :is(.fi-ta-text,.fi-ta-text-item-label,.fi-ta-text-item-description) { min-width:0; white-space:normal; overflow-wrap:anywhere; }
+  .fi-main .fi-ta-cell :is(.fi-ta-text,.fi-ta-text-item-label,.fi-ta-text-item-description) { min-width:0; word-break:normal; overflow-wrap:break-word; }
   .fi-main .fi-ta-cell:has(.fi-ta-actions) { width:auto; }
   .fi-main .fi-ta-actions { display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:6px; min-width:0; }
   .fi-main .fi-ta-actions :is(.fi-btn,.fi-icon-btn) { white-space:nowrap; flex-shrink:0; }
@@ -2018,5 +2018,55 @@ body:has(.fi-modal.fi-modal-open) :is(.fi-topbar-ctn,.vx-tabbar):not(:has(.fi-mo
   }
   html.vx-keyboard-open .fi-modal.fi-modal-open:not(.fi-no-database) .fi-modal-window:not(.fi-modal-slide-over) {
     max-height:calc(var(--vx-visible-height,100dvh) - max(12px,env(safe-area-inset-top)) - max(12px,env(safe-area-inset-bottom)))!important;
+  }
+}
+
+/* Keep ordinary desktop tables intrinsic: reserve enough room for actual words,
+   not individual characters. Scroll the table only if its content cannot fit. */
+@media (min-width: 768px) {
+  .fi-main .fi-ta-table:not(.vx-mlist):not([data-vx-keep-table]) {
+    table-layout:auto !important;
+    width:100% !important;
+  }
+  .fi-main .fi-ta-table:not(.vx-mlist):not([data-vx-keep-table]) :is(.fi-ta-text,.fi-ta-text-item,.fi-ta-text-item-label,.fi-ta-text-item-description) {
+    word-break:normal !important;
+    overflow-wrap:break-word !important;
+  }
+  .fi-main .fi-ta-table :is(.fi-ta-cell,.fi-ta-header-cell) {
+    word-break:normal;
+    overflow-wrap:normal;
+    vertical-align:middle;
+  }
+  .fi-main .fi-ta-table td:has(.fi-ta-actions) {
+    display:table-cell !important;
+    width:1% !important;
+    white-space:nowrap;
+  }
+  .fi-main .fi-ta-table td:has(.fi-ta-actions) .fi-ta-actions {
+    flex-wrap:nowrap;
+  }
+  .fi-main [data-vx-readable-log] .fi-ta-table {
+    table-layout:auto !important;
+    min-width:0 !important;
+    width:100% !important;
+  }
+  .fi-main [data-vx-readable-log] .fi-ta-table :is(td,th) {
+    padding:8px 10px !important;
+  }
+  .fi-main [data-vx-readable-log] .vx-log-compact {
+    width:1%;
+    white-space:nowrap !important;
+  }
+  .fi-main [data-vx-readable-log] .vx-log-compact :is(.fi-ta-text,.fi-ta-text-item,.fi-ta-text-item-label,.fi-ta-text-item-description) {
+    white-space:nowrap !important;
+    word-break:normal !important;
+    overflow-wrap:normal !important;
+  }
+  .fi-main [data-vx-readable-log] .vx-log-person { min-width:7rem; }
+  .fi-main [data-vx-readable-log] .vx-log-date { min-width:10rem; }
+  .fi-main [data-vx-readable-log] .vx-log-description { min-width:9rem; }
+  .fi-main [data-vx-readable-log] .fi-ta-table .fi-ta-text {
+    padding-block:4px !important;
+    padding-inline:0 !important;
   }
 }

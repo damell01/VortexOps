@@ -160,12 +160,30 @@ class HelpContent
                 'intro' => 'Every Whatnot show: when it airs, who streamed it, and where it is in its flow.',
                 'steps' => ['Find a show by date, channel or streamer.', 'Open it to see its sales, report, shipments and pay in one place.', 'Assign streamers or fix the channel if Whatnot matched it wrongly.'],
                 'related' => ['guide.shows'],
+                'sections' => [
+                    ['heading' => 'Find the correct show', 'items' => [
+                        'Use the date, channel and streamer filters together when shows have similar titles.',
+                        'Open the show and verify its title, channel and assigned streamer before making corrections.',
+                    ]],
+                    ['heading' => 'Review progress', 'items' => [
+                        'Check the report, shipment and financial information in the show workspace. Follow missing information to its source rather than entering duplicate records.',
+                    ]],
+                ],
             ],
             'page.show' => [
                 'title' => 'A show',
                 'intro' => 'One show in full: details, financials, Whatnot analytics and the streamer report.',
                 'steps' => ['Overview: title, date, channel and streamers.', 'Financials: gross, net, tips, and the business\'s % for this show if it differs.', 'Analytics: Whatnot\'s numbers for the show.'],
                 'related' => ['guide.shows', 'show.house_cut'],
+                'sections' => [
+                    ['heading' => 'Review the overview', 'items' => [
+                        'Confirm the date, channel and streamer assignment against the actual broadcast.',
+                    ]],
+                    ['heading' => 'Financials and analytics', 'items' => [
+                        'Compare gross sales, net earnings and tips separately; they represent different amounts.',
+                        'Check the imported Whatnot analytics before investigating a discrepancy. Escalate any correction affecting a finalized pay run rather than attempting to recreate the run.',
+                    ]],
+                ],
             ],
             'page.inbox' => [
                 'title' => 'Show report inbox',
@@ -288,21 +306,48 @@ class HelpContent
                 'intro' => 'Payroll pays approved Hours Worked only. Settle what\'s flagged here before the pay run.',
                 'steps' => ['Work the flagged entries: missing clock-outs, long shifts, unlinked shows.', 'Approve or correct each one.'],
                 'related' => ['guide.payroll'],
+                'sections' => [
+                    ['heading' => 'Review flagged hours', 'items' => [
+                        'Identify missing clock-outs, unusually long shifts and unlinked shows before approving hours.',
+                        'Verify actual work time and the associated show before correcting an entry. Do not use estimated hours to clear a warning without checking.',
+                    ]],
+                ],
             ],
             'page.timekeeping' => [
                 'title' => 'Timekeeping',
                 'intro' => 'Clock in and out, link your time to a show, and fix your own entries.',
                 'steps' => ['Clock in when you start; pick the show if it\'s for one.', 'Clock out when you finish.', 'Fix a mistake in your history; an admin approves the change.'],
+                'sections' => [
+                    ['heading' => 'Review your recorded time', 'items' => [
+                        'Check that clock-in and clock-out entries refer to the intended shift or show.',
+                        'Use the history correction workflow if an entry is wrong; explain the correction so an administrator can review it.',
+                    ]],
+                ],
             ],
             'page.profit-loss' => [
                 'title' => 'Business Profitability',
                 'intro' => 'Profit and loss by business and period: sales, product cost, pay and what\'s left.',
                 'steps' => ['Pick the period and business.', 'Work the checklist so the numbers are complete.', 'Open a line for the shows behind it.'],
+                'sections' => [
+                    ['heading' => 'Review the reporting scope', 'items' => [
+                        'Select the intended business and reporting period. Compare revenue, product cost and pay as separate components.',
+                        'Work through the existing completeness checklist and inspect underlying shows before drawing conclusions about profitability.',
+                    ]],
+                ],
             ],
             'page.reports' => [
                 'title' => 'Reports',
                 'intro' => 'Every report, grouped by what it answers.',
                 'steps' => ['Pick a report from its group.', 'Most can be filtered by channel and date, and downloaded.'],
+                'sections' => [
+                    ['heading' => 'Choose comparable filters', 'items' => [
+                        'Select the report that answers the question, then confirm the relevant date range and channel where those filters are available.',
+                        'Use the same filter scope when comparing totals between reports. Inspect the underlying records when a total differs.',
+                    ]],
+                    ['heading' => 'Exporting', 'items' => [
+                        'Check the active filters before downloading a report. Keep the reporting period and channel with the exported file.',
+                    ]],
+                ],
             ],
             'page.streamers' => [
                 'title' => 'Streamers',
@@ -605,6 +650,12 @@ class HelpContent
                 'steps' => ['Find a delivery by vendor, PO or date.', 'Open it to compare expected and received cases.'],
                 'tips' => ['Unfinished deliveries can be carried on from here.'],
                 'related' => ['page.receiving'],
+                'sections' => [
+                    ['heading' => 'Review a delivery', 'items' => [
+                        'Find the vendor and PO, open the delivery, and compare expected cases with received cases.',
+                        'Review recorded costs and attached paperwork together. Check outstanding quantities before resuming an unfinished delivery.',
+                    ]],
+                ],
             ],
             'page.pallet-tracking' => [
                 'title' => 'Pallet tracking',
@@ -632,6 +683,12 @@ class HelpContent
                 'title' => 'Cost adjustment history',
                 'intro' => 'Every cost change, who made it and what changed.',
                 'steps' => ['Filter by item or person.'],
+                'sections' => [
+                    ['heading' => 'Trace a cost change', 'items' => [
+                        'Filter by the affected product or person and review the recorded old and new values.',
+                        'Compare the change with the associated receipt or stock history before making another correction. Preserve the original invoice price.',
+                    ]],
+                ],
             ],
             'page.receiving-analytics' => [
                 'title' => 'Receiving analytics',
@@ -649,6 +706,12 @@ class HelpContent
                 'intro' => 'Every show moving through its stages, and how long each has waited.',
                 'steps' => ['Work the oldest shows in each column first.'],
                 'related' => ['guide.shows'],
+                'sections' => [
+                    ['heading' => 'Work through outstanding shows', 'items' => [
+                        'Review the oldest outstanding shows in each stage and identify the information needed to move them forward.',
+                        'Open the associated show or report to address the actual blocker. Upcoming shows are not overdue reports before they air.',
+                    ]],
+                ],
             ],
             'page.show-shipments' => [
                 'title' => 'Show shipments',
@@ -660,6 +723,13 @@ class HelpContent
                 'intro' => 'How complete each show\'s Whatnot data is, and which need a follow-up.',
                 'steps' => ['Check coverage at the top.', 'Work the follow-up list: shows missing analytics.'],
                 'tips' => ['Only verified imported values count as captured.'],
+                'sections' => [
+                    ['heading' => 'Investigate incomplete data', 'items' => [
+                        'Check the coverage summary and identify the specific missing analytics on the follow-up list.',
+                        'Compare the affected show and channel with the import log. A missing value should not be treated as a verified zero.',
+                        'If the source has not published the data, keep the show on the follow-up list until verified data is available.',
+                    ]],
+                ],
             ],
             'page.show-formats' => [
                 'title' => 'Show formats',

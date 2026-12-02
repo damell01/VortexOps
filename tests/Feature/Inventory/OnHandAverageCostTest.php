@@ -41,7 +41,7 @@ class OnHandAverageCostTest extends TestCase
         InventoryStock::updateOrCreate(['inventory_item_id' => $item->id, 'inventory_location_id' => $this->shelf->id], ['quantity' => $qty]);
     }
 
-    public function test_two_waves_on_hand_average_and_a_sold_out_wave_drops_out(): void
+    public function test_proportional_depletion_preserves_weighted_average(): void
     {
         $lots = app(InventoryLotService::class);
         $item = $this->item();
@@ -50,30 +50,31 @@ class OnHandAverageCostTest extends TestCase
         $lots->recompute($item);
         $this->assertEquals(75.0, (float) $item->fresh()->average_cost, '$100 and $50 waves on hand average $75');
 
-        $lots->consume($item, 10); // the first wave sells out
-        $this->assertEquals(50.0, (float) $item->fresh()->average_cost, 'only the $50 wave is on hand');
+        $this->assertEquals(75.0, $lots->consume($item, 10));
+        $this->assertEquals(75.0, (float) $item->fresh()->average_cost);
+        $this->assertEquals([5.0, 5.0], InventoryLot::where('product_id', $item->id)->orderBy('id')->pluck('remaining_quantity')->map(fn ($qty) => (float) $qty)->all());
 
         $breakdown = app(InventoryCostService::class)->getCostBreakdown($item->fresh());
-        $this->assertEquals([50.0], array_map('floatval', array_column(array_merge(...array_column($breakdown, 'receipts')), 'unit_cost')), 'the sold-out wave is not in the breakdown');
+        $this->assertEquals([100.0, 50.0], array_map('floatval', array_column(array_merge(...array_column($breakdown, 'receipts')), 'unit_cost')), 'original receipt prices are preserved');
         $this->assertEquals(10.0, array_sum(array_column($breakdown, 'total_qty')));
     }
 
-    public function test_sync_lots_uses_up_stock_the_shelves_no_longer_hold_oldest_first(): void
+    public function test_sync_lots_reconciles_excess_proportionally(): void
     {
         $item = $this->item();
         $this->wave($item, 10, 100, '2026-11-01');
         $this->wave($item, 10, 50, '2026-11-10');
         $item->forceFill(['average_cost' => 75])->save();
-        $this->onHand($item, 10); // the first wave was sold before lot tracking caught it
+        $this->onHand($item, 10); // stock was sold before lot tracking caught it
 
         $plan = SyncInventoryLots::plan();
         $this->assertCount(1, $plan);
         $this->assertEquals(10.0, $plan[0]['excess']);
-        $this->assertEquals(50.0, $plan[0]['avg_after']);
+        $this->assertEquals(75.0, $plan[0]['avg_after']);
         $this->assertEquals(75.0, (float) $item->fresh()->average_cost, 'the plan changes nothing');
 
         $this->artisan('inventory:sync-lots', ['--apply' => true])->assertSuccessful();
-        $this->assertEquals(50.0, (float) $item->fresh()->average_cost);
+        $this->assertEquals(75.0, (float) $item->fresh()->average_cost);
         $this->assertEquals(10.0, (float) InventoryLot::where('product_id', $item->id)->sum('remaining_quantity'));
         $this->assertEquals(10.0, (float) InventoryStock::where('inventory_item_id', $item->id)->sum('quantity'), 'stock counts are never touched');
         $this->assertSame([], SyncInventoryLots::plan(), 'running it again changes nothing');

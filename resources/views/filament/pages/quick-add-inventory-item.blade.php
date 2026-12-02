@@ -76,8 +76,8 @@
                     <input wire:model="data.quantity" type="number" step="0.01" min="0" inputmode="decimal" class="min-h-11 w-full rounded-lg border-gray-300 text-base dark:border-gray-600 dark:bg-gray-800 sm:text-sm" />
                 </label>
                 <label>
-                    <span class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-200 sm:text-sm">Purchase cost per unit</span>
-                    <input wire:model="data.cost" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Enter 0 if free" class="min-h-11 w-full rounded-lg border-gray-300 text-base dark:border-gray-600 dark:bg-gray-800 sm:text-sm" />
+                    <span class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-200 sm:text-sm">Purchase cost per unit (optional)</span>
+                    <input wire:model="data.cost" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Blank if unknown, 0 if free" class="min-h-11 w-full rounded-lg border-gray-300 text-base dark:border-gray-600 dark:bg-gray-800 sm:text-sm" />
                 </label>
                 <label>
                     <span class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-200 sm:text-sm">Vendor <span class="font-normal text-gray-500">optional</span></span>

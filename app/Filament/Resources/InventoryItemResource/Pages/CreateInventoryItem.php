@@ -314,8 +314,8 @@ class CreateInventoryItem extends CreateRecord
             $location = InventoryLocation::findOrFail($locationId);
             \App\Support\StockGate::authorize($location);
 
-            if (! is_numeric($cost) || ! is_finite((float) $cost) || (float) $cost < 0) {
-                throw new \RuntimeException('Enter the actual purchase cost for opening stock (0 if free).');
+            if (filled($cost) && (! is_numeric($cost) || ! is_finite((float) $cost) || (float) $cost < 0)) {
+                throw new \RuntimeException('Enter a valid nonnegative purchase cost, or leave it blank if unknown.');
             }
 
             app(InventoryService::class)->addStock(
@@ -324,7 +324,7 @@ class CreateInventoryItem extends CreateRecord
                 (float) $quantity,
                 'opening',
                 'Initial stock added on creation',
-                (float) $cost,
+                filled($cost) ? (float) $cost : null,
             );
 
             Notification::make()

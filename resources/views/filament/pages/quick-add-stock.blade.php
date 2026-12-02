@@ -123,9 +123,9 @@
                         <button type="button" x-on:click="back()" class="vx-qa-key" aria-label="Delete last digit"><x-heroicon-o-backspace class="mx-auto h-6 w-6" /></button>
                     </div>
 
-                    <label class="mt-3 block text-xs font-bold text-gray-700 dark:text-gray-200" for="vx-quick-add-cost">Receipt unit cost ($) — required</label>
-                    <input id="vx-quick-add-cost" wire:model="unitCost" type="number" min="0" step="0.01" inputmode="decimal" required placeholder="Enter actual purchase price" class="mt-1 min-h-12 w-full rounded-xl border-gray-300 dark:border-gray-700 dark:bg-gray-800" />
-                    <p class="mt-1 text-xs text-gray-500">Enter the amount paid per unit. Use 0 only for free stock.</p>
+                    <label class="mt-3 block text-xs font-bold text-gray-700 dark:text-gray-200" for="vx-quick-add-cost">Receipt unit cost ($) — optional</label>
+                    <input id="vx-quick-add-cost" wire:model="unitCost" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Actual purchase price, if known" class="mt-1 min-h-12 w-full rounded-xl border-gray-300 dark:border-gray-700 dark:bg-gray-800" />
+                    <p class="mt-1 text-xs text-gray-500">Blank preserves the current average cost. Enter the actual purchase price when known; use 0 only for free stock.</p>
 
                     <label class="mt-3 block text-xs font-bold text-gray-700 dark:text-gray-200" for="vx-quick-add-loc">Location</label>
                     <select id="vx-quick-add-loc" wire:model="locationId" class="mt-1 min-h-12 w-full rounded-xl border-gray-300 text-base font-semibold dark:border-gray-700 dark:bg-gray-800">

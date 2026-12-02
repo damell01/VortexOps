@@ -203,8 +203,8 @@ class QuickAddStock extends Page
             return;
         }
 
-        if ($this->unitCost === null || ! is_finite($this->unitCost) || $this->unitCost < 0) {
-            Notification::make()->title('Receipt cost required')->body('Enter the actual purchase price per unit (0 for free stock).')->warning()->send();
+        if ($this->unitCost !== null && (! is_finite($this->unitCost) || $this->unitCost < 0)) {
+            Notification::make()->title('Invalid receipt cost')->body('Enter a nonnegative purchase price, or leave it blank if unknown.')->warning()->send();
             return;
         }
 

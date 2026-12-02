@@ -173,6 +173,51 @@ test.describe('Current operational handbook screenshots', () => {
         }
     });
 
+    test('inventory action menu and stock forms', async ({ page }) => {
+        await login(page);
+        await visit(page, '/admin/inventory-items');
+        const row = page.locator('tr.fi-ta-row:visible').first();
+        await expect(row).toBeVisible();
+        const menu = row.locator('.fi-dropdown-trigger').last();
+        await menu.click();
+        const add = page.getByRole('button', { name: 'Add Stock', exact: true }).filter({ visible: true }).first();
+        await expect(add).toBeVisible();
+        await shot(page, 'ops-inventory-action-menu');
+        await add.click();
+        const dialog = page.getByRole('dialog').filter({ visible: true }).last();
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByText('Quantity to Add', { exact: true })).toBeVisible();
+        await shot(page, 'ops-inventory-add-stock');
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        await menu.click();
+        await page.getByRole('button', { name: 'Move or correct stock', exact: true }).filter({ visible: true }).first().click();
+        await expect(dialog).toBeVisible();
+        await shot(page, 'ops-inventory-manage-stock');
+        // No mutation is submitted: these are documentation captures only.
+    });
+
+    test('streamer item picker and manual entry controls', async ({ page }) => {
+        const data = fixtures();
+        expect(data.streamer_email).toBeTruthy();
+        await login(page, data.streamer_email!, 'demopassword');
+        await visit(page, '/admin/end-of-stream?showId=' + data.streamer_show_id);
+        await expect(page.locator('.fi-main')).toBeVisible();
+        const browse = page.locator('button[wire\\:click="openBrowse"]:visible').first();
+        await expect(browse).toBeVisible();
+        await browse.click();
+        const close = page.locator('button[wire\\:click="closeBrowse"]:visible').first();
+        await expect(close).toBeVisible();
+        await shot(page, 'ops-streamer-item-picker');
+        await close.click();
+        await expect(close).toBeHidden();
+        const manual = page.locator('button[wire\\:click="toggleManualItem"]:visible').first();
+        await expect(manual).toBeVisible();
+        await manual.click();
+        await expect(page.locator('button[wire\\:click="addManualItemFromForm"]:visible')).toBeVisible();
+        await shot(page, 'ops-streamer-unlisted-item');
+    });
+
     test('streamer documentation and workflow references', async ({ page }) => {
         const data = fixtures();
         expect(data.streamer_email, 'Seeded streamer account is required').toBeTruthy();

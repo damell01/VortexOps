@@ -162,6 +162,13 @@ Route::middleware(['web', 'auth'])->prefix('admin/financial-reports')->name('fin
     Route::get('business-statement', [\App\Http\Controllers\FinancialReportController::class, 'statement'])->name('statement');
 });
 
+// Account-scoped unread count for the installed app badge. Never cache it.
+Route::middleware(['web', 'auth', 'throttle:30,1'])->get('/admin/pwa/unread-count', function () {
+    $user = auth()->user();
+    $count = $user->isStreamerAssistant() ? 0 : $user->unreadNotifications()->count();
+    return response()->json(['count' => $count])->header('Cache-Control', 'private, no-store');
+})->name('pwa.unread-count');
+
 Route::middleware(['web', 'auth', 'throttle:30,1'])->prefix('admin/push')->name('push.')->group(function () {
     Route::get('config', [\App\Http\Controllers\WebPushController::class, 'config'])->name('config');
     Route::post('status', [\App\Http\Controllers\WebPushController::class, 'status'])->name('status');

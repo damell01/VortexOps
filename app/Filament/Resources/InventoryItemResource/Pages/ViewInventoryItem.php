@@ -294,7 +294,7 @@ class ViewInventoryItem extends Page
 
     public function getInventoryValueProperty(): float
     {
-        if (\App\Support\InventoryVisibility::isLimited(auth()->user())) return (float) $this->record->stock->sum('quantity') * (float) $this->record->effectiveCost();
+        if (\App\Support\InventoryVisibility::isLimited(auth()->user())) return (float) $this->record->stock->sum('quantity') * (float) ((float) ($this->record->average_cost ?? 0));
         return app(InventoryCostService::class)->calculateInventoryValue($this->record);
     }
 
@@ -310,7 +310,7 @@ class ViewInventoryItem extends Page
         if (empty($costs) && $this->record->unit_cost !== null) $costs[] = (float) $this->record->unit_cost;
 
         return [
-            'current_average_cost' => (float) ($this->record->costBasis() ?? 0),
+            'current_average_cost' => (float) ($this->record->average_cost ?? 0),
             'inventory_value' => $this->getInventoryValueProperty(),
             'min_cost' => !empty($costs) ? min($costs) : 0,
             'max_cost' => !empty($costs) ? max($costs) : 0,
@@ -354,7 +354,7 @@ class ViewInventoryItem extends Page
         usort($activeLotDetails, fn ($a, $b) => $b['total_cost'] <=> $a['total_cost']);
         usort($byVendor, fn ($a, $b) => $b['total_cost'] <=> $a['total_cost']);
         $currentStock = (float) $this->record->totalQuantity();
-        $currentAverage = (float) ($this->record->costBasis() ?? 0);
+        $currentAverage = (float) ($this->record->average_cost ?? 0);
         $currentValue = $currentStock * $currentAverage;
 
         return [

@@ -75,6 +75,23 @@ class RecentShowAnalyticsTest extends TestCase
         $this->assertSame('live', $live->fresh()->scheduleStateAt(\App\Support\BusinessTime::local()));
     }
 
+    public function test_manual_retry_can_probe_elapsed_scheduled_show_without_changing_automatic_eligibility(): void
+    {
+        Carbon::setTestNow('2026-10-08 18:00:00');
+        $local = fn (int $minutes) => \App\Support\BusinessTime::local()->addMinutes($minutes)->format('H:i:s');
+        $elapsed = $this->show(['start_time' => $local(-300), 'end_time' => $local(-60), 'raw_import_payload' => ['_whatnot_api_state' => 'scheduled']]);
+        $live = $this->show(['start_time' => $local(-300), 'end_time' => $local(-60), 'raw_import_payload' => ['_whatnot_api_state' => 'live']]);
+        $future = $this->show(['start_time' => $local(60), 'raw_import_payload' => ['_whatnot_api_state' => 'scheduled']]);
+        $cancelled = $this->show(['status' => 'cancelled', 'start_time' => $local(-300), 'raw_import_payload' => ['_whatnot_api_state' => 'ended']]);
+
+        $this->assertTrue($elapsed->fresh()->canRetryAnalyticsManually());
+        $this->assertFalse($live->fresh()->canRetryAnalyticsManually());
+        $this->assertFalse($future->fresh()->canRetryAnalyticsManually());
+        $this->assertFalse($cancelled->fresh()->canRetryAnalyticsManually());
+        $this->assertFalse(Show::readyForAnalytics()->whereKey($elapsed->id)->exists());
+        $this->assertSame('scheduled', $elapsed->fresh()->raw_import_payload['_whatnot_api_state']);
+    }
+
     public function test_the_api_sync_records_that_a_show_ended_and_its_real_end_time(): void
     {
         Carbon::setTestNow('2026-10-08 18:00:00');

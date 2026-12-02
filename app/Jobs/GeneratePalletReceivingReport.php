@@ -15,7 +15,8 @@ class GeneratePalletReceivingReport implements ShouldQueue, ShouldBeUnique
 
     public int $timeout = 120;
     public int $tries = 2;
-    public int $uniqueFor = 60;
+    // Keep duplicate dispatches suppressed through execution and retry windows.
+    public int $uniqueFor = 600;
 
     public function __construct(public readonly int $palletId) {}
 

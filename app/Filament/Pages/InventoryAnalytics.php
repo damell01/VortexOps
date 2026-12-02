@@ -173,7 +173,7 @@ class InventoryAnalytics extends Page
         $totals = DB::table('inventory_stock')
             ->join('products', fn ($j) => $j->on('products.id', '=', 'inventory_stock.inventory_item_id')->whereNull('products.deleted_at'))
             ->whereIn('inventory_stock.inventory_location_id', $locationIds)
-            ->selectRaw('COALESCE(SUM(inventory_stock.quantity), 0) as units, COALESCE(SUM(inventory_stock.quantity * COALESCE('.\App\Models\Product::costBasisSql().', 0)), 0) as value')
+            ->selectRaw('COALESCE(SUM(inventory_stock.quantity), 0) as units, COALESCE(SUM(inventory_stock.quantity * COALESCE(products.average_cost, 0)), 0) as value')
             ->first();
 
         $totalValue = (float) $totals->value;
@@ -266,7 +266,7 @@ class InventoryAnalytics extends Page
             ->join('products', fn ($j) => $j->on('products.id', '=', 'inventory_stock.inventory_item_id')->whereNull('products.deleted_at'))
             ->whereIn('inventory_stock.inventory_location_id', $locationIds)
             ->groupBy('inventory_stock.inventory_location_id')
-            ->selectRaw('inventory_stock.inventory_location_id as location_id, SUM(inventory_stock.quantity) as units, COUNT(*) as items, SUM(inventory_stock.quantity * COALESCE('.\App\Models\Product::costBasisSql().', 0)) as value')
+            ->selectRaw('inventory_stock.inventory_location_id as location_id, SUM(inventory_stock.quantity) as units, COUNT(*) as items, SUM(inventory_stock.quantity * COALESCE(products.average_cost, 0)) as value')
             ->get()
             ->keyBy('location_id');
 
@@ -298,9 +298,9 @@ class InventoryAnalytics extends Page
             ->whereNull('products.deleted_at')
             ->where('products.is_active', true)
             ->whereIn('inventory_stock.inventory_location_id', $locationIds)
-            ->orderByRaw('inventory_stock.quantity * COALESCE('.\App\Models\Product::costBasisSql().', 0) DESC')
+            ->orderByRaw('inventory_stock.quantity * COALESCE(products.average_cost, 0) DESC')
             ->limit(5)
-            ->get(['products.name', 'inventory_locations.name as location', 'inventory_stock.quantity', DB::raw('inventory_stock.quantity * COALESCE('.\App\Models\Product::costBasisSql().', 0) as value')])
+            ->get(['products.name', 'inventory_locations.name as location', 'inventory_stock.quantity', DB::raw('inventory_stock.quantity * COALESCE(products.average_cost, 0) as value')])
             ->map(fn ($row) => [
                 'name' => $row->name,
                 'location' => $row->location,
@@ -320,18 +320,18 @@ class InventoryAnalytics extends Page
     {
         $locationIds = $this->getAccessibleLocationIds();
         $items = InventoryItem::where('is_active', true)
-            ->whereRaw(\App\Models\Product::costBasisSql().' > 0')
+            ->where('products.average_cost', '>', 0)
             ->joinSub($this->onHandByItem(), 'on_hand', 'on_hand.item_id', '=', 'products.id')
             ->where('on_hand.qty', '>', 0)
-            ->whereRaw('on_hand.qty * '.\App\Models\Product::costBasisSql().' < 100')
-            ->orderByRaw('on_hand.qty * '.\App\Models\Product::costBasisSql())
+            ->whereRaw('on_hand.qty * products.average_cost < 100')
+            ->orderByRaw('on_hand.qty * products.average_cost')
             ->limit(5)
-            ->get(['products.name', 'products.sku', DB::raw(\App\Models\Product::costBasisSql().' as resolved_cost'), 'on_hand.qty as on_hand_qty'])
+            ->get(['products.name', 'products.sku', 'products.average_cost', 'on_hand.qty as on_hand_qty'])
             ->map(fn ($item) => [
                 'name' => $item->name,
                 'sku' => $item->sku,
                 'quantity' => (int) $item->on_hand_qty,
-                'value' => (float) $item->on_hand_qty * (float) $item->resolved_cost,
+                'value' => (float) $item->on_hand_qty * (float) $item->average_cost,
             ])
             ->values()
             ->toArray();
@@ -506,7 +506,7 @@ class InventoryAnalytics extends Page
             ->selectRaw(
                 'SUM((CASE WHEN inventory_movements.to_location_id IN (' . $locationSql . ') THEN inventory_movements.quantity ELSE 0 END
                     - CASE WHEN inventory_movements.from_location_id IN (' . $locationSql . ') THEN inventory_movements.quantity ELSE 0 END)
-                    * COALESCE(inventory_movements.unit_cost, inventory_movements.reference_unit_cost, '.\App\Models\Product::costBasisSql().', 0)) as delta'
+                    * COALESCE(inventory_movements.unit_cost, inventory_movements.reference_unit_cost, products.average_cost, 0)) as delta'
             )
             ->groupBy('day')
             ->pluck('delta', 'day')
@@ -652,7 +652,7 @@ class InventoryAnalytics extends Page
             ->join('products', 'products.id', '=', 'inventory_stock.inventory_item_id')
             ->selectRaw("COALESCE(NULLIF(products.category, ''), 'Uncategorised') as category")
             ->selectRaw('SUM(inventory_stock.quantity) as units')
-            ->selectRaw('SUM(inventory_stock.quantity * COALESCE('.\App\Models\Product::costBasisSql().', 0)) as value')
+            ->selectRaw('SUM(inventory_stock.quantity * COALESCE(products.average_cost, 0)) as value')
             ->groupBy('category')
             ->get();
 

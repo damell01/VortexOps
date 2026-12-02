@@ -37,6 +37,29 @@
                 $articles[$key] = ['title' => $tour['title'], 'intro' => $tour['description'], 'sections' => array_map(fn ($step) => ['heading' => $step['title'], 'items' => [$step['body']]], $tour['steps'])];
                 $workspaceLinks[$key] = $tour['url'];
             }
+            $screenNotes = [
+                'pallet-create' => [
+                    [37, 40, 27, 7, 'Select the vendor for the delivery.'],
+                    [65, 40, 28, 6, 'Enter the PO or reference number from the vendor paperwork.'],
+                    [37, 57, 27, 6, 'Record the total invoice cost.'],
+                    [37, 75, 27, 6, 'Choose the appropriate receiving status.'],
+                ],
+                'pallet-add-lines' => [
+                    [6, 24, 21, 6, 'Choose the destination location for the delivery.'],
+                    [25, 40, 16, 18, 'Match each manifest line to an existing product or identify a new item.'],
+                    [53, 40, 15, 18, 'Enter the quantities and verify the case information.'],
+                    [69, 40, 8, 18, 'Enter the invoice unit cost for each line.'],
+                    [79, 66, 17, 6, 'Add the completed lines to the pallet.'],
+                ],
+                'item-actions' => [
+                    [26, 23, 54, 9, 'Add Stock records an incoming quantity.'],
+                    [26, 35, 54, 9, 'Move or correct stock changes existing inventory quantities or locations.'],
+                    [26, 47, 54, 10, 'Mark Damaged identifies damaged stock.'],
+                    [26, 59, 54, 8, 'Move to Returns moves stock to the returns workflow.'],
+                    [26, 69, 54, 9, 'Replace Barcode associates a different code with this item.'],
+                    [26, 80, 54, 8, 'Delete removes the product record; do not use it to reconcile a stock discrepancy.'],
+                ],
+            ];
             $manualImages = [
                 'page.my-dashboard' => ['streamer-home'],
                 'tour.my-shows' => ['streamer-home'],
@@ -144,6 +167,12 @@
             .vx-docs .vx-doc-reader article h3 { font-size: 18px; font-weight: 650; line-height: 1.4; margin-top: 24px; }
             .vx-docs .vx-doc-reader article li { padding-left: 4px; }
             .vx-docs .vx-doc-reader figure { max-width: 100%; border-radius: 5px; background: var(--doc-panel); }
+            .vx-docs .vx-doc-annotated { position:relative; display:block; }
+            .vx-docs .vx-doc-marker { position:absolute; border:2px solid #7c3aed; border-radius:4px; pointer-events:none; box-shadow:0 0 0 1px #fff; }
+            .vx-docs .vx-doc-marker span { position:absolute; top:0; left:0; transform:translate(-35%,-45%); display:grid; place-items:center; width:24px; height:24px; background:#6d28d9; color:#fff; font:700 12px/1 sans-serif; border:2px solid white; border-radius:50%; }
+            .vx-docs .vx-doc-legend { display:grid; gap:8px; padding:12px 16px; border-top:1px solid var(--doc-border); background:var(--doc-panel); font-size:13px; }
+            .vx-docs .vx-doc-legend li { display:flex; align-items:baseline; gap:10px; }
+            .vx-docs .vx-doc-legend strong { flex-shrink:0; display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:#6d28d9; color:white; }
             .vx-docs .vx-doc-reader figcaption { color: var(--doc-muted); }
             .vx-docs .vx-doc-reader a { color: var(--doc-accent); }
             .vx-docs .vx-doc-reader .vx-doc-breadcrumb { color: var(--doc-muted); font-size: 12px; letter-spacing: .02em; }
@@ -233,9 +262,19 @@
                                         @foreach($screens as $image)
                                             @if(is_file(public_path('guide/manual/'.$image.'.png')))
                                                 <figure class="mb-5 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
-                                                    <a href="{{ asset('guide/manual/'.$image.'.png') }}" target="_blank" rel="noopener" @click.prevent="openScreenshot(@js(asset('guide/manual/'.$image.'.png')), @js(ucfirst(str_replace('-', ' ', $image))))">
+                                                    <a href="{{ asset('guide/manual/'.$image.'.png') }}" class="vx-doc-annotated" target="_blank" rel="noopener" @click.prevent="openScreenshot(@js(asset('guide/manual/'.$image.'.png')), @js(ucfirst(str_replace('-', ' ', $image))))">
                                                         <img loading="lazy" class="h-auto w-full" src="{{ asset('guide/manual/'.$image.'.png') }}" alt="{{ ucfirst(str_replace('-', ' ', $image)) }} — VortexOps screen reference">
+                                                        @foreach($screenNotes[$image] ?? [] as $note)
+                                                            <span class="vx-doc-marker" aria-hidden="true" style="left:{{ $note[0] }}%;top:{{ $note[1] }}%;width:{{ $note[2] }}%;height:{{ $note[3] }}%"><span>{{ $loop->iteration }}</span></span>
+                                                        @endforeach
                                                     </a>
+                                                    @if(!empty($screenNotes[$image]))
+                                                        <ol class="vx-doc-legend" aria-label="Numbered screen instructions">
+                                                            @foreach($screenNotes[$image] as $note)
+                                                                <li><strong aria-hidden="true">{{ $loop->iteration }}</strong><span>{{ $note[4] }}</span></li>
+                                                            @endforeach
+                                                        </ol>
+                                                    @endif
                                                     <figcaption class="border-t px-3 py-2 text-sm text-gray-500">{{ ucfirst(str_replace('-', ' ', $image)) }} (reference {{ $loop->iteration }})</figcaption>
                                                 </figure>
                                             @endif

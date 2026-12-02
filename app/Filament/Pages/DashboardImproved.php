@@ -396,17 +396,21 @@ class DashboardImproved extends Dashboard
     {
         try {
             $visible = \App\Support\InventoryVisibility::shownLocationIdsFor(auth()->user());
-            $products = InventoryItem::query()
-                ->where('is_active', true)
-                ->when($visible !== null, fn ($q) => $q->whereHas('stock', fn ($stock) => $stock->whereIn('inventory_location_id', $visible)))
-                ->with(['stock' => fn ($stock) => $stock->when($visible !== null, fn ($q) => $q->whereIn('inventory_location_id', $visible))])
-                ->get();
-            $in = $products->filter(fn ($p) => (float) $p->stock->sum('quantity') > 0)->count();
-            $out = $products->count() - $in;
-            $low = $products->filter(function ($p) {
-                $qty = (float) $p->stock->sum('quantity');
-                return $qty > 0 && $p->reorder_level !== null && $qty <= (float) $p->reorder_level;
-            })->count();
+            $stock = InventoryStock::query()
+                ->when($visible !== null, fn ($q) => $q->whereIn('inventory_location_id', $visible))
+                ->selectRaw('inventory_item_id, SUM(quantity) as qty')
+                ->groupBy('inventory_item_id');
+
+            $totals = InventoryItem::query()
+                ->where('products.is_active', true)
+                ->leftJoinSub($stock->toBase(), 'dashboard_stock', 'dashboard_stock.inventory_item_id', '=', 'products.id')
+                ->when($visible !== null, fn ($q) => $q->whereNotNull('dashboard_stock.inventory_item_id'))
+                ->selectRaw('COUNT(*) as total, COALESCE(SUM(CASE WHEN COALESCE(dashboard_stock.qty, 0) > 0 THEN 1 ELSE 0 END), 0) as in_stock')
+                ->selectRaw('COALESCE(SUM(CASE WHEN dashboard_stock.qty > 0 AND dashboard_stock.qty <= products.reorder_level THEN 1 ELSE 0 END), 0) as low_stock')
+                ->first();
+            $in = (int) $totals->in_stock;
+            $out = (int) $totals->total - $in;
+            $low = (int) $totals->low_stock;
             return compact('in', 'low', 'out');
         } catch (\Throwable) { return ['in' => 0, 'low' => 0, 'out' => 0]; }
     }

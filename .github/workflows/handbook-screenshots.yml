@@ -1,6 +1,18 @@
 name: Handbook UI Screenshots
 
 on:
+  workflow_dispatch:
+  push:
+    branches: [Production]
+    paths:
+      - 'app/Support/HelpContent.php'
+      - 'app/Support/HelpTopics.php'
+      - 'app/Support/GuidedHelp.php'
+      - 'app/Filament/Pages/HelpCenter.php'
+      - 'resources/views/filament/pages/help-center.blade.php'
+      - 'resources/js/help.js'
+      - 'tests/Browser/handbook-screenshot.spec.ts'
+      - '.github/workflows/handbook-screenshots.yml'
   pull_request:
     branches:
       - Dev
@@ -19,14 +31,14 @@ permissions:
 
 jobs:
   screenshots:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
 
     steps:
-      - name: Checkout PR branch
+      - name: Checkout test branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.head_ref }}
+          ref: ${{ github.head_ref || github.sha }}
           fetch-depth: 0
 
       - name: Set up PHP
@@ -110,16 +122,20 @@ jobs:
           fi
 
       - name: Refresh README current UI gallery
+        if: github.event_name == 'pull_request'
         run: python3 scripts/update-handbook-readme.py
 
       - name: Upload screenshots artifact
         uses: actions/upload-artifact@v4
         with:
           name: handbook-ui-screenshots
-          path: public/guide/manual/ops-*.png
+          path: |
+            public/guide/manual/ops-*.png
+            tests/Browser/output/manual-mobile.png
           if-no-files-found: error
 
       - name: Commit refreshed screenshots and README to PR branch
+        if: github.event_name == 'pull_request'
         shell: bash
         run: |
           git config user.name "github-actions[bot]"

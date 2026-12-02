@@ -33,7 +33,7 @@ class DeliverTrackedAnnouncement implements ShouldQueue
         if ($announcement->status === 'paused') return; // resume queues pending deliveries
         if ($announcement->status !== 'published' || $announcement->ends_at->lte(now())) return;
         if ($announcement->starts_at->isFuture()) {
-            $this->release(max(1, (int) ceil(now()->diffInSeconds($announcement->starts_at))));
+            // The recovery scheduler will enqueue this row when its revised start time arrives.
             return;
         }
 
@@ -64,8 +64,14 @@ class DeliverTrackedAnnouncement implements ShouldQueue
                 DB::table('team_announcement_deliveries')->where('id', $this->deliveryId)->update(['status' => 'skipped', 'updated_at' => now()]);
                 return;
             }
-            Notification::sendNow($user, $notification, [$channel]);
-            DB::table('team_announcement_deliveries')->where('id', $this->deliveryId)->update(['status' => 'sent', 'sent_at' => now(), 'updated_at' => now()]);
+            if ($channel === AnnouncementPush::class) {
+                $accepted = app(AnnouncementPush::class)->send($user, $notification);
+            } else {
+                Notification::sendNow($user, $notification, [$channel]);
+                $accepted = true;
+            }
+            DB::table('team_announcement_deliveries')->where('id', $this->deliveryId)->where('status', 'sending')
+                ->update(['status' => $accepted ? 'sent' : 'skipped', 'sent_at' => $accepted ? now() : null, 'updated_at' => now()]);
         } catch (\Throwable $e) {
             DB::table('team_announcement_deliveries')->where('id', $this->deliveryId)->where('status', 'sending')
                 ->update(['status' => 'uncertain', 'updated_at' => now()]);

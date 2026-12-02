@@ -94,7 +94,7 @@ class HelpContent
                         'Count a location from time to time with Inventory Count to correct drift.',
                     ]],
                 ],
-                'tips' => ['Average cost is a live FIFO average of what\'s on hand, set by receiving — you never type it in.'],
+                'tips' => ['Average cost is the weighted average of recorded on-hand inventory costs. Receiving adds new costs; proportional stock depletion preserves the average. Purchase history is kept separately.'],
                 'related' => ['page.locations', 'page.receiving', 'page.inventory'],
             ],
             'guide.streamer' => [

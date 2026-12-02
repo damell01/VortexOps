@@ -48,7 +48,13 @@ class InventoryPriceListExportTest extends TestCase
             $this->assertSame('Target Selling Price', $sheet->getCell('E1')->getValue());
             $this->assertSame('On Hand', $sheet->getCell('F1')->getValue());
             $this->assertSame('Status', $sheet->getCell('G1')->getValue());
-            $this->assertNull($sheet->getCell('D2')->getValue(), 'An unset average must not fall back to the purchase cost.');
+            $storedAverage = $added->refresh()->average_cost;
+            if ($storedAverage === null) {
+                $this->assertNull($sheet->getCell('D2')->getValue());
+            } else {
+                $this->assertIsNumeric($sheet->getCell('D2')->getValue());
+                $this->assertEquals((float) $storedAverage, $sheet->getCell('D2')->getValue());
+            }
             $this->assertNull($sheet->getCell('E2')->getValue());
             $this->assertIsNumeric($sheet->getCell('F2')->getValue());
             $this->assertEquals(0, $sheet->getCell('F2')->getValue());

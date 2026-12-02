@@ -80,6 +80,16 @@
   .vxf .vxf-status-filters{overflow-x:auto;flex-wrap:nowrap;max-width:100%;padding-bottom:3px}
   .vxf .vxf-status-filters .vxf-tab{flex:0 0 auto}
 }
+
+.vxf-sign-picker__dialog{position:fixed;inset:0;margin:auto;width:min(680px,calc(100vw - 24px));max-height:85dvh;padding:0;border:1px solid var(--vxf-line,#e5e7eb);border-radius:16px;background:var(--vxf-panel,#fff);color:inherit;box-shadow:0 24px 80px #140d3040;overflow:auto}
+.vxf-sign-picker__dialog::backdrop{background:rgb(20 12 40 / .58)}
+.dark .vxf-sign-picker__dialog{background:#20182f;color:#f8fafc}
+.vxf-sign-picker__header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid var(--vxf-line,#e5e7eb);background:inherit}
+.vxf-sign-picker__header h2{font-size:18px;font-weight:750}.vxf-sign-picker__header p{font-size:13px;opacity:.75;margin-top:3px}
+.vxf-sign-picker__list{display:grid;gap:8px;padding:12px 16px;list-style:none}
+.vxf-sign-picker__list li{display:flex;align-items:center;gap:14px;padding:12px;border:1px solid var(--vxf-line,#e5e7eb);border-radius:10px}
+.vxf-sign-picker__info{flex:1;min-width:0;display:grid;gap:4px}.vxf-sign-picker__info strong{font-size:14px;overflow-wrap:break-word;word-break:normal}.vxf-sign-picker__info span{font-size:12px;opacity:.8}.vxf-sign-picker__info .vxf-sign-picker__issue{color:#b45309;font-weight:700}.dark .vxf-sign-picker__info .vxf-sign-picker__issue{color:#fbbf24}
+.vxf-sign-picker__list .vxf-btn{flex-shrink:0;min-height:40px}
 </style>
 <div class="vxf" x-data="{ sec: @js($section), show(v) { this.sec = v; try { const u = new URL(location.href); u.searchParams.set('view', v); history.replaceState(history.state, '', u) } catch (e) {} }, guide: (() => { try { return localStorage.getItem('vxf-guide-home') === 'shown' } catch (e) { return true } })(),
         toggleGuide() { this.guide = ! this.guide; try { localStorage.setItem('vxf-guide-home', this.guide ? 'shown' : 'hidden') } catch (e) {} } }">
@@ -93,8 +103,28 @@
         </div>
         <div class="vxf-actions vxf-head-actions">
             @if ($manager && $this->signoffQueue->isNotEmpty())
-                @php $nextSign = $this->signoffQueue->first(); @endphp
-                <button type="button" class="vxf-btn vxf-btn--sm" wire:click="openSignoff({{ $nextSign->id }})" title="Review pending completed shows"><x-heroicon-o-check-badge /> Sign-offs <span class="vxf-signq__count">{{ $this->signoffQueue->count() }}</span></button>
+                <div class="vxf-sign-picker" x-data>
+                    <button type="button" class="vxf-btn vxf-btn--sm" x-on:click="$refs.signoffPicker.showModal()" aria-haspopup="dialog" title="Choose a completed show to review"><x-heroicon-o-check-badge /> Sign-offs <span class="vxf-signq__count">{{ $this->signoffQueue->count() }}</span></button>
+                    <dialog x-ref="signoffPicker" wire:key="fulfillment-signoff-picker" class="vxf-sign-picker__dialog" aria-labelledby="vxf-sign-picker-heading" x-on:click.self="$refs.signoffPicker.close()">
+                        <header class="vxf-sign-picker__header">
+                            <div><h2 id="vxf-sign-picker-heading">Ready for sign-off</h2><p>Choose the show you want to review.</p></div>
+                            <button type="button" class="vxf-iconbtn" x-on:click="$refs.signoffPicker.close()" aria-label="Close sign-off list" autofocus><x-heroicon-o-x-mark /></button>
+                        </header>
+                        <ul class="vxf-sign-picker__list">
+                            @foreach ($this->signoffQueue as $pending)
+                                <li wire:key="pending-signoff-{{ $pending->id }}">
+                                    <div class="vxf-sign-picker__info">
+                                        <strong>{{ $pending->show?->title ?? 'Show #' . $pending->show_id }}</strong>
+                                        <span>{{ $pending->station?->name ?? 'No station' }} · {{ $pending->completed_packages }} packages · {{ $pending->packers->pluck('name')->join(', ') ?: 'Unassigned' }}</span>
+                                        @if ($pending->finished_at)<span>Finished {{ $pending->finished_at->diffForHumans() }}</span>@endif
+                                        @if ($pending->open_flags_count)<span class="vxf-sign-picker__issue">{{ $pending->open_flags_count }} open {{ \Illuminate\Support\Str::plural('issue', $pending->open_flags_count) }}</span>@endif
+                                    </div>
+                                    <button type="button" class="vxf-btn vxf-btn--sm vxf-btn--primary" x-on:click="$refs.signoffPicker.close(); $wire.openSignoff({{ $pending->id }})">Review</button>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </dialog>
+                </div>
             @endif
             @if ($manager)
                 <button type="button" class="vxf-btn vxf-btn--primary" x-on:click="$dispatch('vxf-assign', {})"><x-heroicon-o-plus /> Assign Show</button>
@@ -476,7 +506,7 @@
                         <span class="vxf-signq__count">{{ $queue->count() }}</span>
                     </div>
                     <ul class="vxf-list">
-                        @foreach ($queue->take(2) as $done)
+                        @foreach ($queue as $done)
                             <li>
                                 <span class="vxf-dot vxf-dot--ok" aria-hidden="true"><x-heroicon-o-check-badge /></span>
                                 <div style="min-width:0;flex:1">
@@ -487,9 +517,7 @@
                             </li>
                         @endforeach
                     </ul>
-                    @if ($queue->count() > 4)
-                        <button type="button" class="vxf-signq__more" x-on:click="all = ! all" x-text="all ? 'Show fewer' : 'Show all {{ $queue->count() }}'"></button>
-                    @endif
+
                 </section>
             @endif
             @php $doneToday = $stats['completed_today']; $goal = $doneToday + $stats['remaining']; $todayPct = $goal ? min(100, round($doneToday / $goal * 100)) : 0; @endphp

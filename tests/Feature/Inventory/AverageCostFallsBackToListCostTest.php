@@ -6,6 +6,8 @@ use App\Models\InventoryItem;
 use App\Models\InventoryLocation;
 use App\Models\InventoryStock;
 use App\Models\Product;
+use App\Services\InventoryCostService;
+use App\Services\InventoryLotService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -54,7 +56,7 @@ class AverageCostFallsBackToListCostTest extends TestCase
         $this->assertSame(0.0, $item->effectiveCost());
     }
 
-    public function test_a_snapshot_values_unreceived_stock_at_the_list_cost(): void
+    public function test_legacy_effective_cost_can_value_unreceived_stock_at_list_cost(): void
     {
         // This was the quiet half: the table showing $0.00 is visible, a
         // snapshot understating the whole warehouse is not.
@@ -71,6 +73,33 @@ class AverageCostFallsBackToListCostTest extends TestCase
             ->sum(fn ($stock) => $stock->quantity * ($stock->item?->effectiveCost() ?? 0));
 
         $this->assertSame(358.0, (float) $value);
+    }
+
+    public function test_current_inventory_valuation_does_not_fall_back_to_purchase_cost(): void
+    {
+        $item = $this->item(['average_cost' => 0]);
+        $location = InventoryLocation::create(['name' => 'Warehouse', 'is_active' => true]);
+        InventoryStock::create([
+            'inventory_item_id' => $item->id,
+            'inventory_location_id' => $location->id,
+            'quantity' => 4,
+        ]);
+
+        $service = app(InventoryCostService::class);
+        $this->assertSame(89.50, $item->effectiveCost());
+        $this->assertSame(0.0, $service->calculateInventoryValue($item));
+        $item->forceFill(['average_cost' => 94.25])->save();
+        $this->assertSame(377.0, $service->calculateInventoryValue($item));
+        $this->assertSame(89.50, (float) $item->fresh()->unit_cost);
+    }
+
+    public function test_explicitly_free_stock_does_not_use_purchase_cost(): void
+    {
+        $item = $this->item(['sale_price' => 140]);
+        app(InventoryLotService::class)->open($item, 4, 0);
+        $item->refresh();
+        $this->assertSame(0.0, $item->effectiveCost());
+        $this->assertSame(140.0, $item->marginPotential());
     }
 
     public function test_the_products_table_and_the_items_table_agree(): void

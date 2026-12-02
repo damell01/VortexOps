@@ -22,7 +22,7 @@ class DashboardShowsKpiWidget extends BaseWidget
         $channel = ChannelContext::currentId() ?? 'all';
 
         [$value, $items, $units, $monthGross, $monthNet, $monthHours, $valueTrend, $salesTrend] = Cache::remember(
-            "widget:dashboard_business_kpi:v2:{$channel}",
+            "widget:dashboard_business_kpi:v3:{$channel}",
             120,
             function () {
                 // Aggregate stock in SQL rather than hydrating every active product
@@ -41,7 +41,7 @@ class DashboardShowsKpiWidget extends BaseWidget
                     )
                     ->selectRaw('COUNT(*) AS product_count')
                     ->selectRaw('COALESCE(SUM(CASE WHEN COALESCE(stock_totals.stock_quantity, 0) > 0 THEN stock_totals.stock_quantity ELSE 0 END), 0) AS units_total')
-                    ->selectRaw('COALESCE(SUM(CASE WHEN COALESCE(stock_totals.stock_quantity, 0) > 0 THEN stock_totals.stock_quantity ELSE 0 END * COALESCE(' . \App\Models\Product::costBasisSql() . ', 0)), 0) AS inventory_value')
+                    ->selectRaw('COALESCE(SUM(CASE WHEN COALESCE(stock_totals.stock_quantity, 0) > 0 THEN stock_totals.stock_quantity ELSE 0 END * COALESCE(products.average_cost, 0)), 0) AS inventory_value')
                     ->first();
                 $items = (int) $inventory->product_count;
                 $units = (float) $inventory->units_total;
@@ -51,9 +51,10 @@ class DashboardShowsKpiWidget extends BaseWidget
                     ->inChannelContext()
                     ->whereBetween('show_date', [now()->startOfMonth(), now()->endOfMonth()]);
 
-                $monthGross = (float) (clone $monthShows)->whereNotNull('gross_revenue')->sum('gross_revenue');
-                $monthNet = (float) (clone $monthShows)->whereNotNull('completed_earnings')->sum('completed_earnings');
-                $monthHours = (float) (clone $monthShows)->whereNotNull('show_duration')->sum('show_duration') / 60;
+                $monthTotals = $monthShows->selectRaw('COALESCE(SUM(gross_revenue), 0) as gross, COALESCE(SUM(completed_earnings), 0) as net, COALESCE(SUM(show_duration), 0) as minutes')->first();
+                $monthGross = (float) $monthTotals->gross;
+                $monthNet = (float) $monthTotals->net;
+                $monthHours = (float) $monthTotals->minutes / 60;
 
                 $valueTrend = InventorySnapshot::query()
                     ->where('snapshot_date', '>=', now()->subDays(7))

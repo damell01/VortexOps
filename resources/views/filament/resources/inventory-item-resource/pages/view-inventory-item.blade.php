@@ -3,7 +3,7 @@
 $tabs=['overview'=>'Overview','movements'=>'Activity','stock'=>'Locations','cost'=>'Price & Cost','receiving'=>'History','lots'=>'Lots','analysis'=>'Analysis','aliases'=>'Aliases'];
 if (\App\Support\InventoryVisibility::isLimited(auth()->user())) $tabs = array_intersect_key($tabs, array_flip(['overview', 'movements', 'stock']));
 $tab = array_key_exists($tab, $tabs) ? $tab : 'overview';
-$totalQty=collect($this->stockByLocation)->sum('qty');$lots=$this->lots;$cost=((float) ($record->average_cost ?? 0));$target=(float)($record->sale_price??0);$margin=($target>0&&$record->average_cost!==null)?$target-$cost:null;$pct=($margin!==null&&$target>0)?($margin/$target)*100:null;
+$totalQty=collect($this->stockByLocation)->sum('qty');$lots=$this->lots;$cost=((float) ($record->average_cost ?? 0));$target=(float)($record->sale_price??0);$margin=$record->marginPotential();$pct=$record->marginPercent();
 @endphp
 <style>
 .vx-item-shell{max-width:1100px;margin:auto;color:#111827}.dark .vx-item-shell{color:#f8fafc}.vx-card{border:1px solid rgb(229 231 235);background:white;border-radius:16px;color:#111827}.dark .vx-card{border-color:#334155;background:#101827;color:#f8fafc}.vx-tab{padding:11px 16px;border-bottom:2px solid transparent;white-space:nowrap;font-size:.875rem}.vx-tab.active{color:#a855f7;border-color:#a855f7}.vx-photo{cursor:zoom-in}.vx-table{width:100%;font-size:.875rem}.vx-table th{padding:.75rem 1rem;text-align:left;font-size:.7rem;text-transform:uppercase;letter-spacing:.04em;color:#6b7280}.vx-table td{padding:.8rem 1rem;border-top:1px solid rgb(229 231 235)}.dark .vx-table td{border-color:#263248}.vx-empty{padding:3rem 1rem;text-align:center;color:#6b7280}.vx-pill{display:inline-flex;align-items:center;border-radius:999px;padding:.18rem .55rem;font-size:.72rem;font-weight:600;background:#1f2937;color:#d1d5db}.vx-stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem}.vx-stat{border:1px solid rgb(229 231 235);border-radius:12px;padding:1rem}.dark .vx-stat{border-color:#334155;background:#101827}.vx-stat-label{font-size:.72rem;color:#6b7280}.dark .vx-stat-label{color:#94a3b8}.vx-stat-value{margin-top:.2rem;font-size:1.2rem;font-weight:700;color:#111827}.dark .vx-stat-value{color:#f8fafc}.dark .vx-item-shell .text-gray-500{color:#94a3b8!important}.dark .vx-item-shell .text-gray-400{color:#cbd5e1!important}.dark .vx-item-shell h1,.dark .vx-item-shell h2,.dark .vx-item-shell h3,.dark .vx-item-shell b,.dark .vx-item-shell td{color:#f8fafc}.dark .vx-item-shell .vx-tab{color:#cbd5e1}.dark .vx-item-shell .vx-tab.active{color:#c084fc}.dark .vx-item-shell .vx-pill{background:#1e293b;color:#e2e8f0}
@@ -107,7 +107,7 @@ body:has(.vx-item-shell) .fi-header .fi-ac{display:none!important}
     <div class="mt-1 text-right text-xs" style="color:#64748b">{{number_format($pct,1)}}% of the sale target</div>
    @else
     <div class="flex items-center justify-between gap-3"><span class="font-semibold">Potential Margin</span><span class="text-sm" style="color:#b45309">needs a cost</span></div>
-    <div class="mt-1 text-xs" style="color:#64748b">Receive stock with a unit cost (or set one) to see the margin against the ${{number_format($target,2)}} target.</div>
+    <div class="mt-1 text-xs" style="color:#64748b">Record an average cost to see the margin against the ${{number_format($target,2)}} target.</div>
    @endif
   </div>
  @endif

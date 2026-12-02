@@ -326,28 +326,76 @@
                 .vx-docs .vx-doc-reader { max-height:none!important; }
                 .vx-docs #vx-manual-contents { max-height:300px!important; }
             }
+            /* Dedicated help workspace: occupy the browser content area, not the dashboard card. */
+            .vx-docs #vx-manual { display:flex; flex-direction:column; min-height:0; }
+            .vx-docs #vx-manual.vx-doc-expanded { position:fixed; inset:0; z-index:900; border:0; border-radius:0; margin:0; width:100%; height:100dvh; background:var(--doc-bg); }
+            body:has(#vx-manual.vx-doc-expanded) { overflow:hidden!important; }
+            .vx-docs .vx-doc-toolbar { flex:0 0 auto; padding:8px 12px; gap:8px; background:#28163f; color:#fff; }
+            .vx-docs .vx-doc-toolbar p { color:#fff!important; }
+            .vx-docs .vx-doc-toolbar p.text-xs { color:#ddd3ef!important; }
+            .vx-docs .vx-doc-brand { background:#ffffff18; color:#fff; width:34px;height:34px; }
+            .vx-docs .vx-doc-toolbar button { background:#ffffff12; border-color:#ffffff30; color:white; min-height:34px; font-size:13px; padding:5px 10px; }
+            .vx-docs .vx-doc-toolbar button:hover:not(:disabled), .vx-docs .vx-doc-toolbar button[aria-current="page"] { background:#ffffff25; color:white; }
+            .vx-docs .vx-doc-tool { display:inline-flex; align-items:center; gap:6px; }
+            .vx-docs .vx-doc-workspace { flex:1; min-height:0; position:relative; overflow:hidden; }
+            .vx-docs #vx-manual-contents { padding:0 8px 10px; }
+            .vx-docs .vx-doc-nav-tabs { position:sticky; top:0; z-index:2; display:flex; gap:4px; background:var(--doc-panel); padding:9px 0; border-bottom:1px solid var(--doc-border); }
+            .vx-docs .vx-doc-nav-tabs button { flex:1; padding:8px 6px; border-radius:6px; font-weight:650; font-size:13px; }
+            .vx-docs .vx-doc-nav-tabs button[aria-pressed="true"] { background:var(--doc-selected); color:var(--doc-accent); }
+            .vx-docs .vx-doc-search { padding:8px 0; margin-bottom:5px; }
+            .vx-docs #vx-manual-contents summary { padding:6px 7px; font-size:14px; }
+            .vx-docs #vx-manual-contents button[data-search] { padding-block:5px; font-size:14px; line-height:1.4; }
+            .vx-docs #vx-manual-contents button[data-search]::before { top:8px; }
+            .vx-docs .vx-doc-reopen { align-self:stretch; flex:0 0 26px; background:var(--doc-panel); color:var(--doc-accent); border-right:1px solid var(--doc-border); display:grid; place-items:center; }
+            .vx-docs .vx-doc-reader { padding:0 22px 24px; min-height:0!important; }
+            .vx-docs .vx-doc-reader .vx-doc-article { max-width:none; margin:0; font-size:15px; }
+            .vx-docs .vx-doc-article > * + * { margin-top:14px!important; }
+            .vx-docs .vx-doc-article-heading { position:sticky; top:0; z-index:3; background:var(--doc-bg); padding:12px 0 8px; border-bottom:1px solid var(--doc-border); }
+            .vx-docs .vx-doc-reader article h2 { font-size:clamp(22px,2vw,29px); border:0; padding:4px 0 0; }
+            .vx-docs .vx-doc-reader article h3 { margin-top:12px; font-size:17px; }
+            .vx-docs .vx-doc-reader section[id] { scroll-margin-top:95px; }
+            .vx-docs .vx-doc-jumps { padding:8px 12px; border-radius:6px; }
+            .vx-docs .vx-doc-reader figure { width:100%; max-width:none; }
+            .vx-docs .vx-doc-reader figure img { width:100%; height:auto; }
+            .vx-docs .vx-doc-home { padding-top:20px; }
+            @@media(min-width:768px) {
+                .vx-docs #vx-manual-contents { width:clamp(235px,23vw,310px); max-width:45%; resize:horizontal; }
+                .vx-docs #vx-manual.vx-doc-expanded :is(#vx-manual-contents,.vx-doc-reader) { height:100%!important; max-height:none!important; }
+                .vx-docs #vx-manual:not(.vx-doc-expanded) .vx-doc-workspace { min-height:500px; }
+            }
+            @@media(max-width:767px) {
+                .vx-docs .vx-doc-toolbar { padding:6px 8px; }
+                .vx-docs .vx-doc-toolbar button { min-height:36px; }
+                .vx-docs .vx-doc-expanded .vx-doc-workspace { display:flex; flex-direction:column; }
+                .vx-docs .vx-doc-expanded #vx-manual-contents { flex:0 0 auto; max-height:34dvh!important; }
+                .vx-docs .vx-doc-expanded .vx-doc-reader { flex:1; overflow-y:auto; }
+                .vx-docs .vx-doc-reader { padding-inline:14px; }
+                .vx-docs .vx-doc-reopen { flex:0 0 28px; }
+            }
             @@media print {
                 body * { visibility: hidden !important; }
                 #vx-manual article[data-print-active="yes"], #vx-manual article[data-print-active="yes"] * { visibility: visible !important; }
                 #vx-manual article[data-print-active="yes"] { position: absolute; inset: 0 auto auto 0; width: 100%; max-width: none; color: #111; background: white; }
-                #vx-manual [x-ref="reader"], #vx-manual { overflow: visible !important; max-height: none !important; }
+                #vx-manual [x-ref="reader"], #vx-manual { position:static!important; overflow: visible !important; height:auto!important; max-height: none !important; }
                 #vx-manual figure { break-inside: avoid; }
             }
         </style>
-        <section wire:ignore id="vx-manual" aria-label="VortexOps manual" @popstate.window="const key = new URL(window.location.href).searchParams.get('article'); active = order.includes(key) ? key : null; $refs.reader.scrollTop = 0" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, screenshot: null, zoomed: false, openScreenshot(url, caption, notes = []) { this.screenshot = {url, caption, notes}; this.zoomed = false; this.$nextTick(() => this.$refs.screenshotDialog.showModal()); }, closeScreenshot() { this.$refs.screenshotDialog.close(); }, jump(id) { const section = document.getElementById(id); if (!section || !$refs.reader.contains(section)) return; section.scrollIntoView({block: 'start'}); section.focus({preventScroll: true}); }, printArticle() { window.print(); }, choose(key) { if ((key !== null && !this.order.includes(key)) || this.active === key) return; this.active = key; const url = new URL(window.location.href); if (key === null) url.searchParams.delete('article'); else url.searchParams.set('article', key); history.pushState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+        <section wire:ignore id="vx-manual" aria-label="VortexOps manual" @popstate.window="const key = new URL(window.location.href).searchParams.get('article'); active = order.includes(key) ? key : null; $refs.reader.scrollTop = 0" x-data="{ active: @js($selected), order: @js($ordered), sidebar: true, expanded: true, navTab: 'contents', screenshot: null, zoomed: false, openScreenshot(url, caption, notes = []) { this.screenshot = {url, caption, notes}; this.zoomed = false; this.$nextTick(() => this.$refs.screenshotDialog.showModal()); }, closeScreenshot() { this.$refs.screenshotDialog.close(); }, jump(id) { const section = document.getElementById(id); if (!section || !$refs.reader.contains(section)) return; section.scrollIntoView({block: 'start'}); section.focus({preventScroll: true}); }, printArticle() { window.print(); }, choose(key) { if ((key !== null && !this.order.includes(key)) || this.active === key) return; this.active = key; const url = new URL(window.location.href); if (key === null) url.searchParams.delete('article'); else url.searchParams.set('article', key); history.pushState(history.state, '', url); this.$nextTick(() => { this.$refs.reader.scrollTop = 0; this.$refs.reader.focus(); }); } }"  :class="{ 'vx-doc-expanded': expanded }" @keydown.escape.window="if (expanded && !screenshot) expanded = false" class="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
             <div class="vx-doc-toolbar flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-3"><span class="vx-doc-brand"><x-heroicon-o-book-open class="h-6 w-6"/></span><div><p class="text-sm font-bold">VortexOps Help Center</p><p class="text-xs text-gray-500 dark:text-gray-400">{{ $isAdmin ? 'Administrator guides & workflows' : 'Streamer guides & workflows' }}</p></div><button type="button" @click="sidebar = !sidebar" :aria-expanded="sidebar.toString()" aria-controls="vx-manual-contents" class="rounded-lg border px-3 py-2 text-sm font-semibold">Contents</button></div>
+                <div class="flex items-center gap-3"><span class="vx-doc-brand"><x-heroicon-o-book-open class="h-6 w-6"/></span><div><p class="text-sm font-bold">VortexOps Help Center</p><p class="text-xs text-gray-500 dark:text-gray-400">{{ $isAdmin ? 'Administrator guides & workflows' : 'Streamer guides & workflows' }}</p></div><button type="button" @click="sidebar = !sidebar" :aria-expanded="sidebar.toString()" aria-controls="vx-manual-contents" class="vx-doc-tool" :title="sidebar ? 'Hide contents' : 'Show contents'"><x-heroicon-o-bars-3 class="h-5 w-5"/><span x-text="sidebar ? 'Hide contents' : 'Contents'"></span></button></div>
                 <div class="flex flex-wrap gap-2">
                     <button type="button" @click="choose(null); query = ''" :aria-current="active === null ? 'page' : null">Help home</button>
                     <button type="button" :disabled="active === null" @click="printArticle()" class="rounded-lg border px-3 py-2 text-sm">Print article</button>
-                    <button type="button" @click="sidebar = true; $nextTick(() => document.getElementById('vx-help-search').focus())" class="rounded-lg border px-3 py-2 text-sm">Search</button>
+                    <button type="button" @click="sidebar = true; navTab = 'search'; $nextTick(() => document.getElementById('vx-help-search').focus())" class="vx-doc-tool"><x-heroicon-o-magnifying-glass class="h-4 w-4"/>Search</button>
                     <button type="button" @click="choose(order[order.indexOf(active)-1])" :disabled="order.indexOf(active) <= 0" class="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Previous</button>
                     <button type="button" @click="choose(order[order.indexOf(active)+1])" :disabled="order.indexOf(active) >= order.length-1" class="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">Next</button>
+                    <button type="button" @click="expanded = !expanded" :aria-pressed="expanded.toString()" class="vx-doc-tool"><x-heroicon-o-arrows-pointing-out class="h-4 w-4"/><span x-text="expanded ? 'Exit full screen' : 'Full screen'"></span></button>
                 </div>
             </div>
-            <div class="flex flex-col md:flex-row">
+            <div class="vx-doc-workspace flex flex-col md:flex-row">
                 <nav x-ref="contents" id="vx-manual-contents" x-show="sidebar" aria-label="Manual contents" class="max-h-72 overflow-y-auto border-b border-gray-200 p-3 dark:border-gray-700 md:max-h-none md:w-72 md:shrink-0 md:border-b-0 md:border-r" style="max-height:75vh">
-                    <div class="vx-doc-search">
+                    <div class="vx-doc-nav-tabs" role="group" aria-label="Help navigation"><button type="button" @click="navTab = 'contents'; query = ''" :aria-pressed="(navTab === 'contents').toString()">Contents</button><button type="button" @click="navTab = 'search'; $nextTick(() => document.getElementById('vx-help-search').focus())" :aria-pressed="(navTab === 'search').toString()">Search</button></div>
+                    <div class="vx-doc-search" x-show="navTab === 'search' || query.trim()">
                         <label for="vx-help-search" class="sr-only">Search help guides</label>
                         <input id="vx-help-search" type="search" x-model="query" placeholder="Search a task or question…" />
                     </div>
@@ -362,6 +410,7 @@
                         </details>
                     @endforeach
                 </nav>
+                <button type="button" x-show="!sidebar" @click="sidebar = true" class="vx-doc-reopen" aria-label="Show table of contents" title="Show table of contents"><x-heroicon-o-chevron-double-right class="h-4 w-4"/></button>
                 <div x-ref="reader" tabindex="-1" class="vx-doc-reader min-w-0 flex-1 overflow-y-auto" style="min-height:28rem;max-height:75vh">
                     <div class="vx-doc-home" x-show="active === null" x-cloak>
                         <div class="vx-doc-welcome">
@@ -413,9 +462,9 @@
                                 foreach ($article['sections'] ?? [] as $index => $part) $jumps[$anchor.'-section-'.$index] = $part['heading'];
                                 if ($screens) $jumps[$anchor.'-screens'] = 'Screen reference';
                             @endphp
-                            <article :data-print-active="active === @js($key) ? 'yes' : 'no'" x-show="active === @js($key)" x-cloak class="mx-auto max-w-4xl space-y-5">
-                                <p class="vx-doc-breadcrumb">Documentation / {{ $group }}</p>
-                                <h2 class="text-2xl font-bold sm:text-3xl"><span class="sr-only">{{ $article['title'] }}</span><span aria-hidden="true"><template x-for="(part, index) in fragments(@js($article['title']))" :key="index"><span x-text="part.text" :class="part.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></span></h2>
+                            <article :data-print-active="active === @js($key) ? 'yes' : 'no'" x-show="active === @js($key)" x-cloak class="mx-auto max-w-4xl space-y-5 vx-doc-article">
+                                <header class="vx-doc-article-heading"><p class="vx-doc-breadcrumb">Documentation / {{ $group }}</p>
+                                <h2 class="text-2xl font-bold sm:text-3xl"><span class="sr-only">{{ $article['title'] }}</span><span aria-hidden="true"><template x-for="(part, index) in fragments(@js($article['title']))" :key="index"><span x-text="part.text" :class="part.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></span></h2></header>
                                 <p class="text-base leading-relaxed"><template x-for="(part, index) in fragments(@js($article['intro'] ?? ''))" :key="index"><span x-text="part.text" :class="part.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></p>
                                 @if(isset($workspaceLinks[$key]))
                                     <a href="{{ $workspaceLinks[$key] }}" @if($workspaceShot && empty($manualImages[$key])) data-handbook-capture="{{ $workspaceShot }}" @endif class="inline-block rounded-lg border border-primary-500 px-4 py-2 text-sm font-semibold text-primary-600 dark:text-primary-300">Open workspace</a>

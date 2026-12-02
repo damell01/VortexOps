@@ -368,19 +368,22 @@ class DashboardImproved extends Dashboard
             $start = now()->subDays(29)->startOfDay();
             $shows = Show::query()->inChannelContext()
                 ->whereBetween('show_date', [$start->toDateString(), now()->endOfDay()->toDateTimeString()])
-                ->whereNotIn('status', ['cancelled'])->get();
+                ->whereNotIn('status', ['cancelled'])
+                ->selectRaw('COUNT(*) as show_count, COALESCE(SUM(gross_revenue), 0) as gross, COALESCE(SUM(whatnot_net), 0) as net')
+                ->first();
 
-            $inventoryValue = InventoryStock::query()
-                ->with('item:id,average_cost,unit_cost')
-                ->get()
-                ->sum(fn ($stock) => (float) $stock->quantity * (float) ($stock->item?->average_cost ?: $stock->item?->unit_cost ?: 0));
+            $inventory = InventoryStock::query()
+                ->join('products', 'products.id', '=', 'inventory_stock.inventory_item_id')
+                ->whereNull('products.deleted_at')
+                ->selectRaw('COALESCE(SUM(inventory_stock.quantity * COALESCE(products.average_cost, 0)), 0) as inventory_value, COALESCE(SUM(inventory_stock.quantity), 0) as units')
+                ->first();
 
             return [
-                'shows' => $shows->count(),
-                'gross' => (float) $shows->sum('gross_revenue'),
-                'net' => (float) $shows->sum('whatnot_net'),
-                'inventory_value' => $inventoryValue,
-                'units' => (float) InventoryStock::query()->sum('quantity'),
+                'shows' => (int) $shows->show_count,
+                'gross' => (float) $shows->gross,
+                'net' => (float) $shows->net,
+                'inventory_value' => (float) $inventory->inventory_value,
+                'units' => (float) $inventory->units,
                 'unassigned' => Show::query()->inChannelContext()->whereDate('show_date', '>=', today())->whereDoesntHave('streamers')->whereNotIn('status', ['cancelled','closed'])->count(),
                 'upcoming' => Show::query()->inChannelContext()->whereDate('show_date', '>=', today())->whereNotIn('status', ['cancelled','closed'])->orderBy('show_date')->limit(5)->get(['id','title','show_date','start_time']),
             ];

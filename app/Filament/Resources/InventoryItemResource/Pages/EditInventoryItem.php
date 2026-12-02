@@ -14,7 +14,7 @@ class EditInventoryItem extends EditRecord
     protected function afterAverageCostAdjustment(): void
     {
         // Refresh only the calculated field; preserve unsaved product edits.
-        $this->data['average_cost'] = $this->record->costBasis();
+        $this->data['average_cost'] = $this->record->average_cost;
     }
 
     protected static string $resource = InventoryItemResource::class;

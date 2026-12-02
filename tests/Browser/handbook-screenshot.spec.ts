@@ -101,6 +101,41 @@ test.describe('Current operational handbook screenshots', () => {
         await page.screenshot({ path: 'tests/Browser/output/manual-mobile.png', fullPage: true });
     });
 
+    const catalogue = [
+        ['ops-dashboard', '/admin'],
+        ['ops-inventory-list', '/admin/inventory-items'],
+        ['ops-inventory-locations', '/admin/inventory-locations'],
+        ['ops-inventory-movements', '/admin/inventory-movements'],
+        ['ops-inventory-stock', '/admin/inventory-stock'],
+        ['ops-receiving-list', '/admin/pallets'],
+        ['ops-receiving-create', '/admin/pallets/create'],
+        ['ops-receiving-sessions', '/admin/receiving-sessions'],
+        ['ops-receiving-analytics', '/admin/receiving-analytics'],
+        ['ops-inventory-scanner', '/admin/inventory-scanner'],
+        ['ops-vendors', '/admin/vendors'],
+        ['ops-product-health', '/admin/product-health-dashboard'],
+        ['ops-reports', '/admin/reports'],
+        ['ops-whatnot-channels', '/admin/whatnot-channels'],
+        ['ops-ingestion-logs', '/admin/show-ingestion-logs'],
+        ['ops-streamers', '/admin/streamers'],
+        ['ops-users', '/admin/users'],
+        ['ops-activity-log', '/admin/activity-log'],
+        ['ops-settings', '/admin/settings'],
+    ] as const;
+
+    for (const [name, route] of catalogue) {
+        test('refresh ' + name, async ({ page }) => {
+            await login(page);
+            const response = await page.goto(route, { waitUntil: 'domcontentloaded' });
+            expect(response?.ok(), 'Successful navigation to ' + route).toBeTruthy();
+            await expect(page).toHaveURL(url => url.pathname === route);
+            await expect(page.locator('.fi-main')).toBeVisible();
+            await expect(page.locator('input[type="password"]')).toHaveCount(0);
+            await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+            await shot(page, name);
+        });
+    }
+
     test('shows and admin review', async ({ page }) => {
         const data = fixtures();
         await login(page);

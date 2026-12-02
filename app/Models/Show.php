@@ -635,6 +635,23 @@ class Show extends Model
         });
     }
 
+    /** An owner-requested read-only analytics check may probe a stale scheduled show.
+     * Never infer completion or change the show status from this permission.
+     */
+    public function canRetryAnalyticsManually(): bool
+    {
+        if ($this->status === 'cancelled' || ! $this->show_date) return false;
+        $meta = is_array($this->raw_import_payload) ? $this->raw_import_payload : [];
+        if (($meta['_whatnot_api_state'] ?? null) === 'live') return false;
+        $local = \App\Support\BusinessTime::local();
+        if (($meta['_whatnot_api_state'] ?? null) === 'ended' || ($meta['_seller_hub_state'] ?? null) === 'past') return true;
+
+        if ($this->start_time !== null) return $this->scheduleStateAt($local) === 'done';
+        if ($this->show_date->toDateString() < $local->toDateString()) return true;
+        return $this->show_date->toDateString() === $local->toDateString()
+            && $this->end_time !== null && $this->end_time->format('H:i:s') <= $local->format('H:i:s');
+    }
+
     /** Unknown fields in a historical export, preserving confirmed zero/loss figures. */
     public function scopeMissingHistoricalAnalytics(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
     {

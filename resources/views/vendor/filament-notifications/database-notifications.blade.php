@@ -11,7 +11,7 @@
     $pollingInterval = $this->getPollingInterval();
 @endphp
 
-<div class="fi-no-database">
+<div class="fi-no-database" data-vx-unread-count="{{ (int) $unreadNotificationsCount }}">
     <x-filament::modal
         :alignment="$hasNotifications ? null : Alignment::Center"
         close-button

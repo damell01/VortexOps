@@ -177,7 +177,7 @@ class InventoryAge extends Page
             ->where('products.is_active', true)
             ->where('inventory_stock.quantity', '>', 0)
             ->selectRaw('inventory_stock.quantity as qty')
-            ->selectRaw('COALESCE(' . \App\Models\Product::costBasisSql() . ', 0) as unit_cost')
+            ->selectRaw('COALESCE(products.average_cost, 0) as unit_cost')
             // Identity, so a bucket can say which products are in it. A total
             // with no way to see what is behind it tells you there is a problem
             // without telling you what to do about it.

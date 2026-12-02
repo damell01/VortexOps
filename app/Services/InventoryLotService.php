@@ -69,6 +69,9 @@ class InventoryLotService
 
     public function projectReceiptCost(Product $item, float $qty, float $unitCost): float
     {
+        if (! is_finite($qty) || $qty <= 0 || ! is_finite($unitCost) || $unitCost < 0) {
+            throw new \InvalidArgumentException('Projected receipts require positive quantity and nonnegative cost.');
+        }
         $onHand = $this->onHand($item);
         $value = $qty * $unitCost;
 

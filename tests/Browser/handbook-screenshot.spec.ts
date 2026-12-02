@@ -121,7 +121,7 @@ test.describe('Current operational handbook screenshots', () => {
         ['ops-ingestion-logs', '/admin/show-ingestion-logs'],
         ['ops-streamers', '/admin/streamers'],
         ['ops-users', '/admin/users'],
-        ['ops-activity-log', '/admin/activity-log'],
+        ['ops-activity-log', '/admin/activity-logs'],
         ['ops-settings', '/admin/settings'],
     ] as const;
 
@@ -137,6 +137,41 @@ test.describe('Current operational handbook screenshots', () => {
             await shot(page, name);
         });
     }
+
+    test('manual screenshot viewer and numbered instructions', async ({ page }) => {
+        await login(page);
+        await visit(page, '/admin/help-guides?article=page.receiving');
+        const manual = page.locator('#vx-manual');
+        const article = manual.locator('article[data-print-active="yes"]');
+        const annotated = article.locator('figure').filter({ has: page.locator('.vx-doc-marker') }).first();
+        await expect(annotated).toBeVisible();
+        await expect(annotated.locator('.vx-doc-legend li').first()).toBeVisible();
+        await annotated.locator('a').first().click();
+        const dialog = manual.locator('dialog[open]');
+        await expect(dialog).toBeVisible();
+        await expect(dialog.locator('img')).toBeVisible();
+        await dialog.getByRole('button', { name: 'Actual size', exact: true }).click();
+        await expect(dialog.getByRole('button', { name: 'Fit image', exact: true })).toBeVisible();
+        await shot(page, 'ops-manual-screenshot-viewer');
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+    });
+
+    test('capture current inventory and receiving creation forms', async ({ page }) => {
+        await login(page);
+        for (const [name, route] of [
+            ['ops-inventory-create', '/admin/inventory-items/create'],
+            ['ops-location-create', '/admin/inventory-locations/create'],
+            ['ops-vendor-create', '/admin/vendors/create'],
+            ['ops-receiving-session-create', '/admin/receiving-sessions/create'],
+        ]) {
+            const response = await page.goto(route, { waitUntil: 'domcontentloaded' });
+            expect(response?.ok(), route).toBeTruthy();
+            await expect(page).toHaveURL(url => url.pathname === route);
+            await expect(page.locator('.fi-main form').first()).toBeVisible();
+            await shot(page, name);
+        }
+    });
 
     test('streamer documentation and workflow references', async ({ page }) => {
         const data = fixtures();
@@ -156,7 +191,7 @@ test.describe('Current operational handbook screenshots', () => {
         await shot(page, 'ops-streamer-manual');
 
         await visit(page, '/admin/end-of-stream?showId=' + data.streamer_show_id);
-        await expect(page).toHaveURL(/\\/admin\\/end-of-stream/);
+        await expect(page).toHaveURL(url => url.pathname === '/admin/end-of-stream');
         await expect(page.locator('.fi-main')).toBeVisible();
         await expect(page.getByText(/Show Report:/).first()).toBeVisible();
         await shot(page, 'ops-streamer-report');

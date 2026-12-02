@@ -290,19 +290,39 @@ class HelpContent
             ],
             'page.pay-run' => [
                 'title' => 'A pay run',
-                'intro' => 'Review → Finalized → Sent to ADP → Paid.',
+                'intro' => 'Review → Finalized → Sent to ADP → Paid. Follow the current status and complete each step in order.',
                 'steps' => [
-                    'Check Readiness: blockers must be zero before you can finalize.',
-                    'Open a person to see the lines behind their total.',
-                    'Finalize to lock the amounts, export for ADP, then mark it paid.',
+                    'Confirm the business, pay period and pay run type.',
+                    'Check Readiness: blockers must be zero before finalizing.',
+                    'Open each person to review the pay lines and supporting show information.',
+                    'Select Finalize to lock the amounts.',
+                    'Export ADP CSV, submit the file in ADP and select Mark submitted.',
+                    'Select Mark paid only after ADP confirms that payments went out.',
                 ],
-                'tips' => ['The Business account transfer card says what to move to the business\'s separate account.'],
-                'related' => ['payrun.transfer', 'guide.payroll'],
+                'sections' => [
+                    ['heading' => 'Review the draft', 'items' => [
+                        'Review the included shows and people. Use Previous shows and Next shows to inspect additional shows when the list is paginated.',
+                        'Resolve missing reports, approval issues and other readiness blockers at their source.',
+                        'Compare individual pay lines and totals with the supporting records. Use Add Payment or Add Payment for the selected person only for an authorized additional payment.',
+                        'Verify corrections and adjustments before finalizing. Do not change unrelated rates or source records just to force an expected total.',
+                    ]],
+                    ['heading' => 'Finalize and submit to ADP', 'items' => [
+                        'Once the draft is accurate and ready, choose Finalize. Finalization locks the amounts.',
+                        'Choose Export ADP CSV and review the export before submitting it in ADP.',
+                        'After the external submission is complete, select Mark submitted in VortexOps. Exporting alone does not confirm submission.',
+                    ]],
+                    ['heading' => 'Confirm payment', 'items' => [
+                        'Wait for ADP confirmation that payments went out before selecting Mark paid.',
+                        'Review the Business account transfer card for the amount to move to the separate business account.',
+                        'Review the displayed status, finalized by, finalized at and notes for the run when checking its history.',
+                    ]],
+                ],
+                'related' => ['payrun.transfer', 'guide.payroll', 'page.time'],
             ],
             'page.new-pay-run' => [
                 'title' => 'New pay run',
                 'intro' => 'Pick the type and the dates; the run gathers every ready pay line in them.',
-                'steps' => ['Choose a pay run type (or what it pays).', 'Confirm the dates and business.', 'Create, then review it.'],
+                'steps' => ['Choose a pay run type (or what it pays).', 'Confirm the dates and business. Check existing runs to avoid overlapping coverage.', 'Create, then open the draft to inspect readiness, included shows, people and pay lines.'],
                 'related' => ['pay.run_types'],
             ],
             'page.rates' => [

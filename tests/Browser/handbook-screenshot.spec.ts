@@ -5,6 +5,8 @@ const ROOT = 'public/guide/manual';
 const FIXTURES = 'storage/handbook-screenshot-fixtures.json';
 const EMAIL = 'dev@vortexbreaks.com';
 const PASSWORD = 'devpassword';
+const OWNER_EMAIL = 'owner@example.test';
+const OWNER_PASSWORD = 'handbook-fixture-password';
 
 type Fixtures = {
     show_id: number;
@@ -23,7 +25,8 @@ async function visit(page: Page, url: string) {
     let lastError: unknown;
     for (let attempt = 0; attempt < 3; attempt++) {
         try {
-            await page.goto(url, { waitUntil: 'domcontentloaded' });
+            const response = await page.goto(url, { waitUntil: 'domcontentloaded' });
+            if (!response?.ok()) throw new Error(`${url} returned HTTP ${response?.status()}`);
             await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
             await page.waitForTimeout(700);
             return;
@@ -40,26 +43,34 @@ async function login(page: Page, email = EMAIL, password = PASSWORD) {
     await page.fill('input[type="email"]', email);
     await page.fill('input[type="password"]', password);
     await page.click('button[type="submit"]');
-    await page.waitForURL(url => url.pathname.startsWith('/admin') && !url.pathname.startsWith('/admin/login'));
+    await page.waitForURL(url => url.pathname.startsWith('/admin') && !url.pathname.startsWith('/admin/login'), { waitUntil: 'domcontentloaded' });
     await expect(page.locator('input[type="password"]')).toHaveCount(0);
     await page.waitForTimeout(900);
 }
 
 async function ready(page: Page) {
     await expect(page.locator('body')).toBeVisible({ timeout: 10000 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.locator('.fi-main [wire\\:loading]:visible').first().waitFor({ state: 'hidden', timeout: 8000 }).catch(() => {});
     await page.waitForTimeout(800);
 }
 
-async function shot(page: Page, name: string) {
+async function shot(page: Page, name: string, fullPage = false) {
     fs.mkdirSync(ROOT, { recursive: true });
     await ready(page);
-    await page.screenshot({ path: `${ROOT}/${name}.png`, fullPage: true });
+    await page.screenshot({
+        path: `${ROOT}/${name}.png`,
+        fullPage,
+        animations: 'disabled',
+        caret: 'hide',
+    });
 }
 
-test.use({ serviceWorkers: 'block' });
+test.use({ serviceWorkers: 'block', video: 'off' });
 
 for (const role of ['Admin', 'Streamer']) {
     test(`${role} workspace links resolve`, async ({ page }) => {
+        test.setTimeout(180_000);
         const data = fixtures();
         const isAdmin = role === 'Admin';
         if (!isAdmin) expect(data.streamer_email).toBeTruthy();
@@ -68,6 +79,16 @@ for (const role of ['Admin', 'Streamer']) {
 
         const manual = page.getByRole('region', { name: 'VortexOps manual' });
         await expect(manual).toBeVisible();
+        const images = await manual.locator('figure img').evaluateAll(elements =>
+            [...new Set(elements.map(element => (element as HTMLImageElement).src))],
+        );
+        expect(images.length).toBeGreaterThan(0);
+        for (const url of images) {
+            const response = await page.request.head(url);
+            expect.soft(response.status(), url).toBe(200);
+            expect.soft(response.headers()['content-type'], url).toContain('image/png');
+            await response.dispose();
+        }
         const links = await manual.getByRole('link', { name: 'Open workspace', includeHidden: true })
             .evaluateAll(elements => [...new Set(elements.map(element => (element as HTMLAnchorElement).href))]);
         expect(links.length).toBeGreaterThan(0);
@@ -76,6 +97,35 @@ for (const role of ['Admin', 'Streamer']) {
             expect.soft(response.status(), href).toBe(200);
             expect.soft(new URL(response.url()).pathname, href).not.toMatch(/\/login|two-factor/);
             await response.dispose();
+        }
+    });
+
+    test(`capture ${role} workspaces without screen references`, async ({ page }) => {
+        test.setTimeout(300_000);
+        const data = fixtures();
+        const isAdmin = role === 'Admin';
+        if (!isAdmin) expect(data.streamer_email).toBeTruthy();
+        await login(page, isAdmin ? OWNER_EMAIL : data.streamer_email!, isAdmin ? OWNER_PASSWORD : 'demopassword');
+        await visit(page, '/admin/help-guides');
+        const links = await page.locator('#vx-manual [data-handbook-capture]').evaluateAll(elements =>
+            elements.map(element => ({
+                url: (element as HTMLAnchorElement).href,
+                name: (element as HTMLElement).dataset.handbookCapture!,
+            })),
+        );
+        for (const { url, name } of links) {
+            const response = await page.goto(url, { waitUntil: 'domcontentloaded' });
+            if (response?.ok() && new URL(page.url()).pathname === new URL(url).pathname) {
+                await expect(page.locator('.fi-main')).toBeVisible();
+                await shot(page, name);
+            } else {
+                expect.soft(response?.status(), `Capture ${name} at ${url}`).toBe(200);
+                expect.soft(page.url(), `Capture ${name} at ${url}`).toBe(url);
+            }
+        }
+        await visit(page, '/admin/help-guides');
+        for (const { name } of links) {
+            await expect(page.locator(`#vx-manual figure img[src$="/${name}.png"]`)).toHaveCount(1);
         }
     });
 }
@@ -122,6 +172,7 @@ test.describe('Current operational handbook screenshots', () => {
         await manual.getByRole('button', { name: 'Contents', exact: true }).click();
         await expect(contents).toBeVisible();
         await expect(manual).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
         await page.screenshot({ path: 'tests/Browser/output/manual-mobile.png', fullPage: true });
     });
 
@@ -130,7 +181,7 @@ test.describe('Current operational handbook screenshots', () => {
         ['ops-inventory-list', '/admin/inventory-items'],
         ['ops-inventory-locations', '/admin/inventory-locations'],
         ['ops-inventory-movements', '/admin/inventory-movements'],
-        ['ops-inventory-stock', '/admin/inventory-stock'],
+        ['ops-inventory-stock', '/admin/inventory-stocks'],
         ['ops-receiving-list', '/admin/pallets'],
         ['ops-receiving-create', '/admin/pallets/create'],
         ['ops-receiving-sessions', '/admin/receiving-sessions'],
@@ -144,27 +195,23 @@ test.describe('Current operational handbook screenshots', () => {
         ['ops-streamers', '/admin/streamers'],
         ['ops-users', '/admin/users'],
         ['ops-activity-log', '/admin/activity-logs'],
-        ['ops-settings', '/admin/settings'],
+        ['ops-settings', '/admin/app-settings'],
+        ['ops-feature-flags', '/admin/feature-flags'],
     ] as const;
 
-    for (const [name, route] of catalogue) {
-        test('refresh ' + name, async ({ page }) => {
-            // The seeded admin role explicitly includes the Pallets workflow.
-            // Production authorization remains unchanged; this exercises the real role.
-            if (route === '/admin/pallets' || route === '/admin/pallets/create') {
-                await login(page, 'admin@vortexbreaks.com', 'password');
-            } else {
-                await login(page);
-            }
+    test('refresh operational workspace screenshots', async ({ page }) => {
+        test.setTimeout(300_000);
+        await login(page, OWNER_EMAIL, OWNER_PASSWORD);
+        for (const [name, route] of catalogue) {
             const response = await page.goto(route, { waitUntil: 'domcontentloaded' });
-            expect(response?.ok(), 'Successful navigation to ' + route).toBeTruthy();
-            await expect(page).toHaveURL(url => url.pathname === route);
+            const landedOnWorkspace = new URL(page.url()).pathname === route;
+            expect.soft(response?.status(), route).toBe(200);
+            expect.soft(landedOnWorkspace, route).toBeTruthy();
+            if (!response?.ok() || !landedOnWorkspace) continue;
             await expect(page.locator('.fi-main')).toBeVisible();
-            await expect(page.locator('input[type="password"]')).toHaveCount(0);
-            await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
             await shot(page, name);
-        });
-    }
+        }
+    });
 
     test('manual screenshot viewer and numbered instructions', async ({ page }) => {
         await login(page);
@@ -186,7 +233,7 @@ test.describe('Current operational handbook screenshots', () => {
     });
 
     test('capture current inventory and receiving creation forms', async ({ page }) => {
-        await login(page);
+        await login(page, OWNER_EMAIL, OWNER_PASSWORD);
         for (const [name, route] of [
             ['ops-inventory-create', '/admin/inventory-items/create'],
             ['ops-location-create', '/admin/inventory-locations/create'],
@@ -201,27 +248,21 @@ test.describe('Current operational handbook screenshots', () => {
         }
     });
 
-    test('inventory action menu and stock forms', async ({ page }) => {
-        await login(page);
+    test('inventory card actions and stock forms', async ({ page }) => {
+        await login(page, OWNER_EMAIL, OWNER_PASSWORD);
         await visit(page, '/admin/inventory-items');
-        // Cards are the default view; the action overflow is on the desktop table.
-        await page.getByRole('button', { name: 'Table', exact: true }).click();
-        const row = page.locator('tr.fi-ta-row:visible').first();
-        await expect(row).toBeVisible();
-        const menu = row.locator('.fi-dropdown-trigger').last();
-        await menu.click();
-        const add = page.getByRole('button', { name: 'Add Stock', exact: true }).filter({ visible: true }).first();
+        const card = page.locator('.vx-product-card').first();
+        const add = card.getByRole('button', { name: 'Add stock', exact: true });
         await expect(add).toBeVisible();
-        await shot(page, 'ops-inventory-action-menu');
+        await card.screenshot({ path: `${ROOT}/ops-inventory-card-actions.png`, animations: 'disabled' });
         await add.click();
         const dialog = page.getByRole('dialog').filter({ visible: true }).last();
         await expect(dialog).toBeVisible();
-        await expect(dialog.getByText('Quantity to Add', { exact: true })).toBeVisible();
-        await shot(page, 'ops-inventory-add-stock');
+        await expect(dialog.getByText(/Quantity to add/i).first()).toBeVisible();
+        await dialog.screenshot({ path: `${ROOT}/ops-inventory-add-stock.png`, animations: 'disabled' });
         await page.keyboard.press('Escape');
         await expect(dialog).toBeHidden();
-        await menu.click();
-        await page.getByRole('link', { name: 'Move or correct stock', exact: true }).filter({ visible: true }).first().click();
+        await card.getByRole('link', { name: 'Stock', exact: true }).click();
         await expect(page).toHaveURL(/\/admin\/inventory-items\/\d+\/stock(?:\?.*)?$/);
         await expect(page.getByText('Move stock', { exact: true }).first()).toBeVisible();
         await shot(page, 'ops-inventory-manage-stock');
@@ -239,7 +280,10 @@ test.describe('Current operational handbook screenshots', () => {
         await browse.click();
         const close = page.locator('button[wire\\:click="closeBrowse"]:visible').first();
         await expect(close).toBeVisible();
-        await shot(page, 'ops-streamer-item-picker');
+        await expect(page.locator('.vx-fx-big')).toBeHidden();
+        const picker = page.getByRole('dialog', { name: 'Add items' }).locator('.vxw-sheet');
+        await expect(picker).toBeVisible();
+        await picker.screenshot({ path: `${ROOT}/ops-streamer-item-picker.png`, animations: 'disabled', caret: 'hide' });
         await close.click();
         await expect(close).toBeHidden();
         const manual = page.locator('button[wire\\:click="toggleManualItem"]:visible').first();
@@ -321,6 +365,7 @@ test.describe('Current operational handbook screenshots', () => {
         await page.setViewportSize({ width: 390, height: 844 });
         await visit(page, '/admin/help-guides?article=page.end-of-stream');
         await expect(manual.getByRole('heading', { name: 'Show report', exact: true })).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
         await page.screenshot({ path: 'tests/Browser/output/streamer-manual-mobile.png', fullPage: true });
     });
 
@@ -332,12 +377,12 @@ test.describe('Current operational handbook screenshots', () => {
         await shot(page, 'ops-shows-command-center');
 
         await visit(page, `/admin/shows/${data.show_id}`);
-        await expect(page.getByText('Show Workspace', { exact: true })).toBeVisible({ timeout: 10000 });
+        await expect(page.getByRole('heading', { name: 'Financial reconciliation' })).toBeVisible();
         await shot(page, 'ops-show-workspace');
 
         // StreamerLogResource registers its edit workspace at /{record}, not /{record}/edit.
         await visit(page, `/admin/streamer-logs/${data.review_log_id}`);
-        await expect(page.getByText(/Admin Review Workspace|Streamer Report/).first()).toBeVisible({ timeout: 10000 });
+        await expect(page.locator('[data-vx-page="report-review"]')).toBeVisible();
         await shot(page, 'ops-admin-review');
     });
 
@@ -361,7 +406,7 @@ test.describe('Current operational handbook screenshots', () => {
         await shot(page, 'ops-payroll-command-center');
 
         await visit(page, `/admin/weekly-payout-batches/${data.pay_run_id}`);
-        await expect(page.getByText(/Pay Run Workspace|Run Total|Total Payroll/).first()).toBeVisible({ timeout: 10000 });
+        await expect(page.locator('[data-vx-page="pay-run"]')).toBeVisible();
         await shot(page, 'ops-pay-run-workspace');
     });
 });

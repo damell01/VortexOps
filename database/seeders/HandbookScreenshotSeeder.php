@@ -3,17 +3,31 @@
 namespace Database\Seeders;
 
 use App\Models\InventoryItem;
+use App\Models\Setting;
 use App\Models\Show;
 use App\Models\StreamerLogEntry;
 use App\Models\StreamerLogItem;
 use App\Models\User;
 use App\Models\WeeklyPayoutBatch;
+use App\Support\AdminModules;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
 
 class HandbookScreenshotSeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->environment('testing') && config('app.owner_email') === 'owner@example.test') {
+            Setting::set('enabled_admin_modules', json_encode(array_keys(AdminModules::definitions()), JSON_THROW_ON_ERROR));
+            AdminModules::flushMemo();
+            User::query()->update(['celebrations' => 'off']);
+            User::where('email', 'owner@example.test')->firstOrFail()->forceFill([
+                'name' => 'Sample Owner',
+                'password' => Hash::make('handbook-fixture-password'),
+                'must_change_password' => false,
+            ])->save();
+        }
+
         if (! app()->environment(['local', 'testing'])) {
             throw new \RuntimeException('Handbook fixtures are restricted to local and testing environments.');
         }

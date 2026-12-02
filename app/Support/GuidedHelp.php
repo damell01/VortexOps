@@ -42,7 +42,7 @@ final class GuidedHelp
             $definitions['show-report'] = [Pages\EndOfStreamForm::class, 'Complete a show report', 'Hours, inventory used, notes, and submission.', [
                 ['.vxw-hero', 'Check the show', 'Confirm the title and date. If no show is selected, choose one first. Only shows available to your account can be reported.'],
                 ['#eos-hours', 'Enter the hours you worked', 'Enter your hours and compare them with the clock record if one is available.'],
-                ['[wire\\:click="toggleBrowse"]', 'Add inventory used', 'Open Add items, search by product name, SKU or barcode, and choose quantities. Check each usage type, especially Sold and Giveaway.'],
+                ['[wire\\:click="openBrowse"]', 'Add inventory used', 'Open Add items, search by product name, SKU or barcode, and choose quantities. Check each usage type, especially Sold and Giveaway.'],
                 ['#eos-notes', 'Add notes if needed', 'Explain unusual giveaways, missing products, or special handling in the notes.'],
                 [null, 'Review, then submit', 'Check the hours, items, quantities and notes in the report. Select Submit report when ready. From a filed report, use Need to change something? to request a correction.'],
             ]];

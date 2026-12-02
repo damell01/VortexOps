@@ -521,6 +521,17 @@
                 .vxnm-hint-dot{display:inline-block;width:12px;height:12px;margin:0 1px -1px;border:1.5px solid var(--c-faint);border-radius:999px}
                 @keyframes vxnm-in{from{opacity:0;scale:.9}}
                 @media(max-width:680px){.vxnm-sheet{width:100%;height:100dvh;border-radius:0}.vxnm-head{padding-top:calc(10px + env(safe-area-inset-top,0px))}.vxnm-person-main{min-height:62px}.vxnm-select{width:34px;height:34px}}
+                /* Keep the recipient picker and its action within the visible phone viewport. */
+                @media(max-width:680px){
+                    .vx-chatify-compose-backdrop{top:var(--vx-vv-top,0px);bottom:auto;left:var(--vx-vv-left,0px);right:auto;width:var(--vx-vv-w,100%);height:var(--vx-vv-h,100dvh);padding:0;backdrop-filter:none}
+                    .vxnm-sheet{height:100%;max-height:100%;min-height:0}
+                    .vxnm-head,.vxnm-group-name,.vxnm-foot,.vxnm-hint{flex-shrink:0}
+                    .vxnm-to{flex-shrink:0;max-height:92px;overflow-y:auto;overscroll-behavior:contain}
+                    .vxnm-to input,.vxnm-group-name input{font-size:16px!important}
+                    .vxnm-body{min-height:0;overflow-y:auto}
+                    html.vx-keyboard-open .vxnm-foot,html.vx-keyboard-open .vxnm-hint{padding-bottom:10px}
+                    html.vx-keyboard-open .vxnm-head{padding-top:10px}
+                }
                 @media(prefers-reduced-motion:reduce){.vxnm-sheet *{transition:none!important;animation:none!important}}
             </style>
             <script>

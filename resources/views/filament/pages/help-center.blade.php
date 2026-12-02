@@ -1,7 +1,7 @@
 <x-filament-panels::page>
     <div class="space-y-5" x-data="{ query: '', matches(value) { return this.query.toLowerCase().trim().split(/\s+/).every(word => value.toLowerCase().includes(word)) }, fragments(value) { const words = this.query.trim().toLowerCase().split(/\s+/).filter(Boolean); const lower = value.toLowerCase(); if (!words.length) return [{ text: value, hit: false }]; const result = []; let cursor = 0; while (cursor < value.length) { let start = -1; let length = 0; for (const word of words) { const at = lower.indexOf(word, cursor); if (at !== -1 && (start === -1 || at < start || (at === start && word.length > length))) { start = at; length = word.length; } } if (start === -1) { result.push({ text: value.slice(cursor), hit: false }); break; } if (start > cursor) result.push({ text: value.slice(cursor, start), hit: false }); result.push({ text: value.slice(start, start + length), hit: true }); cursor = start + length; } return result; } }">
         <section class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
-            <h2 class="text-xl font-bold">Your guides, ready when you need them</h2>
+            <h2 class="text-xl font-bold">{{ auth()->user()?->isAdmin() || auth()->user()?->isOwner() ? 'Administrator manual' : 'Streamer manual' }}</h2>
             <p class="mt-2 text-sm text-gray-500">Search instructions, open a walkthrough, or read and download a PDF. The guides below follow your account's access.</p>
             <div class="mt-4">
                 <label for="vx-help-search" class="block text-sm font-semibold">Search help guides</label>
@@ -18,6 +18,7 @@
             $workspaceLinks = [];
             if ($isAdmin) {
                 $articles += \App\Support\HelpContent::pages() + \App\Support\HelpTopics::fields();
+                unset($articles['page.roles']);
                 foreach (\App\Support\HelpContent::pageMap() as $class => $topic) {
                     $topic = is_array($topic) ? ($topic['admin'] ?? null) : $topic;
                     if (!$topic || isset($workspaceLinks[$topic]) || !isset($articles[$topic])) continue;
@@ -33,20 +34,13 @@
             if (!$isAdmin && (auth()->user()?->isStreamer() || auth()->user()?->streamer)) {
                 $articles += array_intersect_key(\App\Support\HelpContent::pages(), array_flip(['page.my-dashboard','page.my-reports','page.end-of-stream','page.profile']));
             }
-            if (!$isAdmin && isset($documents['inventory'])) {
-                $articles += array_intersect_key(\App\Support\HelpContent::guides(), array_flip(['guide.inventory']));
-                $articles += array_intersect_key(\App\Support\HelpContent::pages(), array_flip(['page.inventory','page.item','page.locations','page.receiving','page.transfer','page.count','page.scanner','page.receiving-history','page.receiving-sessions']));
-                $articles += array_intersect_key(\App\Support\HelpTopics::fields(), array_flip(['locations.overview','locations.type','locations.audience','inventory.catalog']));
-            }
-            if (!$isAdmin && auth()->user()?->isFulfillment()) {
-                $articles += array_intersect_key(\App\Support\HelpContent::pages(), array_flip(['page.fulfillment','page.missing-items']));
-            }
             if ($isAdmin) {
                 $articles['troubleshoot.stock'] = ['title' => 'Stock quantity or average cost looks wrong', 'intro' => 'Investigate inventory discrepancies without changing purchase history.', 'steps' => ['Check the product and location, then compare physical stock with the recorded balance.', 'Review receiving history, movements and cost history before making an adjustment.', 'Escalate an unexplained difference rather than repeating receipts or transfers.'], 'related' => ['page.item','page.receiving','page.count','page.cost-history']];
                 $articles['troubleshoot.sync'] = ['title' => 'Whatnot import failed or data is missing', 'intro' => 'Identify the affected channel and missing date range before retrying.', 'steps' => ['Check the import log and last successful synchronization.', 'Compare the same channel and dates in Whatnot and VortexOps.', 'Record the exact error and ask the administrator to resolve expired sessions or repeated failures.'], 'related' => ['page.scraper','page.ingestion-log','page.channels','page.ledger']];
                 $articles['troubleshoot.report'] = ['title' => 'A show report needs corrections', 'intro' => 'Review missing or incorrect report information without altering finalized payroll.', 'steps' => ['Open the correct show report in the inbox.', 'Identify missing quantities, hours or notes and request changes with a reason.', 'Escalate corrections affecting finalized pay runs rather than resetting a report to force recalculation.'], 'related' => ['page.inbox','page.report','page.pay-runs']];
             }
             foreach (\App\Support\GuidedHelp::tours() as $id => $tour) {
+                if (!$isAdmin && !in_array($id, ['my-shows', 'show-report'], true)) continue;
                 $key = 'tour.'.$id;
                 $articles[$key] = ['title' => $tour['title'], 'intro' => $tour['description'], 'sections' => array_map(fn ($step) => ['heading' => $step['title'], 'items' => [$step['body']]], $tour['steps'])];
                 $workspaceLinks[$key] = $tour['url'];
@@ -101,7 +95,7 @@
                 'Reports & finance' => ['page.profit-loss','page.reports','page.whatnot-losses','page.whatnot-performance','page.streamer-analytics','page.statement','page.packet','page.ledger'],
                 'Troubleshooting' => ['troubleshoot.stock','troubleshoot.sync','troubleshoot.report'],
                 'Field & action reference' => array_keys(\App\Support\HelpTopics::fields()),
-                'Administration' => ['page.businesses','page.streamers','page.users','page.notifications','page.settings','page.roles','page.navigation','page.my-notifications','page.activity-log','page.email-log','page.feedback','page.system-health','page.flags','tour.users'],
+                'Administration' => ['page.businesses','page.streamers','page.users','page.notifications','page.settings','page.navigation','page.my-notifications','page.activity-log','page.email-log','page.feedback','page.system-health','page.flags','tour.users'],
             ];
             $groups['Other topics'] = array_diff(array_keys($articles), array_merge(...array_values($groups)));
             $groups = array_filter(array_map(fn ($keys) => array_values(array_intersect($keys, array_keys($articles))), $groups));

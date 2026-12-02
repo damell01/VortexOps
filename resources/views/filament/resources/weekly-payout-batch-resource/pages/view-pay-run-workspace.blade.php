@@ -41,7 +41,7 @@
 
 @php
     $run = $this->record;
-    $run->loadMissing(['payouts.streamer','payouts.show','createdBy','finalizedBy']);
+    $run->loadMissing(['payouts.streamer','payouts.show.streamerLogEntry','createdBy','finalizedBy']);
     $payouts = $run->payouts;
     // Show-level approved tip attribution is read-only here; never modify a saved pay run.
     $tipShowIds = $payouts->pluck('show_id')->filter()->unique()->values()->all();

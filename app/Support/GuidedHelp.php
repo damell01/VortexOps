@@ -39,12 +39,12 @@ final class GuidedHelp
             ]];
         }
         if ($user->isAdmin() || $user->streamer) {
-            $definitions['show-report'] = [Pages\EndOfStreamForm::class, 'Complete a show report', 'Items, hours and notes, review, and corrections.', [
+            $definitions['show-report'] = [Pages\EndOfStreamForm::class, 'Complete a show report', 'Hours, inventory used, notes, and submission.', [
                 ['.vxw-hero', 'Check the show', 'Confirm the title and date. If no show is selected, choose one first. Only shows available to your account can be reported.'],
-                ['.vxw-wizard', 'Three steps', 'Items → Time & notes → Review. You control when to move between steps. This walkthrough explains the workflow without changing or submitting anything.'],
-                ['[wire\\:click="toggleBrowse"]', 'Add inventory used', 'On Items, open Add items, search by product name, SKU or barcode, choose quantities, then Add to report. Check each usage type, especially Sold versus Giveaway.'],
-                ['#eos-notes', 'Check hours and notes', 'On Time & notes, check streamed hours and any available fulfillment fields. Explain unusual giveaways, missing products, or special handling in the notes.'],
-                [null, 'Review, then submit', 'Review the show, items, quantities, usage types, hours and notes before submitting. After submission the report stays locked. Use Need to change something? to ask an admin to reopen it.'],
+                ['#eos-hours', 'Enter the hours you worked', 'Enter your hours and compare them with the clock record if one is available.'],
+                ['[wire\\:click="openBrowse"]', 'Add inventory used', 'Open Add items, search by product name, SKU or barcode, and choose quantities. Check each usage type, especially Sold and Giveaway.'],
+                ['#eos-notes', 'Add notes if needed', 'Explain unusual giveaways, missing products, or special handling in the notes.'],
+                [null, 'Review, then submit', 'Check the hours, items, quantities and notes in the report. Select Submit report when ready. From a filed report, use Need to change something? to request a correction.'],
             ]];
         }
         if ($user->isAdmin()) {

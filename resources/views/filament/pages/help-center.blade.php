@@ -11,6 +11,9 @@
             if ($isAdmin) {
                 $articles += \App\Support\HelpContent::pages() + \App\Support\HelpTopics::fields();
                 unset($articles['page.roles']);
+                if (!\App\Filament\Resources\FeatureFlagResource::canAccess()) {
+                    unset($articles['page.flags']);
+                }
             }
             if (!$isAdmin && (auth()->user()?->isStreamer() || auth()->user()?->streamer)) {
                 $articles += array_intersect_key(\App\Support\HelpContent::pages(), array_flip(['page.my-dashboard','page.my-reports','page.end-of-stream','page.profile']));
@@ -38,6 +41,54 @@
                 $workspaceLinks[$key] = $tour['url'];
             }
             $screenNotes = [
+                'ops-streamer-report-guide' => [
+                    [2, 4, 35, 13, 'Confirm this is the show you are reporting. Use Change show if needed.'],
+                    [2, 60, 35, 11, 'Review your recorded hours, or enter the hours you worked if needed.'],
+                    [47, 86, 26, 12, 'Use Add items to search inventory, Scan to use a barcode, or Unlisted item for a product not in the catalogue.'],
+                ],
+                'ops-streamer-unlisted-item-guide' => [
+                    [85, 7, 13, 19, 'Select Unlisted item to open the manual entry form.'],
+                    [2, 75, 60, 19, 'Enter the item name as it should appear on the report.'],
+                    [63, 75, 28, 19, 'Enter the quantity and choose the type.'],
+                    [93, 77, 5, 18, 'Select Add and review the new line in the report.'],
+                ],
+                'ops-streamer-item-picker' => [
+                    [1, 17, 55, 15, 'Search by product name, SKU, or barcode.'],
+                    [57, 17, 9, 15, 'Use Scan to look up an item with a barcode.'],
+                    [17, 60, 8, 13, 'Select Add beside the item you used, then check the quantity.'],
+                    [85, 85, 14, 14, 'Select Add to report after reviewing the selected items.'],
+                ],
+                'ops-inventory-card-actions' => [
+                    [33, 72, 34, 11, 'Choose Add stock to record incoming units for this product.'],
+                    [33, 81, 34, 10, 'Choose Stock to move existing units or correct a count.'],
+                ],
+                'ops-inventory-add-stock' => [
+                    [1, 14, 48, 16, 'Choose the location receiving the stock.'],
+                    [50, 14, 49, 16, 'Enter how many units are being added.'],
+                    [50, 52, 49, 17, 'Review the purchase cost field and its instructions before saving.'],
+                    [1, 90, 88, 9, 'Select Add Stock to record this receipt.'],
+                ],
+                'ops-receiving-create' => [
+                    [33, 43, 30, 10, 'Choose the vendor that supplied the delivery.'],
+                    [65, 43, 30, 10, 'Use the vendor’s purchase order or reference number.'],
+                    [1, 56, 31, 10, 'Choose the receiving status that matches the delivery.'],
+                    [90, 66, 6, 9, 'Select Next to enter costs, delivery dates, and attachments.'],
+                ],
+                'ops-receiving-session-create' => [
+                    [2, 33, 46, 12, 'Choose the vendor for this receiving session.'],
+                    [48, 33, 47, 12, 'Confirm the session status. A new delivery starts as pending.'],
+                    [2, 45, 93, 11, 'Enter the invoice reference and purchase order from the paperwork.'],
+                    [1, 70, 8, 10, 'Select Create to open the session and start reviewing the delivery.'],
+                ],
+                'ops-admin-review' => [
+                    [73, 20, 24, 6, 'Approve a complete report or return it with a reason.'],
+                    [8, 48, 84, 10, 'Review the reported quantities, hours, costs, and draft pay here.'],
+                    [8, 71, 84, 14, 'Check the items the streamer used before approving.'],
+                ],
+                'ops-pay-run-workspace' => [
+                    [4, 43, 91, 7, 'The timeline shows the review, finalization, ADP submission, and payment stages.'],
+                    [4, 61, 91, 9, 'Check total payroll, the people included, and any blockers.'],
+                ],
                 'pallet-create' => [
                     [37, 40, 27, 7, 'Select the vendor for the delivery.'],
                     [65, 40, 28, 6, 'Enter the PO or reference number from the vendor paperwork.'],
@@ -77,15 +128,21 @@
                 'page.receiving-analytics' => ['receiving-analytics'],
                 'page.payroll' => ['ops-payroll-command-center'],
                 'page.pay-runs' => ['ops-pay-run-workspace'],
+                'page.pay-run' => ['ops-pay-run-workspace'],
                 'page.new-pay-run' => ['pay-run-new'],
                 'page.rates' => ['pay-team-rates', 'pay-run-types'],
                 'page.shows' => ['ops-shows-command-center'],
                 'page.show' => ['ops-show-workspace'],
                 'page.inbox' => ['report-inbox'],
+                'page.report' => ['ops-admin-review'],
                 'page.fulfillment' => ['ops-fulfillment-center', 'ops-packing-workstation'],
                 'page.ledger' => ['rep-ledger'],
                 'page.profit-loss' => ['rep-profit'],
                 'page.reports' => ['rep-overview'],
+                'page.whatnot-losses' => ['rep-losses'],
+                'page.whatnot-performance' => ['rep-performance'],
+                'page.streamer-analytics' => ['rep-streamers'],
+                'page.missing-items' => ['missing-items', 'missing-create'],
                 'page.show-shipments' => ['shipments'],
                 'page.inventory-search' => ['inventory-search'],
                 'page.inventory-health' => ['product-health'],
@@ -102,6 +159,7 @@
                 'page.inventory-analytics' => ['inventory-analytics'],
                 'page.value-dashboard' => ['value-dashboard'],
                 'page.product-insights' => ['product-insights'],
+                'page.flags' => ['ops-feature-flags'],
             ];
             // Prefer reviewed current captures when published, without reusing coordinates
             // from a different image. Older screenshots remain useful as a fallback.
@@ -109,10 +167,10 @@
                 'page.admin-dashboard' => [['ops-dashboard']],
                 'page.my-dashboard' => [['ops-streamer-dashboard', 'streamer-home']],
                 'tour.my-shows' => [['ops-streamer-dashboard', 'streamer-home']],
-                'page.end-of-stream' => [['ops-streamer-report'], ['ops-streamer-item-picker'], ['ops-streamer-unlisted-item']],
-                'tour.show-report' => [['ops-streamer-report'], ['ops-streamer-item-picker'], ['ops-streamer-unlisted-item']],
+                'page.end-of-stream' => [['ops-streamer-report-guide', 'ops-streamer-report'], ['ops-streamer-item-picker'], ['ops-streamer-unlisted-item-guide', 'ops-streamer-unlisted-item']],
+                'tour.show-report' => [['ops-streamer-report-guide', 'ops-streamer-report'], ['ops-streamer-item-picker'], ['ops-streamer-unlisted-item-guide', 'ops-streamer-unlisted-item']],
                 'guide.inventory' => [['inventory-hub'], ['ops-inventory-list', 'items-list'], ['ops-receiving-list', 'pallets-list']],
-                'page.inventory' => [['ops-inventory-list', 'items-list'], ['ops-inventory-create', 'item-create'], ['items-filters'], ['ops-inventory-action-menu', 'item-actions'], ['ops-inventory-add-stock'], ['ops-inventory-manage-stock']],
+                'page.inventory' => [['ops-inventory-list', 'items-list'], ['ops-inventory-create', 'item-create'], ['items-filters'], ['ops-inventory-card-actions', 'item-actions'], ['ops-inventory-add-stock'], ['ops-inventory-manage-stock']],
                 'page.locations' => [['ops-inventory-locations', 'locations'], ['ops-location-create', 'location-create']],
                 'page.receiving' => [['ops-receiving-list', 'pallets-list'], ['ops-receiving-create', 'pallet-create'], ['pallet-add-lines'], ['pallet-receive']],
                 'page.receiving-sessions' => [['ops-receiving-sessions', 'receiving-sessions'], ['ops-receiving-session-create']],
@@ -142,7 +200,7 @@
                     }
                 }
             }
-            $streamerScreenshotTopics = ['page.my-dashboard', 'tour.my-shows', 'page.end-of-stream', 'tour.show-report'];
+            $streamerScreenshotTopics = ['page.my-dashboard', 'page.my-reports', 'page.end-of-stream', 'page.profile', 'tour.my-shows', 'tour.show-report'];
             $groups = [
                 'Getting started' => ['page.admin-dashboard','page.my-dashboard','page.profile','guide.streamer','guide.shows'],
                 'Inventory & receiving' => ['guide.inventory','page.inventory','page.item','page.locations','page.receiving','page.transfer','page.count','page.import-sheet','page.scanner','page.vendors','page.inventory-overview','page.inventory-catalog','page.inventory-search','page.inventory-activity','page.movements','page.stock-levels','page.inventory-health','page.inventory-age','page.inventory-report','page.inventory-analytics','page.stock-status','page.velocity','page.value-dashboard','page.product-insights','page.reconciliation','page.duplicates','page.barcodes','page.product-codes','page.quick-add','page.container-scan','page.importer','page.receiving-history','page.pallet-tracking','page.receiving-sessions','page.archived-pallets','page.cost-history','page.receiving-analytics','tour.inventory'],
@@ -271,7 +329,14 @@
                             @php
                                 $article = $articles[$key];
                                 $anchor = 'doc-'.str_replace('.', '-', $key);
-                                $screens = ($isAdmin || in_array($key, $streamerScreenshotTopics, true)) ? array_values(array_filter($manualImages[$key] ?? [], fn ($image) => is_file(public_path('guide/manual/'.$image.'.png')))) : [];
+                                $allowsScreens = $isAdmin || in_array($key, $streamerScreenshotTopics, true);
+                                $screens = $allowsScreens ? array_values(array_filter($manualImages[$key] ?? [], fn ($image) => is_file(public_path('guide/manual/'.$image.'.png')))) : [];
+                                $workspaceShot = $allowsScreens && str_starts_with($key, 'page.') && isset($workspaceLinks[$key])
+                                    ? 'ops-doc-'.($isAdmin ? 'admin-' : 'streamer-').substr($key, 5)
+                                    : null;
+                                if ($workspaceShot && $screens === [] && is_file(public_path('guide/manual/'.$workspaceShot.'.png'))) {
+                                    $screens[] = $workspaceShot;
+                                }
                                 $jumps = [];
                                 if (!empty($article['steps'])) $jumps[$anchor.'-steps'] = 'How to use it';
                                 foreach ($article['sections'] ?? [] as $index => $part) $jumps[$anchor.'-section-'.$index] = $part['heading'];
@@ -282,7 +347,7 @@
                                 <h2 class="text-2xl font-bold sm:text-3xl"><span class="sr-only">{{ $article['title'] }}</span><span aria-hidden="true"><template x-for="(part, index) in fragments(@js($article['title']))" :key="index"><span x-text="part.text" :class="part.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></span></h2>
                                 <p class="text-base leading-relaxed"><template x-for="(part, index) in fragments(@js($article['intro'] ?? ''))" :key="index"><span x-text="part.text" :class="part.hit ? 'bg-amber-200 text-gray-900 rounded-sm' : ''"></span></template></p>
                                 @if(isset($workspaceLinks[$key]))
-                                    <a href="{{ $workspaceLinks[$key] }}" class="inline-block rounded-lg border border-primary-500 px-4 py-2 text-sm font-semibold text-primary-600 dark:text-primary-300">Open workspace</a>
+                                    <a href="{{ $workspaceLinks[$key] }}" @if($workspaceShot && empty($manualImages[$key])) data-handbook-capture="{{ $workspaceShot }}" @endif class="inline-block rounded-lg border border-primary-500 px-4 py-2 text-sm font-semibold text-primary-600 dark:text-primary-300">Open workspace</a>
                                 @endif
                                 @if(count($jumps) > 1)
                                     <nav class="vx-doc-jumps" aria-label="On this page">
@@ -306,9 +371,10 @@
                                         <p class="mb-3 text-sm text-gray-500">Existing VortexOps guide screenshots. Controls may look slightly different after updates. Select an image to enlarge it without leaving the manual.</p>
                                         @foreach($screens as $image)
                                             @if(is_file(public_path('guide/manual/'.$image.'.png')))
+                                                @php($caption = $image === $workspaceShot ? $article['title'] : ucfirst(str_replace('-', ' ', preg_replace('/^ops-/', '', $image))))
                                                 <figure class="mb-5 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
-                                                    <a href="{{ asset('guide/manual/'.$image.'.png') }}" class="vx-doc-annotated" target="_blank" rel="noopener" @click.prevent="openScreenshot(@js(asset('guide/manual/'.$image.'.png')), @js(ucfirst(str_replace('-', ' ', $image))), @js($screenNotes[$image] ?? []))">
-                                                        <img loading="lazy" class="h-auto w-full" src="{{ asset('guide/manual/'.$image.'.png') }}" alt="{{ ucfirst(str_replace('-', ' ', $image)) }} — VortexOps screen reference">
+                                                    <a href="{{ asset('guide/manual/'.$image.'.png') }}" class="vx-doc-annotated" target="_blank" rel="noopener" @click.prevent="openScreenshot(@js(asset('guide/manual/'.$image.'.png')), @js($caption), @js($screenNotes[$image] ?? []))">
+                                                        <img loading="lazy" class="h-auto w-full" src="{{ asset('guide/manual/'.$image.'.png') }}" alt="{{ $caption }} — VortexOps screen reference">
                                                         @foreach($screenNotes[$image] ?? [] as $note)
                                                             <span class="vx-doc-marker" aria-hidden="true" style="left:{{ $note[0] }}%;top:{{ $note[1] }}%;width:{{ $note[2] }}%;height:{{ $note[3] }}%"><span>{{ $loop->iteration }}</span></span>
                                                         @endforeach
@@ -320,7 +386,7 @@
                                                             @endforeach
                                                         </ol>
                                                     @endif
-                                                    <figcaption class="border-t px-3 py-2 text-sm text-gray-500">{{ ucfirst(str_replace('-', ' ', $image)) }} (reference {{ $loop->iteration }})</figcaption>
+                                                    <figcaption class="border-t px-3 py-2 text-sm text-gray-500">{{ $caption }}</figcaption>
                                                 </figure>
                                             @endif
                                         @endforeach
@@ -337,7 +403,9 @@
                     @endforeach
                 </div>
             </div>
-            <dialog x-ref="screenshotDialog" class="vx-doc-image-dialog" aria-labelledby="vx-doc-image-title" @close="screenshot = null; zoomed = false" @click.self="closeScreenshot()">
+            <dialog x-ref="screenshotDialog" class="vx-doc-image-dialog" aria-labelledby="vx-doc-image-title"
+                @keydown.escape.stop.prevent="closeScreenshot()" @cancel.prevent="closeScreenshot()"
+                @close="screenshot = null; zoomed = false" @click.self="closeScreenshot()">
                 <template x-if="screenshot">
                     <div class="vx-doc-image-body">
                         <header class="vx-doc-image-toolbar">

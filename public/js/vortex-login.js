@@ -5,7 +5,7 @@
     const root = () => document.querySelector('.vx-login-experience');
     const overlay = () => document.querySelector('[data-vx-workspace-entry]');
     const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let active = false, timer, slowTimer, startedAt = 0, memoryEntry = null;
+    let active = false, timer, slowTimer, memoryEntry = null;
     function remember(value) {
         memoryEntry = value;
         try { value ? sessionStorage.setItem(KEY, JSON.stringify(value)) : sessionStorage.removeItem(KEY); } catch (_) {}
@@ -58,8 +58,8 @@
             el.classList.add('is-ready');
             timer = setTimeout(() => {
                 el.classList.add('is-leaving');
-                timer = setTimeout(dismiss, reduced() ? 0 : 350);
-            }, reduced() ? 0 : 550);
+                timer = setTimeout(dismiss, reduced() ? 0 : 200);
+            }, reduced() ? 0 : 180);
         }));
     }
     function enter(destination) {
@@ -83,7 +83,7 @@
             let data;
             try { data = typeof payload === 'string' ? JSON.parse(payload) : payload; } catch (_) { return; }
             if (!data?.components?.some(c => c.calls?.some(call => call.method === 'authenticate'))) return;
-            reset(); active = true; startedAt = Date.now();
+            reset(); active = true;
             document.body.classList.add('vx-login-catching');
             announce('Signing in…');
             timer = setTimeout(() => { reset(); announce('Sign-in is taking longer than usual.'); }, 15000);
@@ -97,12 +97,12 @@
                 if (destination.origin !== window.location.origin || reduced()) { reset(); return; }
                 delete effects.redirect; delete effects.redirectUsingNavigate;
                 clearTimeout(timer);
-                timer = setTimeout(() => {
-                    document.body.classList.remove('vx-login-catching');
-                    document.body.classList.add('vx-login-caught');
-                    announce('Signed in. Open your Dashboard.');
-                    timer = setTimeout(() => enter(destination.href), 650);
-                }, Math.max(0, 650 - (Date.now() - startedAt)));
+                // The server has authenticated successfully. Begin the real
+                // navigation immediately instead of waiting for decorative motion.
+                document.body.classList.remove('vx-login-catching');
+                document.body.classList.add('vx-login-caught');
+                announce('Signed in. Loading your workspace.');
+                enter(destination.href);
             });
         });
     }

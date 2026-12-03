@@ -91,7 +91,7 @@ body:has(.vx-item-shell) .fi-header .fi-ac{display:none!important}
     </div>
     <div class="ivx-stats ivx-hero-stats">
      <div class="ivx-stat"><span class="ivx-stat-ic green" aria-hidden="true"><x-heroicon-o-cube class="h-5 w-5"/></span><div><b @class(['neg' => $totalQty <= 0])>{{number_format($totalQty)}}</b><span>In Stock</span></div></div>
-     <div class="ivx-stat"><span class="ivx-stat-ic violet" aria-hidden="true"><x-heroicon-o-banknotes class="h-5 w-5"/></span><div><b>{{ $totalQty <= 0 ? '—' : ($record->average_cost === null ? 'Unknown' : '$' . number_format((float) $record->average_cost, 2)) }}}}</b><span>Avg Cost</span></div></div>
+     <div class="ivx-stat"><span class="ivx-stat-ic violet" aria-hidden="true"><x-heroicon-o-banknotes class="h-5 w-5"/></span><div><b>{{ $totalQty <= 0 ? '—' : ($record->average_cost === null ? 'Unknown' : '$' . number_format((float) $record->average_cost, 2)) }}</b><span>Avg Cost</span></div></div>
      <div class="ivx-stat"><span class="ivx-stat-ic blue" aria-hidden="true"><x-heroicon-o-tag class="h-5 w-5"/></span><div><b>{{$target?'$'.number_format($target,2):'—'}}</b><span>Sale Target</span></div></div>
      <div class="ivx-stat"><span class="ivx-stat-ic amber" aria-hidden="true"><x-heroicon-o-chart-bar class="h-5 w-5"/></span><div><b>${{number_format(max(0,$totalQty)*$cost,2)}}</b><span>Inventory Value</span></div></div>
     </div>

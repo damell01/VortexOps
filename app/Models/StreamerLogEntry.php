@@ -450,6 +450,7 @@ class StreamerLogEntry extends Model
     private function postInventoryMovementsWithinTransaction(): array
     {
         $problems = [];
+        $costChanged = false;
         if (! $this->show) return ['No show attached to this report.'];
         if (! $this->streamer) return ['No streamer attached to this report.'];
 
@@ -488,6 +489,8 @@ class StreamerLogEntry extends Model
                     default => 'show_sale',
                 };
 
+                // Freeze the current on-hand average before removing stock.
+                $averageBefore = $item->fresh()->costBasis();
                 $movement = $inventoryService->adjustStock(
                     $item,
                     $location,
@@ -500,8 +503,11 @@ class StreamerLogEntry extends Model
 
                 $updates = ['inventory_location_id' => $location->id, 'deducted_quantity' => $alreadyPosted + $quantity];
                 if ($line->unit_cost === null && $movement->reference_unit_cost !== null && ($alreadyPosted === 0 || $line->fifo_cost_total !== null)) {
-                    $allocatedCost = collect($movement->lot_allocations ?? [])->sum(fn ($a) => (float) $a['quantity'] * (float) $a['unit_cost']);
+                    // The legacy column name is retained for compatibility with filed reports.
+                    // New portions use the pre-deduction on-hand weighted average.
+                    $allocatedCost = $quantity * ($averageBefore ?? (float) $movement->reference_unit_cost);
                     $updates['fifo_cost_total'] = round((float) ($line->fifo_cost_total ?? 0) + $allocatedCost, 2);
+                    $costChanged = true;
                 }
                 $line->update($updates);
                 $posted = true;
@@ -517,7 +523,7 @@ class StreamerLogEntry extends Model
         }
 
         // Payroll and profitability read the report's persisted product_cost.
-        if ($this->items()->whereNotNull('fifo_cost_total')->exists()) {
+        if ($costChanged) {
             $this->update(['product_cost' => round((float) $this->items()->with('inventoryItem')->get()->sum(fn ($line) => $line->total_cost), 2)]);
         }
         return $problems;

@@ -94,14 +94,30 @@ echo "⚡ Clearing caches..."
 # Deployment must not flush it while workers are active.
 echo "✓ Shared application cache preserved"
 php artisan config:clear
-php artisan route:clear
+# Keep the existing route cache readable until its replacement is complete.
 php artisan view:clear
 echo "✓ Caches cleared"
 echo ""
 
 echo "📦 Optimizing..."
 php artisan config:cache
-php artisan route:cache
+# Build routes at a separate path on the same filesystem and publish by
+# atomic rename. Artisan processes that detected a cached route file can
+# still require it while the new cache is being generated.
+(
+    route_cache="$(php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); echo $app->getCachedRoutesPath();')"
+    route_tmp="$(mktemp "$(dirname "$route_cache")/.vortex-routes-XXXXXX")"
+    trap 'rm -f -- "$route_tmp"' EXIT
+    rm -f -- "$route_tmp"
+    APP_ROUTES_CACHE="$route_tmp" php artisan route:cache
+    test -s "$route_tmp"
+    php -l "$route_tmp" >/dev/null
+    if [ -f "$route_cache" ]; then
+        chmod --reference="$route_cache" "$route_tmp"
+        if [ "$(id -u)" -eq 0 ]; then chown --reference="$route_cache" "$route_tmp"; fi
+    fi
+    mv -f -- "$route_tmp" "$route_cache"
+)
 php artisan view:cache
 
 echo "Validating compiled Blade templates..."

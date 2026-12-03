@@ -163,6 +163,13 @@
             @endif
         </div>
         <div class="vx-sheet-toolbar vx-sheet-secondary">
+            <select data-native-select aria-label="Warehouse" wire:key="warehouse-{{ $warehouse }}" x-on:change="const value=$event.target.value; $event.target.value=@js($warehouse); $wire.setSheetFilters(value,@js($stockFilter))">
+                @foreach($this->warehouseOptions() as $id=>$name)<option value="{{ $id }}" @selected((string)$id===$warehouse)>{{ $name }}</option>@endforeach
+            </select>
+            <select data-native-select aria-label="Stock status" wire:key="stock-filter-{{ $stockFilter }}" x-on:change="const value=$event.target.value; $event.target.value=@js($stockFilter); $wire.setSheetFilters(@js($warehouse),value)">
+                @foreach(['all'=>'All stock statuses','in'=>'In stock','low'=>'Low stock','out'=>'Out of stock'] as $value=>$label)<option value="{{ $value }}" @selected($stockFilter===$value)>{{ $label }}</option>@endforeach
+            </select>
+
             <form wire:submit="searchRows" class="vx-sheet-search">
                 <input type="search" wire:model="search" placeholder="Find any product, SKU, barcode, type…" aria-label="Search inventory">
                 <button class="vx-sheet-button" type="submit">Find</button>
@@ -192,7 +199,7 @@
                         @php $sortKey=$field==='cost'?'average_cost':$field; @endphp
                         <th scope="col" aria-sort="{{ $sortField===$sortKey ? ($sortDirection==='asc'?'ascending':'descending') : 'none' }}"><span class="vx-sheet-letter">{{ chr(65+$loop->index) }}</span><button type="button" class="vx-sheet-sort" wire:click="sortBy('{{ $sortKey }}')">{{ $label }} @if($sortField===$sortKey){{ $sortDirection==='asc'?'↑':'↓' }}@endif</button><span class="vx-sheet-resize" x-on:pointerdown="resizeColumn($event,{{ $loop->index+2 }})" aria-hidden="true"></span></th>
                     @endforeach
-                    <th scope="col">On hand</th><th scope="col">Potential profit</th><th scope="col">Margin %</th><th scope="col">Active</th>
+                    <th scope="col">On hand</th><th scope="col">Potential profit</th><th scope="col">Margin %</th><th scope="col">Active</th><th scope="col">Actions</th>
                 </tr></thead>
                 <tbody>
                     @foreach($rows as $i=>$row)
@@ -219,7 +226,12 @@
                                 @endif
                                 </td>
                             @endforeach
-                            <td class="vx-sheet-readonly">@if(isset($original[$i]) && ($original[$i]['qty'] ?? 0)<=0)<span class="vx-sheet-stock-badge">Out of stock</span>@else{{ number_format((float) ($original[$i]['qty'] ?? 0),2) }}@endif</td>
+                            <td class="vx-sheet-readonly">
+                                @if(isset($original[$i]) && ($original[$i]['display_qty'] ?? $original[$i]['qty'] ?? 0)<=0)<span class="vx-sheet-stock-badge">Out of stock</span>@else{{ number_format((float) ($original[$i]['display_qty'] ?? $original[$i]['qty'] ?? 0),2) }}@endif
+                                @if(isset($original[$i]) && \App\Filament\Resources\InventoryItemResource::canManageStock())
+                                    <button type="button" class="vx-sheet-row-action" wire:click="openReceipt({{ (int)$original[$i]['id'] }})" wire:loading.attr="disabled" title="Add stock" aria-label="Add stock to {{ $original[$i]['name'] }}">+ Stock</button>
+                                @endif
+                            </td>
                             @php
                                 $basis = $row['cost'] ?? null;
                                 if (($original[$i]['qty'] ?? 0)<=0) {
@@ -233,6 +245,16 @@
                             <td class="vx-sheet-readonly" data-sheet-profit>{{ $profit === null ? '—' : '$'.number_format($profit,2) }}</td>
                             <td class="vx-sheet-readonly" data-sheet-margin>{{ $profit !== null && (float)$target>0 ? number_format($profit/(float)$target*100,1).'%' : '—' }}</td>
                             <td class="vx-sheet-readonly"><input type="checkbox" aria-label="Active row {{ $i+1 }}" wire:model="rows.{{ $i }}.is_active"></td>
+                            <td class="vx-sheet-row-actions">
+                                @if(isset($original[$i]))
+                                    <a class="vx-sheet-row-action" href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('view',['record'=>$original[$i]['id']]) }}">View</a>
+                                    <a class="vx-sheet-row-action" href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('edit',['record'=>$original[$i]['id']]) }}">Edit</a>
+                                    @if(\App\Filament\Resources\InventoryItemResource::canManageStock())
+                                        <a class="vx-sheet-row-action" href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('stock',['record'=>$original[$i]['id']]) }}">Adjust / move</a>
+                                    @endif
+                                    <button type="button" class="vx-sheet-row-action" wire:click="$dispatch('vx-open-item-history', {itemId: {{ (int)$original[$i]['id'] }}})">History</button>
+                                @else <span class="vx-sheet-muted">Save first</span> @endif
+                            </td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -390,5 +412,16 @@
             .fi-main:has(.vx-sheet){padding:6px 12px!important}
         }
         @media(max-width:1023px){.vx-sheet-expanded{position:fixed!important;inset:0!important;z-index:90;height:var(--vx-visible-height,100dvh)!important;border-radius:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}.vx-sheet-expanded .vx-sheet-scroll{flex:1;min-height:0;height:auto;max-height:none}}
+    </style>
+    <livewire:inventory-quick-stock-modal wire:key="spreadsheet-receipt-modal" />
+    <livewire:inventory-item-history wire:key="spreadsheet-history-modal" />
+    <style>
+        .vx-sheet-secondary select{max-width:180px;min-height:28px;border:1px solid var(--sheet-border);border-radius:5px;background:var(--sheet-bg);color:var(--sheet-text);font-size:12px;padding:3px 6px}
+        .vx-sheet-row-action{display:inline-flex;align-items:center;color:#6d28d9;font-weight:600;font-size:11px;padding:3px 5px;white-space:nowrap}
+        .dark .vx-sheet-row-action{color:#c4b5fd}
+        .vx-sheet-row-action:hover{text-decoration:underline}
+        .vx-sheet-row-actions{white-space:nowrap}
+        .vx-sheet-muted{color:var(--sheet-muted);font-size:11px}
+        @media(max-width:640px){.vx-sheet-secondary select{font-size:16px;min-height:44px}.vx-sheet-row-action{min-height:44px}}
     </style>
 </x-filament-panels::page>

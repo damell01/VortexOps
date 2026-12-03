@@ -51,7 +51,7 @@ if ! git merge-base --is-ancestor HEAD "origin/$BRANCH"; then
         echo "↺ Reset to origin/$BRANCH. The server's old commits are kept on branch $BACKUP."
     else
         echo "✖ This checkout has diverged from origin/$BRANCH. Commits only on this server:"
-        git log --oneline "origin/$BRANCH..HEAD" | head -20
+        git log -20 --oneline "origin/$BRANCH..HEAD"
         echo ""
         echo "  To match GitHub (the commits above are kept on a backup branch):"
         echo "    RESET_TO_ORIGIN=1 bash scripts/pull-and-optimize.sh $BRANCH"
@@ -136,7 +136,7 @@ echo ""
 # FULFILLMENT_DEMO=fresh rebuilds it from scratch. It prints the demo manager
 # and packer sign-ins (fulfillment-admin@ / fulfillment-worker@vortexops.test)
 # and the walkthrough; `php artisan fulfillment:demo --logins` shows them again.
-if [ "$BRANCH" != "Production" ] && [ "${FULFILLMENT_DEMO:-1}" != "0" ] && php artisan list --raw 2>/dev/null | grep -q '^fulfillment:demo'; then
+if [ "$BRANCH" != "Production" ] && [ "${FULFILLMENT_DEMO:-1}" != "0" ] && php artisan list --raw 2>/dev/null | grep '^fulfillment:demo' >/dev/null; then
     echo "🎬 Fulfillment demo..."
     if [ "${FULFILLMENT_DEMO:-1}" = "fresh" ]; then
         php artisan fulfillment:demo || echo "⚠ Fulfillment demo skipped"
@@ -156,10 +156,16 @@ fi
 echo "♻️  Reloading long-running processes..."
 
 # The FPM unit is named for the PHP version, which differs between hosts.
-FPM_UNIT="$(systemctl list-units --type=service --all --no-legend 'php*-fpm.service' 2>/dev/null | awk '{print $1}' | head -n1)"
+# Prefer the active service matching CLI PHP, with an explicit override for
+# hosts where nginx uses a different PHP version. Never select an inactive unit.
+PHP_SERIES="$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')"
+FPM_UNIT="${VORTEX_FPM_UNIT:-php${PHP_SERIES}-fpm.service}"
+if ! systemctl is-active --quiet "$FPM_UNIT"; then
+    FPM_UNIT=""
+fi
 
 if [ -n "$FPM_UNIT" ]; then
-    if sudo -n systemctl reload "$FPM_UNIT" 2>/dev/null; then
+    if { [ "$(id -u)" -eq 0 ] && systemctl reload "$FPM_UNIT"; } || { [ "$(id -u)" -ne 0 ] && sudo -n systemctl reload "$FPM_UNIT"; }; then
         echo "✓ Reloaded $FPM_UNIT (OPcache cleared)"
     else
         echo "⚠ Could not reload $FPM_UNIT without a password. Run:"
@@ -167,7 +173,7 @@ if [ -n "$FPM_UNIT" ]; then
         echo "  Until you do, the site keeps serving the old code."
     fi
 else
-    echo "⚠ No php*-fpm service found — reload your web server by hand if it caches bytecode."
+    echo "⚠ No active matching PHP-FPM service found. Set VORTEX_FPM_UNIT to the actual nginx upstream service or reload it manually."
 fi
 
 # Signals every worker to finish its current job and exit; systemd starts

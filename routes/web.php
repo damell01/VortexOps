@@ -76,10 +76,15 @@ Route::middleware(['auth', 'web'])->prefix('admin')->name('admin.')->group(funct
 
     Route::get('ai-tasks/{task}/source', function (AiTask $task) {
         abort_unless($task->type === 'parse_pallet_slip', 404);
+        abort_unless($task->taskable_type === \App\Models\Pallet::class, 404);
+        $pallet = \App\Models\Pallet::findOrFail($task->taskable_id);
+        abort_unless(\App\Filament\Resources\PalletResource::canView($pallet), 403);
 
         $input = is_array($task->input) ? $task->input : [];
         $relativePath = $input['stored_path'] ?? null;
-        abort_unless(is_string($relativePath) && Storage::disk('local')->exists($relativePath), 404);
+        abort_unless(is_string($relativePath)
+            && preg_match('#^manifest-uploads/[A-Za-z0-9_.-]+$#D', $relativePath)
+            && Storage::disk('local')->exists($relativePath), 404);
 
         $path = Storage::disk('local')->path($relativePath);
         $name = basename((string) ($input['original_name'] ?? $input['file'] ?? basename($relativePath)));

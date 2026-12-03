@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>VortexOps — Offline</title>
     <style>
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -36,7 +36,7 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            padding: 1.5rem;
+            padding: max(4rem, calc(env(safe-area-inset-top) + 2.5rem)) max(1.5rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
             text-align: center;
         }
 
@@ -110,6 +110,7 @@
         }
 
         button {
+            min-height: 44px;
             display: inline-flex;
             align-items: center;
             gap: 0.5rem;
@@ -130,7 +131,7 @@
 
         .brand {
             position: absolute;
-            top: 1.25rem;
+            top: max(1.25rem, calc(env(safe-area-inset-top) + .5rem));
             left: 1.25rem;
             font-size: 0.875rem;
             font-weight: 700;
@@ -161,13 +162,13 @@
     </div>
 
     <h1>You're offline</h1>
-    <p>No internet connection. Check your Wi-Fi or cellular signal and try again.</p>
+    <p>VortexOps could not reach the server. Check your connection and try again.</p>
 
     <div class="card">
         <p class="card-title">While you wait</p>
         <div class="tip">
             <div class="tip-dot"></div>
-            <span>Inventory data and recent shows are cached and available once you reconnect.</span>
+            <span>Live inventory and show data require a connection. Private records are not stored for offline browsing.</span>
         </div>
         <div class="tip">
             <div class="tip-dot"></div>
@@ -175,7 +176,7 @@
         </div>
         <div class="tip">
             <div class="tip-dot"></div>
-            <span>Use the Receive Pallet flow when you're back online to process any pending work.</span>
+            <span>Before retrying an interrupted stock or payroll action, check whether it already saved.</span>
         </div>
     </div>
 

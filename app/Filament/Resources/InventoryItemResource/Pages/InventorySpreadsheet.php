@@ -82,8 +82,11 @@ class InventorySpreadsheet extends Page
     private function changes(array $row, array $original): array
     {
         return array_filter(array_intersect_key($row, array_flip(self::FIELDS)),
-            fn ($v,$k) => $this->normalized($v) != $this->normalized($original[$k] ?? null)
-                || (($this->normalized($v) === null) !== ($this->normalized($original[$k] ?? null) === null)),
+            fn ($v,$k) => in_array($k, ['unit_cost','cost','sale_price'], true)
+                ? ($this->normalized($v) === null || $this->normalized($original[$k] ?? null) === null
+                    ? $this->normalized($v) !== $this->normalized($original[$k] ?? null)
+                    : (!is_numeric($v) || (float)$v !== (float)$original[$k]))
+                : (string)$this->normalized($v) !== (string)$this->normalized($original[$k] ?? null),
             ARRAY_FILTER_USE_BOTH);
     }
 
@@ -114,6 +117,15 @@ class InventorySpreadsheet extends Page
         $this->loadRows();
     }
 
+    public function addRows(int $count = 1): void
+    {
+        $this->authorizeSheet();
+        for ($i = 0; $i < min(100, max(1, $count)); $i++) {
+            if (count($this->rows) >= 150) break;
+            $this->addRow();
+        }
+    }
+
     public function addRow(): void
     {
         $this->authorizeSheet();
@@ -137,6 +149,10 @@ class InventorySpreadsheet extends Page
                     if (!$old && blank($row['name'] ?? null)) {
                         if (collect($row)->only(['sku','barcode','category','product_type','sold_as','unit_cost','cost','sale_price'])->filter(fn ($v)=>filled($v))->isEmpty()) continue;
                     }
+                    $row = array_intersect_key($row, array_flip(self::FIELDS));
+                    foreach ($row as $k => $v) {
+                        if (is_string($v)) $row[$k] = trim($v) === '' ? null : trim($v);
+                    }
                     $data = validator($row, [
                         'name'=>'required|string|max:255',
                         'sku'=>['nullable','string','max:100',Rule::unique('products','sku')->ignore($old['id'] ?? null)],
@@ -153,7 +169,10 @@ class InventorySpreadsheet extends Page
                     if (!$old) {
                         abort_unless(InventoryItemResource::canCreate(),403);
                         if (blank($data['sku'] ?? null)) unset($data['sku']);
-                        if ($cost !== null) $data['average_cost'] = $cost;
+                        if ($cost !== null) {
+                            abort_unless(auth()->user()?->isOwner() || auth()->user()?->hasAnyRole(['admin','super_admin']),403);
+                            $data['average_cost'] = $cost;
+                        }
                         $item = InventoryItem::create($data);
                         InventoryLocation::tieToMain($item->id);
                     } else {
@@ -169,7 +188,11 @@ class InventorySpreadsheet extends Page
                             if (abs($preview['quantity'] - $old['qty']) > 0.00005 || $preview['cost'] !== $old['basis']) throw new \RuntimeException('Stock or cost changed. Reload the sheet.');
                             app(InventoryAverageCostAdjustment::class)->adjust($item,(float)$cost,'Inventory spreadsheet update',$preview['cost'],$preview['quantity']);
                         }
-                        $item->refresh();
+                        $item = InventoryItem::query()->lockForUpdate()->findOrFail($old['id']);
+                        abort_unless(InventoryItemResource::canEdit($item),403);
+                        $latest = $this->snapshot($item);
+                        $compare = array_diff_key($latest, ['cost'=>true]);
+                        if ($this->changes($compare,$old)) throw new \RuntimeException('A product changed during saving. Reload and review.');
                         $item->fill($patch)->save();
                     }
                     $saved++;
@@ -178,6 +201,12 @@ class InventorySpreadsheet extends Page
         } catch (ValidationException $e) {
             $this->addError('sheet',collect($e->errors())->flatten()->first() ?? 'Check the edited rows.');
             return;
+        } catch (\Illuminate\Database\QueryException $e) {
+            report($e);
+            $this->addError('sheet','The batch could not be saved. Check duplicate SKUs or reload and retry. No batch changes were committed.');
+            return;
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            throw $e;
         } catch (\RuntimeException $e) {
             $this->addError('sheet',$e->getMessage());
             return;

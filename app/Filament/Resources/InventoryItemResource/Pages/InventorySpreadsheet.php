@@ -1,0 +1,189 @@
+<?php
+
+namespace App\Filament\Resources\InventoryItemResource\Pages;
+
+use App\Filament\Resources\InventoryItemResource;
+use App\Models\InventoryItem;
+use App\Models\InventoryLocation;
+use App\Services\InventoryAverageCostAdjustment;
+use Filament\Resources\Pages\Page;
+use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
+
+class InventorySpreadsheet extends Page
+{
+    protected static string $resource = InventoryItemResource::class;
+    protected static ?string $title = 'Inventory Spreadsheet';
+    public function getView(): string { return 'filament.resources.inventory-item-resource.pages.inventory-spreadsheet'; }
+
+    public array $rows = [];
+    #[Locked] public array $original = [];
+    #[Locked] public int $page = 1;
+    #[Locked] public int $total = 0;
+    public string $search = '';
+    #[Locked] public string $appliedSearch = '';
+    public const PAGE_SIZE = 50;
+    private const FIELDS = ['name','sku','barcode','category','product_type','sold_as','unit_cost','cost','sale_price','is_active'];
+
+    public static function canAccess(array $parameters = []): bool
+    {
+        return InventoryItemResource::canAccess() && InventoryItemResource::canCreate();
+    }
+
+    private function authorizeSheet(): void { abort_unless(static::canAccess(), 403); }
+
+    public function mount(): void { $this->authorizeSheet(); $this->loadRows(); }
+
+    private function query()
+    {
+        return InventoryItemResource::getEloquentQuery()->whereNull('products.deleted_at');
+    }
+
+    private function snapshot(InventoryItem $item): array
+    {
+        $qty = (float) ($item->stock_sum_quantity ?? 0);
+        return [
+            'id' => $item->id, 'name' => $item->name, 'sku' => $item->sku,
+            'barcode' => $item->barcode, 'category' => $item->category,
+            'product_type' => $item->product_type, 'sold_as' => $item->sold_as,
+            'unit_cost' => $item->unit_cost, 'cost' => $item->average_cost,
+            'sale_price' => $item->sale_price, 'is_active' => (bool) $item->is_active,
+            'qty' => $qty, 'basis' => $item->costBasis(),
+            'cost_allowed' => InventoryAverageCostAdjustment::canAdjust($item),
+        ];
+    }
+
+    private function loadRows(): void
+    {
+        $this->authorizeSheet();
+        $query = $this->query();
+        if (trim($this->appliedSearch) !== '') {
+            $term = '%'.trim($this->appliedSearch).'%';
+            $query->where(fn ($q) => $q->where('products.name','like',$term)
+                ->orWhere('products.sku','like',$term)->orWhere('products.barcode','like',$term)
+                ->orWhere('products.category','like',$term));
+        }
+        $this->total = (clone $query)->count('products.id');
+        $this->page = min(max(1,$this->page), max(1,(int) ceil($this->total/self::PAGE_SIZE)));
+        $this->rows = $query->orderBy('products.name')->orderBy('products.id')
+            ->forPage($this->page,self::PAGE_SIZE)->get()
+            ->map(fn ($item) => $this->snapshot($item))->values()->all();
+        $this->original = $this->rows;
+    }
+
+    private function normalized(mixed $value): mixed
+    {
+        return $value === '' ? null : $value;
+    }
+
+    private function changes(array $row, array $original): array
+    {
+        return array_filter(array_intersect_key($row, array_flip(self::FIELDS)),
+            fn ($v,$k) => $this->normalized($v) != $this->normalized($original[$k] ?? null)
+                || (($this->normalized($v) === null) !== ($this->normalized($original[$k] ?? null) === null)),
+            ARRAY_FILTER_USE_BOTH);
+    }
+
+    public function dirtyCount(): int
+    {
+        $count = 0;
+        foreach ($this->rows as $i => $row) {
+            if (!isset($this->original[$i]) || $this->changes($row,$this->original[$i]) !== []) $count++;
+        }
+        return $count;
+    }
+
+    public function searchRows(): void
+    {
+        $this->authorizeSheet();
+        if ($this->dirtyCount()) { Notification::make()->title('Save or discard edits before searching')->warning()->send(); return; }
+        $this->validate(['search'=>'nullable|string|max:255']);
+        $this->appliedSearch = $this->search;
+        $this->page = 1;
+        $this->loadRows();
+    }
+
+    public function goToPage(int $page): void
+    {
+        $this->authorizeSheet();
+        if ($this->dirtyCount()) { Notification::make()->title('Save or discard edits before changing pages')->warning()->send(); return; }
+        $this->page = max(1,$page);
+        $this->loadRows();
+    }
+
+    public function addRow(): void
+    {
+        $this->authorizeSheet();
+        if (count($this->rows) >= 150) return;
+        $this->rows[] = array_fill_keys(self::FIELDS,null) + ['id'=>null,'qty'=>0,'basis'=>null,'cost_allowed'=>true];
+        $this->rows[array_key_last($this->rows)]['is_active'] = true;
+    }
+
+    public function discard(): void { $this->authorizeSheet(); $this->resetErrorBag(); $this->loadRows(); }
+
+    public function saveRows(): void
+    {
+        $this->authorizeSheet();
+        $this->validate(['rows'=>'array|max:150','rows.*'=>'array']);
+        $saved = 0;
+        try {
+            DB::transaction(function () use (&$saved) {
+                foreach ($this->rows as $i => $row) {
+                    $old = $this->original[$i] ?? null;
+                    if ($old && !$this->changes($row,$old)) continue;
+                    if (!$old && blank($row['name'] ?? null)) {
+                        if (collect($row)->only(['sku','barcode','category','product_type','sold_as','unit_cost','cost','sale_price'])->filter(fn ($v)=>filled($v))->isEmpty()) continue;
+                    }
+                    $data = validator($row, [
+                        'name'=>'required|string|max:255',
+                        'sku'=>['nullable','string','max:100',Rule::unique('products','sku')->ignore($old['id'] ?? null)],
+                        'barcode'=>'nullable|string|max:255', 'category'=>'nullable|string|max:255',
+                        'product_type'=>'nullable|string|max:50','sold_as'=>'nullable|string|max:50',
+                        'unit_cost'=>'nullable|numeric|min:0|max:999999.99',
+                        'cost'=>'nullable|numeric|min:0|max:999999.9999',
+                        'sale_price'=>'nullable|numeric|min:0|max:999999.99','is_active'=>'required|boolean',
+                    ])->validate();
+                    foreach ($data as $k => $v) $data[$k] = is_string($v) ? (trim($v)==='' ? null : trim($v)) : $v;
+                    if (blank($data['name'])) throw new \RuntimeException('Product name is required.');
+                    $cost = $data['cost'] ?? null;
+                    unset($data['cost']);
+                    if (!$old) {
+                        abort_unless(InventoryItemResource::canCreate(),403);
+                        if (blank($data['sku'] ?? null)) unset($data['sku']);
+                        if ($cost !== null) $data['average_cost'] = $cost;
+                        $item = InventoryItem::create($data);
+                        InventoryLocation::tieToMain($item->id);
+                    } else {
+                        $item = $this->query()->findOrFail($old['id']);
+                        abort_unless(InventoryItemResource::canEdit($item),403);
+                        $current = $this->snapshot($item);
+                        if ($this->changes($current,$old)) throw new \RuntimeException('A product changed since loading the sheet. Discard and reload before saving.');
+                        $patch = $this->changes($data,$old);
+                        if (blank($data['sku'] ?? null)) throw new \RuntimeException('An existing SKU cannot be cleared.');
+                        if ($this->changes(['cost'=>$cost],$old)) {
+                            if ($cost === null) throw new \RuntimeException('Cost cannot be cleared. Use the existing cost adjustment workflow.');
+                            $preview = app(InventoryAverageCostAdjustment::class)->preview($item);
+                            if (abs($preview['quantity'] - $old['qty']) > 0.00005 || $preview['cost'] !== $old['basis']) throw new \RuntimeException('Stock or cost changed. Reload the sheet.');
+                            app(InventoryAverageCostAdjustment::class)->adjust($item,(float)$cost,'Inventory spreadsheet update',$preview['cost'],$preview['quantity']);
+                        }
+                        $item->refresh();
+                        $item->fill($patch)->save();
+                    }
+                    $saved++;
+                }
+            });
+        } catch (ValidationException $e) {
+            $this->addError('sheet',collect($e->errors())->flatten()->first() ?? 'Check the edited rows.');
+            return;
+        } catch (\RuntimeException $e) {
+            $this->addError('sheet',$e->getMessage());
+            return;
+        }
+        $this->resetErrorBag();
+        $this->loadRows();
+        Notification::make()->title("Saved {$saved} product(s)")->success()->send();
+    }
+}

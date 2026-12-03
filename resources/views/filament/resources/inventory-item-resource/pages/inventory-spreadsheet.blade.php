@@ -6,6 +6,9 @@
             const topbar=document.querySelector('.fi-topbar-ctn')||document.querySelector('.fi-topbar');
             const top=Math.max(0,topbar?.getBoundingClientRect().bottom??0);
             this.$root.style.setProperty('--sheet-top',top+'px');
+            const nav=document.querySelector('.fi-topbar-ctn')||document.querySelector('.fi-topbar');
+            this.$root.style.setProperty('--sheet-left',Math.max(0,nav?.getBoundingClientRect().left??0)+'px');
+
         },
         grid() { return Array.from(this.$root.querySelectorAll('tbody tr')).map(row=>Array.from(row.querySelectorAll('[data-sheet-cell]'))); },
         locate(el) { const g=this.grid(); for(let r=0;r<g.length;r++){const c=g[r].indexOf(el);if(c>=0)return [r,c];} return null; },
@@ -423,5 +426,35 @@
         .vx-sheet-row-actions{white-space:nowrap}
         .vx-sheet-muted{color:var(--sheet-muted);font-size:11px}
         @media(max-width:640px){.vx-sheet-secondary select{font-size:16px;min-height:44px}.vx-sheet-row-action{min-height:44px}}
+
+        /* Keep the normal sheet inside the viewport, not below the page's
+           Back/header wrapper. The grid is the only vertical scroll region. */
+        @media(min-width:1024px){
+            .vx-sheet:not(.vx-sheet-expanded){
+                position:fixed!important;
+                inset:calc(var(--sheet-top,112px) + 6px) 8px 6px calc(var(--sheet-left,0px) + 8px)!important;
+                z-index:35!important;height:auto!important;min-height:0!important;
+                width:auto!important;max-width:none!important;
+            }
+            .vx-sheet.vx-sheet-expanded{left:var(--sheet-left,0px)!important}
+            .vx-sheet .vx-sheet-toolbar{padding:3px 6px!important;gap:4px!important;min-height:0!important}
+            .vx-sheet .vx-sheet-main-toolbar{padding:4px 6px!important}
+            .vx-sheet .vx-sheet-view-toggle{padding:1px!important}
+            .vx-sheet .vx-sheet-secondary select[data-native-select]{
+                height:28px!important;min-height:28px!important;max-height:28px!important;
+                padding:2px 6px!important;appearance:auto!important;background-image:none!important;
+            }
+            .vx-sheet .vx-sheet-search input,.vx-sheet .vx-sheet-formula input,.vx-sheet .vx-sheet-percent input{
+                height:26px!important;min-height:26px!important;max-height:26px!important;padding-block:2px!important;
+            }
+            .vx-sheet .vx-sheet-secondary,.vx-sheet .vx-sheet-edit-tools{line-height:1.2!important}
+            .vx-sheet .vx-sheet-formula{padding:2px 6px!important;min-height:0!important}
+            .vx-sheet .vx-sheet-scroll{flex:1 1 0!important;min-height:0!important;max-height:none!important;height:auto!important;overflow:auto!important}
+            .vx-sheet .vx-sheet-table tbody td,.vx-sheet .vx-sheet-table tbody th{height:24px!important;padding-block:0!important}
+            .vx-sheet .vx-sheet-table tbody td.vx-sheet-readonly{padding-block:0!important}
+            .vx-sheet .vx-sheet-add-bottom{display:none}
+            .vx-sheet .vx-sheet-footer{min-height:24px;padding:1px 6px!important}
+            .vx-sheet .vx-sheet-tab{padding:2px 8px!important}
+        }
     </style>
 </x-filament-panels::page>

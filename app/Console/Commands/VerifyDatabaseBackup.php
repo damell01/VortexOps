@@ -7,7 +7,7 @@ use Symfony\Component\Process\Process;
 
 final class VerifyDatabaseBackup extends Command
 {
-    protected $signature = 'db:verify-backup {--max-age=30 : Maximum backup age in hours}';
+    protected $signature = 'db:verify-backup {--max-age=30 : Maximum backup age in hours} {--verify-mirror : Verify the configured mirror copy of the latest local backup}';
     protected $description = 'Verify latest local database backup without restoring or modifying data';
 
     public function handle(): int
@@ -50,7 +50,29 @@ final class VerifyDatabaseBackup extends Command
             }
             $this->info('Compression integrity passed.');
         }
-        $this->warn('Local file integrity only. An isolated restore and off-server copy must be verified separately.');
+        if ($this->option('verify-mirror')) {
+            $mirror = trim((string) config('backup.mirror_path', ''));
+            if ($mirror === '') {
+                $this->error('No backup mirror destination configured.');
+                return self::FAILURE;
+            }
+            $target = rtrim($mirror, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.basename($file);
+            $targetChecksum = $target.'.sha256';
+            if (! is_file($target) || ! is_readable($target) || ! is_readable($targetChecksum)
+                || realpath($target) === realpath($file)) {
+                $this->error('Independent mirror file or checksum unavailable.');
+                return self::FAILURE;
+            }
+            $mirrorHash = hash_file('sha256', $target);
+            $mirrorExpected = preg_split('/\s+/', trim((string) file_get_contents($targetChecksum)))[0] ?? '';
+            if ($mirrorHash === false || ! hash_equals($actual, $mirrorHash)
+                || ! hash_equals($actual, strtolower($mirrorExpected))) {
+                $this->error('Mirror backup integrity mismatch.');
+                return self::FAILURE;
+            }
+            $this->info('Mirror file and checksum match the local backup.');
+        }
+        $this->warn('File integrity only. An isolated restore and physical off-server storage must be verified separately.');
         return self::SUCCESS;
     }
 }

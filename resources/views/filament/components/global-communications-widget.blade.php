@@ -51,7 +51,7 @@
                     </div>
                     <div class="vx-chatify-message-search" x-show="showMessageSearch || messageSearch" x-cloak><input type="search" x-model="messageSearch" x-on:input.debounce.500ms="searchServer()" placeholder="Find in this conversation…" aria-label="Search messages in conversation"><span x-text="messageSearch ? filteredMessages().length + ' matches' : ''"></span><span x-show="historySearching">Searching history…</span></div><div class="vx-chatify-message-pane" x-ref="messagePane" aria-live="polite"><button type="button" class="vx-chatify-load-older" x-show="hasOlder && !messageSearch" x-on:click="loadOlder()" :disabled="olderLoading" x-text="olderLoading ? 'Loading…' : 'Load older messages'"></button>
                         <p class="vx-chatify-native-hint" x-show="messagesLoading && !messages.length">Loading messages…</p><p class="vx-chatify-native-hint" x-show="!messagesLoading && !messages.length">No messages yet. Start the conversation below.</p><p class="vx-chatify-native-hint" x-show="messageSearch.length>=2 && !historySearching && !filteredMessages().length">No matching messages found in the conversation.</p>
-                        <template x-for="(message,index) in filteredMessages()" :key="message.id">
+                        <template x-for="(message,index) in (open && !showNew ? filteredMessages() : [])" :key="message.id">
                             <div class="vx-chatify-message-group" :id="'vxm-'+message.id" :class="{'is-mine': isMine(message), 'is-cont': isCont(index), 'is-run-end': isRunEnd(index), 'vxm-new': freshIds.includes(String(message.id)), 'is-pending': message._pending, 'is-failed': message._failed}"><div class="vx-chatify-new-divider" x-show="String(message.id)===String(firstUnreadId)" x-cloak><span>New messages</span></div><div class="vx-chatify-date-separator" x-show="showDate(message,index)" x-text="formatDate(message.attributes?.created_at)"></div><div class="vx-chatify-message-row"><span class="vx-chatify-msg-avatar" x-show="!isMine(message)" x-text="initials(senderName(message))" :title="senderName(message)"></span><div class="vx-chatify-message" :class="{'is-mine': isMine(message), 'is-reacting': reactionPickerId===message.id}" tabindex="0" :aria-label="'Message from '+senderName(message)"><small class="vx-chatify-sender" x-show="!isMine(message) && !isCont(index) && selected?.attributes?.conversation_type==='group'" x-text="senderName(message)"></small>
                                 <div class="vx-chatify-quoted-message" x-show="message.attributes?.reply_to" x-cloak><small>Reply to <span x-text="message.attributes?.reply_to?.sender_name || 'message'"></span></small><span x-text="message.attributes?.reply_to?.body || 'Attachment'"></span></div><span class="vx-chatify-body" x-show="message.attributes?.body" x-html="linkify(message.attributes?.body)"></span>
                                 <template x-for="card in cardsFor(message)" :key="card.url"><a class="vx-chatify-link-card" :href="card.url"><span class="vx-chatify-link-card-img" :class="'is-'+card.icon"><template x-if="card.image"><img :src="card.image" alt="" loading="lazy"></template><template x-if="!card.image"><span x-text="card.kind.charAt(0)"></span></template></span><span class="vx-chatify-link-card-copy"><small x-text="card.kind"></small><strong x-text="card.title"></strong><span x-text="card.detail"></span></span></a></template>
@@ -144,7 +144,7 @@
                             </section>
 
                             <p class="vxnm-state" x-show="usersLoading" role="status">Finding teammates…</p>
-                            <template x-for="section in (usersLoading ? [] : peopleSections())" :key="section.letter">
+                            <template x-for="section in (showNew ? peopleSections() : [])" :key="section.letter">
                                 <section class="vxnm-section">
                                     <h3 x-text="section.letter"></h3>
                                     <template x-for="user in section.people" :key="user.id">
@@ -542,7 +542,7 @@
                     const fullFormatter=new Intl.DateTimeFormat(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
                     return {
                         open:false, lastUnread:null, freshIds:[], whoosh:false, lastReadId:null, reactionIds:{}, pollCount:0, pending:[], expanded:(()=>{try{return localStorage.getItem('vx-chat-expanded')==='1'}catch(e){return false}})(), kind:'all', emojiOpen:false, showMessageSearch:false, emojiSet:['👍','🙏','✅','🔥','🎉','😂','😅','👀','❤️','📦','💰','⚡'], connected:true, loaded:false, loading:false, error:'', threads:[], search:'', selected:null, messages:[],
-                        messagesLoading:false, messagePageSignature:null, draft:'', sending:false, timer:null, lastInboxRefresh:0, chatChannel:null, onChatSignal:null, onOnline:null, onOffline:null, onViewport:null, showNew:false, canCreateGroups:@json(auth()->user()->isAdmin() || auth()->user()->isOwner()), groupRoles:[], roleUsers:[], selectedRole:'', creatingGroup:false, showMembers:false, groupMembers:[], membersToAdd:[], memberSearch:'', mentionQuery:null, users:[], usersLoading:false, usersHasMore:false, userRequestId:0, userAbort:null, peopleCache:null, userDirectory:{}, peopleRoleFilter:'', userSearch:'', recipients:[], groupName:'', creating:false, preview:null, files:[], dragging:false, lastMessageId:null, unreadOnly:false, messageSearch:'', pinnedIds:[], alertsEnabled:false, unreadSnapshot:null, replyTo:null, copiedId:null, copiedConversation:false, editingMessage:null, olderPage:1, hasOlder:false, olderLoading:false, historySearching:false, searchResults:[], reactions:{}, reactionPickerId:null, searchRequestId:0, messageRequestId:0, presence:{read:[],typing:[]}, presenceTimer:null, presenceLoading:false, cards:{}, cardsRequested:{}, firstUnreadId:null, unreadAtOpen:0, typingSentAt:0, thumbs:new WeakMap(),
+                        messagesLoading:false, messagePageSignature:null, inboxSignature:null, presenceSignature:null, historyEpoch:0, viewportFrame:0, draft:'', sending:false, timer:null, lastInboxRefresh:0, chatChannel:null, onChatSignal:null, onOnline:null, onOffline:null, onViewport:null, showNew:false, canCreateGroups:@json(auth()->user()->isAdmin() || auth()->user()->isOwner()), groupRoles:[], roleUsers:[], selectedRole:'', creatingGroup:false, showMembers:false, groupMembers:[], membersToAdd:[], memberSearch:'', mentionQuery:null, users:[], usersLoading:false, usersHasMore:false, userRequestId:0, userAbort:null, peopleCache:null, userDirectory:{}, peopleRoleFilter:'', userSearch:'', recipients:[], groupName:'', creating:false, preview:null, files:[], dragging:false, lastMessageId:null, unreadOnly:false, messageSearch:'', pinnedIds:[], alertsEnabled:false, unreadSnapshot:null, replyTo:null, copiedId:null, copiedConversation:false, editingMessage:null, olderPage:1, hasOlder:false, olderLoading:false, historySearching:false, searchResults:[], reactions:{}, reactionPickerId:null, searchRequestId:0, messageRequestId:0, presence:{read:[],typing:[]}, presenceTimer:null, presenceLoading:false, cards:{}, cardsRequested:{}, firstUnreadId:null, unreadAtOpen:0, typingSentAt:0, thumbs:new WeakMap(),
                         base:@json(url('/api/chatify/v1')), myId:@json((int) auth()->id()),
                         signalChatUpdate(conversationId) {
                             if(!conversationId)return;
@@ -590,9 +590,9 @@
                             return r.json();
                         },
                         async loadPresence(id) {
-                            if(this.presenceLoading || !this.open || document.hidden || !navigator.onLine)return;
+                            if(this.presenceLoading || !this.open || this.showNew || document.hidden || !navigator.onLine)return;
                             this.presenceLoading=true;
-                            try {const data=await this.local('/conversations/'+encodeURIComponent(id)+'/presence');if(String(this.selected?.id)===String(id))this.presence={read:Array.isArray(data.read)?data.read:[],typing:Array.isArray(data.typing)?data.typing:[]};} catch(e) {} finally {this.presenceLoading=false;}
+                            try {const data=await this.local('/conversations/'+encodeURIComponent(id)+'/presence');if(String(this.selected?.id)===String(id)){const next={read:Array.isArray(data.read)?data.read:[],typing:Array.isArray(data.typing)?data.typing:[]};const sig=JSON.stringify(next);if(sig!==this.presenceSignature){this.presenceSignature=sig;this.presence=next;}}} catch(e) {} finally {this.presenceLoading=false;}
                         },
                         notifyTyping() {
                             if(!this.selected || !this.draft.trim() || Date.now()-this.typingSentAt<3000) return;
@@ -657,10 +657,10 @@
                         async load() {
                             if(this.loading || this.showNew) return;
                             this.loading=true;this.lastInboxRefresh=Date.now();
-                            try {const list=this.items(await this.api('/conversations?per_page=50')).filter(t=>!this.isSelfChat(t));this.notifyNewUnread(list);this.threads=list;this.loaded=true;this.lastInboxRefresh=Date.now();try{sessionStorage.setItem('vx-chat-inbox-'+this.myId,JSON.stringify(list.slice(0,50)))}catch(e){}}
+                            try {const list=this.items(await this.api('/conversations?per_page=50')).filter(t=>!this.isSelfChat(t));this.notifyNewUnread(list);const signature=JSON.stringify(list);if(signature!==this.inboxSignature){this.inboxSignature=signature;this.threads=list;try{sessionStorage.setItem('vx-chat-inbox-'+this.myId,signature)}catch(e){}}this.loaded=true;this.lastInboxRefresh=Date.now();}
                             catch(e) {this.error=e.message;} finally {this.loading=false;}
                         },
-                        async openThread(t) {if(this.sending)return;this.editingMessage=null;this.unreadAtOpen=this.unread(t);this.firstUnreadId=null;this.presence={read:[],typing:[]};this.reactionPickerId=null;this.mentionQuery=null;this.groupMembers=[];this.showMembers=false;this.selected=t;if(t?.attributes?.conversation_type==='group')this.loadMentionMembers(t.id);this.copiedConversation=false;this.messageRequestId++;this.messagePageSignature=null;this.messages=[];this.messagesLoading=false;this.olderPage=1;this.hasOlder=false;this.historySearching=false;this.replyTo=null;this.messageSearch='';this.searchResults=[];this.searchRequestId++;this.lastMessageId=null;this.error='';this.files.forEach(file=>this.releaseFile(file));this.files=[];this.draft='';this.showNew=false;await this.loadMessages();},
+                        async openThread(t) {if(this.sending)return;this.editingMessage=null;this.unreadAtOpen=this.unread(t);this.firstUnreadId=null;this.presence={read:[],typing:[]};this.presenceSignature=null;this.historyEpoch++;this.reactions={};this.reactionIds={};this.pollCount=0;this.lastReadId=null;this.reactionPickerId=null;this.mentionQuery=null;this.groupMembers=[];this.showMembers=false;this.selected=t;if(t?.attributes?.conversation_type==='group')this.loadMentionMembers(t.id);this.copiedConversation=false;this.messageRequestId++;this.messagePageSignature=null;this.messages=[];this.messagesLoading=false;this.olderPage=1;this.hasOlder=false;this.historySearching=false;this.replyTo=null;this.messageSearch='';this.searchResults=[];this.searchRequestId++;this.lastMessageId=null;this.error='';this.files.forEach(file=>this.releaseFile(file));this.files=[];this.draft='';this.showNew=false;await this.loadMessages();},
                         pageInfo(data, count, page) {
                             const meta=data?.meta || data?.data?.meta || {};
                             const links=data?.links || data?.data?.links || {};
@@ -673,7 +673,7 @@
                                 .sort((a,b)=>new Date(a.attributes?.created_at || 0)-new Date(b.attributes?.created_at || 0));
                         },
                         async loadMessages() {
-                            if(!this.selected || this.showNew || this.messagesLoading) return;
+                            if(!this.selected || this.showNew || this.messagesLoading || this.olderLoading) return;
                             const id=String(this.selected.id),requestId=++this.messageRequestId;
                             const pane=this.$refs.messagePane;
                             const nearBottom=!pane || pane.scrollHeight-pane.scrollTop-pane.clientHeight<140;
@@ -722,19 +722,19 @@
                             }
                         },
                         async loadOlder() {
-                            if(!this.selected || !this.hasOlder || this.olderLoading || this.historySearching)return;
-                            const id=String(this.selected.id),requestId=this.messageRequestId,page=this.olderPage+1;
+                            if(!this.selected || !this.hasOlder || this.olderLoading || this.historySearching || this.messagesLoading)return;
+                            const id=String(this.selected.id),epoch=this.historyEpoch,page=this.olderPage+1;
                             const pane=this.$refs.messagePane,oldHeight=pane?.scrollHeight || 0,oldTop=pane?.scrollTop || 0;
                             this.olderLoading=true;
                             try {
                                 const data=await this.api('/conversations/'+encodeURIComponent(id)+'/messages?per_page=50&page='+page);
-                                if(String(this.selected?.id)!==id || requestId!==this.messageRequestId)return;
+                                if(String(this.selected?.id)!==id || epoch!==this.historyEpoch)return;
                                 const list=this.items(data);
                                 this.messages=this.mergeMessages(this.messages,list);this.loadReactionBatch(list);
                                 this.olderPage=page;
                                 this.hasOlder=this.pageInfo(data,list.length,page);
                                 this.$nextTick(()=>{if(this.$refs.messagePane===pane)pane.scrollTop=oldTop+pane.scrollHeight-oldHeight;});
-                            }catch(e){if(requestId===this.messageRequestId)this.error=e.message;}
+                            }catch(e){if(epoch===this.historyEpoch)this.error=e.message;}
                             finally{this.olderLoading=false;}
                         },
                         async searchServer() {
@@ -870,7 +870,7 @@
                             }catch(e){this.error=e.message;}
                         },
                         async loadReactionBatch(messages) {
-                            const ids=messages.slice(0,50).map(m=>m.id).filter(Boolean);
+                            const epoch=this.historyEpoch;const ids=messages.slice(0,50).map(m=>m.id).filter(id=>id && !String(id).startsWith('tmp-'));
                             if(!ids.length)return;
                             try {
                                 const params=new URLSearchParams();
@@ -878,7 +878,7 @@
                                 const response=await fetch(@json(url('/admin/communications/reactions/batch'))+'?'+params,{credentials:'same-origin',headers:{Accept:'application/json'}});
                                 if(!response.ok)return;
                                 const data=await response.json();
-                                for(const id of ids){this.reactions[id]=data.reactions?.[id] || [];this.reactionIds[id]=true;}
+                                if(epoch!==this.historyEpoch)return;for(const id of ids){const next=data.reactions?.[id] || [];if(JSON.stringify(this.reactions[id] || [])!==JSON.stringify(next))this.reactions[id]=next;this.reactionIds[id]=true;}
                             }catch(e){}
                         },
                         async loadReactions(id) {
@@ -1138,16 +1138,19 @@
 
                             const style = document.documentElement.style;
                             this.onViewport = () => {
+                                if(this.viewportFrame)return;
+                                this.viewportFrame=requestAnimationFrame(()=>{this.viewportFrame=0;
                                 style.setProperty('--vx-vv-top', viewport.offsetTop + 'px');
                                 style.setProperty('--vx-vv-left', viewport.offsetLeft + 'px');
                                 style.setProperty('--vx-vv-h', viewport.height + 'px');
                                 style.setProperty('--vx-vv-w', viewport.width + 'px');
+                                });
                             };
                             viewport.addEventListener('resize', this.onViewport);
                             viewport.addEventListener('scroll', this.onViewport);
                             this.onViewport();
                         },
-                        destroy() {this.userAbort?.abort();if(this.onViewport && window.visualViewport){window.visualViewport.removeEventListener('resize',this.onViewport);window.visualViewport.removeEventListener('scroll',this.onViewport);this.onViewport=null;}if(this.chatChannel){this.chatChannel.close();this.chatChannel=null;}if(this.timer){clearInterval(this.timer);this.timer=null;}if(this.presenceTimer){clearInterval(this.presenceTimer);this.presenceTimer=null;}if(this.onVisibilityChange)document.removeEventListener('visibilitychange',this.onVisibilityChange);if(this.onOnline)window.removeEventListener('online',this.onOnline);if(this.onOffline)window.removeEventListener('offline',this.onOffline);this.files.forEach(file=>this.releaseFile(file));}
+                        destroy() {this.userAbort?.abort();if(this.viewportFrame)cancelAnimationFrame(this.viewportFrame);if(this.onViewport && window.visualViewport){window.visualViewport.removeEventListener('resize',this.onViewport);window.visualViewport.removeEventListener('scroll',this.onViewport);this.onViewport=null;}if(this.chatChannel){this.chatChannel.close();this.chatChannel=null;}if(this.timer){clearInterval(this.timer);this.timer=null;}if(this.presenceTimer){clearInterval(this.presenceTimer);this.presenceTimer=null;}if(this.onVisibilityChange)document.removeEventListener('visibilitychange',this.onVisibilityChange);if(this.onOnline)window.removeEventListener('online',this.onOnline);if(this.onOffline)window.removeEventListener('offline',this.onOffline);this.files.forEach(file=>this.releaseFile(file));}
                     };
                 }
             </script>

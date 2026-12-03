@@ -26,11 +26,42 @@ class ImportInventorySheet extends Page
     protected static ?string $title = 'Import Inventory Sheet';
 
     public $upload = null;
+    #[\Livewire\Attributes\Locked]
     public ?string $storedPath = null;
     public ?string $fileName = null;
     public array $sheets = [];
     public ?string $sheet = null;
+    #[\Livewire\Attributes\Locked]
     public bool $overwrite = true;
+    #[\Livewire\Attributes\Locked]
+    public string $importMode = 'all';
+
+    public function setImportMode(string $mode): void
+    {
+        abort_unless(static::canAccess(), 403);
+        if (! in_array($mode, ['all','prices','new','existing','missing'], true)) return;
+        $this->importMode = $mode;
+        $this->overwrite = $mode !== 'missing';
+        $this->filter = 'all';
+        $this->page = 1;
+        $this->analyse();
+    }
+
+    private function modeRows(array $rows): array
+    {
+        $rows = $this->prepared($rows);
+        $plan = app(ProductSheetImporter::class)->plan($rows, overwritePrices: $this->importMode !== 'missing');
+        $byLine = collect($plan['rows'])->keyBy('line');
+        return array_values(array_filter($rows, function ($row) use ($byLine) {
+            $p = $byLine->get($row['line']);
+            if (!$p) return false;
+            return match ($this->importMode) {
+                'new' => $p['match'] === null,
+                'prices', 'existing' => $p['match'] !== null,
+                default => true,
+            };
+        }));
+    }
     public array $rows = [];
     public array $summary = [];
     public string $filter = 'all';
@@ -76,6 +107,7 @@ class ImportInventorySheet extends Page
 
     public function updatedUpload(): void
     {
+        abort_unless(static::canAccess(), 403);
         $this->reset(['rows', 'summary', 'error', 'result', 'sheets', 'sheet', 'storedPath', 'fileName', 'filter', 'edits', 'decisions', 'lookAlikes', 'defaultsApplied', 'editingLine', 'editForm']);
         $this->validate(['upload' => ['required', 'file', 'max:20480', 'mimes:xlsx,xls,csv,txt']], [], ['upload' => 'sheet']);
 
@@ -96,7 +128,7 @@ class ImportInventorySheet extends Page
     }
 
     public function updatedSheet(): void { $this->reset(['edits', 'decisions', 'lookAlikes', 'defaultsApplied', 'editingLine', 'editForm']); $this->filter = 'all'; $this->analyse(); }
-    public function updatedOverwrite(): void { $this->filter = 'all'; $this->analyse(); }
+    public function updatedOverwrite(): void { $this->overwrite = $this->importMode !== 'missing'; $this->analyse(); }
 
     /** The sheet's rows with the edits made on this screen laid over them. */
     private function sourceRows(): array
@@ -147,6 +179,7 @@ class ImportInventorySheet extends Page
 
     public function analyse(): void
     {
+        abort_unless(static::canAccess(), 403);
         $this->reset(['rows', 'summary', 'error']);
         if (! $this->storedPath || ! $this->sheet) return;
 
@@ -188,7 +221,7 @@ class ImportInventorySheet extends Page
             $this->openOnDecisions = true;
         }
 
-        $plan = $importer->plan($this->prepared($sourceRows), overwritePrices: $this->overwrite);
+        $plan = $importer->plan($this->modeRows($sourceRows), overwritePrices: $this->overwrite, pricesOnly: $this->importMode === 'prices');
         $plannedByLine = collect($plan['rows'])->keyBy('line');
         $sheetGroups = collect($sourceRows)->groupBy(fn ($r) => \Illuminate\Support\Str::lower(trim($r['sku'] ?: $r['name'])));
         $sheetCopies = $sheetGroups->filter(fn ($g) => $g->count() > 1)->flatten(1)->pluck('line')->all();
@@ -200,7 +233,7 @@ class ImportInventorySheet extends Page
                 'action' => 'skip', 'matched_by' => null, 'match' => null, 'changes' => [],
                 'warnings' => $source['warnings'], 'similar' => $importer->similarProducts($source['name']),
             ];
-            if ($decision === 'skip') {
+            if ($decision === 'skip' || ! $plannedByLine->has($source['line'])) {
                 $planned['action'] = 'skip';
             }
             $key = \Illuminate\Support\Str::lower(trim($source['sku'] ?: $source['name']));
@@ -412,17 +445,19 @@ class ImportInventorySheet extends Page
 
     public function import(): void
     {
+        abort_unless(static::canAccess(), 403);
         if ($this->rows === [] || ! $this->storedPath || ! $this->sheet) return;
 
         $importer = app(ProductSheetImporter::class);
         try {
-            $rows = $this->prepared($this->sourceRows());
+            abort_unless(static::canAccess(), 403);
+            $rows = $this->modeRows($this->sourceRows());
         } catch (\Throwable $e) {
             $this->error = $e->getMessage();
             return;
         }
 
-        $this->result = $importer->apply($rows, overwritePrices: $this->overwrite);
+        $this->result = \Illuminate\Support\Facades\DB::transaction(fn () => $importer->apply($rows, overwritePrices: $this->overwrite, pricesOnly: $this->importMode === 'prices', allowedMode: $this->importMode));
         Notification::make()->title('Import finished')->body(sprintf(
             '%d created, %d updated, %d already matched.',
             $this->result['created'], $this->result['updated'], $this->result['unchanged'],
@@ -439,6 +474,7 @@ class ImportInventorySheet extends Page
 
     public function startOver(): void
     {
+        abort_unless(static::canAccess(), 403);
         if ($this->storedPath) Storage::disk('local')->delete($this->storedPath);
         $this->reset(['upload', 'storedPath', 'fileName', 'sheets', 'sheet', 'rows', 'summary', 'error', 'result', 'filter', 'overwrite', 'edits', 'decisions', 'lookAlikes', 'defaultsApplied', 'editingLine', 'editForm']);
     }

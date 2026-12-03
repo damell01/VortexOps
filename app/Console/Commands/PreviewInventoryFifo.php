@@ -10,7 +10,7 @@ use Illuminate\Console\Command;
 class PreviewInventoryFifo extends Command
 {
     protected $signature = 'inventory:preview-fifo {--all : Include reconciled products}';
-    protected $description = 'Read-only prospective FIFO starting-balance and cost coverage review';
+    protected $description = 'Read-only on-hand weighted-average cost coverage review (legacy command name)';
 
     public function handle(): int
     {
@@ -43,7 +43,7 @@ class PreviewInventoryFifo extends Command
                 if ($issues || $this->option('all')) $rows[] = [$product->id, $product->sku, $qty, $covered, number_format((float) $product->average_cost, 4), number_format($current, 2), number_format($value, 2), implode('; ', $issues) ?: 'Ready'];
             }
         });
-        $this->table(['ID', 'SKU', 'On hand', 'Lot qty', 'Avg now', 'Value now', 'Starting lot value', 'Review'], $rows);
+        $this->table(['ID', 'SKU', 'On hand', 'Lot qty', 'Avg now', 'Value now', 'Remaining lot value', 'Review'], $rows);
         $this->info("Checked {$checked}; blocked {$blocked}. Existing value: ".number_format($currentValue, 2)."; lot value: ".number_format($lotValue, 2));
         $this->info('READ ONLY — no historical reconstruction, stock updates or valuation changes performed.');
         return $blocked ? self::FAILURE : self::SUCCESS;

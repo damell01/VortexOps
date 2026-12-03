@@ -146,6 +146,8 @@ class ShowReportWorkflowTest extends TestCase
 
     public function test_sold_items_post_on_submit_at_the_on_hand_weighted_average(): void
     {
+        // This is the legacy mode contract even if a future release opts into FIFO.
+        config(['inventory-costing.fifo' => false]);
         Setting::set('show_inventory_posting_policy', 'on_submit');
         Setting::set('show_report_review_policy', 'required');
 

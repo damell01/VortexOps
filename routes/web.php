@@ -89,10 +89,14 @@ Route::middleware(['auth', 'web'])->prefix('admin')->name('admin.')->group(funct
         $path = Storage::disk('local')->path($relativePath);
         $name = basename((string) ($input['original_name'] ?? $input['file'] ?? basename($relativePath)));
         $mime = mime_content_type($path) ?: 'application/octet-stream';
+        // Only expected raster images and PDFs may render inline. Office
+        // documents, text and unexpected content remain downloadable.
+        $inline = in_array($mime, ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'], true);
 
         return response()->file($path, [
-            'Content-Type' => $mime,
-            'Content-Disposition' => "inline; filename*=UTF-8''" . rawurlencode($name),
+            'Content-Type' => $inline ? $mime : 'application/octet-stream',
+            'Content-Disposition' => ($inline ? 'inline' : 'attachment') . "; filename*=UTF-8''" . rawurlencode($name),
+            'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store, max-age=0',
         ]);
     })->name('manifest-source');

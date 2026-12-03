@@ -543,6 +543,20 @@
                     <h3 class="text-xs font-semibold text-gray-950 dark:text-white sm:text-sm">Stock by location</h3>
                     <div class="mt-3 divide-y divide-gray-100 dark:divide-gray-800">@forelse($result['stock'] as $stock)<div class="flex items-center justify-between py-2.5 text-sm"><span class="text-gray-600 dark:text-gray-300">{{ $stock['location'] }}</span><span class="font-semibold text-gray-950 dark:text-white">{{ number_format((float)$stock['qty']) }}</span></div>@empty<div class="py-4 text-xs text-gray-500">No stock currently recorded.</div>@endforelse</div>
                 </div>
+                @if(count($result['stock'] ?? []))
+                    <div class="border-t border-gray-100 p-4 dark:border-gray-800">
+                        <button type="button" wire:click="openAdjust" class="rounded-lg border px-3 py-2 text-sm font-semibold">Adjust stock</button>
+                        @if($adjustMode)
+                            <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                                <label class="text-sm">Location<select wire:model="adjustLocationId" class="mt-1 block w-full rounded-lg dark:bg-gray-800">@foreach($result['stock'] as $stock)<option value="{{ $stock['location_id'] }}">{{ $stock['location'] }}</option>@endforeach</select></label>
+                                <label class="text-sm">Quantity change (+/-)<input type="number" step="0.01" wire:model.live="adjustQty" class="mt-1 block w-full rounded-lg dark:bg-gray-800" />@error('adjustQty') <span class="text-red-600">{{ $message }}</span> @enderror</label>
+                                @if((float) $adjustQty > 0)<label class="text-sm">Verified cost per added unit ($)<input type="number" min="0" step="0.0001" wire:model="adjustUnitCost" class="mt-1 block w-full rounded-lg dark:bg-gray-800" />@error('adjustUnitCost') <span class="text-red-600">{{ $message }}</span> @enderror</label>@endif
+                                <label class="text-sm">Reason<input type="text" wire:model="adjustReason" class="mt-1 block w-full rounded-lg dark:bg-gray-800" /></label>
+                                <button type="button" wire:click="applyAdjust" wire:loading.attr="disabled" class="rounded-lg bg-violet-600 px-3 py-2 text-white">Save adjustment</button>
+                            </div>
+                        @endif
+                    </div>
+                @endif
                 @if($costWarnings)<div class="border-t border-gray-100 p-4 dark:border-gray-800 sm:p-5">@foreach($costWarnings as $warning)<div class="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 last:mb-0 dark:bg-amber-950/30 dark:text-amber-200"><strong>{{ $warning['title'] }}:</strong> {{ $warning['message'] }}</div>@endforeach</div>@endif
             </section>
         @endif

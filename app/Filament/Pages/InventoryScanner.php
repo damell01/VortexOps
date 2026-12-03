@@ -109,6 +109,7 @@ class InventoryScanner extends Page
     public bool    $adjustMode   = false;
     public string  $adjustQty    = '';
     public string  $adjustReason = '';
+    public string $adjustUnitCost = '';
     public int     $adjustLocationId = 0;
 
     // ── Keyword search (Look Up / Add Stock, no scanner needed) ─────────────────
@@ -383,6 +384,7 @@ class InventoryScanner extends Page
         $this->adjustMode       = true;
         $this->adjustQty        = '';
         $this->adjustReason     = '';
+        $this->adjustUnitCost = '';
         $this->adjustLocationId = $this->result['stock'][0]['location_id'] ?? 0;
     }
 
@@ -392,7 +394,9 @@ class InventoryScanner extends Page
             return;
         }
 
+        $this->validate(['adjustQty' => 'required|numeric']);
         $qty = (float) $this->adjustQty;
+        if ($qty > 0) $this->validate(['adjustUnitCost' => 'required|numeric|min:0']);
         if ($qty == 0) {
             return;
         }
@@ -413,6 +417,7 @@ class InventoryScanner extends Page
                 $location,
                 $qty,
                 $this->adjustReason ?: 'Manual scanner adjustment',
+                unitCost: $qty > 0 ? (float) $this->adjustUnitCost : null,
             );
         } catch (\RuntimeException $e) {
             $this->errorMessage = $e->getMessage();

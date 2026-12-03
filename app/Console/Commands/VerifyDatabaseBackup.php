@@ -49,6 +49,22 @@ final class VerifyDatabaseBackup extends Command
                 return self::FAILURE;
             }
             $this->info('Compression integrity passed.');
+        } elseif (str_ends_with($file, '.sqlite')) {
+            try {
+                $pdo = new \PDO('sqlite:'.$file, null, null, [
+                    \PDO::SQLITE_ATTR_OPEN_FLAGS => \PDO::SQLITE_OPEN_READONLY,
+                ]);
+                $results = $pdo->query('PRAGMA quick_check')->fetchAll(\PDO::FETCH_COLUMN);
+                $pdo = null;
+                if ($results !== ['ok']) {
+                    $this->error('SQLite backup integrity verification failed.');
+                    return self::FAILURE;
+                }
+            } catch (\Throwable $e) {
+                $this->error('SQLite backup could not be verified.');
+                return self::FAILURE;
+            }
+            $this->info('SQLite integrity verification passed.');
         }
         if ($this->option('verify-mirror')) {
             $mirror = trim((string) config('backup.mirror_path', ''));

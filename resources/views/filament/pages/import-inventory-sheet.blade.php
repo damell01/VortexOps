@@ -56,7 +56,7 @@
                             </button>
                         @endforeach
                     </div>
-                    <p class="mt-2 text-xs text-gray-500">Sheet costs update list costs, not the current weighted average. Blank prices leave existing values unchanged.</p>
+                    <p class="mt-2 text-xs text-gray-500">Sheet costs set the saved average for new and out-of-stock items. Current weighted averages for stocked items are preserved. Blank prices leave existing values unchanged.</p>
                 </div>
                 @if (\App\Filament\Resources\InventoryItemResource\Pages\InventorySpreadsheet::canAccess())
                     <a class="mt-3 inline-block text-sm font-semibold text-primary-600" href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('spreadsheet') }}">← Back to spreadsheet</a>
@@ -92,7 +92,7 @@
                         @endif
                     </p>
                 </div>
-                <button type="button" wire:click="import" wire:confirm="Apply the previewed inventory changes? Current stock quantities and weighted average costs will not be overwritten." wire:loading.attr="disabled" wire:target="import" @disabled($toWrite === 0)
+                <button type="button" wire:click="import" wire:confirm="Apply the previewed inventory changes? Stock quantities and weighted averages of stocked items are preserved. Saved average costs for empty items may change." wire:loading.attr="disabled" wire:target="import" @disabled($toWrite === 0)
                         class="vx-plain shrink-0 rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-50">
                     <span wire:loading.remove wire:target="import">{{ $toWrite === 0 ? 'No changes to import' : 'Import '.number_format($toWrite).' '.\Illuminate\Support\Str::plural('row', $toWrite) }}</span><span wire:loading wire:target="import">Importing…</span>
                 </button>
@@ -227,7 +227,7 @@
         <section x-data="{ topInView: true }" x-on:vx-import-top.window="topInView = $event.detail" x-show="! topInView" x-cloak x-transition.opacity class="vx-import-go sticky bottom-3 z-10 rounded-xl border border-primary-200 bg-white/95 p-4 shadow-lg backdrop-blur dark:border-primary-500/30 dark:bg-gray-900/95 dark:border-gray-700 dark:bg-gray-900">
             <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div class="flex items-start gap-3"><span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-100 text-xs font-bold text-primary-700 dark:bg-primary-500/15 dark:text-primary-300">3</span><div><h2 class="text-base font-semibold text-gray-950 dark:text-white">Import it</h2><p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Writes {{ $summary['create'] + $summary['update'] }} rows that actually change something. Existing no-change rows are left alone{{ $summary['skipped'] ? ', and the '.$summary['skipped'].' marked “Don\'t import” are left out' : '' }}.</p></div></div>
-                @php $toWrite = $summary['create'] + $summary['update']; @endphp<button type="button" wire:click="import" wire:confirm="Apply the previewed inventory changes? Current stock quantities and weighted average costs will not be overwritten." wire:loading.attr="disabled" wire:target="import" @disabled($toWrite === 0) class="vx-plain shrink-0 rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-50"><span wire:loading.remove wire:target="import">{{ $toWrite === 0 ? 'Nothing to import' : 'Import '.$toWrite.' '.\Illuminate\Support\Str::plural('row', $toWrite) }}</span><span wire:loading wire:target="import">Importing…</span></button>
+                @php $toWrite = $summary['create'] + $summary['update']; @endphp<button type="button" wire:click="import" wire:confirm="Apply the previewed inventory changes? Stock quantities and weighted averages of stocked items are preserved. Saved average costs for empty items may change." wire:loading.attr="disabled" wire:target="import" @disabled($toWrite === 0) class="vx-plain shrink-0 rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-50"><span wire:loading.remove wire:target="import">{{ $toWrite === 0 ? 'Nothing to import' : 'Import '.$toWrite.' '.\Illuminate\Support\Str::plural('row', $toWrite) }}</span><span wire:loading wire:target="import">Importing…</span></button>
             </div>
             @if ($result)<div class="mt-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-500/20 dark:bg-green-500/10 dark:text-green-300">Done — <b>{{ $result['created'] }}</b> created, <b>{{ $result['updated'] }}</b> updated, <b>{{ $result['unchanged'] }}</b> already matched.</div>@endif
         </section>

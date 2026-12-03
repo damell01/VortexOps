@@ -324,6 +324,36 @@ setInterval(() => {
 }, 10 * 60 * 1000);
 setTimeout(checkForUpdate, 5000);
 
+// Connection feedback is informational only. Never replay a write or reload
+// an active form on reconnection.
+let connectionNotice = null;
+let connectionTimer = null;
+function syncConnectionNotice() {
+    clearTimeout(connectionTimer);
+    if (navigator.onLine) {
+        if (!connectionNotice?.isConnected) return;
+        connectionNotice.textContent = 'Connection restored. Check any interrupted action before retrying.';
+        connectionNotice.dataset.state = 'online';
+        connectionTimer = setTimeout(() => { connectionNotice?.remove(); connectionNotice = null; }, 6500);
+        return;
+    }
+    if (!connectionNotice?.isConnected) {
+        connectionNotice = document.createElement('div');
+        connectionNotice.id = 'vx-connection-notice';
+        connectionNotice.setAttribute('role', 'status');
+        connectionNotice.setAttribute('aria-live', 'polite');
+        document.body.append(connectionNotice);
+    }
+    connectionNotice.dataset.state = 'offline';
+    connectionNotice.textContent = 'Connection lost. Changes may not save until you reconnect.';
+}
+window.addEventListener('offline', syncConnectionNotice);
+window.addEventListener('online', syncConnectionNotice);
+document.addEventListener('livewire:navigated', syncConnectionNotice);
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', syncConnectionNotice, { once: true });
+} else syncConnectionNotice();
+
 // ── Notifications ───────────────────────────────────────────────────────
 // Following a link out of the notifications window closes it, so the page
 // it opened isn't left behind the window. Also on arrival, for links that

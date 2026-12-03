@@ -185,7 +185,7 @@
                 .vx-chatify-compose-backdrop .vx-chat-compose-body>input,.vx-chatify-compose-backdrop .vx-chat-compose-filters,.vx-chatify-compose-backdrop .vx-chat-compose-selection{flex:0 0 auto}
                 .vx-chatify-compose-backdrop .vx-chat-compose-footer{flex-shrink:0}
 
-                .vx-chatify-compose-backdrop{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(20,12,40,.58);backdrop-filter:blur(4px)}
+                .vx-chatify-compose-backdrop{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(20,12,40,.66);backdrop-filter:none}
                 .vx-chatify-compose-backdrop[x-cloak],.vx-chatify-compose-backdrop[style*="display: none"]{display:none!important}
                 .vx-chatify-compose-backdrop .vx-chat-compose{position:relative!important;inset:auto!important;display:flex!important;width:min(1040px,calc(100vw - 48px))!important;height:min(760px,calc(100dvh - 48px))!important;max-height:calc(100dvh - 48px)!important;border-radius:22px;box-shadow:0 24px 85px rgba(13,8,28,.3);background:#fff;overflow:hidden}
                 .vx-chatify-compose-backdrop .vx-chat-compose .vx-chatify-conversation-head{display:flex;align-items:center;gap:12px;padding:18px 24px;min-height:80px}
@@ -542,7 +542,7 @@
                     const fullFormatter=new Intl.DateTimeFormat(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
                     return {
                         open:false, lastUnread:null, freshIds:[], whoosh:false, lastReadId:null, reactionIds:{}, pollCount:0, pending:[], expanded:(()=>{try{return localStorage.getItem('vx-chat-expanded')==='1'}catch(e){return false}})(), kind:'all', emojiOpen:false, showMessageSearch:false, emojiSet:['👍','🙏','✅','🔥','🎉','😂','😅','👀','❤️','📦','💰','⚡'], connected:true, loaded:false, loading:false, error:'', threads:[], search:'', selected:null, messages:[],
-                        messagesLoading:false, messagePageSignature:null, draft:'', sending:false, timer:null, lastInboxRefresh:0, chatChannel:null, onChatSignal:null, onOnline:null, onOffline:null, onViewport:null, showNew:false, canCreateGroups:@json(auth()->user()->isAdmin() || auth()->user()->isOwner()), groupRoles:[], roleUsers:[], selectedRole:'', creatingGroup:false, showMembers:false, groupMembers:[], membersToAdd:[], memberSearch:'', mentionQuery:null, users:[], usersLoading:false, usersHasMore:false, userRequestId:0, userDirectory:{}, peopleRoleFilter:'', userSearch:'', recipients:[], groupName:'', creating:false, preview:null, files:[], dragging:false, lastMessageId:null, unreadOnly:false, messageSearch:'', pinnedIds:[], alertsEnabled:false, unreadSnapshot:null, replyTo:null, copiedId:null, copiedConversation:false, editingMessage:null, olderPage:1, hasOlder:false, olderLoading:false, historySearching:false, searchResults:[], reactions:{}, reactionPickerId:null, searchRequestId:0, messageRequestId:0, presence:{read:[],typing:[]}, presenceTimer:null, presenceLoading:false, cards:{}, cardsRequested:{}, firstUnreadId:null, unreadAtOpen:0, typingSentAt:0, thumbs:new WeakMap(),
+                        messagesLoading:false, messagePageSignature:null, draft:'', sending:false, timer:null, lastInboxRefresh:0, chatChannel:null, onChatSignal:null, onOnline:null, onOffline:null, onViewport:null, showNew:false, canCreateGroups:@json(auth()->user()->isAdmin() || auth()->user()->isOwner()), groupRoles:[], roleUsers:[], selectedRole:'', creatingGroup:false, showMembers:false, groupMembers:[], membersToAdd:[], memberSearch:'', mentionQuery:null, users:[], usersLoading:false, usersHasMore:false, userRequestId:0, userAbort:null, peopleCache:null, userDirectory:{}, peopleRoleFilter:'', userSearch:'', recipients:[], groupName:'', creating:false, preview:null, files:[], dragging:false, lastMessageId:null, unreadOnly:false, messageSearch:'', pinnedIds:[], alertsEnabled:false, unreadSnapshot:null, replyTo:null, copiedId:null, copiedConversation:false, editingMessage:null, olderPage:1, hasOlder:false, olderLoading:false, historySearching:false, searchResults:[], reactions:{}, reactionPickerId:null, searchRequestId:0, messageRequestId:0, presence:{read:[],typing:[]}, presenceTimer:null, presenceLoading:false, cards:{}, cardsRequested:{}, firstUnreadId:null, unreadAtOpen:0, typingSentAt:0, thumbs:new WeakMap(),
                         base:@json(url('/api/chatify/v1')), myId:@json((int) auth()->id()),
                         signalChatUpdate(conversationId) {
                             if(!conversationId)return;
@@ -550,7 +550,7 @@
                         },
                         receiveChatUpdate(event) {
                             const id=String(event?.data?.conversationId || '');
-                            if(!id || !this.open || !navigator.onLine)return;
+                            if(!id || !this.open || this.showNew || !navigator.onLine)return;
                             if(String(this.selected?.id)===id)this.loadMessages();
                             this.load();
                         },
@@ -655,7 +655,7 @@
                                 || (t?.attributes?.conversation_type !== 'group' && otherId != null && String(otherId) === String(this.myId));
                         },
                         async load() {
-                            if(this.loading) return;
+                            if(this.loading || this.showNew) return;
                             this.loading=true;this.lastInboxRefresh=Date.now();
                             try {const list=this.items(await this.api('/conversations?per_page=50')).filter(t=>!this.isSelfChat(t));this.notifyNewUnread(list);this.threads=list;this.loaded=true;this.lastInboxRefresh=Date.now();try{sessionStorage.setItem('vx-chat-inbox-'+this.myId,JSON.stringify(list.slice(0,50)))}catch(e){}}
                             catch(e) {this.error=e.message;} finally {this.loading=false;}
@@ -673,7 +673,7 @@
                                 .sort((a,b)=>new Date(a.attributes?.created_at || 0)-new Date(b.attributes?.created_at || 0));
                         },
                         async loadMessages() {
-                            if(!this.selected || this.messagesLoading) return;
+                            if(!this.selected || this.showNew || this.messagesLoading) return;
                             const id=String(this.selected.id),requestId=++this.messageRequestId;
                             const pane=this.$refs.messagePane;
                             const nearBottom=!pane || pane.scrollHeight-pane.scrollTop-pane.clientHeight<140;
@@ -1083,20 +1083,24 @@
                         async loadUsers(force=false) {
                             if(!force && this.users.length)return;
                             const requestId=++this.userRequestId;
+                            this.userAbort?.abort();
                             const search=this.userSearch.trim().slice(0,80),role=this.peopleRoleFilter;
+                            if(!search && !role && this.peopleCache && Date.now()-this.peopleCache.at<60000){this.users=this.peopleCache.users;this.usersHasMore=this.peopleCache.more;this.usersLoading=false;return;}
+                            const controller=new AbortController();this.userAbort=controller;
                             this.usersLoading=true;this.error='';
                             try {
                                 const url=new URL(@json(url('/admin/communications/team')),location.origin);
                                 if(search)url.searchParams.set('search',search);
                                 if(role)url.searchParams.set('role',role);
-                                const response=await fetch(url.toString(),{credentials:'same-origin',headers:{Accept:'application/json'}});
+                                const response=await fetch(url.toString(),{credentials:'same-origin',headers:{Accept:'application/json'},signal:controller.signal});
                                 if(!response.ok)throw new Error('Unable to load teammates');
                                 const data=await response.json();
                                 if(requestId!==this.userRequestId)return;
                                 this.users=this.items(data).filter(u=>String(u.id)!==String(this.myId));
                                 this.usersHasMore=Boolean(data.has_more);
                                 for(const user of this.users)this.userDirectory[String(user.id)]=user;
-                            }catch(e){if(requestId===this.userRequestId)this.error=e.message;}
+                                if(!search && !role)this.peopleCache={at:Date.now(),users:this.users,more:this.usersHasMore};
+                            }catch(e){if(requestId===this.userRequestId && e.name!=='AbortError')this.error=e.message;}
                             finally{if(requestId===this.userRequestId)this.usersLoading=false;}
                         },
                         async createConversation() {
@@ -1118,7 +1122,7 @@
                                 if(thread?.id)await this.openThread(thread);
                             }catch(e){this.error=e.message;}finally{this.creating=false;}
                         },
-                        startPolling() {if(this.timer)clearInterval(this.timer);this.timer=setInterval(()=>{if(!this.open || document.hidden || !navigator.onLine)return;if(this.selected)this.loadMessages();if(Date.now()-this.lastInboxRefresh>=(this.selected?30000:15000))this.load();},5000);if(this.presenceTimer)clearInterval(this.presenceTimer);this.presenceTimer=setInterval(()=>{if(this.open && this.selected && !document.hidden && navigator.onLine)this.loadPresence(this.selected.id);},6000);},
+                        startPolling() {if(this.timer)clearInterval(this.timer);this.timer=setInterval(()=>{if(!this.open || this.showNew || document.hidden || !navigator.onLine)return;if(this.selected)this.loadMessages();if(Date.now()-this.lastInboxRefresh>=(this.selected?30000:15000))this.load();},5000);if(this.presenceTimer)clearInterval(this.presenceTimer);this.presenceTimer=setInterval(()=>{if(this.open && !this.showNew && this.selected && !document.hidden && navigator.onLine)this.loadPresence(this.selected.id);},6000);},
                         toggle() {
                             if(this.open) {this.close();return;}
                             this.open=true;
@@ -1143,7 +1147,7 @@
                             viewport.addEventListener('scroll', this.onViewport);
                             this.onViewport();
                         },
-                        destroy() {if(this.onViewport && window.visualViewport){window.visualViewport.removeEventListener('resize',this.onViewport);window.visualViewport.removeEventListener('scroll',this.onViewport);this.onViewport=null;}if(this.chatChannel){this.chatChannel.close();this.chatChannel=null;}if(this.timer){clearInterval(this.timer);this.timer=null;}if(this.presenceTimer){clearInterval(this.presenceTimer);this.presenceTimer=null;}if(this.onVisibilityChange)document.removeEventListener('visibilitychange',this.onVisibilityChange);if(this.onOnline)window.removeEventListener('online',this.onOnline);if(this.onOffline)window.removeEventListener('offline',this.onOffline);this.files.forEach(file=>this.releaseFile(file));}
+                        destroy() {this.userAbort?.abort();if(this.onViewport && window.visualViewport){window.visualViewport.removeEventListener('resize',this.onViewport);window.visualViewport.removeEventListener('scroll',this.onViewport);this.onViewport=null;}if(this.chatChannel){this.chatChannel.close();this.chatChannel=null;}if(this.timer){clearInterval(this.timer);this.timer=null;}if(this.presenceTimer){clearInterval(this.presenceTimer);this.presenceTimer=null;}if(this.onVisibilityChange)document.removeEventListener('visibilitychange',this.onVisibilityChange);if(this.onOnline)window.removeEventListener('online',this.onOnline);if(this.onOffline)window.removeEventListener('offline',this.onOffline);this.files.forEach(file=>this.releaseFile(file));}
                     };
                 }
             </script>

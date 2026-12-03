@@ -38,7 +38,25 @@ class InventorySpreadsheet extends Page
 
     private function authorizeSheet(): void { abort_unless(static::canAccess(), 403); }
 
-    public function mount(): void { $this->authorizeSheet(); $this->loadRows(); }
+    public function mount(): void
+    {
+        $this->authorizeSheet();
+        $q = request()->query('q', '');
+        $this->search = is_string($q) ? mb_substr($q, 0, 255) : '';
+        $this->appliedSearch = $this->search;
+        $this->loadRows();
+    }
+
+    public function switchView(string $mode): void
+    {
+        $this->authorizeSheet();
+        if (!in_array($mode, ['catalog','table'], true)) return;
+        if ($this->dirtyCount()) {
+            Notification::make()->title('Save or discard spreadsheet edits before switching views')->warning()->send();
+            return;
+        }
+        $this->redirect(InventoryItemResource::getUrl('index', ['view'=>$mode,'q'=>$this->appliedSearch]));
+    }
 
     private function query()
     {

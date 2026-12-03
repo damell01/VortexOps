@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
 
 final class MaintenanceReadiness extends Command
 {
-    protected $signature = 'maintenance:readiness {--strict : Fail when automated readiness checks flag issues} {--verify-backup : Also read and verify the latest local backup}';
+    protected $signature = 'maintenance:readiness {--strict : Fail when automated readiness checks flag issues} {--verify-backup : Also read and verify the latest local backup} {--verify-mirror : Verify the latest backup and configured mirror} {--database : Include read-only database and workload diagnostics}';
     protected $description = 'Read-only production readiness checks; no cleanup, migrations or financial changes';
 
     public function handle(): int
@@ -41,8 +41,11 @@ final class MaintenanceReadiness extends Command
         }
         $checks['Inventory coverage'] = $this->call('inventory:preview-fifo');
         $checks['System health'] = $this->call('health:check', ['--strict' => true]);
-        if ($this->option('verify-backup')) {
-            $checks['Backup integrity'] = $this->call('db:verify-backup');
+        if ($this->option('database')) {
+            $checks['Database diagnostics'] = $this->call('maintenance:database', ['--slow' => true]);
+        }
+        if ($this->option('verify-backup') || $this->option('verify-mirror')) {
+            $checks['Backup integrity'] = $this->call('db:verify-backup', ['--verify-mirror' => (bool) $this->option('verify-mirror')]);
         } else {
             $this->line('Backup integrity not checked in this run; use --verify-backup.');
         }

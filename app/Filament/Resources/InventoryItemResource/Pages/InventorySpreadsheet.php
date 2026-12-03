@@ -25,6 +25,9 @@ class InventorySpreadsheet extends Page
     #[Locked] public int $total = 0;
     public string $search = '';
     #[Locked] public string $appliedSearch = '';
+    #[Locked] public string $sortField = 'name';
+    #[Locked] public string $sortDirection = 'asc';
+    private const SORTABLE = ['name','sku','barcode','category','product_type','sold_as','unit_cost','average_cost','sale_price','is_active'];
     public const PAGE_SIZE = 50;
     private const FIELDS = ['name','sku','barcode','category','product_type','sold_as','unit_cost','cost','sale_price','is_active'];
 
@@ -70,10 +73,11 @@ class InventorySpreadsheet extends Page
         }
         $this->total = (clone $query)->count('products.id');
         $this->page = min(max(1,$this->page), max(1,(int) ceil($this->total/self::PAGE_SIZE)));
-        $this->rows = $query->orderBy('products.name')->orderBy('products.id')
+        $this->rows = $query->orderBy('products.'.$this->sortField, $this->sortDirection)->orderBy('products.id')
             ->forPage($this->page,self::PAGE_SIZE)->get()
             ->map(fn ($item) => $this->snapshot($item))->values()->all();
         $this->original = $this->rows;
+        $this->dispatch('inventory-sheet-reloaded');
     }
 
     private function normalized(mixed $value): mixed
@@ -107,6 +111,20 @@ class InventorySpreadsheet extends Page
         if ($this->dirtyCount()) { Notification::make()->title('Save or discard edits before searching')->warning()->send(); return; }
         $this->validate(['search'=>'nullable|string|max:255']);
         $this->appliedSearch = $this->search;
+        $this->page = 1;
+        $this->loadRows();
+    }
+
+    public function sortBy(string $field): void
+    {
+        $this->authorizeSheet();
+        if (!in_array($field, self::SORTABLE, true)) return;
+        if ($this->dirtyCount()) {
+            Notification::make()->title('Save or discard edits before sorting')->warning()->send();
+            return;
+        }
+        $this->sortDirection = $this->sortField === $field && $this->sortDirection === 'asc' ? 'desc' : 'asc';
+        $this->sortField = $field;
         $this->page = 1;
         $this->loadRows();
     }

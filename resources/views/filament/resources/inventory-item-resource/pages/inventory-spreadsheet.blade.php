@@ -3,8 +3,9 @@
         anchor: null, active: null, undoStack: [], redoStack: [], dirtyCells: 0, bulkPercent: '', address: '—', cellValue: '',
         fitWorkspace() {
             if(window.innerWidth<1024)return;
-            const top=Math.max(0,this.$root.getBoundingClientRect().top);
-            this.$root.style.setProperty('--sheet-height',Math.max(320,window.innerHeight-top-8)+'px');
+            const topbar=document.querySelector('.fi-topbar-ctn')||document.querySelector('.fi-topbar');
+            const top=Math.max(0,topbar?.getBoundingClientRect().bottom??0);
+            this.$root.style.setProperty('--sheet-top',top+'px');
         },
         grid() { return Array.from(this.$root.querySelectorAll('tbody tr')).map(row=>Array.from(row.querySelectorAll('[data-sheet-cell]'))); },
         locate(el) { const g=this.grid(); for(let r=0;r<g.length;r++){const c=g[r].indexOf(el);if(c>=0)return [r,c];} return null; },
@@ -46,7 +47,10 @@
             const read=name=>row.querySelector('[data-sheet-cell='+name+']')?.value?.trim()??'';
             const a=read('cost'),u=read('unit_cost'),t=read('sale_price');
             const number=v=>v!==''&&Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;
-            let cost=number(a);if(a==='')cost=number(u);
+            const emptyStock=row.dataset.stockStatus==='empty'||row.dataset.stockStatus==='new';
+            let cost=number(a);
+            if(emptyStock) cost=cost!==null&&cost>0?cost:(number(u)>0?number(u):null);
+            else if(row.dataset.stockStatus==='unknown'||(cost===0&&row.dataset.verifiedZero!=='1'&&a===row.querySelector('[data-sheet-cell=cost]')?.dataset.initial)) cost=null;
             const target=number(t), profit=cost===null||target===null?null:target-cost;
             const money=row.querySelector('[data-sheet-profit]'),margin=row.querySelector('[data-sheet-margin]');
             if(money){money.textContent=profit===null?'—':'$'+profit.toFixed(2);money.classList.toggle('vx-sheet-loss',profit!==null&&profit<0);}
@@ -162,7 +166,7 @@
         <div class="vx-sheet-scroll" tabindex="0" aria-label="Inventory spreadsheet grid">
             <table class="vx-sheet-table" data-vx-own-sticky>
                 <thead><tr><th scope="col">#</th>
-                    @foreach(['name'=>'Product name','sku'=>'SKU','barcode'=>'Barcode','category'=>'Category','product_type'=>'Type','sold_as'=>'Sale method','unit_cost'=>'List cost','cost'=>'Avg / saved cost','sale_price'=>'Target price'] as $field=>$label)
+                    @foreach(['name'=>'Product name','sku'=>'SKU','barcode'=>'Barcode','category'=>'Category','product_type'=>'Type','sold_as'=>'Sale method','unit_cost'=>'Sheet / list cost','cost'=>'Avg / saved cost','sale_price'=>'Target price'] as $field=>$label)
                         @php $sortKey=$field==='cost'?'average_cost':$field; @endphp
                         <th scope="col" aria-sort="{{ $sortField===$sortKey ? ($sortDirection==='asc'?'ascending':'descending') : 'none' }}"><span class="vx-sheet-letter">{{ chr(65+$loop->index) }}</span><button type="button" class="vx-sheet-sort" wire:click="sortBy('{{ $sortKey }}')">{{ $label }} @if($sortField===$sortKey){{ $sortDirection==='asc'?'↑':'↓' }}@endif</button><span class="vx-sheet-resize" x-on:pointerdown="resizeColumn($event,{{ $loop->index+2 }})" aria-hidden="true"></span></th>
                     @endforeach
@@ -170,7 +174,7 @@
                 </tr></thead>
                 <tbody>
                     @foreach($rows as $i=>$row)
-                        <tr data-sheet-row="{{ ($page-1)*static::PAGE_SIZE+$i+2 }}" wire:key="sheet-row-{{ $row['id'] ?? 'new-'.$i }}" @class(['vx-sheet-new'=>!isset($original[$i])])>
+                        <tr data-stock-status="{{ !isset($original[$i]) ? 'new' : (($original[$i]['qty'] ?? 0) <= 0 ? 'empty' : 'stocked') }}" data-verified-zero="{{ isset($original[$i]) && $original[$i]['basis'] === 0.0 ? '1' : '0' }}" data-sheet-row="{{ ($page-1)*static::PAGE_SIZE+$i+2 }}" wire:key="sheet-row-{{ $row['id'] ?? 'new-'.$i }}" @class(['vx-sheet-new'=>!isset($original[$i])])>
                             <th scope="row">{{ isset($original[$i]) ? ($page-1)*static::PAGE_SIZE+$i+1 : 'New' }}</th>
                             @foreach(['name'=>'Product name','sku'=>'SKU','barcode'=>'Barcode','category'=>'Category','product_type'=>'Type','sold_as'=>'Sale method','unit_cost'=>'List cost','cost'=>'Average or saved cost','sale_price'=>'Target price'] as $field=>$label)
                                 <td>
@@ -188,11 +192,19 @@
                                     placeholder="{{ $field==='name' ? 'Product name' : ($field==='sku' && !isset($original[$i]) ? 'Auto' : '—') }}"
                                     class="{{ $field==='name' ? 'vx-sheet-name' : '' }}">
                                 @endif
+                                @if($field==='cost' && isset($original[$i]) && ($original[$i]['qty'] ?? 0)<=0)
+                                    <span class="vx-sheet-cost-source" title="No stock on hand. Potential margin uses saved cost or sheet/list cost.">Ref</span>
+                                @endif
                                 </td>
                             @endforeach
-                            <td class="vx-sheet-readonly">{{ number_format((float) ($original[$i]['qty'] ?? 0),2) }}</td>
+                            <td class="vx-sheet-readonly">@if(isset($original[$i]) && ($original[$i]['qty'] ?? 0)<=0)<span class="vx-sheet-stock-badge">Out of stock</span>@else{{ number_format((float) ($original[$i]['qty'] ?? 0),2) }}@endif</td>
                             @php
-                                $basis = $row['cost'] ?? $row['unit_cost'] ?? null;
+                                $basis = $row['cost'] ?? null;
+                                if (($original[$i]['qty'] ?? 0)<=0) {
+                                    $basis = (float)$basis>0 ? $basis : ((float)($row['unit_cost'] ?? 0)>0 ? $row['unit_cost'] : null);
+                                } elseif ((float)$basis===0.0 && ($original[$i]['basis'] ?? null)!==0.0) {
+                                    $basis = null;
+                                }
                                 $target = $row['sale_price'] ?? null;
                                 $profit = is_numeric($basis) && is_numeric($target) ? (float)$target-(float)$basis : null;
                             @endphp
@@ -325,6 +337,21 @@
             .vx-sheet .vx-sheet-table thead th{padding:3px 4px!important;font-size:11px}
             .vx-sheet .vx-sheet-sort{padding-right:7px}
             .vx-sheet .vx-sheet-letter{margin-inline:-4px}
+        }
+    
+        .vx-sheet-stock-badge{display:inline-block;padding:2px 5px;border-radius:3px;background:#fee2e2;color:#991b1b;font-size:10px;font-weight:600;white-space:nowrap}
+        .dark .vx-sheet-stock-badge{background:#450a0a;color:#fecaca}
+        .vx-sheet-cost-source{font-size:9px;color:var(--sheet-muted);padding-right:3px}
+        @media(min-width:1024px){
+            .vx-sheet{position:fixed!important;inset:var(--sheet-top,112px) 0 0!important;z-index:35;height:auto!important;min-height:0!important;max-width:none!important;width:auto!important;border:0!important}
+            .vx-sheet .vx-sheet-toolbar{padding:2px 5px;gap:4px}
+            .vx-sheet .vx-sheet-button{min-height:24px;padding:1px 6px;line-height:18px}
+            .vx-sheet .vx-sheet-formula{padding:2px 5px}
+            .vx-sheet .vx-sheet-table tbody td{height:22px}
+            .vx-sheet .vx-sheet-table input:not([type=checkbox]){height:22px!important;min-height:22px!important;max-height:22px!important}
+            .vx-sheet .vx-sheet-table td select{height:19px!important;min-height:19px!important;max-height:19px!important;margin-block:0}
+            .vx-sheet .vx-sheet-scroll{flex:1 1 0;min-height:0;height:auto!important}
+            .vx-sheet-footer{padding:1px 6px}
         }
     </style>
 </x-filament-panels::page>

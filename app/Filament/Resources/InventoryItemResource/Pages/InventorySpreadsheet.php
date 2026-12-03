@@ -201,6 +201,30 @@ class InventorySpreadsheet extends Page
         $this->loadRows();
     }
 
+    #[\Livewire\Attributes\On('inventory-stock-added')]
+    public function refreshAfterReceipt(): void
+    {
+        $this->authorizeSheet();
+        if ($this->dirtyCount()) {
+            Notification::make()->title('Stock saved. Save or discard spreadsheet edits before refreshing.')->warning()->send();
+            return;
+        }
+        $this->loadRows();
+    }
+
+    public function openReceipt(int $id): void
+    {
+        $this->authorizeSheet();
+        abort_unless(InventoryItemResource::canManageStock(),403);
+        $record=$this->query()->findOrFail($id);
+        abort_unless(InventoryItemResource::canEdit($record),403);
+        if ($this->dirtyCount()) {
+            Notification::make()->title('Save or discard spreadsheet edits before adding stock')->warning()->send();
+            return;
+        }
+        $this->dispatch('vx-sheet-open-receipt', productId: $record->id)->to(\App\Livewire\InventoryQuickStockModal::class);
+    }
+
     public function addRows(int $count = 1): void
     {
         $this->authorizeSheet();

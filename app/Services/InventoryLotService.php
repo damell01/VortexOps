@@ -12,7 +12,7 @@ use App\Models\Product;
  *
  * Every place stock arrives at a known cost opens a lot here; every place
  * stock genuinely leaves (sold, given away, damaged beyond use — not just
- * moved to another location) consumes remaining product-wide lot balances oldest first. This replaces
+ * moved to another location) consumes remaining product-wide lot balances proportionally. This replaces
  * three different "recompute the average" implementations that used to
  * disagree with each other (a lifetime-cumulative WAC, and two separate
  * full-recomputes from PalletLine history using different quantity bases).
@@ -76,11 +76,16 @@ class InventoryLotService
         $value = $qty * $unitCost;
 
         $lots = $this->remainingLots($item)->orderBy('received_at')->orderBy('id')->get();
-        $excess = max(0, (int) round(((float) $lots->sum('remaining_quantity') - $onHand) * 100));
+        $total = (int) round((float) $lots->sum('remaining_quantity') * 100);
+        $excess = min($total, max(0, $total - (int) round($onHand * 100)));
+        $cumulative = 0;
+        $allocated = 0;
         foreach ($lots as $lot) {
             $units = (int) round((float) $lot->remaining_quantity * 100);
-            $remove = min($units, $excess);
-            $excess -= $remove;
+            $cumulative += $units;
+            $target = $total > 0 ? (int) round($excess * $cumulative / $total) : 0;
+            $remove = $target - $allocated;
+            $allocated = $target;
             $kept = ($units - $remove) / 100;
             $value += $kept * (float) $lot->unit_cost;
             $qty += $kept;
@@ -103,7 +108,7 @@ class InventoryLotService
     }
 
     /**
-     * Deplete active lots oldest first for stock that has genuinely
+     * Deplete active lots proportionally for stock that has genuinely
      * left — a sale, a giveaway, damage, a physical-count shrinkage.
      *
      * Capped at whatever the lots actually cover: a gap between
@@ -118,7 +123,7 @@ class InventoryLotService
             return null;
         }
 
-        // Receipt lots retain original prices; oldest received_at then id wins.
+        // Receipt lots retain original prices; proportionate depletion preserves the on-hand weighted average.
         // Allocate in hundredths (the lot quantity column's precision).
         $lots = $this->remainingLots($item)
             ->orderBy('received_at')->orderBy('id')
@@ -134,7 +139,7 @@ class InventoryLotService
         $value = 0.0;
         foreach ($lots as $lot) {
             $cumulative += (int) round((float) $lot->remaining_quantity * 100);
-            $target = min($take, $cumulative);
+            $target = (int) round($take * $cumulative / $total);
             $deduction = $target - $allocated;
             if ($deduction > 0) {
                 $value += ($deduction / 100) * (float) $lot->unit_cost;

@@ -82,7 +82,17 @@ final class WhatnotApiShowAnalyticsApplier
             return ['outcome' => 'not_calculated', 'show_id' => $show->id, 'changes' => []];
         }
         if ($status !== 'GENERATED') {
-            return ['outcome' => 'not_ready', 'show_id' => $show->id, 'changes' => []]; // NOT_ENDED / PENDING
+            // Record explicit upstream waiting evidence, without changing
+            // imported earnings, retry eligibility or existing financial status.
+            if (! $dryRun && in_array($status, ['PENDING', 'NOT_ENDED'], true)) {
+                $meta = is_array($show->raw_import_payload) ? $show->raw_import_payload : [];
+                if (($meta['_analytics_api_calculation_status'] ?? null) !== $status) {
+                    $meta['_analytics_api_calculation_status'] = $status;
+                    $meta['_analytics_api_checked_at'] = now()->toIso8601String();
+                    $show->forceFill(['raw_import_payload' => $meta])->saveQuietly();
+                }
+            }
+            return ['outcome' => 'not_ready', 'show_id' => $show->id, 'changes' => []];
         }
 
         $values = [];
@@ -158,6 +168,8 @@ final class WhatnotApiShowAnalyticsApplier
             if ($changes !== []) WhatnotApiShowImporter::logChanges($show, array_diff_key($changes, ['revision_notes' => true]), 'Seller API show analytics');
             $meta = is_array($show->raw_import_payload) ? $show->raw_import_payload : [];
             $meta['_analytics_api_generated_at'] = now()->toIso8601String();
+            $meta['_analytics_api_calculation_status'] = 'GENERATED';
+            $meta['_analytics_api_checked_at'] = $meta['_analytics_api_generated_at'];
             $show->forceFill($changes + $stamp + ['raw_import_payload' => $meta])->save();
         }
 

@@ -982,14 +982,14 @@ class InventoryItemResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('average_cost')
                     ->label('Avg Cost')
-                    ->getStateUsing(fn ($record) => (float) ($record->stock_sum_quantity ?? 0) > 0 ? $record->average_cost : null)
+                    ->getStateUsing(fn ($record) => (float) ($record->stock_sum_quantity ?? 0) > 0 ? $record->average_cost : $record->costBasis())
                     ->money('USD')
                     ->placeholder('—')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->description(function ($record) {
                         $units = (float) ($record->stock_sum_quantity ?? 0);
-                        if ($units <= 0) return 'No stock on hand';
+                        if ($units <= 0) return $record->costBasis() === null ? 'No saved cost' : 'Saved cost • out of stock';
                         if ($record->average_cost === null) return 'Average cost not recorded';
                         if ($units > 0) return number_format($units, 2) . ' units • $' . number_format($units * (float) $record->average_cost, 2);
                         return '(' . number_format((float) $record->total_units_received, 0) . ' units received)';

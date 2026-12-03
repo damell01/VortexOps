@@ -468,7 +468,7 @@
                         <label class="mt-3 block text-xs font-bold text-gray-700 dark:text-gray-200" for="vx-qa-qty">Quantity</label>
                         <div class="mt-1 grid grid-cols-[3.25rem_minmax(0,1fr)_3.25rem] overflow-hidden rounded-xl border border-gray-300 dark:border-gray-700">
                             <button type="button" @click="step(-1)" class="vx-qa-pm min-h-14 bg-violet-50 font-bold text-violet-700 dark:bg-violet-950/40 dark:text-violet-300" aria-label="One less">−</button>
-                            <input id="vx-qa-qty" x-model="qty" type="text" inputmode="none" pattern="[0-9]*" autocomplete="off" @focus="$el.select(); fresh = false" @keydown.enter.prevent="$wire.addSelectedStock()"
+                            <input id="vx-qa-qty" x-model="qty" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" @focus="$el.select(); fresh = false" @keydown.enter.prevent="$wire.addSelectedStock()"
                                 class="min-h-14 w-full border-0 border-x border-gray-300 text-center text-2xl font-extrabold tabular-nums focus:ring-0 dark:border-gray-700 dark:bg-gray-900 dark:text-white" />
                             <button type="button" @click="step(1)" class="vx-qa-pm min-h-14 bg-violet-50 font-bold text-violet-700 dark:bg-violet-950/40 dark:text-violet-300" aria-label="One more">+</button>
                         </div>

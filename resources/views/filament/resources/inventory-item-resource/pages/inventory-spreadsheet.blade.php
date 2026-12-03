@@ -1,6 +1,11 @@
 <x-filament-panels::page>
-    <div class="vx-sheet" x-data="{
+    <div class="vx-sheet" data-native-select x-data="{
         anchor: null, active: null, undoStack: [], redoStack: [], dirtyCells: 0, bulkPercent: '', address: '—', cellValue: '',
+        fitWorkspace() {
+            if(window.innerWidth<1024)return;
+            const top=Math.max(0,this.$root.getBoundingClientRect().top);
+            this.$root.style.setProperty('--sheet-height',Math.max(320,window.innerHeight-top-8)+'px');
+        },
         grid() { return Array.from(this.$root.querySelectorAll('tbody tr')).map(row=>Array.from(row.querySelectorAll('[data-sheet-cell]'))); },
         locate(el) { const g=this.grid(); for(let r=0;r<g.length;r++){const c=g[r].indexOf(el);if(c>=0)return [r,c];} return null; },
         cellKey(el) { return el.getAttribute('wire:model') || ''; },
@@ -115,7 +120,7 @@
             for(let i=0;i<lines.length;i++){const values=lines[i].split('\t');for(let j=0;j<values.length;j++){const el=g[r+i]?.[c+j];if(!el||el.disabled){window.alert('Add enough rows or avoid protected cells before pasting. Nothing was pasted.');return;}let value=values[j];if(el.tagName==='SELECT'){const normal=value.trim().toLowerCase();const option=Array.from(el.options).find(o=>o.value.toLowerCase()===normal||o.textContent.trim().toLowerCase()===normal);if(!option){window.alert('Unknown dropdown value: '+value);return;}value=option.value;}edits.push({key:this.cellKey(el),before:el.value,after:value});}}
             this.write(edits);
         }
-    }" x-on:inventory-sheet-row-added.window="$nextTick(() => { requestAnimationFrame(() => { const el = $root.querySelector('tbody tr.vx-sheet-new:last-child [data-sheet-cell=name]'); if(el) { el.focus({preventScroll:true}); el.scrollIntoView({block:'nearest',inline:'nearest'}); } }); })" x-init="$nextTick(() => refreshGrid())" x-on:inventory-sheet-reloaded.window="$nextTick(() => resetTools())" x-on:keydown="navigateCell($event)" x-on:paste="pasteCells($event)" x-on:input="track($event)" x-on:change="track($event)" x-on:focusin="if ($event.target.matches('[data-sheet-cell]')) selectCell($event.target)" x-on:click="if ($event.target.matches('[data-sheet-cell]')) selectCell($event.target,$event.shiftKey)">
+    }" x-on:inventory-sheet-row-added.window="$nextTick(() => { requestAnimationFrame(() => { const el = $root.querySelector('tbody tr.vx-sheet-new:last-child [data-sheet-cell=name]'); if(el) { el.focus({preventScroll:true}); el.scrollIntoView({block:'nearest',inline:'nearest'}); } }); })" x-init="$nextTick(() => { refreshGrid(); fitWorkspace(); })" x-on:resize.window="fitWorkspace()" x-on:inventory-sheet-reloaded.window="$nextTick(() => resetTools())" x-on:keydown="navigateCell($event)" x-on:paste="pasteCells($event)" x-on:input="track($event)" x-on:change="track($event)" x-on:focusin="if ($event.target.matches('[data-sheet-cell]')) selectCell($event.target)" x-on:click="if ($event.target.matches('[data-sheet-cell]')) selectCell($event.target,$event.shiftKey)">
         <div class="vx-sheet-toolbar vx-sheet-main-toolbar">
             <a class="vx-sheet-button" href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('index') }}">← All Inventory</a>
             <span class="vx-sheet-label">Spreadsheet</span>
@@ -170,7 +175,7 @@
                             @foreach(['name'=>'Product name','sku'=>'SKU','barcode'=>'Barcode','category'=>'Category','product_type'=>'Type','sold_as'=>'Sale method','unit_cost'=>'List cost','cost'=>'Average or saved cost','sale_price'=>'Target price'] as $field=>$label)
                                 <td>
                                 @if(in_array($field,['product_type','sold_as']))
-                                    <select data-sheet-cell="{{ $field }}" data-initial="{{ $original[$i][$field] ?? '' }}" aria-label="{{ $label }} row {{ $i+1 }}" wire:model="rows.{{ $i }}.{{ $field }}">
+                                    <select data-native-select data-sheet-cell="{{ $field }}" data-initial="{{ $original[$i][$field] ?? '' }}" aria-label="{{ $label }} row {{ $i+1 }}" wire:model="rows.{{ $i }}.{{ $field }}">
                                         <option value="">— Select —</option>
                                         @foreach(($field==='product_type' ? $this->typeOptions() : $this->saleOptions()) as $value=>$optionLabel)
                                             <option value="{{ $value }}">{{ $optionLabel }}</option>
@@ -297,5 +302,29 @@
         .dark .vx-sheet-tab{color:#c4b5fd}
         @media(min-width:1024px){.fi-main:has(.vx-sheet){max-width:none!important;padding-inline:12px!important}.fi-page:has(.vx-sheet) .fi-header{display:none!important}.fi-page:has(.vx-sheet) .fi-page-content{gap:0!important}}
         @media(max-width:640px){.vx-sheet .vx-sheet-button{min-height:40px}.vx-sheet .vx-sheet-scroll{height:60dvh}.vx-sheet .vx-sheet-table input:not([type=checkbox]),.vx-sheet .vx-sheet-table td select{font-size:16px!important;height:40px!important;min-height:40px!important;max-height:40px!important}.vx-sheet .vx-sheet-table tbody td{height:42px}.vx-sheet .vx-sheet-table input.vx-sheet-name{width:170px}.vx-sheet .vx-sheet-search input,.vx-sheet .vx-sheet-percent input,.vx-sheet .vx-sheet-formula input{font-size:16px!important}}
+    
+        /* Dedicated desktop worksheet: only the grid scrolls. */
+        .vx-sheet .vx-sheet-table td select[data-native-select]{appearance:auto!important;background-image:none!important;display:inline-block!important;visibility:visible!important;position:static!important;opacity:1!important;pointer-events:auto!important;padding-right:3px!important}
+        .vx-sheet .vx-sheet-table .vx-picker-trigger{display:none!important}
+        @media(min-width:1024px){
+            .fi-main:has(.vx-sheet){max-width:none!important;width:100%!important;padding:4px 8px 0!important;margin:0!important}
+            .fi-page:has(.vx-sheet){gap:0!important;padding:0!important;margin:0!important}
+            .fi-page:has(.vx-sheet) .fi-header,.fi-page:has(.vx-sheet) .fi-breadcrumbs,.fi-page:has(.vx-sheet) .vx-inventory-page-nav{display:none!important}
+            .fi-page:has(.vx-sheet) .fi-page-content{gap:0!important;padding:0!important;margin:0!important}
+            .vx-sheet{height:var(--sheet-height,calc(100dvh - 140px));min-height:320px;max-height:none;overflow:hidden;border-radius:0}
+            .vx-sheet .vx-sheet-toolbar,.vx-sheet .vx-sheet-formula,.vx-sheet-footer{flex-shrink:0}
+            .vx-sheet .vx-sheet-scroll{flex:1 1 0;min-height:0;height:auto;max-height:none}
+            .vx-sheet .vx-sheet-table{min-width:100%;width:max-content;font-size:12px}
+            .vx-sheet .vx-sheet-table input.vx-sheet-name{width:205px}
+            .vx-sheet .vx-sheet-table input[data-sheet-cell=sku]{width:103px}
+            .vx-sheet .vx-sheet-table input[data-sheet-cell=barcode]{width:78px}
+            .vx-sheet .vx-sheet-table input[data-sheet-cell=category]{width:75px}
+            .vx-sheet .vx-sheet-table select[data-sheet-cell=product_type]{width:75px}
+            .vx-sheet .vx-sheet-table select[data-sheet-cell=sold_as]{width:85px}
+            .vx-sheet .vx-sheet-table input[inputmode=decimal]{width:76px}
+            .vx-sheet .vx-sheet-table thead th{padding:3px 4px!important;font-size:11px}
+            .vx-sheet .vx-sheet-sort{padding-right:7px}
+            .vx-sheet .vx-sheet-letter{margin-inline:-4px}
+        }
     </style>
 </x-filament-panels::page>

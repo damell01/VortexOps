@@ -9,13 +9,14 @@ use Illuminate\Support\Facades\Log;
 
 class WhatnotSyncHealth extends Command
 {
-    protected $signature = 'whatnot:sync-health {--max-age=10 : Maximum minutes since successful fresh sync} {--fail-on-stale} {--alert : Log actionable stale/backlog warnings, deduplicated for one hour}';
+    protected $signature = 'whatnot:sync-health {--max-age=10 : Maximum minutes since successful fresh sync} {--fail-on-stale} {--strict : Fail for any reported maintenance issue} {--alert : Log actionable stale/backlog warnings, deduplicated for one hour}';
     protected $description = 'Report per-channel Whatnot API freshness, failures, and order pagination backlog without changing locks';
 
     public function handle(): int
     {
         $maxAge = max(1, (int) $this->option('max-age'));
         $stale = 0;
+        $affected = 0;
         $channels = DB::table('whatnot_api_connections')->where('enabled', true)->where('sync_enabled', true)->pluck('whatnot_channel_id');
         foreach ($channels as $channel) {
             $key = 'whatnot:sync-health:'.$channel.':fresh';
@@ -57,6 +58,7 @@ class WhatnotSyncHealth extends Command
             if (! $catchup?->last_complete_at || \Carbon\Carbon::parse($catchup->last_complete_at)->lt(now()->subHours(6))) {
                 $issues[] = 'catchup_coverage_overdue';
             }
+            if ($issues !== []) $affected++;
             if ($this->option('alert')) {
                 foreach ($issues as $reason) {
                     $alertKey = 'whatnot:sync-alert:'.$channel.':'.$reason;
@@ -84,6 +86,6 @@ class WhatnotSyncHealth extends Command
             ]));
         }
         if ($stale) $this->warn($stale.' channel(s) lack a recent successful fresh sync.');
-        return $stale && $this->option('fail-on-stale') ? self::FAILURE : self::SUCCESS;
+        return (($stale && $this->option('fail-on-stale')) || ($affected && $this->option('strict'))) ? self::FAILURE : self::SUCCESS;
     }
 }

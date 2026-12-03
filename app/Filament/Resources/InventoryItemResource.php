@@ -629,7 +629,7 @@ class InventoryItemResource extends Resource
             ->schema([
                 Grid::make(2)->schema([
                     TextInput::make('average_cost')
-                        ->label('Current Avg Cost ($)')
+                        ->label(fn ($record) => $record && $record->totalQuantity() > 0 ? 'Current Avg Cost ($)' : 'Saved Cost Reference ($)')
                         ->numeric()
                         ->prefix('$')
                         ->formatStateUsing(fn ($state, $record) => $record
@@ -982,13 +982,14 @@ class InventoryItemResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('average_cost')
                     ->label('Avg Cost')
-                    ->getStateUsing(fn ($record) => $record->average_cost)
+                    ->getStateUsing(fn ($record) => (float) ($record->stock_sum_quantity ?? 0) > 0 ? $record->average_cost : null)
                     ->money('USD')
-                    ->placeholder('Unknown')
+                    ->placeholder('—')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->description(function ($record) {
                         $units = (float) ($record->stock_sum_quantity ?? 0);
+                        if ($units <= 0) return 'No stock on hand';
                         if ($record->average_cost === null) return 'Average cost not recorded';
                         if ($units > 0) return number_format($units, 2) . ' units • $' . number_format($units * (float) $record->average_cost, 2);
                         return '(' . number_format((float) $record->total_units_received, 0) . ' units received)';

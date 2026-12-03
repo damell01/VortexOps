@@ -7,6 +7,23 @@ set -e
 
 BRANCH="${1:-$(git rev-parse --abbrev-ref HEAD)}"
 
+# Serialize deployments for this checkout; do not touch shared application locks.
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"$(git rev-parse --absolute-git-dir)/vortex-deploy.lock"
+    if ! flock -n 9; then
+        echo "Another deployment is already running for this checkout."
+        exit 1
+    fi
+fi
+if [ "$(git rev-parse --abbrev-ref HEAD)" != "$BRANCH" ]; then
+    echo "Refusing deployment: current branch does not match requested branch."
+    exit 1
+fi
+if ! git diff --quiet || ! git diff --cached --quiet; then
+    echo "Refusing deployment: tracked local changes exist."
+    exit 1
+fi
+
 echo "════════════════════════════════════════════════════════════"
 echo "VortexOps Pull & Optimize"
 echo "Branch: $BRANCH"
@@ -75,6 +92,11 @@ echo "📦 Optimizing..."
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache
+
+echo "Validating compiled Blade templates..."
+find storage/framework/views -type f -name '*.php' -print0 |
+    xargs -0 -r -n1 php -l >/dev/null
+echo "Compiled Blade syntax passed"
 
 # Filament keeps its own cache of registered pages, resources and icons, and
 # it is not touched by view:cache or route:cache. A release that adds a page

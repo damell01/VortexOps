@@ -103,7 +103,7 @@
                             </div>
                             <div class="vx-product-row">
                                 <span class="vx-product-meta">{{ $locations ?: ($item->category ?: 'Inventory') }}</span>
-                                <span class="vx-product-meta" style="font-weight:700">Avg cost: {{ $onHand <= 0 ? '—' : ($item->average_cost === null ? 'Unknown' : '$' . number_format((float) $item->average_cost, 2)) }}}}</span>
+                                <span class="vx-product-meta" style="font-weight:700">Avg cost: {{ $onHand <= 0 ? '—' : ($item->average_cost === null ? 'Unknown' : '$' . number_format((float) $item->average_cost, 2)) }}</span>
                             </div>
                         </div>
                     </a>

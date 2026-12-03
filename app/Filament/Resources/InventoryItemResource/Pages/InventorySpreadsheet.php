@@ -24,6 +24,38 @@ class InventorySpreadsheet extends Page
     #[Locked] public int $page = 1;
     #[Locked] public int $total = 0;
     public string $search = '';
+    #[Locked] public string $warehouse = 'all';
+    #[Locked] public string $stockFilter = 'all';
+
+    public function warehouseOptions(): array
+    {
+        $allowed = \App\Support\InventoryVisibility::locationIdsFor(auth()->user());
+        return ['all'=>'All permitted locations'] + InventoryLocation::query()
+            ->when($allowed !== null, fn ($q) => $q->whereIn('id',$allowed))
+            ->where('status','active')->orderBy('name')->pluck('name','id')->all();
+    }
+
+    public function setSheetFilters(string $warehouse, string $stock): void
+    {
+        $this->authorizeSheet();
+        if (!array_key_exists($warehouse,$this->warehouseOptions()) || !in_array($stock,['all','in','low','out'],true)) return;
+        if ($this->dirtyCount()) {
+            Notification::make()->title('Save or discard edits before filtering')->warning()->send();
+            return;
+        }
+        $this->warehouse=$warehouse;
+        $this->stockFilter=$stock;
+        $this->page=1;
+        $this->loadRows();
+    }
+
+    private function quantityQuery()
+    {
+        $ids=\App\Support\InventoryVisibility::shownLocationIdsFor(auth()->user());
+        if ($this->warehouse !== 'all') $ids=array_values(array_intersect($ids,[(int)$this->warehouse]));
+        return \App\Models\InventoryStock::query()->whereColumn('inventory_item_id','products.id')->whereIn('inventory_location_id',$ids)->selectRaw('COALESCE(SUM(quantity),0)');
+    }
+
     #[Locked] public string $appliedSearch = '';
     #[Locked] public string $sortField = 'name';
     #[Locked] public string $sortDirection = 'asc';
@@ -44,6 +76,11 @@ class InventorySpreadsheet extends Page
         $q = request()->query('q', '');
         $this->search = is_string($q) ? mb_substr($q, 0, 255) : '';
         $this->appliedSearch = $this->search;
+        $warehouse=request()->query('warehouse','all');
+        if (is_string($warehouse) && array_key_exists($warehouse,$this->warehouseOptions())) $this->warehouse=$warehouse;
+        $stock=request()->query('stock','all');
+        if (is_string($stock) && in_array($stock,['all','in','low','out'],true)) $this->stockFilter=$stock;
+        session()->put('inventory.preferred_view','spreadsheet');
         $this->loadRows();
     }
 
@@ -55,7 +92,8 @@ class InventorySpreadsheet extends Page
             Notification::make()->title('Save or discard spreadsheet edits before switching views')->warning()->send();
             return;
         }
-        $this->redirect(InventoryItemResource::getUrl('index', ['view'=>$mode,'q'=>$this->appliedSearch]));
+        session()->put('inventory.preferred_view',$mode);
+        $this->redirect(InventoryItemResource::getUrl('index', ['view'=>$mode,'q'=>$this->appliedSearch,'stock'=>$this->stockFilter==='all'?null:$this->stockFilter]));
     }
 
     private function query()
@@ -72,7 +110,7 @@ class InventorySpreadsheet extends Page
             'product_type' => $item->product_type, 'sold_as' => $item->sold_as,
             'unit_cost' => $item->unit_cost, 'cost' => $item->average_cost,
             'sale_price' => $item->sale_price, 'is_active' => (bool) $item->is_active,
-            'qty' => $qty, 'basis' => $item->costBasis(),
+            'qty' => $qty, 'display_qty' => (float) ($item->sheet_quantity ?? $qty), 'basis' => $item->costBasis(),
             'cost_allowed' => InventoryAverageCostAdjustment::canAdjust($item),
         ];
     }
@@ -80,7 +118,15 @@ class InventorySpreadsheet extends Page
     private function loadRows(): void
     {
         $this->authorizeSheet();
-        $query = $this->query();
+        if (!array_key_exists($this->warehouse,$this->warehouseOptions())) $this->warehouse='all';
+        $quantity=$this->quantityQuery();
+        $query = $this->query()->addSelect(['sheet_quantity'=>$quantity]);
+        if ($this->stockFilter==='out') $query->whereRaw('('.$quantity->toSql().') <= 0',$quantity->getBindings());
+        if (in_array($this->stockFilter,['in','low'],true)) {
+            $query->whereRaw('('.$quantity->toSql().') > 0',$quantity->getBindings());
+            if ($this->stockFilter==='low') $query->whereNotNull('products.reorder_level')->whereRaw('('.$quantity->toSql().') <= products.reorder_level',$quantity->getBindings());
+            else $query->where(fn ($q)=>$q->whereNull('products.reorder_level')->orWhereRaw('('.$quantity->toSql().') > products.reorder_level',$quantity->getBindings()));
+        }
         if (trim($this->appliedSearch) !== '') {
             $term = '%'.trim($this->appliedSearch).'%';
             $query->where(fn ($q) => $q->where('products.name','like',$term)

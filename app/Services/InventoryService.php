@@ -65,12 +65,16 @@ class InventoryService
             throw new \RuntimeException('Receipt cost must be a finite, nonnegative amount.');
         }
 
-        if ($unitCost === null) {
-            throw new \RuntimeException('Stock intake requires a verified unit cost (zero is allowed for genuinely free stock).');
-        }
-
         return \App\Support\InventoryVisibility::withoutLocationRestrictions(fn () => DB::transaction(function () use ($item, $location, $quantity, $movementType, $reason, $unitCost, $receivedAt) {
             $stock = $this->lockedStock($item, $location);
+            // A blank receipt price means use the saved cost reference, not free stock.
+            // Keep the original movement's purchase price null so estimated costs are distinguishable.
+            $resolvedCost = $unitCost ?? $item->fresh()->costBasis();
+            if ($resolvedCost === null) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'unit_cost' => 'Enter a purchase cost or save an average cost for this product first.',
+                ]);
+            }
 
             // A receipt logged after the fact keeps the day it actually arrived,
             // which is what Inventory Age counts from. Never in the future.
@@ -104,7 +108,7 @@ class InventoryService
                 'quantity_before' => $before,
                 'quantity_after' => $before + $quantity,
                 'unit_cost' => $receiptCost,
-                'reference_unit_cost' => $receiptCost === null ? $item->fresh()?->costBasis() : null,
+                'reference_unit_cost' => $receiptCost === null ? $resolvedCost : null,
                 'movement_type' => $movementType,
                 'reason' => $reason,
                 'created_by' => Auth::id(),
@@ -114,9 +118,9 @@ class InventoryService
             if (in_array($movementType, self::COSTED_INTAKE, true)) {
                 DB::table('products')->where('id', $item->id)->increment('total_units_received', $quantity);
             }
-            $attributes = ['source' => in_array($movementType, self::COSTED_INTAKE, true) ? \App\Models\InventoryLot::SOURCE_RECEIVED : \App\Models\InventoryLot::SOURCE_ADJUSTMENT];
+            $attributes = ['source' => $unitCost !== null && in_array($movementType, self::COSTED_INTAKE, true) ? \App\Models\InventoryLot::SOURCE_RECEIVED : \App\Models\InventoryLot::SOURCE_ADJUSTMENT];
             if ($receivedAt) $attributes['received_at'] = $receivedAt;
-            app(InventoryLotService::class)->openReceipt($item, $quantity, $unitCost, $attributes);
+            app(InventoryLotService::class)->openReceipt($item, $quantity, $resolvedCost, $attributes);
 
             $this->notifyIfLowStock($item);
             return $movement;
@@ -229,9 +233,14 @@ class InventoryService
                 ]);
             }
 
-            if ($diff > 0 && $movementType !== 'show_reversal' &&
-                ($unitCost === null || !is_finite($unitCost) || $unitCost < 0)) {
-                throw new \RuntimeException('Increasing inventory requires a verified purchase cost. Use costed stock intake or supply the correction unit cost.');
+            $resolvedCost = $unitCost;
+            if ($diff > 0 && $movementType !== 'show_reversal') {
+                $resolvedCost ??= $item->fresh()->costBasis();
+                if ($resolvedCost === null || !is_finite($resolvedCost) || $resolvedCost < 0) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'unit_cost' => 'Enter a nonnegative cost or save an average cost for this product first.',
+                    ]);
+                }
             }
 
             $before = (float) $stock->quantity;
@@ -268,8 +277,8 @@ class InventoryService
                 $movementCost = $this->restoreShowCost($item, $location, $diff, $referenceType, $referenceId, $allocations, $legacyReversalCost);
                 if ($movementCost === null) throw new \RuntimeException('Reversal lacks verified historical cost. Reconcile the original deduction before restoring stock.');
             } else {
-                $movementCost = $unitCost;
-                app(InventoryLotService::class)->openReceipt($item, $diff, $unitCost, ['source' => \App\Models\InventoryLot::SOURCE_ADJUSTMENT]);
+                $movementCost = $resolvedCost;
+                app(InventoryLotService::class)->openReceipt($item, $diff, $resolvedCost, ['source' => \App\Models\InventoryLot::SOURCE_ADJUSTMENT]);
             }
 
             $movement = InventoryMovement::create([

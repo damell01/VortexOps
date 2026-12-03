@@ -15,7 +15,7 @@ class CheckSystemHealth extends Command
     /** How long an unchanged set of issues stays quiet before re-alerting. */
     private const RENOTIFY_AFTER_MINUTES = 60;
 
-    protected $signature = 'health:check {--notify : Notify super admins only (database + email) on issues}';
+    protected $signature = 'health:check {--notify : Notify super admins only (database + email) on issues} {--strict : Return failure when health issues exist}';
     protected $description = 'Check queue, disk, and failed jobs; notify super admins only when problems are detected';
 
     public function handle(): int
@@ -96,7 +96,7 @@ class CheckSystemHealth extends Command
 
         if (empty($issues)) {
             $this->info('System healthy.');
-            Setting::set('health_alert_last_signature', '');
+            if ($this->option('notify')) Setting::set('health_alert_last_signature', '');
             return self::SUCCESS;
         }
 
@@ -111,7 +111,7 @@ class CheckSystemHealth extends Command
             $this->line("Notified {$count} user(s).");
         }
 
-        return self::SUCCESS;
+        return $this->option('strict') ? self::FAILURE : self::SUCCESS;
     }
 
     /** System-health alerts are intentionally never routed to ordinary admins/users. */

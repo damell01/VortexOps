@@ -15,7 +15,15 @@ trap 'rm -rf -- "$WORK"' EXIT
 git archive "$COMMIT" | tar -x -C "$WORK"
 cp -a "$ROOT/vendor" "$WORK/vendor"
 cd "$WORK"
-rm -f bootstrap/cache/config.php
+# Remove archived environment overrides and cached application state.
+# Keep package discovery manifests; regenerate config/routes from test settings.
+find . -maxdepth 1 -type f -name '.env*' -delete
+rm -f bootstrap/cache/config.php bootstrap/cache/routes*.php bootstrap/cache/events.php
+# A symlinked vendor package could escape the temporary checkout.
+if [ -n "$(find vendor -type l ! -path 'vendor/bin/*' -print -quit)" ]; then
+    echo "Refusing regression run: vendor contains symbolic links outside the expected bin directory."
+    exit 1
+fi
 mkdir -p storage/framework/{cache/data,sessions,views} storage/logs bootstrap/cache
 # Empty environment prevents inherited application credentials and service URLs.
 # PHPUnit supplies the test APP_KEY from the committed configuration.

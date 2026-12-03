@@ -775,6 +775,26 @@ class ShowResource extends Resource
                     ->color(fn (Show $record) => $record->financials_revised_after_lock ? 'danger' : null)
                     ->extraCellAttributes(['class' => 'vx-col-title'])
                     ->extraHeaderAttributes(['class' => 'vx-col-title']),
+                TextColumn::make('earnings_analytics_display')
+                    ->label('Whatnot analytics')
+                    ->state(fn (Show $record) => $record->earningsAnalyticsDisplayState())
+                    ->formatStateUsing(fn (?string $state) => match ($state) {
+                        'waiting' => 'Waiting for Whatnot to finalize earnings',
+                        'awaiting' => 'Awaiting analytics sync',
+                        'received' => 'Analytics received',
+                        'failed' => 'Sync needs attention',
+                        'unavailable' => 'Unavailable',
+                        default => '—',
+                    })
+                    ->badge()
+                    ->color(fn (?string $state) => match ($state) {
+                        'waiting' => 'warning',
+                        'received' => 'success',
+                        'failed' => 'danger',
+                        default => 'gray',
+                    })
+                    ->wrap()
+                    ->toggleable(),
                 TextColumn::make('channel.name')
                     ->label('Channel')
                     ->placeholder('—')

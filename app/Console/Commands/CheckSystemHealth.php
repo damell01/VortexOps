@@ -40,13 +40,49 @@ class CheckSystemHealth extends Command
             }
         }
 
-        $lastImportSuccess = Setting::get('whatnot_last_import_success_at');
-        $importConfigured  = DB::table('whatnot_channels')->where('include_in_import', true)->exists();
-        if ($lastImportSuccess && $importConfigured) {
-            $ts = \Carbon\Carbon::parse($lastImportSuccess);
-            if ($ts->lt(now()->subHours(2))) {
-                $issues[] = "Whatnot import hasn't succeeded since {$ts->diffForHumans()} — the scraper may be failing (check credentials / selectors)";
+        $apiActive = app()->environment('production')
+            && config('services.whatnot_seller.live_requests_enabled', false)
+            && config('services.whatnot_seller.sync_scheduler_enabled', false)
+            && config('services.whatnot_seller.contract_verified', false);
+        $apiChannels = $apiActive ? \App\Models\WhatnotApiConnection::query()
+            ->where('enabled', true)->where('sync_enabled', true)
+            ->pluck('whatnot_channel_id')->unique() : collect();
+        foreach ($apiChannels as $channel) {
+            $rows = DB::table('whatnot_sync_health')->where('whatnot_channel_id', $channel)->get()->keyBy('mode');
+            foreach (['fresh' => 10, 'catchup' => 30, 'recent' => 30, 'analytics' => 60, 'finance' => 180] as $mode => $minutes) {
+                $row = $rows->get($mode);
+                if (! $row || ! $row->last_success_at || \Carbon\Carbon::parse($row->last_success_at)->lt(now()->subMinutes($minutes))) {
+                    $issues[] = "Whatnot Seller API channel {$channel}: {$mode} sync overdue";
+                } elseif (! $row->last_run_ok) {
+                    $issues[] = "Whatnot Seller API channel {$channel}: {$mode} last run failed";
+                }
             }
+        }
+
+        $lastImportSuccess = Setting::get('whatnot_last_import_success_at');
+        $legacyConfigured = config('vortex.whatnot.scraper_schedule', false)
+            && DB::table('whatnot_channels')->where('include_in_import', true)
+                ->whereNotIn('id', $apiChannels->all())->exists();
+        if ($legacyConfigured && (! $lastImportSuccess || \Carbon\Carbon::parse($lastImportSuccess)->lt(now()->subHours(2)))) {
+            $issues[] = 'Whatnot legacy scraper import overdue';
+        }
+
+        $schedulerHeartbeat = Setting::get('scheduler_last_heartbeat');
+        if (! $schedulerHeartbeat || \Carbon\Carbon::parse($schedulerHeartbeat)->lt(now()->subMinutes(10))) {
+            $issues[] = 'Scheduler heartbeat missing or overdue';
+        }
+
+        if (app()->environment('production')) {
+            $backups = glob(storage_path('app/backups/*.sql.gz.sha256')) ?: [];
+            $freshBackup = false;
+            foreach ($backups as $checksum) {
+                $dump = substr($checksum, 0, -7);
+                if (is_file($dump) && filesize($dump) >= 128 && filemtime($dump) >= now()->subHours(30)->timestamp) {
+                    $freshBackup = true;
+                    break;
+                }
+            }
+            if (! $freshBackup) $issues[] = 'No recent database backup with checksum file (30 hour limit)';
         }
 
         $free = disk_free_space(storage_path());

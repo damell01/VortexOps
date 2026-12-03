@@ -1,48 +1,121 @@
 <x-filament-panels::page>
     <div class="vx-sheet" x-data="{
+        anchor: null, active: null, undoStack: [], redoStack: [], dirtyCells: 0, bulkPercent: '', address: '—', cellValue: '',
+        grid() { return Array.from(this.$root.querySelectorAll('tbody tr')).map(row=>Array.from(row.querySelectorAll('[data-sheet-cell]'))); },
+        locate(el) { const g=this.grid(); for(let r=0;r<g.length;r++){const c=g[r].indexOf(el);if(c>=0)return [r,c];} return null; },
+        cellKey(el) { return el.getAttribute('wire:model') || ''; },
+        byKey(key) { return this.grid().flat().find(el=>this.cellKey(el)===key); },
+        resetTools() { this.anchor=null;this.active=null;this.undoStack=[];this.redoStack=[];this.address='—';this.cellValue='';this.$nextTick(()=>this.refreshGrid()); },
+        selectCell(el, extend=false) {
+            if(!el.matches('[data-sheet-cell]'))return;
+            const p=this.locate(el);if(!p)return;
+            if(!extend||!this.anchor)this.anchor=p;
+            this.active=p;this.address=String.fromCharCode(65+p[1])+String(Number(el.closest('tr').dataset.sheetRow));
+            this.cellValue=el.value;
+            this.paintSelection();
+        },
+        selection() {
+            if(!this.anchor||!this.active)return [];
+            const [a,b]=this.anchor,[c,d]=this.active,g=this.grid();
+            return g.slice(Math.min(a,c),Math.max(a,c)+1).map(row=>row.slice(Math.min(b,d),Math.max(b,d)+1));
+        },
+        paintSelection() {
+            this.$root.querySelectorAll('.vx-sheet-selected').forEach(el=>el.classList.remove('vx-sheet-selected'));
+            this.selection().flat().forEach(el=>el.closest('td').classList.add('vx-sheet-selected'));
+        },
+        refreshGrid() {
+            let count=0;
+            this.$root.querySelectorAll('[data-sheet-cell]').forEach(el=>{
+                const initial=el.dataset.initial??'';
+                const numeric=['unit_cost','cost','sale_price'].includes(el.dataset.sheetCell);
+                const same=numeric&&initial!==''&&el.value!==''&&Number.isFinite(Number(el.value))?Number(initial)===Number(el.value):initial===el.value;
+                el.closest('td').classList.toggle('vx-sheet-changed',!same);
+                if(!same)count++;
+                el.dataset.previous=el.value;
+            });
+            this.dirtyCells=count;
+            this.$root.querySelectorAll('tbody tr').forEach(row=>this.recalculate(row));
+            this.paintSelection();
+        },
+        recalculate(row) {
+            const read=name=>row.querySelector('[data-sheet-cell='+name+']')?.value?.trim()??'';
+            const a=read('cost'),u=read('unit_cost'),t=read('sale_price');
+            const number=v=>v!==''&&Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;
+            let cost=number(a);if(a==='')cost=number(u);
+            const target=number(t), profit=cost===null||target===null?null:target-cost;
+            const money=row.querySelector('[data-sheet-profit]'),margin=row.querySelector('[data-sheet-margin]');
+            if(money){money.textContent=profit===null?'—':'$'+profit.toFixed(2);money.classList.toggle('vx-sheet-loss',profit!==null&&profit<0);}
+            if(margin)margin.textContent=profit===null||target<=0?'—':(profit/target*100).toFixed(1)+'%';
+        },
+        remember(edits) {
+            const diff=edits.filter(e=>e.before!==e.after);
+            if(!diff.length)return;
+            this.undoStack.push(diff);if(this.undoStack.length>100)this.undoStack.shift();this.redoStack=[];
+        },
+        track(event) {
+            const el=event.target;
+            if(!el.matches('[data-sheet-cell]'))return;
+            const before=el.dataset.previous??el.dataset.initial??'';
+            this.remember([{key:this.cellKey(el),before,after:el.value}]);
+            if(this.active&&this.grid()[this.active[0]]?.[this.active[1]]===el)this.cellValue=el.value;
+            this.refreshGrid();
+        },
+        write(edits,record=true) {
+            if(!edits.length)return;
+            const resolved=edits.map(e=>({el:this.byKey(e.key),...e}));
+            if(resolved.some(e=>!e.el||e.el.disabled||(e.el.tagName==='SELECT'&&!Array.from(e.el.options).some(o=>o.value===e.after)))){window.alert('A selected cell is unavailable or has an invalid value. Nothing was changed.');return false;}
+            if(record)this.remember(edits);
+            resolved.forEach(e=>{e.el.value=e.after;e.el.dataset.previous=e.after;e.el.dispatchEvent(new Event('input',{bubbles:true}));e.el.dispatchEvent(new Event('change',{bubbles:true}));});
+            this.refreshGrid();return true;
+        },
+        undo() {const step=this.undoStack.at(-1);if(!step)return;if(this.write(step.map(e=>({...e,before:e.after,after:e.before})),false)){this.undoStack.pop();this.redoStack.push(step);}},
+        redo() {const step=this.redoStack.at(-1);if(!step)return;if(this.write(step,false)){this.redoStack.pop();this.undoStack.push(step);}},
+        fillDown() {
+            const rows=this.selection();if(rows.length<2){window.alert('Select two or more rows with Shift + click.');return;}
+            const edits=[];for(let r=1;r<rows.length;r++)for(let c=0;c<rows[r].length;c++){const el=rows[r][c];if(['sku','name','barcode'].includes(el.dataset.sheetCell)){window.alert('Identity columns cannot be filled down. Select pricing or classification cells.');return;}edits.push({key:this.cellKey(el),before:el.value,after:rows[0][c].value});}this.write(edits);
+        },
+        bulkPrices() {
+            const percent=Number(this.bulkPercent);if(this.bulkPercent.trim()===''||!Number.isFinite(percent)||percent<=-100||percent>10000){window.alert('Enter a percentage greater than -100 and no more than 10000.');return;}
+            const cells=this.selection().flat().filter(el=>el.dataset.sheetCell==='sale_price');
+            if(!cells.length){window.alert('Select target price cells first.');return;}
+            if(cells.some(el=>el.value.trim()===''||!Number.isFinite(Number(el.value))||Number(el.value)<0||Number(el.value)*(1+percent/100)>999999.99)){window.alert('Check selected prices before applying the percentage.');return;}
+            this.write(cells.map(el=>({key:this.cellKey(el),before:el.value,after:(Number(el.value)*(1+percent/100)).toFixed(2)})));
+        },
+        setValue() {
+            const el=this.active&&this.grid()[this.active[0]]?.[this.active[1]];
+            if(!el||el.disabled)return;
+            this.write([{key:this.cellKey(el),before:el.value,after:this.cellValue}]);
+        },
         navigateCell(event) {
-            if (event.key !== 'Enter' || event.isComposing) return;
-            const input = event.target;
-            if (!input.matches('input[data-sheet-cell]')) return;
-            event.preventDefault();
-            const row = input.closest('tr');
-            const next = event.shiftKey ? row.previousElementSibling : row.nextElementSibling;
-            next?.querySelector('[data-sheet-cell=\x22'+input.dataset.sheetCell+'\x22]:not(:disabled)')?.focus();
+            if(event.isComposing)return;
+            const input=event.target;
+            if(!input.matches('[data-sheet-cell]'))return;
+            if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='z'){event.preventDefault();event.shiftKey?this.redo():this.undo();return;}
+            if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='y'){event.preventDefault();this.redo();return;}
+            const p=this.locate(input);if(!p)return;
+            let [r,c]=p;
+            if(event.key==='Enter'&&input.tagName!=='SELECT')r+=event.shiftKey?-1:1;
+            else if(event.key==='ArrowDown'&&event.altKey)r++;
+            else if(event.key==='ArrowUp'&&event.altKey)r--;
+            else if(event.key==='ArrowLeft'&&event.altKey)c--;
+            else if(event.key==='ArrowRight'&&event.altKey)c++;
+            else return;
+            event.preventDefault();const next=this.grid()[r]?.[c];if(next&&!next.disabled){next.focus();this.selectCell(next,event.shiftKey&&event.key!=='Enter');}
+        },
+        resizeColumn(event,index) {
+            event.preventDefault();event.stopPropagation();const root=this.$root, start=event.clientX, th=event.target.closest('th'),width=th.getBoundingClientRect().width;
+            const move=e=>{const size=Math.max(85,Math.min(650,width+e.clientX-start));root.querySelectorAll('tr > :nth-child('+index+')').forEach(cell=>{cell.style.width=size+'px';cell.style.minWidth=size+'px';cell.style.maxWidth=size+'px';});};
+            const stop=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',stop);window.removeEventListener('pointercancel',stop);};
+            window.addEventListener('pointermove',move);window.addEventListener('pointerup',stop,{once:true});window.addEventListener('pointercancel',stop,{once:true});
         },
         pasteCells(event) {
-            const target = event.target;
-            if (!target.matches('[data-sheet-cell]:not(:disabled)')) return;
-            const text = event.clipboardData?.getData('text/plain') || '';
-            if (!text.includes('\t') && !text.includes('\n')) return;
-            event.preventDefault();
-            const all = Array.from(target.closest('tbody').rows);
-            const start = all.indexOf(target.closest('tr'));
-            const columns = Array.from(target.closest('tr').querySelectorAll('[data-sheet-cell]')).map(el=>el.dataset.sheetCell);
-            const col = columns.indexOf(target.dataset.sheetCell);
-            const lines = text.replace(/\r\n/g,'\n').replace(/\n$/,'').split('\n');
-            if (start + lines.length > all.length || lines.some(line=>col+line.split('\t').length>columns.length)) {
-                window.alert('Add enough rows or select a smaller range before pasting.'); return;
-            }
-            const edits = [];
-            for (let r=0;r<lines.length;r++) {
-                const values=lines[r].split('\t');
-                for (let c=0;c<values.length;c++) {
-                    const el=all[start+r].querySelector('[data-sheet-cell=\x22'+columns[col+c]+'\x22]');
-                    if (!el || el.disabled || el.type==='checkbox') { window.alert('The pasted range includes a protected cell. Nothing was pasted.'); return; }
-                    let value = values[c];
-                    if (el.tagName === 'SELECT') {
-                        const options = Array.from(el.options);
-                        const normalized = value.trim().toLowerCase();
-                        const option = options.find(o=>o.value.toLowerCase()===normalized || o.textContent.trim().toLowerCase()===normalized);
-                        if (!option) { window.alert('Unknown dropdown value: '+value+'. Nothing was pasted.'); return; }
-                        value = option.value;
-                    }
-                    edits.push([el,value]);
-                }
-            }
-            edits.forEach(([el,value])=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});
+            const target=event.target;if(!target.matches('[data-sheet-cell]:not(:disabled)'))return;
+            const text=event.clipboardData?.getData('text/plain')||'';if(!text.includes('\t')&&!text.includes('\n'))return;
+            event.preventDefault();const [r,c]=this.locate(target),g=this.grid(),lines=text.replace(/\r\n/g,'\n').replace(/\n$/,'').split('\n'),edits=[];
+            for(let i=0;i<lines.length;i++){const values=lines[i].split('\t');for(let j=0;j<values.length;j++){const el=g[r+i]?.[c+j];if(!el||el.disabled){window.alert('Add enough rows or avoid protected cells before pasting. Nothing was pasted.');return;}let value=values[j];if(el.tagName==='SELECT'){const normal=value.trim().toLowerCase();const option=Array.from(el.options).find(o=>o.value.toLowerCase()===normal||o.textContent.trim().toLowerCase()===normal);if(!option){window.alert('Unknown dropdown value: '+value);return;}value=option.value;}edits.push({key:this.cellKey(el),before:el.value,after:value});}}
+            this.write(edits);
         }
-    }" x-on:inventory-sheet-row-added.window="$nextTick(() => { requestAnimationFrame(() => { const el = $root.querySelector('tbody tr.vx-sheet-new:last-child [data-sheet-cell=name]'); if(el) { el.focus({preventScroll:true}); el.scrollIntoView({block:'nearest',inline:'nearest'}); } }); })" x-on:keydown.enter="navigateCell($event)" x-on:paste="pasteCells($event)">
+    }" x-on:inventory-sheet-row-added.window="$nextTick(() => { requestAnimationFrame(() => { const el = $root.querySelector('tbody tr.vx-sheet-new:last-child [data-sheet-cell=name]'); if(el) { el.focus({preventScroll:true}); el.scrollIntoView({block:'nearest',inline:'nearest'}); } }); })" x-init="$nextTick(() => refreshGrid())" x-on:inventory-sheet-reloaded.window="$nextTick(() => resetTools())" x-on:keydown="navigateCell($event)" x-on:paste="pasteCells($event)" x-on:input="track($event)" x-on:change="track($event)" x-on:focusin="if ($event.target.matches('[data-sheet-cell]')) selectCell($event.target)" x-on:click="if ($event.target.matches('[data-sheet-cell]')) selectCell($event.target,$event.shiftKey)">
         <div class="vx-sheet-toolbar vx-sheet-main-toolbar">
             <a class="vx-sheet-button" href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('index') }}">← All Inventory</a>
             <span class="vx-sheet-label">Spreadsheet</span>
@@ -69,26 +142,36 @@
             <button type="button" class="vx-sheet-button" wire:click="goToPage({{ $page-1 }})" @disabled($page<=1) wire:loading.attr="disabled">Previous</button>
             <button type="button" class="vx-sheet-button" wire:click="goToPage({{ $page+1 }})" @disabled($page*static::PAGE_SIZE >= $total) wire:loading.attr="disabled">Next</button>
         </div>
-        <p class="vx-sheet-help">Edit cells, paste a rectangular range from Excel, or add blank rows. Tab moves across cells; Enter moves down. Blank SKU on new products generates one automatically. Unit cost is a list/reference value; average / saved cost changes use the existing inventory adjustment rules. Quantity is read-only and reflects your visible locations. Save before searching or changing pages.</p>
+        <div class="vx-sheet-toolbar vx-sheet-edit-tools">
+            <button type="button" class="vx-sheet-button" x-on:click="undo()" x-bind:disabled="!undoStack.length">↶ Undo</button>
+            <button type="button" class="vx-sheet-button" x-on:click="redo()" x-bind:disabled="!redoStack.length">↷ Redo</button>
+            <button type="button" class="vx-sheet-button" x-on:click="fillDown()">Fill down</button>
+            <label class="vx-sheet-percent">Price change % <input type="text" inputmode="decimal" x-model="bulkPercent" placeholder="10" aria-label="Target price percentage change"></label>
+            <button type="button" class="vx-sheet-button" x-on:click="bulkPrices()">Apply to selected prices</button>
+            <span class="vx-sheet-spacer"></span><span class="vx-sheet-dirty-count" x-text="dirtyCells+' edited cells'"></span>
+        </div>
+        <div class="vx-sheet-formula"><span class="vx-sheet-address" x-text="address"></span><strong>fx</strong><input aria-label="Selected cell value" x-model="cellValue" x-on:keydown.enter.prevent.stop="setValue()" x-bind:disabled="!active"><button type="button" class="vx-sheet-button" x-on:click="setValue()" x-bind:disabled="!active">Apply</button></div>
+        <p class="vx-sheet-help">Edit cells, paste a rectangular range from Excel, or add blank rows. Tab moves across cells; Enter moves down. Alt + arrow keys navigate; Shift + click selects a range. Undo and redo apply to unsaved cell edits. Blank SKU on new products generates one automatically. Unit cost is a list/reference value; average / saved cost changes use the existing inventory adjustment rules. Quantity is read-only and reflects your visible locations. Save before searching or changing pages.</p>
         @error('sheet') <div class="vx-sheet-error" role="alert">{{ $message }}</div> @enderror
         @error('rows') <div class="vx-sheet-error" role="alert">{{ $message }}</div> @enderror
         <div wire:loading class="vx-sheet-help" role="status">Working…</div>
         <div class="vx-sheet-scroll" tabindex="0" aria-label="Inventory spreadsheet grid">
             <table class="vx-sheet-table" data-vx-own-sticky>
                 <thead><tr><th scope="col">#</th>
-                    @foreach(['name'=>'Product name','sku'=>'SKU','barcode'=>'Barcode','category'=>'Category','product_type'=>'Type','sold_as'=>'Sale method','unit_cost'=>'List cost','cost'=>'Avg / saved cost','sale_price'=>'Target price'] as $label)
-                        <th scope="col">{{ $label }}</th>
+                    @foreach(['name'=>'Product name','sku'=>'SKU','barcode'=>'Barcode','category'=>'Category','product_type'=>'Type','sold_as'=>'Sale method','unit_cost'=>'List cost','cost'=>'Avg / saved cost','sale_price'=>'Target price'] as $field=>$label)
+                        @php $sortKey=$field==='cost'?'average_cost':$field; @endphp
+                        <th scope="col" aria-sort="{{ $sortField===$sortKey ? ($sortDirection==='asc'?'ascending':'descending') : 'none' }}"><span class="vx-sheet-letter">{{ chr(65+$loop->index) }}</span><button type="button" class="vx-sheet-sort" wire:click="sortBy('{{ $sortKey }}')">{{ $label }} @if($sortField===$sortKey){{ $sortDirection==='asc'?'↑':'↓' }}@endif</button><span class="vx-sheet-resize" x-on:pointerdown="resizeColumn($event,{{ $loop->index+2 }})" aria-hidden="true"></span></th>
                     @endforeach
                     <th scope="col">On hand</th><th scope="col">Potential profit</th><th scope="col">Margin %</th><th scope="col">Active</th>
                 </tr></thead>
                 <tbody>
                     @foreach($rows as $i=>$row)
-                        <tr wire:key="sheet-row-{{ $row['id'] ?? 'new-'.$i }}" @class(['vx-sheet-new'=>!isset($original[$i])])>
+                        <tr data-sheet-row="{{ ($page-1)*static::PAGE_SIZE+$i+2 }}" wire:key="sheet-row-{{ $row['id'] ?? 'new-'.$i }}" @class(['vx-sheet-new'=>!isset($original[$i])])>
                             <th scope="row">{{ isset($original[$i]) ? ($page-1)*static::PAGE_SIZE+$i+1 : 'New' }}</th>
                             @foreach(['name'=>'Product name','sku'=>'SKU','barcode'=>'Barcode','category'=>'Category','product_type'=>'Type','sold_as'=>'Sale method','unit_cost'=>'List cost','cost'=>'Average or saved cost','sale_price'=>'Target price'] as $field=>$label)
                                 <td>
                                 @if(in_array($field,['product_type','sold_as']))
-                                    <select data-sheet-cell="{{ $field }}" aria-label="{{ $label }} row {{ $i+1 }}" wire:model="rows.{{ $i }}.{{ $field }}">
+                                    <select data-sheet-cell="{{ $field }}" data-initial="{{ $original[$i][$field] ?? '' }}" aria-label="{{ $label }} row {{ $i+1 }}" wire:model="rows.{{ $i }}.{{ $field }}">
                                         <option value="">— Select —</option>
                                         @foreach(($field==='product_type' ? $this->typeOptions() : $this->saleOptions()) as $value=>$optionLabel)
                                             <option value="{{ $value }}">{{ $optionLabel }}</option>
@@ -96,7 +179,7 @@
                                     </select>
                                 @else
                                 <input type="text" @if(in_array($field,['unit_cost','cost','sale_price'])) inputmode="decimal" @endif
-                                    data-sheet-cell="{{ $field }}" aria-label="{{ $label }} row {{ $i+1 }}" wire:model="rows.{{ $i }}.{{ $field }}"
+                                    data-sheet-cell="{{ $field }}" data-initial="{{ $original[$i][$field] ?? '' }}" aria-label="{{ $label }} row {{ $i+1 }}" wire:model="rows.{{ $i }}.{{ $field }}"
                                     @if($field==='cost' && !($row['cost_allowed'] ?? false)) disabled @endif
                                     placeholder="{{ $field==='name' ? 'Product name' : ($field==='sku' && !isset($original[$i]) ? 'Auto' : '—') }}"
                                     class="{{ $field==='name' ? 'vx-sheet-name' : '' }}">
@@ -109,8 +192,8 @@
                                 $target = $row['sale_price'] ?? null;
                                 $profit = is_numeric($basis) && is_numeric($target) ? (float)$target-(float)$basis : null;
                             @endphp
-                            <td class="vx-sheet-readonly">{{ $profit === null ? '—' : '$'.number_format($profit,2) }}</td>
-                            <td class="vx-sheet-readonly">{{ $profit !== null && (float)$target>0 ? number_format($profit/(float)$target*100,1).'%' : '—' }}</td>
+                            <td class="vx-sheet-readonly" data-sheet-profit>{{ $profit === null ? '—' : '$'.number_format($profit,2) }}</td>
+                            <td class="vx-sheet-readonly" data-sheet-margin>{{ $profit !== null && (float)$target>0 ? number_format($profit/(float)$target*100,1).'%' : '—' }}</td>
                             <td class="vx-sheet-readonly"><input type="checkbox" aria-label="Active row {{ $i+1 }}" wire:model="rows.{{ $i }}.is_active"></td>
                         </tr>
                     @endforeach
@@ -165,5 +248,25 @@
         .dark .vx-sheet-add-top{color:#c4b5fd;border-color:#a78bfa}
         .vx-sheet-main-toolbar{background:var(--sheet-bg);border-radius:8px;padding:8px}
         @media(max-width:640px){.vx-sheet-table td select{font-size:16px;min-height:44px}.vx-sheet-search{min-width:0;flex-basis:100%}}
+    
+        .vx-sheet-letter{display:block;font-size:10px;font-weight:600;letter-spacing:.08em;text-align:center;color:var(--sheet-muted);padding-bottom:3px}
+        .vx-sheet-sort{display:block;width:100%;text-align:left;font:inherit;white-space:nowrap;padding-right:10px}
+        .vx-sheet-resize{position:absolute;right:0;top:0;width:8px;height:100%;cursor:col-resize;touch-action:none}
+        .vx-sheet-table td input:not([type=checkbox]),.vx-sheet-table td select{max-width:100%;box-sizing:border-box}
+        .vx-sheet-table td.vx-sheet-selected{box-shadow:inset 0 0 0 1px #217346;background:#dcfce7}
+        .vx-sheet-table td.vx-sheet-changed{background:#fef3c7}
+        .dark .vx-sheet-table td.vx-sheet-selected{background:#14532d}
+        .dark .vx-sheet-table td.vx-sheet-changed{background:#422006}
+        .vx-sheet-table .vx-sheet-loss{color:#dc2626;font-weight:600}
+        .dark .vx-sheet-table .vx-sheet-loss{color:#fca5a5}
+        .vx-sheet-edit-tools{border-top:1px solid var(--sheet-border);font-size:12px}
+        .vx-sheet-percent{display:flex;align-items:center;gap:6px}
+        .vx-sheet-percent input,.vx-sheet-formula input{border:1px solid var(--sheet-border);background:var(--sheet-bg);color:var(--sheet-text);border-radius:4px;padding:6px 8px;min-width:0}
+        .vx-sheet-percent input{width:80px}
+        .vx-sheet-formula{display:flex;align-items:center;gap:8px;border:1px solid var(--sheet-border);padding:5px 8px;background:var(--sheet-head);border-radius:5px}
+        .vx-sheet-address{min-width:54px;text-align:center;font-size:12px;font-weight:600}
+        .vx-sheet-formula input{flex:1}
+        .vx-sheet-dirty-count{font-size:12px;color:var(--sheet-muted)}
+        @media(max-width:640px){.vx-sheet-percent input,.vx-sheet-formula input{font-size:16px}}
     </style>
 </x-filament-panels::page>

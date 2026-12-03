@@ -129,6 +129,7 @@ class StreamerLogItem extends Model
             return 0.0;
         }
 
+        // Historical FIFO snapshots and new average-cost snapshots share this legacy column.
         if ($this->fifo_cost_total !== null && (int) $this->deducted_quantity > 0) return (float) $this->fifo_cost_total / (int) $this->deducted_quantity;
         $this->loadMissing('inventoryItem');
 

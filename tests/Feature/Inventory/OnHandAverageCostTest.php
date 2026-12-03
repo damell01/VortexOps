@@ -41,7 +41,7 @@ class OnHandAverageCostTest extends TestCase
         InventoryStock::updateOrCreate(['inventory_item_id' => $item->id, 'inventory_location_id' => $this->shelf->id], ['quantity' => $qty]);
     }
 
-    public function test_fifo_consumes_oldest_receipts_and_restores_original_lot(): void
+    public function test_average_consumes_proportionally_and_restores_original_lots(): void
     {
         $lots = app(InventoryLotService::class);
         $item = $this->item();
@@ -49,21 +49,22 @@ class OnHandAverageCostTest extends TestCase
         $second = $this->wave($item, 10, 50, '2026-11-10');
         $lots->recompute($item);
         $allocations = null;
-        $this->assertEquals(100.0, $lots->consume($item, 5, $allocations));
-        $this->assertEqualsWithDelta(66.6667, (float) $item->fresh()->average_cost, 0.0001);
-        $this->assertEquals(5.0, (float) $first->fresh()->remaining_quantity);
-        $this->assertEquals(10.0, (float) $second->fresh()->remaining_quantity);
+        $this->assertEquals(75.0, $lots->consume($item, 5, $allocations));
+        $this->assertEqualsWithDelta(75.0, (float) $item->fresh()->average_cost, 0.0001);
+        $this->assertEquals(7.5, (float) $first->fresh()->remaining_quantity);
+        $this->assertEquals(7.5, (float) $second->fresh()->remaining_quantity);
         $this->assertEquals($first->id, $allocations[0]['lot_id']);
-        $lots->restoreAllocation($item, $allocations[0], 2);
-        $this->assertEquals(7.0, (float) $first->fresh()->remaining_quantity);
-        $this->assertEqualsWithDelta(70.5882, (float) $item->fresh()->average_cost, 0.0001);
-        $this->assertEquals(93.75, $lots->consume($item,  8, $allocations));
-        $this->assertEquals(50.0, (float) $item->fresh()->average_cost);
-        $this->assertEquals(0.0, (float) $first->fresh()->remaining_quantity);
-        $this->assertEquals(9.0, (float) $second->fresh()->remaining_quantity);
+        $lots->restoreAllocation($item, $allocations[0], 1);
+        $lots->restoreAllocation($item, $allocations[1], 1);
+        $this->assertEquals(8.5, (float) $first->fresh()->remaining_quantity);
+        $this->assertEqualsWithDelta(75.0, (float) $item->fresh()->average_cost, 0.0001);
+        $this->assertEquals(75.0, $lots->consume($item,  8, $allocations));
+        $this->assertEquals(75.0, (float) $item->fresh()->average_cost);
+        $this->assertEquals(4.5, (float) $first->fresh()->remaining_quantity);
+        $this->assertEquals(4.5, (float) $second->fresh()->remaining_quantity);
     }
 
-    public function test_fifo_transfer_preserves_product_cost_pool_and_sale_reverses(): void
+    public function test_average_transfer_preserves_product_cost_pool_and_sale_reverses(): void
     {
         $item = $this->item();
         $other = InventoryLocation::create(['name' => 'Other shelf', 'type' => 'main_storage', 'status' => 'active']);
@@ -73,14 +74,15 @@ class OnHandAverageCostTest extends TestCase
         $service->transferStock($item, $this->shelf, $other, 6);
         $this->assertEquals(75.0, (float) $item->fresh()->average_cost);
         $movement = $service->adjustStock($item, $other, 1, 'Show sale', 'show_sale', 'show', 987);
-        $this->assertEquals(100.0, (float) $movement->reference_unit_cost);
-        $this->assertEquals(66.6667, (float) $item->fresh()->average_cost);
-        $this->assertEquals(5, $movement->lot_allocations[0]['quantity']);
+        $this->assertEquals(75.0, (float) $movement->reference_unit_cost);
+        $this->assertEquals(75.0, (float) $item->fresh()->average_cost);
+        $this->assertEquals(2.5, $movement->lot_allocations[0]['quantity']);
+        $this->assertEquals(2.5, $movement->lot_allocations[1]['quantity']);
         $service->adjustStock($item, $other, 6, 'Show reversal', 'show_reversal', 'show', 987);
         $this->assertEquals(75.0, (float) $item->fresh()->average_cost);
     }
 
-    public function test_sync_lots_reconciles_excess_oldest_first(): void
+    public function test_sync_lots_reconciles_excess_proportionally(): void
     {
         $item = $this->item();
         $this->wave($item, 10, 100, '2026-11-01');
@@ -91,7 +93,7 @@ class OnHandAverageCostTest extends TestCase
         $plan = SyncInventoryLots::plan();
         $this->assertCount(1, $plan);
         $this->assertEquals(10.0, $plan[0]['excess']);
-        $this->assertEquals(50.0, $plan[0]['avg_after']);
+        $this->assertEquals(75.0, $plan[0]['avg_after']);
         $this->assertEquals(75.0, (float) $item->fresh()->average_cost, 'the plan changes nothing');
 
         $this->artisan('inventory:sync-lots', ['--apply' => true])->assertSuccessful();

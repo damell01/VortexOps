@@ -143,6 +143,9 @@
             <button type="button" class="vx-sheet-button vx-sheet-primary" wire:click="saveRows" wire:confirm="Save product changes? Edited average costs revalue current on-hand stock." wire:loading.attr="disabled">Save</button>
         </div>
         <div class="vx-sheet-toolbar vx-sheet-actions" x-show="toolsOpen" x-cloak>
+            @unless(auth()->user()?->isStreamerAssistant())
+                <button type="button" class="vx-sheet-button" x-on:click="Livewire.dispatchTo('inventory-recent-changes','vx-sheet-recent-changes')">Recent changes</button>
+            @endunless
             @if(\App\Filament\Pages\InventoryScanner::canAccess())
                 <a class="vx-sheet-button" href="{{ \App\Filament\Pages\InventoryScanner::getUrl() }}">Quick Scan</a>
             @endif
@@ -183,6 +186,15 @@
             <button type="button" class="vx-sheet-button" wire:click="goToPage({{ $page-1 }})" @disabled($page<=1) wire:loading.attr="disabled">Previous</button>
             <button type="button" class="vx-sheet-button" wire:click="goToPage({{ $page+1 }})" @disabled($page*static::PAGE_SIZE >= $total) wire:loading.attr="disabled">Next</button>
         </div>
+        @if(count($selectedProducts))
+        <div class="vx-sheet-toolbar vx-sheet-selection-tools">
+            <strong>{{ count($selectedProducts) }} selected on this page</strong>
+            <button type="button" class="vx-sheet-button" wire:click="clearProductSelection">Clear selection</button>
+            @if(\App\Services\InventoryCountReset::canReset(auth()->user()))
+                <button type="button" class="vx-sheet-button vx-sheet-danger" wire:click="mountAction('resetSelected')">Reset selected stock</button>
+            @endif
+        </div>
+        @endif
         <div class="vx-sheet-toolbar vx-sheet-edit-tools">
             <button type="button" class="vx-sheet-button" x-on:click="undo()" x-bind:disabled="!undoStack.length">↶ Undo</button>
             <button type="button" class="vx-sheet-button" x-on:click="redo()" x-bind:disabled="!redoStack.length">↷ Redo</button>
@@ -197,7 +209,7 @@
         <div wire:loading class="vx-sheet-help" role="status">Working…</div>
         <div class="vx-sheet-scroll" tabindex="0" aria-label="Inventory spreadsheet grid">
             <table class="vx-sheet-table" data-vx-own-sticky>
-                <thead><tr><th scope="col">#</th>
+                <thead><tr><th scope="col"><button type="button" wire:click="selectPage" title="Select all products on this page" aria-label="Select all products on this page"># ✓</button></th>
                     @foreach(['name'=>'Product name','sku'=>'SKU','barcode'=>'Barcode','category'=>'Category','product_type'=>'Type','sold_as'=>'Sale method','unit_cost'=>'Sheet / list cost','cost'=>'Avg / saved cost','sale_price'=>'Target price'] as $field=>$label)
                         @php $sortKey=$field==='cost'?'average_cost':$field; @endphp
                         <th scope="col" aria-sort="{{ $sortField===$sortKey ? ($sortDirection==='asc'?'ascending':'descending') : 'none' }}"><span class="vx-sheet-letter">{{ chr(65+$loop->index) }}</span><button type="button" class="vx-sheet-sort" wire:click="sortBy('{{ $sortKey }}')">{{ $label }} @if($sortField===$sortKey){{ $sortDirection==='asc'?'↑':'↓' }}@endif</button><span class="vx-sheet-resize" x-on:pointerdown="resizeColumn($event,{{ $loop->index+2 }})" aria-hidden="true"></span></th>
@@ -207,7 +219,7 @@
                 <tbody>
                     @foreach($rows as $i=>$row)
                         <tr data-stock-status="{{ !isset($original[$i]) ? 'new' : (($original[$i]['qty'] ?? 0) <= 0 ? 'empty' : 'stocked') }}" data-verified-zero="{{ isset($original[$i]) && $original[$i]['basis'] === 0.0 ? '1' : '0' }}" data-sheet-row="{{ ($page-1)*static::PAGE_SIZE+$i+2 }}" wire:key="sheet-row-{{ $row['id'] ?? 'new-'.$i }}" @class(['vx-sheet-new'=>!isset($original[$i])])>
-                            <th scope="row">{{ isset($original[$i]) ? ($page-1)*static::PAGE_SIZE+$i+1 : 'New' }}</th>
+                            <th scope="row">@if(isset($original[$i]))<input type="checkbox" wire:model.live="selectedProducts" value="{{ $original[$i]['id'] }}" aria-label="Select {{ $original[$i]['name'] }}">@else New @endif</th>
                             @foreach(['name'=>'Product name','sku'=>'SKU','barcode'=>'Barcode','category'=>'Category','product_type'=>'Type','sold_as'=>'Sale method','unit_cost'=>'List cost','cost'=>'Average or saved cost','sale_price'=>'Target price'] as $field=>$label)
                                 <td>
                                 @if(in_array($field,['product_type','sold_as']))
@@ -256,6 +268,9 @@
                                         <a class="vx-sheet-row-action" href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('stock',['record'=>$original[$i]['id']]) }}">Adjust / move</a>
                                     @endif
                                     <button type="button" class="vx-sheet-row-action" wire:click="$dispatch('vx-open-item-history', {itemId: {{ (int)$original[$i]['id'] }}})">History</button>
+                                    @if(\App\Filament\Resources\InventoryItemResource::canDeleteAny())
+                                        <button type="button" class="vx-sheet-row-action vx-sheet-danger" wire:click="openDelete({{ (int)$original[$i]['id'] }})">Delete</button>
+                                    @endif
                                 @else <span class="vx-sheet-muted">Save first</span> @endif
                             </td>
                         </tr>
@@ -418,6 +433,7 @@
     </style>
     <livewire:inventory-quick-stock-modal wire:key="spreadsheet-receipt-modal" />
     <livewire:inventory-item-history wire:key="spreadsheet-history-modal" />
+    <livewire:inventory-recent-changes wire:key="spreadsheet-recent-changes" />
     <style>
         .vx-sheet-secondary select{max-width:180px;min-height:28px;border:1px solid var(--sheet-border);border-radius:5px;background:var(--sheet-bg);color:var(--sheet-text);font-size:12px;padding:3px 6px}
         .vx-sheet-row-action{display:inline-flex;align-items:center;color:#6d28d9;font-weight:600;font-size:11px;padding:3px 5px;white-space:nowrap}

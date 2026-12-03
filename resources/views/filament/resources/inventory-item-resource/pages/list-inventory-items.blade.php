@@ -128,6 +128,30 @@ body:has(.vx-inventory-list) .fi-page-content{gap:.45rem!important}
 body:has(.vx-inventory-list) .fi-header{margin-bottom:0!important;padding-bottom:0!important}
 @media(min-width:1280px){.vx-inventory-list .vx-inventory-summary{grid-template-columns:minmax(155px,.65fr) minmax(220px,.8fr) minmax(0,2.4fr)!important}.vx-inventory-list .vx-inventory-actions{padding:7px!important}}
 @media(max-width:640px){.vx-inventory-list .vx-product-image{height:115px!important}.vx-inventory-list .vx-product-image:not(.has-photo) img{max-height:78px!important;max-width:78px!important}.vx-inventory-list .vx-card-actions{grid-template-columns:repeat(2,minmax(0,1fr))!important}.vx-inventory-list .vx-card-action{min-height:44px!important;font-size:.7rem!important}}
+
+/* Small-screen catalog polish: preserve every existing action and binding. */
+@media(max-width:640px){
+    .vx-inventory-list .vx-catalog-grid{gap:10px}
+    .vx-inventory-list .vx-product-card{min-width:0}
+    .vx-inventory-list .vx-product-title{overflow-wrap:anywhere;line-height:1.35!important}
+    .vx-inventory-list .vx-product-meta{white-space:normal;overflow-wrap:anywhere;text-overflow:clip}
+    .vx-inventory-list .vx-product-tags{flex-wrap:wrap;justify-content:flex-start;gap:4px}
+    .vx-inventory-list .vx-card-metrics{grid-template-columns:minmax(0,1fr)}
+    .vx-inventory-list .vx-card-metrics .vx-cost-metrics{grid-template-columns:minmax(0,1fr)}
+    .vx-inventory-list .vx-metric-label,.vx-inventory-list .vx-metric-value{white-space:normal;overflow-wrap:anywhere}
+    .vx-inventory-list .vx-card-action{min-height:44px!important;padding:6px 4px!important}
+    .vx-inventory-list .vx-card-action span{min-width:0;overflow-wrap:anywhere!important}
+    .vx-inventory-list .vx-inv-input{min-height:44px!important;font-size:16px!important}
+    .vx-inventory-list .vx-inv-search{min-width:0;flex-basis:100%}
+    .vx-inventory-list .vx-view-btn{min-height:44px}
+    .vx-inventory-list :is(.vx-card-action,.vx-product-link,.vx-health,.vx-view-btn):focus-visible{outline:2px solid #8b5cf6;outline-offset:-2px}
+    .dark .vx-inventory-list .vx-product-meta{color:#cbd5e1}
+}
+@media(max-width:359px){
+    .vx-inventory-list .vx-catalog-grid{grid-template-columns:minmax(0,1fr)!important}
+    .vx-inventory-list .vx-product-image{height:140px!important}
+    .vx-inventory-list .vx-card-metrics{grid-template-columns:64px minmax(0,1fr)}
+}
 </style>
 @if(auth()->user()?->isFulfillment() || auth()->user()?->isFulfillmentAdmin())
     @php

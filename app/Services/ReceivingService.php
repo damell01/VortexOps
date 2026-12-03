@@ -678,6 +678,10 @@ class ReceivingService
                 ['quantity' => 0]
             );
             $stock = InventoryStock::lockForUpdate()->findOrFail($stock->id);
+            if (config('inventory-costing.fifo', false)) {
+                app(InventoryLotService::class)->assertFifoReady($item, $location->id);
+                if ($totalUnitCost <= 0) throw new \RuntimeException('Verify the pallet invoice cost before FIFO receiving.');
+            }
             $before = (float) $stock->quantity;
             $stock->increment('quantity', $totalQty);
 
@@ -700,7 +704,7 @@ class ReceivingService
             ])->toArray());
 
             // Single cost update for the entire batch, including allocated shipping cost
-            $this->receiveCost($item, $totalQty, $totalUnitCost, $line);
+            $this->receiveCost($item, $totalQty, $totalUnitCost, $line, $location);
 
             return $count;
         });

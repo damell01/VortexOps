@@ -92,7 +92,7 @@
                                             class="inline-flex min-h-10 items-center rounded-lg bg-green-600 px-3 text-xs font-semibold text-white disabled:opacity-40 sm:text-sm">All arrived</button>
 
                                         <div class="inline-flex items-center gap-1.5">
-                                            <input type="number" min="1" max="{{ max(1, $line['total_cases'] - $line['received_cases']) }}" inputmode="numeric" x-model="some" placeholder="#"
+                                            <input type="number" min="1" max="{{ max(1, $line['total_cases'] - $line['received_cases']) }}" inputmode="numeric" x-model="some" placeholder="#" data-vx-keypad="integer"
                                                 class="min-h-10 w-16 rounded-lg border-gray-300 text-center text-sm dark:border-gray-600 dark:bg-gray-800"
                                                 aria-label="How many cases of {{ $line['item_name'] }} arrived" />
                                             <button type="button" x-on:click="$wire.receiveSomeOfLine({{ $line['line_id'] }}, some); some = ''"
@@ -143,17 +143,17 @@
                         <div class="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
                             <label>
                                 <span class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Cases</span>
-                                <input type="number" min="1" inputmode="numeric" wire:model="manualCaseCount"
+                                <input type="number" min="1" inputmode="numeric" wire:model="manualCaseCount" data-vx-keypad="integer"
                                     class="min-h-11 w-full rounded-lg border-gray-300 text-base dark:border-gray-600 dark:bg-gray-800 sm:text-sm" />
                             </label>
                             <label>
                                 <span class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Units per case</span>
-                                <input type="number" min="1" step="any" inputmode="numeric" wire:model="manualQtyPerCase"
+                                <input type="number" min="1" step="any" inputmode="numeric" wire:model="manualQtyPerCase" data-vx-keypad="decimal"
                                     class="min-h-11 w-full rounded-lg border-gray-300 text-base dark:border-gray-600 dark:bg-gray-800 sm:text-sm" />
                             </label>
                             <label>
                                 <span class="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300">Unit cost</span>
-                                <input type="number" min="0" step="0.01" inputmode="decimal" wire:model="manualUnitCost" placeholder="Actual purchase cost"
+                                <input type="number" min="0" step="0.01" inputmode="decimal" wire:model="manualUnitCost" data-vx-keypad="decimal" placeholder="Actual purchase cost"
                                     class="min-h-11 w-full rounded-lg border-gray-300 text-base tabular-nums dark:border-gray-600 dark:bg-gray-800 sm:text-sm" />
                             </label>
                             <label>
@@ -266,7 +266,7 @@
                                             <input type="checkbox" wire:model.live="addStockAfterResolve" class="h-5 w-5 rounded border-gray-300 text-violet-600" /> Add stock at the same time (optional)
                                         </label>
                                         <div class="mt-3 grid gap-3 sm:grid-cols-2">
-                                            <label class="block text-xs font-bold">Quantity<input type="number" min="0.01" step="1" wire:model="qaQty" class="mt-1 min-h-12 w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800" /></label>
+                                            <label class="block text-xs font-bold">Quantity<input type="number" min="0.01" step="1" wire:model="qaQty" data-vx-keypad="decimal" class="mt-1 min-h-12 w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800" /></label>
                                             <label class="block text-xs font-bold">Stock location<select wire:model="qaLocationId" class="mt-1 min-h-12 w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800">@foreach($this->locations as $location)<option value="{{ $location->id }}">{{ $location->name }}</option>@endforeach</select></label>
                                         </div>
                                         <p class="mt-2 text-xs text-gray-500">Stock fields stay editable. Stock is added only if checked.</p>
@@ -331,8 +331,8 @@
                             <h3 class="text-sm font-bold text-gray-950 dark:text-white">Create inventory item</h3>
                             <label class="block text-xs font-semibold">Item name *<input wire:model="newItemName" type="text" maxlength="255" placeholder="e.g. Pokémon Booster Box" class="mt-1 min-h-11 w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800" /></label>
                             <div class="grid gap-3 sm:grid-cols-2">
-                                <label class="block text-xs font-semibold">Item cost (optional)<span class="mt-0.5 block font-normal text-gray-500">What you paid per unit</span><input wire:model="newItemCost" type="number" min="0" step="0.01" inputmode="decimal" placeholder="$0.00" class="mt-1 min-h-11 w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800" /></label>
-                                <label class="block text-xs font-semibold">Target sale price (optional)<span class="mt-0.5 block font-normal text-gray-500">What you want to sell it for</span><input wire:model="newItemPrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="$0.00" class="mt-1 min-h-11 w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800" /></label>
+                                <label class="block text-xs font-semibold">Item cost (optional)<span class="mt-0.5 block font-normal text-gray-500">What you paid per unit</span><input wire:model="newItemCost" data-vx-keypad="decimal" type="number" min="0" step="0.01" inputmode="decimal" placeholder="$0.00" class="mt-1 min-h-11 w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800" /></label>
+                                <label class="block text-xs font-semibold">Target sale price (optional)<span class="mt-0.5 block font-normal text-gray-500">What you want to sell it for</span><input wire:model="newItemPrice" data-vx-keypad="decimal" type="number" min="0" step="0.01" inputmode="decimal" placeholder="$0.00" class="mt-1 min-h-11 w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800" /></label>
                             </div>
                             <label class="block rounded-xl border border-dashed border-violet-200 bg-violet-50/40 p-3 text-xs font-bold text-gray-700 dark:border-violet-900 dark:text-gray-200">Item photo (optional)
                                 <div class="mt-2 flex flex-wrap gap-2">
@@ -349,7 +349,7 @@
                         <div x-show="choice === 'new'" class="mt-4 rounded-xl border border-violet-100 bg-violet-50/50 p-3 dark:border-violet-900 dark:bg-violet-950/20 sm:p-4">
                             <label class="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold"><input type="checkbox" wire:model.live="addStockAfterResolve" class="h-5 w-5 rounded border-gray-300 text-violet-600" /> Add stock now <span class="font-normal text-gray-500">(optional)</span></label>
                             <div class="mt-2 grid gap-3 sm:grid-cols-2">
-                                <label class="block text-xs font-semibold">Quantity<input type="number" min="0.01" step="1" wire:model="qaQty" class="mt-1 min-h-11 w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800" /></label>
+                                <label class="block text-xs font-semibold">Quantity<input type="number" min="0.01" step="1" wire:model="qaQty" data-vx-keypad="decimal" class="mt-1 min-h-11 w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800" /></label>
                                 <label class="block text-xs font-semibold">Stock location<select wire:model="qaLocationId" class="mt-1 min-h-11 w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800">@foreach($this->locations as $location)<option value="{{ $location->id }}">{{ $location->name }}</option>@endforeach</select></label>
                             </div>
                         </div>
@@ -482,7 +482,7 @@
                         </div>
 
                         <label class="mt-3 block text-xs font-bold text-gray-700 dark:text-gray-200" for="vx-qa-cost">Receipt unit cost ($)</label>
-                        <input id="vx-qa-cost" type="number" min="0" step="0.01" inputmode="decimal" wire:model="qaReceiptCost" placeholder="Optional — enter actual purchase cost" class="mt-1 min-h-12 w-full rounded-xl border-gray-300 dark:border-gray-700 dark:bg-gray-800" />
+                        <input id="vx-qa-cost" data-vx-keypad="decimal" type="number" min="0" step="0.01" inputmode="decimal" wire:model="qaReceiptCost" placeholder="Optional — enter actual purchase cost" class="mt-1 min-h-12 w-full rounded-xl border-gray-300 dark:border-gray-700 dark:bg-gray-800" />
                         <p class="mt-1 text-xs text-gray-500">Leave blank for an inventory correction without a known receipt cost.</p>
                         <label class="mt-3 block text-xs font-bold text-gray-700 dark:text-gray-200" for="vx-qa-loc">Location</label>
                         <select id="vx-qa-loc" wire:model="qaLocationId" class="mt-1 min-h-12 w-full rounded-xl border-gray-300 text-base font-semibold dark:border-gray-700 dark:bg-gray-800">@foreach($this->locations as $location)<option value="{{ $location->id }}">{{ $location->name }}</option>@endforeach</select>
@@ -549,8 +549,8 @@
                         @if($adjustMode)
                             <div class="mt-3 grid gap-3 sm:grid-cols-2">
                                 <label class="text-sm">Location<select wire:model="adjustLocationId" class="mt-1 block w-full rounded-lg dark:bg-gray-800">@foreach($result['stock'] as $stock)<option value="{{ $stock['location_id'] }}">{{ $stock['location'] }}</option>@endforeach</select></label>
-                                <label class="text-sm">Quantity change (+/-)<input type="number" step="0.01" wire:model.live="adjustQty" class="mt-1 block w-full rounded-lg dark:bg-gray-800" />@error('adjustQty') <span class="text-red-600">{{ $message }}</span> @enderror</label>
-                                @if((float) $adjustQty > 0)<label class="text-sm">Verified cost per added unit ($)<input type="number" min="0" step="0.0001" wire:model="adjustUnitCost" class="mt-1 block w-full rounded-lg dark:bg-gray-800" />@error('adjustUnitCost') <span class="text-red-600">{{ $message }}</span> @enderror</label>@endif
+                                <label class="text-sm">Quantity change (+/-)<input type="number" step="0.01" wire:model.live="adjustQty" data-vx-keypad="signed" class="mt-1 block w-full rounded-lg dark:bg-gray-800" />@error('adjustQty') <span class="text-red-600">{{ $message }}</span> @enderror</label>
+                                @if((float) $adjustQty > 0)<label class="text-sm">Verified cost per added unit ($)<input type="number" min="0" step="0.0001" wire:model="adjustUnitCost" data-vx-keypad="decimal" class="mt-1 block w-full rounded-lg dark:bg-gray-800" />@error('adjustUnitCost') <span class="text-red-600">{{ $message }}</span> @enderror</label>@endif
                                 <label class="text-sm">Reason<input type="text" wire:model="adjustReason" class="mt-1 block w-full rounded-lg dark:bg-gray-800" /></label>
                                 <button type="button" wire:click="applyAdjust" wire:loading.attr="disabled" class="rounded-lg bg-violet-600 px-3 py-2 text-white">Save adjustment</button>
                             </div>

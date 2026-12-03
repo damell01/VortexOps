@@ -29,3 +29,32 @@ Local backups: storage/app/backups. Verify checksum and compression integrity; c
 - Help center, security/accessibility and owner handover reviewed.
 
 Status: acceptance gates are not yet all verified. Record test results, restore date, deployment commit and approved exceptions before declaring maintenance readiness.
+
+## Release evidence checklist
+
+Run after deploying the intended commit:
+
+```bash
+php artisan maintenance:readiness --strict --verify-backup
+composer audit --locked --no-dev
+bash scripts/maintenance-regression.sh
+```
+
+Record the commit, date, exit status and private regression log location. Automated readiness is not equivalent to business sign-off. SQLite tests do not establish MySQL-specific behavior or browser performance.
+
+### Manual acceptance checks
+Use an isolated demonstration environment for actions that change data.
+
+| Workflow | Acceptance check |
+| --- | --- |
+| Inventory | Sold-out averages hidden; saved pricing persists; receiving and quantity correction reconcile |
+| Shows | Imported orders and analytics display; report submission, rejection and resubmission preserve costing |
+| Payroll | Compare known expected wages and profit share; existing historical pay runs unchanged |
+| Fulfillment | Assign, start, verify, flag issue, complete and review |
+| Messaging | Open composer on heavy pages; search contacts; send, reopen and load older messages |
+| Accessibility | Keyboard navigation, visible focus, modal focus return, labels, contrast and responsive reflow |
+| Security | Role restrictions, unauthenticated access, cookie configuration and dependency findings |
+| Recovery | Latest verified dump restored on an isolated host or database with restricted credentials |
+
+### Release decision
+Do not mark critical tests, isolated recovery or financial reconciliation as passed without evidence. Document unresolved exceptions and owner approval. Keep sensitive logs and database dumps outside public storage. Do not use artisan down as part of routine maintenance.

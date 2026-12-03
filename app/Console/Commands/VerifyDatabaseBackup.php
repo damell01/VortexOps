@@ -21,6 +21,7 @@ final class VerifyDatabaseBackup extends Command
             return self::FAILURE;
         }
         $this->line('Latest backup: '.basename($file));
+        $this->line(sprintf('Backup size: %.2f MiB', filesize($file) / 1048576));
         $age = max(0, (time() - filemtime($file)) / 3600);
         $this->line(sprintf('Backup age: %.1f hours', $age));
         if ($age > max(1, (int) $this->option('max-age'))) {
@@ -78,6 +79,16 @@ final class VerifyDatabaseBackup extends Command
                 || realpath($target) === realpath($file)) {
                 $this->error('Independent mirror file or checksum unavailable.');
                 return self::FAILURE;
+            }
+            $localStat = @stat($file);
+            $mirrorStat = @stat($target);
+            if ($localStat === false || $mirrorStat === false
+                || ($localStat['dev'] === $mirrorStat['dev'] && $localStat['ino'] === $mirrorStat['ino'])) {
+                $this->error('Mirror is not an independently stored file (or file metadata unavailable).');
+                return self::FAILURE;
+            }
+            if ($localStat['dev'] === $mirrorStat['dev']) {
+                $this->warn('Mirror shares the local filesystem; this does not establish off-server recovery.');
             }
             $mirrorHash = hash_file('sha256', $target);
             $mirrorExpected = preg_split('/\s+/', trim((string) file_get_contents($targetChecksum)))[0] ?? '';

@@ -170,7 +170,7 @@ class BackupDatabase extends Command
 
     private function mirrorBackup(string $fullPath, string $checksumPath): void
     {
-        $mirror = trim((string) env('BACKUP_MIRROR_PATH', ''));
+        $mirror = trim((string) config('backup.mirror_path', ''));
         if ($mirror === '') {
             return;
         }

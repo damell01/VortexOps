@@ -71,7 +71,6 @@ final class WhatnotApiSyncTick extends Command
             }
             $healthKey = 'whatnot:sync-health:'.$connection->whatnot_channel_id.':'.$mode;
             $startedAt = microtime(true);
-            Cache::put($healthKey.':started', now()->toIso8601String(), now()->addDays(7));
             try {
                 $dueMinutes = (int) $this->option('due-minutes');
                 if ($dueMinutes > 0 && DB::table('whatnot_sync_health')
@@ -82,6 +81,7 @@ final class WhatnotApiSyncTick extends Command
                     $this->line('Channel '.$connection->whatnot_channel_id.': '.$mode.' already current.');
                     continue;
                 }
+                Cache::put($healthKey.':started', now()->toIso8601String(), now()->addDays(7));
                 // Writes only when WHATNOT_SELLER_APPLY_ENABLED is on too;
                 // otherwise this is a preview that still records what it saw.
                 $result = $sync->run($connection, ($mode === 'fresh' ? 1 : (int) config('services.whatnot_seller.sync_days', 3)),

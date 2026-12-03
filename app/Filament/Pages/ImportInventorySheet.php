@@ -207,7 +207,7 @@ class ImportInventorySheet extends Page
         // catalogue under a slightly different name, and the earlier of two
         // rows for the same product, starts as "don't import".
         if (! $this->defaultsApplied) {
-            foreach ($importer->plan($sourceRows, overwritePrices: $this->overwrite)['rows'] as $planned) {
+            foreach ($importer->plan($sourceRows, overwritePrices: $this->importMode !== 'missing')['rows'] as $planned) {
                 if ($planned['similar'] !== [] && ! isset($this->decisions[$planned['line']])) {
                     $this->decisions[$planned['line']] = 'skip';
                 }
@@ -221,7 +221,7 @@ class ImportInventorySheet extends Page
             $this->openOnDecisions = true;
         }
 
-        $plan = $importer->plan($this->modeRows($sourceRows), overwritePrices: $this->overwrite, pricesOnly: $this->importMode === 'prices');
+        $plan = $importer->plan($this->modeRows($sourceRows), overwritePrices: $this->importMode !== 'missing', pricesOnly: $this->importMode === 'prices');
         $plannedByLine = collect($plan['rows'])->keyBy('line');
         $sheetGroups = collect($sourceRows)->groupBy(fn ($r) => \Illuminate\Support\Str::lower(trim($r['sku'] ?: $r['name'])));
         $sheetCopies = $sheetGroups->filter(fn ($g) => $g->count() > 1)->flatten(1)->pluck('line')->all();
@@ -457,7 +457,7 @@ class ImportInventorySheet extends Page
             return;
         }
 
-        $this->result = \Illuminate\Support\Facades\DB::transaction(fn () => $importer->apply($rows, overwritePrices: $this->overwrite, pricesOnly: $this->importMode === 'prices', allowedMode: $this->importMode));
+        $this->result = \Illuminate\Support\Facades\DB::transaction(fn () => $importer->apply($rows, overwritePrices: $this->importMode !== 'missing', pricesOnly: $this->importMode === 'prices', allowedMode: $this->importMode));
         Notification::make()->title('Import finished')->body(sprintf(
             '%d created, %d updated, %d already matched.',
             $this->result['created'], $this->result['updated'], $this->result['unchanged'],
@@ -476,6 +476,6 @@ class ImportInventorySheet extends Page
     {
         abort_unless(static::canAccess(), 403);
         if ($this->storedPath) Storage::disk('local')->delete($this->storedPath);
-        $this->reset(['upload', 'storedPath', 'fileName', 'sheets', 'sheet', 'rows', 'summary', 'error', 'result', 'filter', 'overwrite', 'edits', 'decisions', 'lookAlikes', 'defaultsApplied', 'editingLine', 'editForm']);
+        $this->reset(['upload', 'storedPath', 'fileName', 'sheets', 'sheet', 'rows', 'summary', 'error', 'result', 'filter', 'overwrite', 'importMode', 'edits', 'decisions', 'lookAlikes', 'defaultsApplied', 'editingLine', 'editForm']);
     }
 }

@@ -1,18 +1,14 @@
-# FIFO costing
+# On-hand weighted-average costing (FIFO rollout superseded)
 
-FIFO is the built-in product-wide accounting method, not a setting. Physical stock continues to be tracked by location. Transfers between locations do not consume cost lots. Sales, giveaways and stock decreases consume oldest remaining receipt lots by received_at and ID. Average cost is recalculated from remaining lots. The last average is retained for a sold-out item; zero stock has zero inventory value.
+The production costing method is product-wide on-hand weighted average. Location stock counts are separate; transfers do not change cost. Stock consumption proportionally reduces remaining receipt balances in hundredths of a unit, preserving the average subject to quantity rounding. New costed receipts blend with only the remaining inventory.
 
-Existing remaining lots are the prospective starting pool. No historical sale reconstruction or finalized payroll recalculation is performed. New movements record lot allocations and historical cost; reversals restore recorded lots (at a corrected receipt's current cost if applicable). Older movements without recorded costs remain uncosted. This is accounting FIFO, not physical location-specific receipt picking.
+Original receipt costs, historical movement allocations and filed report costs are retained. New report costs snapshot the average before deduction. The legacy database field `fifo_cost_total` is retained as a posted cost snapshot for backwards compatibility; it does not select the costing method. Report reversals restore recorded allocations, whether those were made under the previous FIFO or current weighted-average method. No historical repricing or migration of existing lot balances is required.
 
-Deploy using normal migrations. The lot_allocations column is required; the previously introduced location balance table is unused by this product-wide costing design. No initialization command or configuration flag is required.
+Read-only coverage and valuation check (legacy command name):
 
-Read-only review:
+```sh
 php artisan inventory:preview-fifo --all
 php artisan inventory:sync-lots
-php artisan inventory:backfill-lots
+```
 
-Review coverage gaps and historical valuation differences before any --apply command. Do not assume historical proportional balances represent historical FIFO. Receipt archive/restore retains its existing workflow; validate mixed receipts and archival before use. Existing show/payroll cost snapshots are not changed by this implementation.
-
-Run tests against an isolated database, never production:
-php artisan test tests/Feature/Inventory/OnHandAverageCostTest.php
-php artisan test tests/Feature/Inventory
+Review any coverage gaps before applying corrections. Run inventory and show-report regression tests on an isolated test database, never against production data.

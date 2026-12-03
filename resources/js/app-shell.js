@@ -175,7 +175,8 @@ function installSteps() {
 }
 
 function installGuide() {
-    document.getElementById('vx-install-guide')?.remove();
+    if (document.getElementById('vx-install-guide')) return;
+    const opener = document.activeElement;
     const { title, steps, note } = installSteps();
     const el = document.createElement('div');
     el.id = 'vx-install-guide';
@@ -189,8 +190,27 @@ function installGuide() {
         <p class="vx-install-guide__note">It opens full screen and updates itself — there’s nothing to reinstall.</p>
         <button type="button" class="vx-install-guide__done">Got it</button>
     </div>`;
-    const close = () => { el.remove(); document.removeEventListener('keydown', onKey); };
-    const onKey = (event) => { if (event.key === 'Escape') close(); };
+    const close = () => {
+        el.remove();
+        document.removeEventListener('keydown', onKey);
+        document.removeEventListener('livewire:navigating', close);
+        if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+    const onKey = (event) => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            close();
+        } else if (event.key === 'Tab') {
+            const controls = [...el.querySelectorAll('button:not([disabled]), a[href]')];
+            const first = controls[0], last = controls[controls.length - 1];
+            if (!first) return;
+            if (!el.contains(document.activeElement) || (event.shiftKey && document.activeElement === first) || (!event.shiftKey && document.activeElement === last)) {
+                event.preventDefault();
+                (event.shiftKey ? last : first).focus();
+            }
+        }
+    };
+    document.addEventListener('livewire:navigating', close, { once: true });
     el.addEventListener('click', (event) => { if (event.target === el || event.target.closest('.vx-install-guide__close, .vx-install-guide__done')) close(); });
     document.addEventListener('keydown', onKey);
     document.body.appendChild(el);
@@ -253,6 +273,9 @@ let edited = new Set();
 document.addEventListener('submit', () => { edited = new Set(); }, true);
 document.addEventListener('livewire:navigated', () => { edited = new Set(); });
 const hasUnsavedInput = () => [...edited].some((field) => field.isConnected);
+const hasOpenDialog = () => [...document.querySelectorAll('[role="dialog"], .fi-modal-window, [data-vx-dialog]')]
+    .some(el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
+const safeToAutoReload = () => !hasUnsavedInput() && !hasOpenDialog();
 
 async function checkForUpdate() {
     if (!startedOn || updateReady || Date.now() - lastCheck < 60_000 || !navigator.onLine) return;
@@ -267,7 +290,7 @@ async function checkForUpdate() {
             // Coming back to the app after being away: just load the new
             // version, unless something has been typed that it would lose.
             const resumed = hiddenAt && Date.now() - hiddenAt > 60_000;
-            if (resumed && !hasUnsavedInput()) {
+            if (resumed && safeToAutoReload()) {
                 window.location.reload();
                 return;
             }
@@ -292,7 +315,7 @@ document.addEventListener('livewire:navigate', (event) => {
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
     // An update spotted before they left: load it now they're back.
-    if (updateReady && hiddenAt && Date.now() - hiddenAt > 60_000 && !hasUnsavedInput()) { window.location.reload(); return; }
+    if (updateReady && hiddenAt && Date.now() - hiddenAt > 60_000 && safeToAutoReload()) { window.location.reload(); return; }
     checkForUpdate().finally(() => { hiddenAt = 0; });
 });
 window.addEventListener('focus', checkForUpdate);

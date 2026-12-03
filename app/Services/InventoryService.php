@@ -221,6 +221,8 @@ class InventoryService
                 ]);
             }
 
+            $fifo = config('inventory-costing.fifo', false);
+            if ($fifo && $diff < 0) app(InventoryLotService::class)->assertFifoReady($item, $location->id);
             $before = (float) $stock->quantity;
             $stock->update(['quantity' => $newQuantity]);
             if ($before > 0 && $newQuantity <= 0) {
@@ -248,8 +250,9 @@ class InventoryService
             // Snapshot the cost actually removed, not the post-sale average.
             // A reversal restores the historical cost, even after later receipts.
             $movementCost = null;
+            $allocations = null;
             if ($diff < 0) {
-                $movementCost = app(InventoryLotService::class)->consume($item, abs($diff));
+                $movementCost = app(InventoryLotService::class)->consume($item, abs($diff), $allocations, $fifo);
             } elseif ($movementType === 'show_reversal') {
                 $movementCost = $this->restoreShowCost($item, $location, $diff, $referenceType, $referenceId);
             }
@@ -262,6 +265,7 @@ class InventoryService
                 'quantity_before' => $before,
                 'quantity_after' => $newQuantity,
                 'reference_unit_cost' => $movementCost,
+                ...($fifo && $diff < 0 ? ['lot_allocations' => $allocations] : []),
                 'movement_type' => $movementType,
                 'reason' => $reason ?? 'Manual adjustment',
                 'reference_type' => $referenceType,
@@ -297,8 +301,15 @@ class InventoryService
         $pending = [];
         foreach ($events as $event) {
             if ($event->movement_type !== 'show_reversal') {
-                $pending[] = ['qty' => (int) round(abs($event->signedChange()) * 100),
-                    'cost' => $event->reference_unit_cost];
+                if (! empty($event->lot_allocations)) {
+                    foreach ($event->lot_allocations as $allocation) {
+                        $pending[] = ['qty' => (int) round($allocation['quantity'] * 100),
+                            'cost' => $allocation['unit_cost'], 'allocation' => $allocation];
+                    }
+                } else {
+                    $pending[] = ['qty' => (int) round(abs($event->signedChange()) * 100),
+                        'cost' => $event->reference_unit_cost];
+                }
                 continue;
             }
             $used = (int) round(abs($event->signedChange()) * 100);
@@ -323,9 +334,13 @@ class InventoryService
             if ($take <= 0 || $entry['cost'] === null) continue;
             $cost = (float) $entry['cost'];
             if ($cost < 0) continue;
-            $lots->open($item, $take / 100, $cost, [
-                'source' => \App\Models\InventoryLot::SOURCE_ADJUSTMENT,
-            ]);
+            if (isset($entry['allocation'])) {
+                $lots->restoreAllocation($item, $entry['allocation'], $take / 100);
+            } else {
+                $lots->open($item, $take / 100, $cost, [
+                    'source' => \App\Models\InventoryLot::SOURCE_ADJUSTMENT,
+                ]);
+            }
             $known += $take;
             $value += ($take / 100) * $cost;
         }
@@ -473,8 +488,11 @@ class InventoryService
             }
 
             $before = (float) $stock->quantity;
+            $fifo = config('inventory-costing.fifo', false);
+            if ($fifo) app(InventoryLotService::class)->assertFifoReady($item, $location->id);
             $stock->decrement('quantity', $quantity);
-            app(InventoryLotService::class)->consume($item, $quantity);
+            $allocations = null;
+            $cost = app(InventoryLotService::class)->consume($item, $quantity, $allocations, $fifo);
 
             $movement = InventoryMovement::create([
                 'inventory_item_id' => $item->id,
@@ -483,6 +501,8 @@ class InventoryService
                 'quantity' => $quantity,
                 'quantity_before' => $before,
                 'quantity_after' => $before - $quantity,
+                'reference_unit_cost' => $cost,
+                ...($fifo ? ['lot_allocations' => $allocations] : []),
                 'movement_type' => 'sale_deduction',
                 'reason' => $reason ?? 'Show sale deduction',
                 'reference_type' => $referenceId ? 'deduction_request' : null,

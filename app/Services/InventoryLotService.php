@@ -111,7 +111,7 @@ class InventoryLotService
      * existed, or before a backfill has run) is a data-quality fact to
      * reconcile later, never a reason to block a real operation.
      */
-    public function consume(Product $item, float $qty): ?float
+    public function consume(Product $item, float $qty, ?array &$allocations = null, bool $fifo = false): ?float
     {
         if ($qty <= 0) {
             return null;
@@ -129,16 +129,18 @@ class InventoryLotService
             return null;
         }
         $take = min($total, (int) round($qty * 100));
+        $allocations = [];
         $cumulative = 0;
         $allocated = 0;
         $value = 0.0;
         foreach ($lots as $lot) {
             $cumulative += (int) round((float) $lot->remaining_quantity * 100);
-            $target = (int) round($take * $cumulative / $total);
+            $target = $fifo ? min($take, $cumulative) : (int) round($take * $cumulative / $total);
             $deduction = $target - $allocated;
             if ($deduction > 0) {
                 $value += ($deduction / 100) * (float) $lot->unit_cost;
                 $lot->deduct($deduction / 100);
+                $allocations[] = ['lot_id' => $lot->id, 'quantity' => $deduction / 100, 'unit_cost' => (float) $lot->unit_cost];
             }
             $allocated = $target;
         }
@@ -147,6 +149,36 @@ class InventoryLotService
 
         // A partially covered deduction cannot establish a reliable cost for all units.
         return $take > 0 && $take === (int) round($qty * 100) ? round($value / ($take / 100), 4) : null;
+    }
+
+    /** FIFO can only be activated for verified, single-location product pools.
+     * Existing purchase lots have no location identifier; never guess which
+     * receipt sits on a shelf when multiple locations hold the same product.
+     */
+    public function assertFifoReady(Product $item, int $locationId): void
+    {
+        $stocks = InventoryStock::withoutGlobalScope('streamerLocationOverride')
+            ->where('inventory_item_id', $item->id)->where('quantity', '>', 0)
+            ->orderBy('id')->lockForUpdate()->get();
+        $lots = $this->remainingLots($item)->orderBy('id')->lockForUpdate()->get();
+        if ($stocks->count() !== 1 || (int) $stocks->first()->inventory_location_id !== $locationId
+            || abs((float) $stocks->sum('quantity') - (float) $lots->sum('remaining_quantity')) > 0.005) {
+            throw new \RuntimeException('FIFO requires reconciled purchase lots at one verified stock location. Review inventory before posting.');
+        }
+    }
+
+    /** Restore an original receipt allocation, never substitute today's cost. */
+    public function restoreAllocation(Product $item, array $allocation, float $qty): void
+    {
+        $lot = InventoryLot::where('product_id', $item->id)->whereKey($allocation['lot_id'])->lockForUpdate()->first();
+        if (! $lot || $lot->status === InventoryLot::STATUS_QUARANTINED
+            || abs((float) $lot->unit_cost - (float) $allocation['unit_cost']) > 0.00005
+            || (float) $lot->remaining_quantity + $qty > (float) $lot->quantity + 0.005) {
+            throw new \RuntimeException('Original FIFO receipt is missing, corrected or cannot accept the reversal. Reconcile before restoring stock.');
+        }
+        $lot->update(['remaining_quantity' => round((float) $lot->remaining_quantity + $qty, 2),
+            'status' => InventoryLot::STATUS_ACTIVE]);
+        $this->recompute($item);
     }
 
     /**

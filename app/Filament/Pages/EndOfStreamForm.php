@@ -582,7 +582,7 @@ class EndOfStreamForm extends Page implements HasForms
                 StreamerLogEntry::whereKey($entry->id)->lockForUpdate()->firstOrFail();
                 $this->saveDetails(); // Rechecks ownership and editability after acquiring the lock.
                 $lines = $entry->items()->with('inventoryItem')->get();
-                // Inventory-derived costs remain null until actual FIFO posting; explicit manual costs remain unchanged.
+                // Inventory-derived costs remain null until weighted-average posting; explicit manual costs remain unchanged.
                 $entry->update(['product_cost' => round((float) $lines->sum(fn ($line) => $line->total_cost), 2)]);
                 return $entry->submitReport();
             }, 3);

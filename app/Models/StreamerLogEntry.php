@@ -360,6 +360,8 @@ class StreamerLogEntry extends Model
 
     public function rejectByAdmin(string $notes = ''): void
     {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($notes) {
+        $this->restoreInventoryOnRejection();
         $this->update([
             'status' => 'streamer_reviewed',
             'approval_status' => 'rejected',
@@ -367,7 +369,7 @@ class StreamerLogEntry extends Model
             'locked_at' => null,
         ]);
 
-        $this->restoreInventoryOnRejection();
+        });
         $this->notifyStreamer('Changes Requested on Your Show Report', "Your show report for {$this->show?->title} needs revision.\n\nReason: {$notes}", 'warning');
     }
 
@@ -486,7 +488,7 @@ class StreamerLogEntry extends Model
                     default => 'show_sale',
                 };
 
-                $inventoryService->adjustStock(
+                $movement = $inventoryService->adjustStock(
                     $item,
                     $location,
                     (float) $stock->quantity - $quantity,
@@ -496,10 +498,12 @@ class StreamerLogEntry extends Model
                     $this->show->id,
                 );
 
-                $line->update([
-                    'inventory_location_id' => $location->id,
-                    'deducted_quantity' => $alreadyPosted + $quantity,
-                ]);
+                $updates = ['inventory_location_id' => $location->id, 'deducted_quantity' => $alreadyPosted + $quantity];
+                if ($line->unit_cost === null && $movement->reference_unit_cost !== null && ($alreadyPosted === 0 || $line->fifo_cost_total !== null)) {
+                    $allocatedCost = collect($movement->lot_allocations ?? [])->sum(fn ($a) => (float) $a['quantity'] * (float) $a['unit_cost']);
+                    $updates['fifo_cost_total'] = round((float) ($line->fifo_cost_total ?? 0) + $allocatedCost, 2);
+                }
+                $line->update($updates);
                 $posted = true;
                 break;
             }
@@ -512,6 +516,10 @@ class StreamerLogEntry extends Model
             }
         }
 
+        // Payroll and profitability read the report's persisted product_cost.
+        if ($this->items()->whereNotNull('fifo_cost_total')->exists()) {
+            $this->update(['product_cost' => round((float) $this->items()->with('inventoryItem')->get()->sum(fn ($line) => $line->total_cost), 2)]);
+        }
         return $problems;
     }
 
@@ -596,8 +604,9 @@ class StreamerLogEntry extends Model
                     'show_reversal',
                     'show',
                     $this->show->id,
+                    legacyReversalCost: $line->unit_cost !== null ? (float) $line->unit_cost : null,
                 );
-                $line->update(['deducted_quantity' => 0]);
+                $line->update(['deducted_quantity' => 0, 'fifo_cost_total' => null]);
                 break;
             }
         }

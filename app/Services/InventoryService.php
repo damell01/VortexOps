@@ -206,12 +206,13 @@ class InventoryService
         ?int $referenceId = null,
         bool $notify = true,
         ?float $unitCost = null,
+        ?float $legacyReversalCost = null,
     ): InventoryMovement {
         if (! is_finite($newQuantity) || $newQuantity < 0) {
             throw new \RuntimeException('Stock quantity cannot be negative.');
         }
 
-        return \App\Support\InventoryVisibility::withoutLocationRestrictions(fn () => DB::transaction(function () use ($item, $location, $newQuantity, $reason, $movementType, $referenceType, $referenceId, $notify, $unitCost) {
+        return \App\Support\InventoryVisibility::withoutLocationRestrictions(fn () => DB::transaction(function () use ($item, $location, $newQuantity, $reason, $movementType, $referenceType, $referenceId, $notify, $unitCost, $legacyReversalCost) {
             $stock = $this->lockedStock($item, $location);
 
             $diff = $newQuantity - (float) $stock->quantity;
@@ -264,7 +265,7 @@ class InventoryService
             if ($diff < 0) {
                 $movementCost = app(InventoryLotService::class)->consume($item, abs($diff), $allocations);
             } elseif ($movementType === 'show_reversal') {
-                $movementCost = $this->restoreShowCost($item, $location, $diff, $referenceType, $referenceId, $allocations);
+                $movementCost = $this->restoreShowCost($item, $location, $diff, $referenceType, $referenceId, $allocations, $legacyReversalCost);
                 if ($movementCost === null) throw new \RuntimeException('Reversal lacks verified historical cost. Reconcile the original deduction before restoring stock.');
             } else {
                 $movementCost = $unitCost;
@@ -299,7 +300,7 @@ class InventoryService
      * never invent their price from today's average. FIFO matching here is
      * for the reversal audit trail only, not the inventory valuation method.
      */
-    private function restoreShowCost(Product $item, InventoryLocation $location, float $quantity, ?string $referenceType, ?int $referenceId, ?array &$allocations = null): ?float
+    private function restoreShowCost(Product $item, InventoryLocation $location, float $quantity, ?string $referenceType, ?int $referenceId, ?array &$allocations = null, ?float $legacyReversalCost = null): ?float
     {
         $allocations = [];
         $events = InventoryMovement::query()
@@ -336,6 +337,7 @@ class InventoryService
             unset($entry);
         }
 
+        if ($legacyReversalCost !== null && (!is_finite($legacyReversalCost) || $legacyReversalCost < 0)) throw new \RuntimeException('Invalid historical report cost.');
         $needed = (int) round($quantity * 100);
         $left = $needed;
         $known = 0;
@@ -345,8 +347,8 @@ class InventoryService
             if ($left <= 0) break;
             $take = min($entry['qty'], $left);
             $left -= $take;
-            if ($take <= 0 || $entry['cost'] === null) continue;
-            $cost = (float) $entry['cost'];
+            if ($take <= 0 || ($entry['cost'] === null && $legacyReversalCost === null)) continue;
+            $cost = (float) ($entry['cost'] ?? $legacyReversalCost);
             if ($cost < 0) continue;
             if (isset($entry['allocation'])) {
                 $lots->restoreAllocation($item, $entry['allocation'], $take / 100);
@@ -358,6 +360,11 @@ class InventoryService
             $value += ($take / 100) * $cost;
         }
 
+        if ($left > 0 && $legacyReversalCost !== null && $events->isEmpty()) {
+            $lots->open($item, $left / 100, $legacyReversalCost, ['source' => \App\Models\InventoryLot::SOURCE_ADJUSTMENT]);
+            $known += $left;
+            $value += ($left / 100) * $legacyReversalCost;
+        }
         return $needed > 0 && $known === $needed ? round($value / ($known / 100), 4) : null;
     }
 

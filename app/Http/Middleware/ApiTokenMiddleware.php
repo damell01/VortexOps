@@ -17,6 +17,10 @@ class ApiTokenMiddleware
             return response()->json(['error' => 'Unauthorized'], 401);
         }
 
-        return $next($request);
+        $response = $next($request);
+        $response->headers->set('Cache-Control', 'private, no-store');
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+
+        return $response;
     }
 }

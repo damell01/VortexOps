@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
 
 final class MaintenanceReadiness extends Command
 {
-    protected $signature = 'maintenance:readiness {--strict : Fail when automated readiness checks flag issues}';
+    protected $signature = 'maintenance:readiness {--strict : Fail when automated readiness checks flag issues} {--verify-backup : Also read and verify the latest local backup}';
     protected $description = 'Read-only production readiness checks; no cleanup, migrations or financial changes';
 
     public function handle(): int
@@ -41,6 +41,25 @@ final class MaintenanceReadiness extends Command
         }
         $checks['Inventory coverage'] = $this->call('inventory:preview-fifo');
         $checks['System health'] = $this->call('health:check', ['--strict' => true]);
+        if ($this->option('verify-backup')) {
+            $checks['Backup integrity'] = $this->call('db:verify-backup');
+        } else {
+            $this->line('Backup integrity not checked in this run; use --verify-backup.');
+        }
+        if (app()->environment('production')) {
+            $this->table(['Security configuration', 'Result'], [
+                ['HTTPS application URL', str_starts_with((string) config('app.url'), 'https://') ? 'PASS' : 'REVIEW'],
+                ['Secure session cookie', config('session.secure') === true ? 'PASS' : 'REVIEW'],
+                ['HTTP-only session cookie', config('session.http_only') === true ? 'PASS' : 'REVIEW'],
+                ['SameSite cookie', in_array(config('session.same_site'), ['lax', 'strict'], true) ? 'PASS' : 'REVIEW'],
+                ['Application key configured', filled(config('app.key')) ? 'PASS' : 'REVIEW'],
+            ]);
+            $checks['Session security configuration'] = config('session.secure') === true
+                && config('session.http_only') === true
+                && in_array(config('session.same_site'), ['lax', 'strict'], true)
+                && str_starts_with((string) config('app.url'), 'https://')
+                && filled(config('app.key')) ? self::SUCCESS : self::FAILURE;
+        }
         $checks['Production debug disabled'] = app()->environment('production') && config('app.debug') ? self::FAILURE : self::SUCCESS;
         $this->table(['Automated check', 'Result'], collect($checks)->map(fn ($code, $name) => [$name, $code === 0 ? 'PASS' : 'REVIEW'])->values()->all());
         $this->warn('Read-only diagnostics. Backup restoration, payroll regressions, source reconciliation and access controls require independent verification.');

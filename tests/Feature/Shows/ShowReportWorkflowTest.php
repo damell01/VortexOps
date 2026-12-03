@@ -11,6 +11,7 @@ use App\Models\Show;
 use App\Models\Streamer;
 use App\Models\StreamerLogEntry;
 use App\Models\User;
+use App\Services\InventoryLotService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
@@ -141,6 +142,37 @@ class ShowReportWorkflowTest extends TestCase
         $this->assertSame([], $secondProblems);
         $this->assertEquals(16, InventoryStock::where('inventory_item_id', $this->item->id)->value('quantity'));
         $this->assertSame(1, InventoryMovement::where('reference_type', 'show')->where('reference_id', $this->show->id)->count());
+    }
+
+    public function test_sold_items_post_on_submit_at_the_on_hand_weighted_average(): void
+    {
+        Setting::set('show_inventory_posting_policy', 'on_submit');
+        Setting::set('show_report_review_policy', 'required');
+
+        // Two differently priced receipts back the 20 units already in the fixture.
+        $lots = app(InventoryLotService::class);
+        $older = $lots->open($this->item, 10, 6, ['received_at' => now()->subDay()]);
+        $newer = $lots->open($this->item, 10, 14);
+        $this->assertEquals(10, (float) $this->item->fresh()->average_cost);
+
+        $this->addMatchedLine(4, 'sold');
+        $this->assertEquals(20, InventoryStock::where('inventory_item_id', $this->item->id)->value('quantity'));
+
+        $this->assertSame([], $this->entry->submitReport());
+        $this->assertSame('pending_approval', $this->entry->fresh()->approval_status);
+        $this->assertEquals(16, InventoryStock::where('inventory_item_id', $this->item->id)->value('quantity'));
+        $this->assertEquals(8, (float) $older->fresh()->remaining_quantity);
+        $this->assertEquals(8, (float) $newer->fresh()->remaining_quantity);
+        $this->assertEquals(6, (float) $older->fresh()->unit_cost);
+        $this->assertEquals(14, (float) $newer->fresh()->unit_cost);
+        $this->assertEquals(10, (float) $this->item->fresh()->average_cost);
+
+        $this->assertSame([], $this->entry->fresh()->postInventoryMovements());
+        $movements = InventoryMovement::where('reference_type', 'show')
+            ->where('reference_id', $this->show->id)->where('movement_type', 'show_sale')->get();
+        $this->assertCount(1, $movements);
+        $this->assertEquals(4, (float) $movements->first()->quantity);
+        $this->assertEquals(10, (float) $movements->first()->reference_unit_cost);
     }
 
     public function test_clean_report_can_auto_approve_on_approval_policy_and_post_during_auto_approval(): void

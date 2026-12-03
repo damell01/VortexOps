@@ -638,6 +638,18 @@ class Show extends Model
     /** An owner-requested read-only analytics check may probe a stale scheduled show.
      * Never infer completion or change the show status from this permission.
      */
+    public function earningsAnalyticsDisplayState(): ?string
+    {
+        if ($this->status === 'cancelled') return null;
+        $meta = is_array($this->raw_import_payload) ? $this->raw_import_payload : [];
+        if ($this->analytics_sync_status === 'unavailable') return 'unavailable';
+        if ($this->analytics_sync_status === 'failed') return 'failed';
+        if ($this->analytics_sync_status === 'complete') return 'received';
+        if (($meta['_analytics_api_calculation_status'] ?? null) === 'PENDING') return 'waiting';
+        if ($this->canRetryAnalyticsManually()) return 'awaiting';
+        return null;
+    }
+
     public function canRetryAnalyticsManually(): bool
     {
         if ($this->status === 'cancelled' || ! $this->show_date) return false;

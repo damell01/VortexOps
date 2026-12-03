@@ -67,6 +67,12 @@ class InventoryService
 
         return \App\Support\InventoryVisibility::withoutLocationRestrictions(fn () => DB::transaction(function () use ($item, $location, $quantity, $movementType, $reason, $unitCost, $receivedAt) {
             $stock = $this->lockedStock($item, $location);
+            if (config('inventory-costing.fifo', false)) {
+                app(InventoryLotService::class)->assertFifoReady($item, $location->id);
+                if (!in_array($movementType, self::COSTED_INTAKE, true) || $unitCost === null) {
+                    throw new \RuntimeException('FIFO stock intake requires a verified unit cost.');
+                }
+            }
 
             // A receipt logged after the fact keeps the day it actually arrived,
             // which is what Inventory Age counts from. Never in the future.
@@ -109,7 +115,7 @@ class InventoryService
 
             if (in_array($movementType, self::COSTED_INTAKE, true) && $unitCost !== null && $unitCost >= 0) {
                 DB::table('products')->where('id', $item->id)->increment('total_units_received', $quantity);
-                app(InventoryLotService::class)->openReceipt($item, $quantity, $unitCost, $receivedAt ? ['received_at' => $receivedAt] : []);
+                app(InventoryLotService::class)->openReceipt($item, $quantity, $unitCost, array_filter(['received_at' => $receivedAt, 'location_id' => $location->id], fn ($v) => $v !== null));
             }
 
             $this->notifyIfLowStock($item);
@@ -141,6 +147,12 @@ class InventoryService
                 throw new \RuntimeException("Insufficient stock at {$from->name}. Available: " . ($fromStock?->quantity ?? 0));
             }
 
+            $allocations = null;
+            if (config('inventory-costing.fifo', false)) {
+                $lots = app(InventoryLotService::class);
+                $lots->assertFifoReady($item, $from->id);
+                $allocations = $lots->transferLocation($item, $quantity, $from->id, $to->id);
+            }
             $before = (float) $fromStock->quantity;
             $fromStock->decrement('quantity', $quantity);
 
@@ -180,6 +192,7 @@ class InventoryService
                 'quantity' => $quantity,
                 'quantity_before' => $before,
                 'quantity_after' => $before - $quantity,
+                ...($allocations !== null ? ['lot_allocations' => $allocations] : []),
                 'movement_type' => 'transfer',
                 'reason' => $reason,
                 'created_by' => Auth::id(),
@@ -222,7 +235,10 @@ class InventoryService
             }
 
             $fifo = config('inventory-costing.fifo', false);
-            if ($fifo && $diff < 0) app(InventoryLotService::class)->assertFifoReady($item, $location->id);
+            if ($fifo) {
+                app(InventoryLotService::class)->assertFifoReady($item, $location->id);
+                if ($diff > 0 && $movementType !== 'show_reversal') throw new \RuntimeException('Use costed stock intake for a positive FIFO correction.');
+            }
             $before = (float) $stock->quantity;
             $stock->update(['quantity' => $newQuantity]);
             if ($before > 0 && $newQuantity <= 0) {
@@ -252,7 +268,7 @@ class InventoryService
             $movementCost = null;
             $allocations = null;
             if ($diff < 0) {
-                $movementCost = app(InventoryLotService::class)->consume($item, abs($diff), $allocations, $fifo);
+                $movementCost = app(InventoryLotService::class)->consume($item, abs($diff), $allocations, $fifo, $location->id);
             } elseif ($movementType === 'show_reversal') {
                 $movementCost = $this->restoreShowCost($item, $location, $diff, $referenceType, $referenceId);
             }
@@ -331,7 +347,11 @@ class InventoryService
             if ($left <= 0) break;
             $take = min($entry['qty'], $left);
             $left -= $take;
-            if ($take <= 0 || $entry['cost'] === null) continue;
+            if ($take <= 0) continue;
+            if (config('inventory-costing.fifo', false) && !isset($entry['allocation']['location_id'])) {
+                throw new \RuntimeException('Legacy deduction has no verified FIFO allocation; reconcile before reversal.');
+            }
+            if ($entry['cost'] === null) continue;
             $cost = (float) $entry['cost'];
             if ($cost < 0) continue;
             if (isset($entry['allocation'])) {
@@ -345,6 +365,7 @@ class InventoryService
             $value += ($take / 100) * $cost;
         }
 
+        if (config('inventory-costing.fifo', false) && $known !== $needed) throw new \RuntimeException('FIFO reversal is not fully covered by historical allocations.');
         return $needed > 0 && $known === $needed ? round($value / ($known / 100), 4) : null;
     }
 
@@ -382,6 +403,12 @@ class InventoryService
                 throw new \RuntimeException("Insufficient stock at {$from->name}.");
             }
 
+            $allocations = null;
+            if (config('inventory-costing.fifo', false)) {
+                $lots = app(InventoryLotService::class);
+                $lots->assertFifoReady($item, $from->id);
+                $allocations = $lots->transferLocation($item, $quantity, $from->id, $damagedLocation->id);
+            }
             $before = (float) $fromStock->quantity;
             $fromStock->decrement('quantity', $quantity);
 
@@ -398,6 +425,7 @@ class InventoryService
                 'quantity' => $quantity,
                 'quantity_before' => $before,
                 'quantity_after' => $before - $quantity,
+                ...($allocations !== null ? ['lot_allocations' => $allocations] : []),
                 'movement_type' => 'damaged',
                 'reason' => $reason,
                 'created_by' => Auth::id(),
@@ -440,6 +468,12 @@ class InventoryService
                 throw new \RuntimeException("Insufficient stock at {$from->name}.");
             }
 
+            $allocations = null;
+            if (config('inventory-costing.fifo', false)) {
+                $lots = app(InventoryLotService::class);
+                $lots->assertFifoReady($item, $from->id);
+                $allocations = $lots->transferLocation($item, $quantity, $from->id, $returnsLocation->id);
+            }
             $before = (float) $fromStock->quantity;
             $fromStock->decrement('quantity', $quantity);
 
@@ -456,6 +490,7 @@ class InventoryService
                 'quantity' => $quantity,
                 'quantity_before' => $before,
                 'quantity_after' => $before - $quantity,
+                ...($allocations !== null ? ['lot_allocations' => $allocations] : []),
                 'movement_type' => 'return',
                 'reason' => $reason,
                 'created_by' => Auth::id(),
@@ -492,7 +527,7 @@ class InventoryService
             if ($fifo) app(InventoryLotService::class)->assertFifoReady($item, $location->id);
             $stock->decrement('quantity', $quantity);
             $allocations = null;
-            $cost = app(InventoryLotService::class)->consume($item, $quantity, $allocations, $fifo);
+            $cost = app(InventoryLotService::class)->consume($item, $quantity, $allocations, $fifo, $location->id);
 
             $movement = InventoryMovement::create([
                 'inventory_item_id' => $item->id,

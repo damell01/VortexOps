@@ -106,7 +106,19 @@ function installFeedback() {
         });
         const actions = actionKeys.length > 0;
         const owner = { keys: actionKeys, sequence: ++requestSequence };
-        if (!actions) return;
+        if (!actions) {
+            // Polling and field-only requests can discover expiration first.
+            // Inform the user without forcing a refresh or retrying any request.
+            const generation = navigationGeneration;
+            const expired = ({ status }) => {
+                if (generation === navigationGeneration && (status === 419 || status === 401)) {
+                    renderFeedback('Your session expired. Keep a note of unsaved changes before refreshing and signing in again.', true);
+                }
+            };
+            respond(expired);
+            fail(expired);
+            return;
+        }
         awaiting = null;
         pending++;
         const generation = navigationGeneration;
@@ -152,13 +164,13 @@ function installFeedback() {
             reported = true;
             finish();
             if (status >= 500) report('Server error on an action', `HTTP ${status}`);
-            renderFeedback(status === 419 ? 'Your session expired. Refresh the page and sign in again.'
+            renderFeedback((status === 419 || status === 401) ? 'Your session expired. Keep a note of unsaved changes before refreshing and signing in again.'
                 : (status === 403 ? 'You don\u2019t have permission to do that.' : 'The action could not be confirmed. Check the record before retrying, and tell us if it keeps happening.'), true, owner);
         });
         fail(({ status }) => {
             if (generation !== navigationGeneration || reported) return; // the server's own answer above says it better
             finish();
-            renderFeedback(status === 419 ? 'Your session expired. Refresh the page and sign in again.' : 'The action could not be confirmed. Check the record before retrying.', true, owner);
+            renderFeedback((status === 419 || status === 401) ? 'Your session expired. Keep a note of unsaved changes before refreshing and signing in again.' : 'The action could not be confirmed. Check the record before retrying.', true, owner);
         });
     });
 }

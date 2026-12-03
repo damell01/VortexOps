@@ -121,23 +121,23 @@
             <span class="vx-sheet-label">Spreadsheet</span>
             <span class="vx-sheet-spacer"></span>
             @if(\App\Filament\Pages\ImportInventorySheet::canAccess())
-                <a class="vx-sheet-button" href="{{ \App\Filament\Pages\ImportInventorySheet::getUrl() }}" onclick="return confirm('Open the import preview? Save any spreadsheet edits first.')">Import Excel / CSV</a>
+                <a class="vx-sheet-button" href="{{ \App\Filament\Pages\ImportInventorySheet::getUrl() }}" onclick="return confirm('Open the import preview? Save any spreadsheet edits first.')">Import</a>
             @endif
             @if(auth()->user()?->isAdmin())
-                <a class="vx-sheet-button" href="{{ route('export.inventory-prices') }}">Export price list</a>
+                <a class="vx-sheet-button" href="{{ route('export.inventory-prices') }}">Export</a>
             @endif
             <button type="button" class="vx-sheet-button vx-sheet-add-top" wire:click="addRow" wire:loading.attr="disabled">+ Add row</button>
             <button type="button" class="vx-sheet-button" wire:click="addRows(5)" wire:loading.attr="disabled">+ 5 rows</button>
             <button type="button" class="vx-sheet-button" wire:click="discard" wire:confirm="Discard unsaved spreadsheet edits?" wire:loading.attr="disabled">Discard</button>
-            <button type="button" class="vx-sheet-button vx-sheet-primary" wire:click="saveRows" wire:confirm="Save product changes? Edited average costs revalue current on-hand stock." wire:loading.attr="disabled">Save changes</button>
+            <button type="button" class="vx-sheet-button vx-sheet-primary" wire:click="saveRows" wire:confirm="Save product changes? Edited average costs revalue current on-hand stock." wire:loading.attr="disabled">Save</button>
         </div>
         <div class="vx-sheet-toolbar vx-sheet-secondary">
             <form wire:submit="searchRows" class="vx-sheet-search">
                 <input type="search" wire:model="search" placeholder="Find any product, SKU, barcode, type…" aria-label="Search inventory">
-                <button class="vx-sheet-button" type="submit">Find products</button>
+                <button class="vx-sheet-button" type="submit">Find</button>
             </form>
             @if($appliedSearch !== '')<button type="button" class="vx-sheet-button" x-on:click="$wire.search = ''; $wire.searchRows()">Clear search</button>@endif
-            <span>{{ number_format($total) }} matching products · Page {{ $page }} of {{ max(1, ceil($total / static::PAGE_SIZE)) }}</span>
+            
             <span class="vx-sheet-spacer"></span>
             <button type="button" class="vx-sheet-button" wire:click="goToPage({{ $page-1 }})" @disabled($page<=1) wire:loading.attr="disabled">Previous</button>
             <button type="button" class="vx-sheet-button" wire:click="goToPage({{ $page+1 }})" @disabled($page*static::PAGE_SIZE >= $total) wire:loading.attr="disabled">Next</button>
@@ -147,11 +147,10 @@
             <button type="button" class="vx-sheet-button" x-on:click="redo()" x-bind:disabled="!redoStack.length">↷ Redo</button>
             <button type="button" class="vx-sheet-button" x-on:click="fillDown()">Fill down</button>
             <label class="vx-sheet-percent">Price change % <input type="text" inputmode="decimal" x-model="bulkPercent" placeholder="10" aria-label="Target price percentage change"></label>
-            <button type="button" class="vx-sheet-button" x-on:click="bulkPrices()">Apply to selected prices</button>
+            <button type="button" class="vx-sheet-button" x-on:click="bulkPrices()">Apply %</button>
             <span class="vx-sheet-spacer"></span><span class="vx-sheet-dirty-count" x-text="dirtyCells+' edited cells'"></span>
         </div>
         <div class="vx-sheet-formula"><span class="vx-sheet-address" x-text="address"></span><strong>fx</strong><input aria-label="Selected cell value" x-model="cellValue" x-on:keydown.enter.prevent.stop="setValue()" x-bind:disabled="!active"><button type="button" class="vx-sheet-button" x-on:click="setValue()" x-bind:disabled="!active">Apply</button></div>
-        <p class="vx-sheet-help">Edit cells, paste a rectangular range from Excel, or add blank rows. Tab moves across cells; Enter moves down. Alt + arrow keys navigate; Shift + click selects a range. Undo and redo apply to unsaved cell edits. Blank SKU on new products generates one automatically. Unit cost is a list/reference value; average / saved cost changes use the existing inventory adjustment rules. Quantity is read-only and reflects your visible locations. Save before searching or changing pages.</p>
         @error('sheet') <div class="vx-sheet-error" role="alert">{{ $message }}</div> @enderror
         @error('rows') <div class="vx-sheet-error" role="alert">{{ $message }}</div> @enderror
         <div wire:loading class="vx-sheet-help" role="status">Working…</div>
@@ -201,6 +200,7 @@
             </table>
             <button class="vx-sheet-add-bottom" type="button" wire:click="addRow" wire:loading.attr="disabled">+ Add another product row</button>
         </div>
+        <div class="vx-sheet-footer"><span class="vx-sheet-tab">Inventory</span><button type="button" class="vx-sheet-button" wire:click="addRow" wire:loading.attr="disabled" aria-label="Add product">+</button><span class="vx-sheet-spacer"></span><span>{{ number_format($total) }} products · Page {{ $page }} / {{ max(1, ceil($total / static::PAGE_SIZE)) }}</span></div>
     </div>
     <style>
         .vx-sheet{--sheet-border:#e2e8f0;--sheet-bg:#fff;--sheet-head:#f1f5f9;--sheet-text:#172033;--sheet-muted:#64748b;color:var(--sheet-text);min-width:0}
@@ -268,5 +268,34 @@
         .vx-sheet-formula input{flex:1}
         .vx-sheet-dirty-count{font-size:12px;color:var(--sheet-muted)}
         @media(max-width:640px){.vx-sheet-percent input,.vx-sheet-formula input{font-size:16px}}
+    
+        .vx-sheet{--sheet-border:#d1d5db;--sheet-head:#f3f4f6;display:flex;flex-direction:column;gap:0;border:1px solid var(--sheet-border);background:var(--sheet-bg);border-radius:4px;position:relative;font-size:12px}
+        .dark .vx-sheet{--sheet-border:#374151;--sheet-head:#1f2937}
+        .vx-sheet .vx-sheet-toolbar{padding:4px 7px;gap:5px;border-bottom:1px solid var(--sheet-border);border-radius:0;background:var(--sheet-head);margin:0}
+        .vx-sheet .vx-sheet-main-toolbar{background:var(--sheet-bg)}
+        .vx-sheet .vx-sheet-button{min-height:28px;padding:3px 8px;font-size:12px;border-radius:4px;line-height:20px;white-space:nowrap;box-shadow:none}
+        .vx-sheet .vx-sheet-search{flex:0 1 370px;min-width:160px}
+        .vx-sheet .vx-sheet-search input,.vx-sheet .vx-sheet-percent input,.vx-sheet .vx-sheet-formula input{font-size:12px!important;min-height:26px!important;height:26px!important;padding:3px 7px!important;border-radius:3px!important}
+        .vx-sheet .vx-sheet-formula{border:0;border-bottom:1px solid var(--sheet-border);border-radius:0;padding:3px 7px;gap:6px}
+        .vx-sheet .vx-sheet-scroll{min-height:240px;height:calc(100dvh - 300px);max-height:none;overflow:auto;border:0;border-radius:0;scroll-padding-top:42px}
+        .vx-sheet .vx-sheet-table{font:12px Arial,sans-serif;line-height:1.2;border-spacing:0}
+        .vx-sheet .vx-sheet-table thead th{padding:3px 6px!important;height:38px;vertical-align:middle;border-bottom:2px solid #9ca3af}
+        .vx-sheet .vx-sheet-letter{font-size:10px;padding:0 0 3px;border-bottom:1px solid var(--sheet-border);margin:0 -6px 3px}
+        .vx-sheet .vx-sheet-table tbody th{padding:2px 4px!important;text-align:center;font-size:11px;font-weight:400}
+        .vx-sheet .vx-sheet-table tbody td{height:25px;padding:0!important;vertical-align:middle}
+        .vx-sheet .vx-sheet-table input:not([type=checkbox]){width:102px;height:25px!important;min-height:25px!important;max-height:25px!important;padding:2px 5px!important;border:0!important;border-radius:0!important;box-shadow:none!important;font:inherit!important;background:transparent!important}
+        .vx-sheet .vx-sheet-table input.vx-sheet-name{width:240px}
+        .vx-sheet .vx-sheet-table input[inputmode=decimal]{text-align:right;width:88px;font-variant-numeric:tabular-nums}
+        .vx-sheet .vx-sheet-table td select{width:102px;height:21px!important;min-height:21px!important;max-height:21px!important;margin:1px 3px;padding:0 18px 0 6px!important;border:0!important;border-radius:12px!important;background-color:#e5e7eb!important;background-size:12px!important;background-position:right 4px center!important;font:inherit!important;box-shadow:none!important}
+        .dark .vx-sheet .vx-sheet-table td select{background-color:#374151!important}
+        .vx-sheet .vx-sheet-table td.vx-sheet-readonly{padding:2px 6px!important;font-variant-numeric:tabular-nums}
+        .vx-sheet .vx-sheet-table td input:focus,.vx-sheet .vx-sheet-table td select:focus{outline:2px solid #2563eb!important;outline-offset:-2px!important}
+        .vx-sheet .vx-sheet-table tr>:nth-child(2){left:36px}
+        .vx-sheet .vx-sheet-table>tbody>tr>th:first-child,.vx-sheet .vx-sheet-table>thead>tr>th:first-child{width:36px;min-width:36px;max-width:36px}
+        .vx-sheet-footer{display:flex;align-items:center;gap:8px;padding:3px 8px;border-top:1px solid var(--sheet-border);background:var(--sheet-head);font-size:11px;color:var(--sheet-muted)}
+        .vx-sheet-tab{padding:6px 12px;color:#6d28d9;background:var(--sheet-bg);border-top:2px solid #7c3aed;font-weight:700}
+        .dark .vx-sheet-tab{color:#c4b5fd}
+        @media(min-width:1024px){.fi-main:has(.vx-sheet){max-width:none!important;padding-inline:12px!important}.fi-page:has(.vx-sheet) .fi-header{display:none!important}.fi-page:has(.vx-sheet) .fi-page-content{gap:0!important}}
+        @media(max-width:640px){.vx-sheet .vx-sheet-button{min-height:40px}.vx-sheet .vx-sheet-scroll{height:60dvh}.vx-sheet .vx-sheet-table input:not([type=checkbox]),.vx-sheet .vx-sheet-table td select{font-size:16px!important;height:40px!important;min-height:40px!important;max-height:40px!important}.vx-sheet .vx-sheet-table tbody td{height:42px}.vx-sheet .vx-sheet-table input.vx-sheet-name{width:170px}.vx-sheet .vx-sheet-search input,.vx-sheet .vx-sheet-percent input,.vx-sheet .vx-sheet-formula input{font-size:16px!important}}
     </style>
 </x-filament-panels::page>

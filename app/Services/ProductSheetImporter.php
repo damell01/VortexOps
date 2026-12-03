@@ -162,7 +162,7 @@ class ProductSheetImporter
      * @param  array<int, array<string, mixed>>  $rows
      * @return array{rows: array<int, array<string, mixed>>, summary: array{create:int,update:int,unchanged:int,total:int,warnings:int}}
      */
-    public function plan(array $rows, bool $overwrite = false, bool $overwritePrices = false): array
+    public function plan(array $rows, bool $overwrite = false, bool $overwritePrices = false, bool $pricesOnly = false): array
     {
         // Batch exact-match lookups for this read-only preview. The write path
         // still matches against current database state for each row.
@@ -175,6 +175,7 @@ class ProductSheetImporter
             [$product, $matchedBy] = $matches[$index];
 
             $attributes = $this->attributesFor($row, $product, $overwrite, $overwritePrices);
+            if ($pricesOnly && $product !== null) $attributes = array_intersect_key($attributes, ['unit_cost'=>true,'sale_price'=>true]);
             $action     = $product === null ? 'create' : ($attributes === [] ? 'unchanged' : 'update');
 
             $warnings = $row['warnings'] ?? [];
@@ -215,14 +216,19 @@ class ProductSheetImporter
      * @param  array<int, array<string, mixed>>  $rows
      * @return array{created:int,updated:int,unchanged:int}
      */
-    public function apply(array $rows, bool $overwrite = false, bool $overwritePrices = false): array
+    public function apply(array $rows, bool $overwrite = false, bool $overwritePrices = false, bool $pricesOnly = false, string $allowedMode = 'all'): array
     {
         $created = $updated = $unchanged = 0;
 
         foreach ($rows as $row) {
             [$product] = $this->match($row);
+            if (($allowedMode === 'new' && $product !== null) || (in_array($allowedMode, ['prices','existing'], true) && $product === null)) {
+                $unchanged++;
+                continue;
+            }
 
             $attributes = $this->attributesFor($row, $product, $overwrite, $overwritePrices);
+            if ($pricesOnly && $product !== null) $attributes = array_intersect_key($attributes, ['unit_cost'=>true,'sale_price'=>true]);
 
             if ($product === null) {
                 $new = Product::create($attributes + ['name' => $row['name'], 'is_active' => true]);
@@ -701,6 +707,6 @@ class ProductSheetImporter
             }
         }
 
-        return round((float) $value, 2);
+        return is_numeric($value) && is_finite((float) $value) && (float) $value >= 0 && (float) $value <= 999999.99 ? round((float) $value, 2) : null;
     }
 }

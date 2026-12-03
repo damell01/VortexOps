@@ -25,6 +25,8 @@ class SystemHealthAlertingTest extends TestCase
         Role::firstOrCreate(['name' => 'super_admin', 'guard_name' => 'web']);
         $this->admin = User::factory()->create(['email' => 'admin@test.com']);
         $this->admin->assignRole('admin');
+        Setting::set('scheduler_last_heartbeat', now()->toISOString());
+        config(['vortex.whatnot.scraper_schedule' => false]);
     }
 
     private function insertFailedJob(): void
@@ -87,9 +89,10 @@ class SystemHealthAlertingTest extends TestCase
             ->assertSuccessful();
 
         WhatnotChannel::create(['name' => 'Main', 'status' => 'active', 'include_in_import' => true]);
+        config(['vortex.whatnot.scraper_schedule' => true]);
 
         $this->artisan('health:check')
-            ->expectsOutputToContain("Whatnot import hasn't succeeded")
+            ->expectsOutputToContain('Whatnot legacy scraper import overdue')
             ->assertSuccessful();
     }
 
@@ -145,5 +148,35 @@ class SystemHealthAlertingTest extends TestCase
         $this->insertFailedJob(); // same signature as the first incident
         $this->artisan('health:check --notify')->assertSuccessful();
         Notification::assertSentToTimes($this->admin, SystemHealthAlert::class, 2);
+    }
+
+    public function test_strict_health_fails_for_failed_jobs_without_sending_alerts(): void
+    {
+        Notification::fake();
+        $this->insertFailedJob();
+        $this->artisan('health:check --strict')
+            ->expectsOutputToContain('1 failed job(s) in the queue')
+            ->assertExitCode(1);
+        Notification::assertNothingSent();
+    }
+
+    public function test_strict_health_passes_for_healthy_system(): void
+    {
+        $this->artisan('health:check --strict')->assertSuccessful();
+    }
+
+    public function test_read_only_health_does_not_reset_notification_throttle(): void
+    {
+        Setting::set('health_alert_last_signature', 'existing-signature');
+        $this->artisan('health:check')->assertSuccessful();
+        $this->assertSame('existing-signature', Setting::get('health_alert_last_signature'));
+    }
+
+    public function test_strict_health_detects_stale_scheduler(): void
+    {
+        Setting::set('scheduler_last_heartbeat', now()->subMinutes(20)->toISOString());
+        $this->artisan('health:check --strict')
+            ->expectsOutputToContain('Scheduler heartbeat missing or overdue')
+            ->assertExitCode(1);
     }
 }

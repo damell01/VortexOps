@@ -60,11 +60,14 @@ class InventoryServiceTest extends TestCase
 
     public function test_add_stock_without_unit_cost_leaves_average_cost_unchanged(): void
     {
-        $this->service->addStock($this->item, $this->location, 50, 'opening', null);
+        $movement = $this->service->addStock($this->item, $this->location, 50, 'opening', null);
 
         $this->item->refresh();
         $this->assertEquals(5.00, (float) $this->item->average_cost);
-        $this->assertEquals(100, (float) $this->item->total_units_received);
+        $this->assertNull($movement->unit_cost);
+        $this->assertEquals(5, (float) $movement->reference_unit_cost);
+        $this->assertEquals(150, (float) InventoryLot::where('product_id', $this->item->id)->sum('remaining_quantity'));
+        $this->assertEquals(150, (float) $this->item->total_units_received);
         $this->assertEquals(150, (float) InventoryStock::where('inventory_item_id', $this->item->id)->first()->quantity);
     }
 
@@ -179,13 +182,12 @@ class InventoryServiceTest extends TestCase
         $this->assertEquals(5.0000, (float) $this->item->average_cost);
     }
 
-    public function test_adjust_stock_increase_does_not_touch_lots_or_average_cost(): void
+    public function test_adjust_stock_increase_uses_saved_cost_and_preserves_average(): void
     {
-        // Counting more than expected has no known cost behind it.
+        // A count correction without an explicit cost uses the saved average.
         $this->service->adjustStock($this->item, $this->location, 150, 'Found extra stock', 'adjustment');
 
-        $lot = InventoryLot::where('product_id', $this->item->id)->first();
-        $this->assertEquals(100, (float) $lot->remaining_quantity);
+        $this->assertEquals(150, (float) InventoryLot::where('product_id', $this->item->id)->sum('remaining_quantity'));
 
         $this->item->refresh();
         $this->assertEquals(5.0000, (float) $this->item->average_cost);
@@ -200,5 +202,18 @@ class InventoryServiceTest extends TestCase
         // Sold out entirely, but the last real price paid stays as the answer
         // until new stock arrives — not reset to 0.
         $this->assertEquals(5.0000, (float) $this->item->average_cost);
+    }
+    public function test_blank_cost_on_uncosted_item_is_validation_error_and_no_stock_is_added(): void
+    {
+        $item = InventoryItem::create(['name' => 'Uncosted product', 'is_active' => true]);
+        try {
+            $this->service->addStock($item, $this->location, 5);
+            $this->fail('Expected cost validation');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('unit_cost', $e->errors());
+        }
+        $this->assertEquals(0, $item->fresh()->totalQuantity());
+        $this->assertEquals(0, InventoryLot::where('product_id', $item->id)->count());
+        $this->assertEquals(0, InventoryMovement::where('inventory_item_id', $item->id)->count());
     }
 }

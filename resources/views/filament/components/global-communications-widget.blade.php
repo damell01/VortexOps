@@ -533,7 +533,19 @@
                     html.vx-keyboard-open .vxnm-head{padding-top:10px}
                 }
                 @media(prefers-reduced-motion:reduce){.vxnm-sheet *{transition:none!important;animation:none!important}}
-            </style>
+            
+                /* Mobile presentation: keep the existing composer and send actions intact. */
+                @media(max-width:680px){
+                    .vx-chatify-native .vx-chatify-composer{min-width:0;gap:6px;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+                    .vx-chatify-native .vx-chatify-composer textarea{min-width:0;font-size:16px!important;max-width:100%}
+                    .vx-chatify-native .vx-chatify-composer button,.vx-chatify-native .vx-chatify-attach-button{min-width:44px;min-height:44px;flex-shrink:0}
+                    .vx-chatify-native .vx-chatify-conversation-head{min-width:0;gap:8px}
+                    .vx-chatify-native .vx-chatify-conversation-head button{min-width:44px;min-height:44px;flex-shrink:0}
+                    .vxnm-foot{padding-bottom:max(12px,env(safe-area-inset-bottom))}
+                    .vxnm-head button,.vxnm-foot button{min-height:44px}
+                    html.vx-keyboard-open .vx-chatify-native .vx-chatify-composer,html.vx-keyboard-open .vxnm-foot{padding-bottom:10px}
+                }
+</style>
             <script>
                 function vortexChatifyWidget() {
                     // Reuse the formatters rather than constructing Intl objects for every message on every Alpine update.

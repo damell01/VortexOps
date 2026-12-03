@@ -3,7 +3,7 @@
         navigateCell(event) {
             if (event.key !== 'Enter' || event.isComposing) return;
             const input = event.target;
-            if (!input.matches('[data-sheet-cell]')) return;
+            if (!input.matches('input[data-sheet-cell]')) return;
             event.preventDefault();
             const row = input.closest('tr');
             const next = event.shiftKey ? row.previousElementSibling : row.nextElementSibling;
@@ -29,13 +29,21 @@
                 for (let c=0;c<values.length;c++) {
                     const el=all[start+r].querySelector('[data-sheet-cell=\x22'+columns[col+c]+'\x22]');
                     if (!el || el.disabled || el.type==='checkbox') { window.alert('The pasted range includes a protected cell. Nothing was pasted.'); return; }
-                    edits.push([el,values[c]]);
+                    let value = values[c];
+                    if (el.tagName === 'SELECT') {
+                        const options = Array.from(el.options);
+                        const normalized = value.trim().toLowerCase();
+                        const option = options.find(o=>o.value.toLowerCase()===normalized || o.textContent.trim().toLowerCase()===normalized);
+                        if (!option) { window.alert('Unknown dropdown value: '+value+'. Nothing was pasted.'); return; }
+                        value = option.value;
+                    }
+                    edits.push([el,value]);
                 }
             }
             edits.forEach(([el,value])=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});
         }
-    }" x-on:keydown.enter="navigateCell($event)" x-on:paste="pasteCells($event)">
-        <div class="vx-sheet-toolbar">
+    }" x-on:inventory-sheet-row-added.window="$nextTick(() => { requestAnimationFrame(() => { const el = $root.querySelector('tbody tr.vx-sheet-new:last-child [data-sheet-cell=name]'); if(el) { el.focus({preventScroll:true}); el.scrollIntoView({block:'nearest',inline:'nearest'}); } }); })" x-on:keydown.enter="navigateCell($event)" x-on:paste="pasteCells($event)">
+        <div class="vx-sheet-toolbar vx-sheet-main-toolbar">
             <a class="vx-sheet-button" href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('index') }}">← All Inventory</a>
             <span class="vx-sheet-label">Spreadsheet</span>
             <span class="vx-sheet-spacer"></span>
@@ -45,15 +53,17 @@
             @if(auth()->user()?->isAdmin())
                 <a class="vx-sheet-button" href="{{ route('export.inventory-prices') }}">Export price list</a>
             @endif
-            <button type="button" class="vx-sheet-button" wire:click="addRow" wire:loading.attr="disabled">+ Add row</button>
+            <button type="button" class="vx-sheet-button vx-sheet-add-top" wire:click="addRow" wire:loading.attr="disabled">+ Add row</button>
+            <button type="button" class="vx-sheet-button" wire:click="addRows(5)" wire:loading.attr="disabled">+ 5 rows</button>
             <button type="button" class="vx-sheet-button" wire:click="discard" wire:confirm="Discard unsaved spreadsheet edits?" wire:loading.attr="disabled">Discard</button>
             <button type="button" class="vx-sheet-button vx-sheet-primary" wire:click="saveRows" wire:confirm="Save product changes? Edited average costs revalue current on-hand stock." wire:loading.attr="disabled">Save changes</button>
         </div>
         <div class="vx-sheet-toolbar vx-sheet-secondary">
             <form wire:submit="searchRows" class="vx-sheet-search">
-                <input type="search" wire:model="search" placeholder="Search name, SKU, barcode, category" aria-label="Search inventory">
-                <button class="vx-sheet-button" type="submit">Search</button>
+                <input type="search" wire:model="search" placeholder="Find any product, SKU, barcode, type…" aria-label="Search inventory">
+                <button class="vx-sheet-button" type="submit">Find products</button>
             </form>
+            @if($appliedSearch !== '')<button type="button" class="vx-sheet-button" x-on:click="$wire.search = ''; $wire.searchRows()">Clear search</button>@endif
             <span>{{ number_format($total) }} matching products · Page {{ $page }} of {{ max(1, ceil($total / static::PAGE_SIZE)) }}</span>
             <span class="vx-sheet-spacer"></span>
             <button type="button" class="vx-sheet-button" wire:click="goToPage({{ $page-1 }})" @disabled($page<=1) wire:loading.attr="disabled">Previous</button>
@@ -64,7 +74,7 @@
         @error('rows') <div class="vx-sheet-error" role="alert">{{ $message }}</div> @enderror
         <div wire:loading class="vx-sheet-help" role="status">Working…</div>
         <div class="vx-sheet-scroll" tabindex="0" aria-label="Inventory spreadsheet grid">
-            <table class="vx-sheet-table">
+            <table class="vx-sheet-table" data-vx-own-sticky>
                 <thead><tr><th scope="col">#</th>
                     @foreach(['name'=>'Product name','sku'=>'SKU','barcode'=>'Barcode','category'=>'Category','product_type'=>'Type','sold_as'=>'Sale method','unit_cost'=>'List cost','cost'=>'Avg / saved cost','sale_price'=>'Target price'] as $label)
                         <th scope="col">{{ $label }}</th>
@@ -76,11 +86,22 @@
                         <tr wire:key="sheet-row-{{ $row['id'] ?? 'new-'.$i }}" @class(['vx-sheet-new'=>!isset($original[$i])])>
                             <th scope="row">{{ isset($original[$i]) ? ($page-1)*static::PAGE_SIZE+$i+1 : 'New' }}</th>
                             @foreach(['name'=>'Product name','sku'=>'SKU','barcode'=>'Barcode','category'=>'Category','product_type'=>'Type','sold_as'=>'Sale method','unit_cost'=>'List cost','cost'=>'Average or saved cost','sale_price'=>'Target price'] as $field=>$label)
-                                <td><input type="text" @if(in_array($field,['unit_cost','cost','sale_price'])) inputmode="decimal" @endif
+                                <td>
+                                @if(in_array($field,['product_type','sold_as']))
+                                    <select data-sheet-cell="{{ $field }}" aria-label="{{ $label }} row {{ $i+1 }}" wire:model="rows.{{ $i }}.{{ $field }}">
+                                        <option value="">— Select —</option>
+                                        @foreach(($field==='product_type' ? $this->typeOptions() : $this->saleOptions()) as $value=>$optionLabel)
+                                            <option value="{{ $value }}">{{ $optionLabel }}</option>
+                                        @endforeach
+                                    </select>
+                                @else
+                                <input type="text" @if(in_array($field,['unit_cost','cost','sale_price'])) inputmode="decimal" @endif
                                     data-sheet-cell="{{ $field }}" aria-label="{{ $label }} row {{ $i+1 }}" wire:model="rows.{{ $i }}.{{ $field }}"
                                     @if($field==='cost' && !($row['cost_allowed'] ?? false)) disabled @endif
                                     placeholder="{{ $field==='name' ? 'Product name' : ($field==='sku' && !isset($original[$i]) ? 'Auto' : '—') }}"
-                                    class="{{ $field==='name' ? 'vx-sheet-name' : '' }}"></td>
+                                    class="{{ $field==='name' ? 'vx-sheet-name' : '' }}">
+                                @endif
+                                </td>
                             @endforeach
                             <td class="vx-sheet-readonly">{{ number_format((float) ($original[$i]['qty'] ?? 0),2) }}</td>
                             @php
@@ -129,5 +150,20 @@
         .dark .vx-sheet-add-bottom{color:#c4b5fd}
         .vx-sheet-error{padding:10px;border:1px solid #ef4444;border-radius:8px;margin:8px 0}
         @media(max-width:640px){.vx-sheet-table input:not([type=checkbox]){font-size:16px;min-height:44px}.vx-sheet-button{min-height:44px}.vx-sheet-table input.vx-sheet-name{width:180px}.vx-sheet-scroll{max-height:65dvh}}
+    
+        .vx-sheet{max-width:100%;overflow:visible}
+        .vx-sheet-scroll{position:relative;isolation:isolate;max-height:min(65dvh,650px)}
+        .vx-sheet-table>thead{display:table-header-group!important;position:static!important;transform:none!important;box-shadow:none!important}
+        .vx-sheet-table>thead>tr>th{position:sticky!important;top:0!important;transform:none!important;z-index:5;background:var(--sheet-head)!important}
+        .vx-sheet-table>tbody>tr>th:first-child,.vx-sheet-table>thead>tr>th:first-child{position:sticky;left:0;width:48px;min-width:48px;max-width:48px;box-sizing:border-box;background:var(--sheet-head);z-index:3}
+        .vx-sheet-table>thead>tr>th:first-child{z-index:7}
+        .vx-sheet-table tr>:nth-child(2){left:48px}
+        .vx-sheet-table>thead>tr>th:nth-child(2){z-index:6}
+        .vx-sheet-table td select{width:125px;min-height:37px;padding:6px 24px 6px 8px;border:0;border-radius:0;background-color:var(--sheet-bg);color:var(--sheet-text);font:inherit}
+        .vx-sheet-table td select:focus{outline:2px solid #8b5cf6;outline-offset:-2px}
+        .vx-sheet-add-top{border-color:#6d28d9;color:#6d28d9;font-weight:700}
+        .dark .vx-sheet-add-top{color:#c4b5fd;border-color:#a78bfa}
+        .vx-sheet-main-toolbar{background:var(--sheet-bg);border-radius:8px;padding:8px}
+        @media(max-width:640px){.vx-sheet-table td select{font-size:16px;min-height:44px}.vx-sheet-search{min-width:0;flex-basis:100%}}
     </style>
 </x-filament-panels::page>

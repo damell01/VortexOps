@@ -215,7 +215,7 @@ class QuickAddStock extends Page
             // Resolve per-request — Livewire does not rehydrate private
             // properties, so a mounted service would be gone on wire:click.
             // Route only through InventoryService so stock, movements, and
-            // FIFO lots stay consistent (no parallel InventoryLot::create).
+            // Costed receipt lots stay consistent (no parallel InventoryLot::create).
             app(InventoryService::class)->addStock(
                 $this->product,
                 $location,

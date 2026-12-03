@@ -63,7 +63,7 @@ class FulfillmentActionItemsTest extends TestCase
     {
         return Show::create(array_merge([
             'title'      => 'Test Show',
-            'show_date'  => now()->toDateString(),
+            'show_date'  => \App\Support\BusinessTime::local()->toDateString(),
             'status'     => 'pending_review',
             'created_by' => $this->creator->id,
         ], $attrs));

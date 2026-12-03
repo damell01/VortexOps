@@ -9,7 +9,8 @@ class RestoreDatabase extends Command
     protected $signature = 'db:restore
                             {file? : Path to backup file (omit to pick from the latest in storage/backups/)}
                             {--list : List available backups and exit}
-                            {--force : Skip confirmation prompt}';
+                            {--force : Skip confirmation prompt}
+                            {--allow-production : Explicitly authorize a production disaster recovery restore}';
 
     protected $description = 'Restore the database from a backup in storage/backups/';
 
@@ -19,9 +20,33 @@ class RestoreDatabase extends Command
             return $this->listBackups();
         }
 
+        if (app()->environment('production') && ! $this->option('allow-production')) {
+            $this->error('Production restore refused. Use a separate recovery environment for drills. Actual disaster recovery requires --allow-production.');
+            return self::FAILURE;
+        }
+
         $file = $this->resolveFile();
         if ($file === null) {
             return self::FAILURE;
+        }
+
+        $checksumFile = $file.'.sha256';
+        if (! is_file($checksumFile) || ! is_readable($checksumFile)) {
+            $this->error('Restore refused: backup checksum file is missing.');
+            return self::FAILURE;
+        }
+        $expected = preg_split('/\s+/', trim((string) file_get_contents($checksumFile)))[0] ?? '';
+        $actual = hash_file('sha256', $file);
+        if (! preg_match('/^[a-f0-9]{64}$/i', $expected) || $actual === false || ! hash_equals(strtolower($expected), $actual)) {
+            $this->error('Restore refused: backup checksum mismatch.');
+            return self::FAILURE;
+        }
+        if (str_ends_with($file, '.gz')) {
+            exec('gzip -t '.escapeshellarg($file).' 2>&1', $output, $exit);
+            if ($exit !== 0) {
+                $this->error('Restore refused: compressed backup integrity check failed.');
+                return self::FAILURE;
+            }
         }
 
         $connection = config('database.default');

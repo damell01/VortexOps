@@ -1,6 +1,6 @@
 <x-filament-panels::page>
-    <div class="vx-sheet" data-native-select x-data="{
-        anchor: null, active: null, undoStack: [], redoStack: [], dirtyCells: 0, bulkPercent: '', address: '—', cellValue: '',
+    <div class="vx-sheet" data-native-select x-bind:class="{ 'vx-sheet-expanded': expanded }" x-data="{
+        expanded: false, toolsOpen: false, anchor: null, active: null, undoStack: [], redoStack: [], dirtyCells: 0, bulkPercent: '', address: '—', cellValue: '',
         fitWorkspace() {
             if(window.innerWidth<1024)return;
             const topbar=document.querySelector('.fi-topbar-ctn')||document.querySelector('.fi-topbar');
@@ -124,21 +124,43 @@
             for(let i=0;i<lines.length;i++){const values=lines[i].split('\t');for(let j=0;j<values.length;j++){const el=g[r+i]?.[c+j];if(!el||el.disabled){window.alert('Add enough rows or avoid protected cells before pasting. Nothing was pasted.');return;}let value=values[j];if(el.tagName==='SELECT'){const normal=value.trim().toLowerCase();const option=Array.from(el.options).find(o=>o.value.toLowerCase()===normal||o.textContent.trim().toLowerCase()===normal);if(!option){window.alert('Unknown dropdown value: '+value);return;}value=option.value;}edits.push({key:this.cellKey(el),before:el.value,after:value});}}
             this.write(edits);
         }
-    }" x-on:inventory-sheet-row-added.window="$nextTick(() => { requestAnimationFrame(() => { const el = $root.querySelector('tbody tr.vx-sheet-new:last-child [data-sheet-cell=name]'); if(el) { el.focus({preventScroll:true}); el.scrollIntoView({block:'nearest',inline:'nearest'}); } }); })" x-init="$nextTick(() => { refreshGrid(); fitWorkspace(); })" x-on:resize.window="fitWorkspace()" x-on:inventory-sheet-reloaded.window="$nextTick(() => resetTools())" x-on:keydown="navigateCell($event)" x-on:paste="pasteCells($event)" x-on:input="track($event)" x-on:change="track($event)" x-on:focusin="if ($event.target.matches('[data-sheet-cell]')) selectCell($event.target)" x-on:click="if ($event.target.matches('[data-sheet-cell]')) selectCell($event.target,$event.shiftKey)">
+    }" x-on:inventory-sheet-row-added.window="$nextTick(() => { requestAnimationFrame(() => { const el = $root.querySelector('tbody tr.vx-sheet-new:last-child [data-sheet-cell=name]'); if(el) { el.focus({preventScroll:true}); el.scrollIntoView({block:'nearest',inline:'nearest'}); } }); })" x-init="$nextTick(() => { refreshGrid(); fitWorkspace(); })" x-on:resize.window="fitWorkspace()" x-on:inventory-sheet-reloaded.window="$nextTick(() => resetTools())" x-on:keydown="navigateCell($event)" x-on:paste="pasteCells($event)" x-on:input="track($event)" x-on:change="track($event)" x-on:focusin="if ($event.target.matches('[data-sheet-cell]')) selectCell($event.target)" x-on:click="if ($event.target.matches('[data-sheet-cell]')) selectCell($event.target,$event.shiftKey); const link=$event.target.closest('a[href]'); if(link && !link.target && (dirtyCells || $wire.rows.length>$wire.original.length || $wire.rows.some((row,i)=>row.is_active!==$wire.original[i]?.is_active)) && !window.confirm('Leave without saving spreadsheet changes?')) $event.preventDefault()">
         <div class="vx-sheet-toolbar vx-sheet-main-toolbar">
-            <a class="vx-sheet-button" href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('index') }}">← All Inventory</a>
-            <span class="vx-sheet-label">Spreadsheet</span>
+            <div class="vx-sheet-view-toggle" aria-label="Inventory view">
+                <button type="button" class="vx-sheet-button" wire:click="switchView('catalog')"><x-heroicon-o-squares-2x2 class="h-4 w-4"/> Cards</button>
+                <button type="button" class="vx-sheet-button" wire:click="switchView('table')"><x-heroicon-o-list-bullet class="h-4 w-4"/> Table</button>
+                <span class="vx-sheet-button vx-sheet-view-active" aria-current="page"><x-heroicon-o-table-cells class="h-4 w-4"/> Spreadsheet</span>
+            </div>
+            <button type="button" class="vx-sheet-button" x-on:click="toolsOpen=!toolsOpen" x-bind:aria-expanded="toolsOpen"><x-heroicon-o-adjustments-horizontal class="h-4 w-4"/> Inventory actions</button>
             <span class="vx-sheet-spacer"></span>
-            @if(\App\Filament\Pages\ImportInventorySheet::canAccess())
-                <a class="vx-sheet-button" href="{{ \App\Filament\Pages\ImportInventorySheet::getUrl() }}" onclick="return confirm('Open the import preview? Save any spreadsheet edits first.')">Import</a>
-            @endif
-            @if(auth()->user()?->isAdmin())
-                <a class="vx-sheet-button" href="{{ route('export.inventory-prices') }}">Export</a>
-            @endif
+            <button type="button" class="vx-sheet-button" x-on:click="expanded=!expanded; $nextTick(()=>fitWorkspace())" x-bind:aria-pressed="expanded"><x-heroicon-o-arrows-pointing-out class="h-4 w-4"/> <span x-text="expanded?'Collapse':'Expand'"></span></button>
             <button type="button" class="vx-sheet-button vx-sheet-add-top" wire:click="addRow" wire:loading.attr="disabled">+ Add row</button>
             <button type="button" class="vx-sheet-button" wire:click="addRows(5)" wire:loading.attr="disabled">+ 5 rows</button>
             <button type="button" class="vx-sheet-button" wire:click="discard" wire:confirm="Discard unsaved spreadsheet edits?" wire:loading.attr="disabled">Discard</button>
             <button type="button" class="vx-sheet-button vx-sheet-primary" wire:click="saveRows" wire:confirm="Save product changes? Edited average costs revalue current on-hand stock." wire:loading.attr="disabled">Save</button>
+        </div>
+        <div class="vx-sheet-toolbar vx-sheet-actions" x-show="toolsOpen" x-cloak>
+            @if(\App\Filament\Pages\InventoryScanner::canAccess())
+                <a class="vx-sheet-button" href="{{ \App\Filament\Pages\InventoryScanner::getUrl() }}">Quick Scan</a>
+            @endif
+            @if(\App\Filament\Pages\ImportInventorySheet::canAccess())
+                <a class="vx-sheet-button" href="{{ \App\Filament\Pages\ImportInventorySheet::getUrl() }}">Import Sheet</a>
+            @endif
+            @if(\App\Support\StockGate::canChangeAny())
+                @if(\App\Filament\Resources\PalletResource::canAccess())<a class="vx-sheet-button" href="{{ \App\Filament\Resources\PalletResource::getUrl('index') }}">Receive</a>@endif
+                <a class="vx-sheet-button" href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('quick-add') }}">Quick Add</a>
+            @endif
+            @if(\App\Filament\Pages\InventoryReport::canAccess())
+                <a class="vx-sheet-button" href="{{ \App\Filament\Pages\InventoryReport::getUrl() }}">View Report</a>
+                <a class="vx-sheet-button" href="{{ route('export.inventory-pdf') }}?download=1" target="_blank" rel="noopener">Report PDF</a>
+                <a class="vx-sheet-button" href="{{ route('export.inventory-items') }}" target="_blank" rel="noopener">Export Excel</a>
+            @endif
+            @if(auth()->user()?->isAdmin())
+                <a class="vx-sheet-button" href="{{ route('export.inventory-prices') }}">Inventory &amp; Prices</a>
+                @if(\App\Services\InventoryCountReset::canReset(auth()->user()))
+                    <button class="vx-sheet-button vx-sheet-danger" type="button" wire:click="switchView('catalog')" title="Open the existing protected stock reset controls in Cards">Stock reset controls</button>
+                @endif
+            @endif
         </div>
         <div class="vx-sheet-toolbar vx-sheet-secondary">
             <form wire:submit="searchRows" class="vx-sheet-search">
@@ -353,5 +375,20 @@
             .vx-sheet .vx-sheet-scroll{flex:1 1 0;min-height:0;height:auto!important}
             .vx-sheet-footer{padding:1px 6px}
         }
+    
+        .vx-sheet-view-toggle{display:flex;align-items:center;gap:2px;background:var(--sheet-head);padding:3px;border-radius:8px}
+        .vx-sheet .vx-sheet-view-toggle .vx-sheet-button{gap:5px;border-color:transparent;background:transparent}
+        .vx-sheet .vx-sheet-view-toggle .vx-sheet-view-active{color:#6d28d9;background:#ede9fe;font-weight:700}
+        .dark .vx-sheet .vx-sheet-view-toggle .vx-sheet-view-active{background:#31234d;color:#ddd6fe}
+        .vx-sheet .vx-sheet-main-toolbar{background:var(--sheet-bg);padding:6px;gap:6px}
+        .vx-sheet .vx-sheet-actions{padding:5px 7px;background:var(--sheet-head)}
+        .vx-sheet .vx-sheet-danger{color:#b91c1c}
+        .dark .vx-sheet .vx-sheet-danger{color:#fca5a5}
+        @media(min-width:1024px){
+            .vx-sheet:not(.vx-sheet-expanded){position:relative!important;inset:auto!important;z-index:auto;height:max(420px,calc(100dvh - var(--sheet-top,112px) - 42px))!important;width:100%!important;border:1px solid var(--sheet-border)!important;border-radius:10px}
+            .vx-sheet.vx-sheet-expanded{position:fixed!important;inset:var(--sheet-top,112px) 0 0!important}
+            .fi-main:has(.vx-sheet){padding:6px 12px!important}
+        }
+        @media(max-width:1023px){.vx-sheet-expanded{position:fixed!important;inset:0!important;z-index:90;height:var(--vx-visible-height,100dvh)!important;border-radius:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}.vx-sheet-expanded .vx-sheet-scroll{flex:1;min-height:0;height:auto;max-height:none}}
     </style>
 </x-filament-panels::page>

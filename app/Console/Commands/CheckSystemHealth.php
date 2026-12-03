@@ -27,12 +27,24 @@ class CheckSystemHealth extends Command
             $issues[] = "{$failed} failed job(s) in the queue";
         }
 
-        $pending = DB::table('jobs')->count();
-        if ($pending > 100) {
-            $issues[] = "Queue backlog: {$pending} pending jobs (worker may be stuck)";
+        $connection = (string) config('queue.default');
+        $driver = config("queue.connections.{$connection}.driver");
+        if (in_array($driver, ['redis', 'database'], true)) {
+            try {
+                $queue = (string) config("queue.connections.{$connection}.queue", 'default');
+                $pending = \Illuminate\Support\Facades\Queue::connection($connection)->size($queue);
+                if ($pending > 100) {
+                    $issues[] = "Queue backlog: {$pending} jobs on configured default queue (includes delayed/reserved jobs depending on driver)";
+                }
+            } catch (\Throwable) {
+                $issues[] = 'Configured queue size unavailable — check queue connectivity';
+            }
         }
 
         $workerHeartbeat = Setting::get('worker_last_heartbeat');
+        if (! $workerHeartbeat && app()->environment('production') && in_array($driver, ['redis', 'database'], true)) {
+            $issues[] = 'Queue worker heartbeat missing';
+        }
         if ($workerHeartbeat) {
             $ts = \Carbon\Carbon::parse($workerHeartbeat);
             if ($ts->lt(now()->subMinutes(10))) {

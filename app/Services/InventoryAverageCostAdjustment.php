@@ -40,9 +40,9 @@ class InventoryAverageCostAdjustment
     {
         abort_unless(self::canAdjust($item), 403);
 
-        $reason = trim($reason);
-        if (! is_finite($cost) || $cost < 0 || $cost > 999999.9999 || $reason === '' || mb_strlen($reason) > 500) {
-            throw new RuntimeException('Enter a valid nonnegative cost and a reason (up to 500 characters).');
+        $reason = trim($reason) ?: 'Manual average cost update';
+        if (! is_finite($cost) || $cost < 0 || $cost > 999999.9999 || mb_strlen($reason) > 500) {
+            throw new RuntimeException('Enter a valid nonnegative cost and an optional note (up to 500 characters).');
         }
         $cost = round($cost, 4);
 
@@ -61,8 +61,8 @@ class InventoryAverageCostAdjustment
                 || ($old !== null && abs($old - $expectedCost) > 0.00005)) {
                 throw new RuntimeException('Stock or cost changed since you opened this form. Reopen it and review the new values.');
             }
-            if ($quantity <= 0 || $stocks->contains(fn ($stock) => (float) $stock->quantity < 0)) {
-                throw new RuntimeException('This adjustment requires positive stock and no negative location counts.');
+            if ($quantity < 0 || $stocks->contains(fn ($stock) => (float) $stock->quantity < 0)) {
+                throw new RuntimeException('Resolve negative location counts before adjusting cost.');
             }
             $covered = round((float) $lots->sum('remaining_quantity'), 2);
             if ($covered > $quantity) {
@@ -82,7 +82,12 @@ class InventoryAverageCostAdjustment
                     'source' => InventoryLot::SOURCE_ADJUSTMENT, 'received_by' => auth()->id(),
                 ]);
             }
-            app(InventoryLotService::class)->recompute($item);
+            // Sold-out products have no active lots to recompute. Save the reference directly.
+            if ($quantity === 0.0) {
+                $item->update(['average_cost' => $cost]);
+            } else {
+                app(InventoryLotService::class)->recompute($item);
+            }
 
             $summary = ['previous_cost' => $old, 'new_cost' => $cost, 'quantity' => $quantity,
                 'previous_value' => $old === null ? null : round($old * $quantity, 2),

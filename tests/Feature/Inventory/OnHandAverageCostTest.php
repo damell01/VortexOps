@@ -81,6 +81,25 @@ class OnHandAverageCostTest extends TestCase
         $this->assertEquals(9.0, (float) $second->fresh()->remaining_quantity);
     }
 
+    public function test_fifo_transfer_preserves_receipt_cost_and_location_sale_uses_only_local_lots(): void
+    {
+        config(['inventory-costing.fifo' => true]);
+        $item = $this->item();
+        $other = InventoryLocation::create(['name' => 'Other shelf', 'type' => 'main_storage', 'status' => 'active']);
+        $service = app(\App\Services\InventoryService::class);
+        $service->addStock($item, $this->shelf, 10, unitCost: 100, receivedAt: now()->subDays(10));
+        $service->addStock($item, $this->shelf, 10, unitCost: 50, receivedAt: now()->subDays(5));
+        $service->transferStock($item, $this->shelf, $other, 6);
+        $this->assertEquals(75.0, (float) $item->fresh()->average_cost);
+        $movement = $service->adjustStock($item, $other, 1, 'Show sale', 'show_sale', 'show', 987);
+        $this->assertEquals(100.0, (float) $movement->reference_unit_cost);
+        $this->assertEquals(66.6667, (float) $item->fresh()->average_cost);
+        $this->assertEquals($other->id, $movement->lot_allocations[0]['location_id']);
+        $service->adjustStock($item, $other, 6, 'Show reversal', 'show_reversal', 'show', 987);
+        $this->assertEquals(75.0, (float) $item->fresh()->average_cost);
+        app(InventoryLotService::class)->assertFifoReady($item, $other->id);
+    }
+
     public function test_sync_lots_reconciles_excess_proportionally(): void
     {
         $item = $this->item();

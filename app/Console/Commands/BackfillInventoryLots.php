@@ -48,6 +48,10 @@ class BackfillInventoryLots extends Command
 
     public function handle(): int
     {
+        if (config('inventory-costing.fifo', false)) {
+            $this->error('Legacy lot backfill is disabled under FIFO. Reconcile verified location balances.');
+            return self::FAILURE;
+        }
         $sku = $this->option('sku');
         $cost = $this->option('cost');
         if ($cost !== null && (!$sku || !is_numeric($cost) || !is_finite((float) $cost) || (float) $cost < 0 || (float) $cost > 99999999)) {

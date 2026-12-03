@@ -111,6 +111,9 @@ class PalletArchiveService
      */
     public function archive(Pallet $pallet): array
     {
+        if (config('inventory-costing.fifo', false)) {
+            throw new \RuntimeException('Pallet deletion requires receipt-specific reconciliation under FIFO; use an audited stock correction instead.');
+        }
         $preview = $this->preview($pallet);
 
         return DB::transaction(function () use ($pallet, $preview) {
@@ -176,6 +179,7 @@ class PalletArchiveService
     public function restore(Pallet $pallet): void
     {
         if (! $pallet->trashed()) return;
+        if (config('inventory-costing.fifo', false)) throw new \RuntimeException('Restoring archived pallets requires receipt-specific reconciliation under FIFO.');
 
         DB::transaction(function () use ($pallet) {
             $pallet->restore();

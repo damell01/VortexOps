@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\InventoryLot;
 use App\Models\InventoryStock;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 class PreviewInventoryFifo extends Command
 {
@@ -36,7 +37,18 @@ class PreviewInventoryFifo extends Command
                 $current = $qty * (float) $product->average_cost;
                 $issues = [];
                 if (abs($qty - $covered) > 0.005) $issues[] = 'Quantity mismatch';
-                if ($stock->count() > 1) $issues[] = 'Multiple locations; receipt provenance required';
+                $balances = DB::table('inventory_lot_locations')->whereIn('lot_id', $remaining->pluck('id'))->get();
+                foreach ($remaining as $lot) {
+                    if (abs((float) $lot->remaining_quantity - (float) $balances->where('lot_id', $lot->id)->sum('quantity')) > 0.005) {
+                        $issues[] = 'Uninitialized or mismatched lot balances'; break;
+                    }
+                }
+                foreach ($stock as $s) {
+                    if (abs((float) $s->quantity - (float) $balances->where('location_id', $s->inventory_location_id)->sum('quantity')) > 0.005) {
+                        $issues[] = 'Location quantity mismatch'; break;
+                    }
+                }
+                if ($balances->where('quantity', '>', 0)->contains(fn ($b) => !$stock->contains('inventory_location_id', $b->location_id))) $issues[] = 'Unmatched location';
                 if ($qty > 0 && $covered > 0 && abs((float) $product->average_cost - $value / $covered) > 0.0001) $issues[] = 'Average mismatch';
                 if ($issues) $blocked++;
                 $currentValue += $current;

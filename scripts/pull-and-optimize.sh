@@ -22,7 +22,10 @@ if ! git merge-base --is-ancestor HEAD "origin/$BRANCH"; then
     if [ "${RESET_TO_ORIGIN:-0}" = "1" ]; then
         BACKUP="backup/server-$BRANCH-$(date +%Y%m%d-%H%M%S)"
         git branch "$BACKUP" HEAD
-        git stash push -m "pull-and-optimize $BACKUP" >/dev/null 2>&1 || true
+        if ! git diff --quiet || ! git diff --cached --quiet; then
+            echo "✖ Tracked local changes detected; refusing reset. Backup branch: $BACKUP"
+            exit 1
+        fi
         git reset --hard "origin/$BRANCH"
         echo "↺ Reset to origin/$BRANCH. The server's old commits are kept on branch $BACKUP."
     else
@@ -59,7 +62,9 @@ echo ""
 
 # Clear and optimize
 echo "⚡ Clearing caches..."
-php artisan cache:clear
+# Shared application cache contains live import locks, cursors and health state.
+# Deployment must not flush it while workers are active.
+echo "✓ Shared application cache preserved"
 php artisan config:clear
 php artisan route:clear
 php artisan view:clear

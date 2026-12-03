@@ -179,8 +179,28 @@ class BackupDatabase extends Command
 
         foreach ([$fullPath, $checksumPath] as $source) {
             $target = rtrim($mirror, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . basename($source);
-            if (! copy($source, $target)) {
-                throw new \RuntimeException("Failed to mirror backup to {$target}");
+            if (realpath($source) === realpath($target)) {
+                throw new \RuntimeException('Backup mirror must not point to the source file.');
+            }
+            $temporary = tempnam($mirror, '.vortex-backup-');
+            if ($temporary === false) {
+                throw new \RuntimeException('Unable to create temporary mirror file.');
+            }
+            try {
+                if (! chmod($temporary, 0600) || ! copy($source, $temporary)
+                    || ! chmod($temporary, 0600)) {
+                    throw new \RuntimeException('Unable to write protected mirror file.');
+                }
+                $sourceHash = hash_file('sha256', $source);
+                $mirrorHash = hash_file('sha256', $temporary);
+                if ($sourceHash === false || $mirrorHash === false || ! hash_equals($sourceHash, $mirrorHash)) {
+                    throw new \RuntimeException('Backup mirror checksum verification failed.');
+                }
+                if (! rename($temporary, $target)) {
+                    throw new \RuntimeException('Unable to publish verified mirror file.');
+                }
+            } finally {
+                if (is_file($temporary)) @unlink($temporary);
             }
         }
 
@@ -197,7 +217,7 @@ class BackupDatabase extends Command
         $cutoff = time() - ($days * 86400);
         $pruned = 0;
 
-        foreach (glob($dir . '/*') ?: [] as $file) {
+        foreach (glob($dir . '/*.{sql.gz,sqlite,sql.gz.sha256,sqlite.sha256}', GLOB_BRACE) ?: [] as $file) {
             if (is_file($file) && filemtime($file) < $cutoff) {
                 unlink($file);
                 $pruned++;
@@ -216,7 +236,7 @@ class BackupDatabase extends Command
             return;
         }
 
-        $dumps = collect(glob(storage_path('app/backups') . '/*') ?: [])
+        $dumps = collect(glob(storage_path('app/backups') . '/*.{sql.gz,sqlite}', GLOB_BRACE) ?: [])
             ->filter(fn ($f) => is_file($f) && ! str_ends_with($f, '.sha256'))
             ->sortByDesc(fn ($f) => filemtime($f))->values();
         $removed = 0;

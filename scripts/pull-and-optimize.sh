@@ -3,7 +3,7 @@
 # VortexOps Pull & Optimize Script
 # Quick script to pull changes and optimize
 
-set -e
+set -eo pipefail
 
 BRANCH="${1:-$(git rev-parse --abbrev-ref HEAD)}"
 
@@ -29,6 +29,10 @@ echo "VortexOps Pull & Optimize"
 echo "Branch: $BRANCH"
 echo "════════════════════════════════════════════════════════════"
 echo ""
+
+# Record the previous revision for troubleshooting; never roll back live data automatically.
+PREVIOUS_REVISION="$(git rev-parse HEAD)"
+echo "Previous revision: $PREVIOUS_REVISION"
 
 # Git operations
 echo "📥 Pulling changes..."
@@ -57,7 +61,14 @@ else
     git pull origin "$BRANCH" --ff-only
 fi
 echo "✓ Changes pulled"
+echo "Target revision: $(git rev-parse HEAD)"
 echo ""
+
+# Validate application PHP before rebuilding assets or running migrations.
+echo "Validating application PHP..."
+find app config routes database/migrations -type f -name '*.php' -print0 |
+    xargs -0 -r -n1 php -l >/dev/null
+echo "Application PHP syntax passed"
 
 # PHP dependencies
 echo "📦 Installing PHP dependencies..."

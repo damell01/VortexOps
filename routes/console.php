@@ -270,8 +270,8 @@ Schedule::command('whatnot:api-sync-tick --channel=1 --mode=analytics')
     ->runInBackground()
     ->skip(fn () => ! app()->environment('production') || ! config('services.whatnot_seller.live_requests_enabled', false) || ! config('services.whatnot_seller.contract_verified', false) || ! config('services.whatnot_seller.sync_scheduler_enabled', false));
 
-Schedule::command('whatnot:api-sync-tick --channel=1 --mode=finance')
-    ->cron('1 * * * *')
+Schedule::command('whatnot:api-sync-tick --channel=1 --mode=finance --due-minutes=60 --wait=60')
+    ->cron('1-59/10 * * * *')
     ->name('whatnot-api-1-finance')
     ->withoutOverlapping(45)
     ->runInBackground()
@@ -291,8 +291,8 @@ Schedule::command('whatnot:api-sync-tick --channel=2 --mode=analytics')
     ->runInBackground()
     ->skip(fn () => ! app()->environment('production') || ! config('services.whatnot_seller.live_requests_enabled', false) || ! config('services.whatnot_seller.contract_verified', false) || ! config('services.whatnot_seller.sync_scheduler_enabled', false));
 
-Schedule::command('whatnot:api-sync-tick --channel=2 --mode=finance')
-    ->cron('12 * * * *')
+Schedule::command('whatnot:api-sync-tick --channel=2 --mode=finance --due-minutes=60 --wait=60')
+    ->cron('2-59/10 * * * *')
     ->name('whatnot-api-2-finance')
     ->withoutOverlapping(45)
     ->runInBackground()
@@ -312,8 +312,8 @@ Schedule::command('whatnot:api-sync-tick --channel=3 --mode=analytics')
     ->runInBackground()
     ->skip(fn () => ! app()->environment('production') || ! config('services.whatnot_seller.live_requests_enabled', false) || ! config('services.whatnot_seller.contract_verified', false) || ! config('services.whatnot_seller.sync_scheduler_enabled', false));
 
-Schedule::command('whatnot:api-sync-tick --channel=3 --mode=finance')
-    ->cron('23 * * * *')
+Schedule::command('whatnot:api-sync-tick --channel=3 --mode=finance --due-minutes=60 --wait=60')
+    ->cron('3-59/10 * * * *')
     ->name('whatnot-api-3-finance')
     ->withoutOverlapping(45)
     ->runInBackground()
@@ -333,8 +333,8 @@ Schedule::command('whatnot:api-sync-tick --channel=4 --mode=analytics')
     ->runInBackground()
     ->skip(fn () => ! app()->environment('production') || ! config('services.whatnot_seller.live_requests_enabled', false) || ! config('services.whatnot_seller.contract_verified', false) || ! config('services.whatnot_seller.sync_scheduler_enabled', false));
 
-Schedule::command('whatnot:api-sync-tick --channel=4 --mode=finance')
-    ->cron('34 * * * *')
+Schedule::command('whatnot:api-sync-tick --channel=4 --mode=finance --due-minutes=60 --wait=60')
+    ->cron('4-59/10 * * * *')
     ->name('whatnot-api-4-finance')
     ->withoutOverlapping(45)
     ->runInBackground()

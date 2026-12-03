@@ -70,14 +70,27 @@ class AuditWhatnotReporting extends Command
                 fn (Show $show) => (float) ($show->profitAndLoss()['margin'] ?? 0),
             );
 
-            $missingAnalytics = (clone $completed)
-                ->where(function ($q) {
-                    $q->whereNull('gross_revenue')->orWhere('gross_revenue', '<=', 0)
-                      ->orWhereNull('whatnot_net')->orWhere('whatnot_net', '<=', 0);
-                })->count();
-
-            $noShipments = (clone $completed)->doesntHave('shipments')->count();
-            $noOrders = (clone $completed)->doesntHave('orders')->count();
+            // Preserve the financial totals above. Coverage is a separate
+            // question: upcoming/live shows and verified zero sales are not gaps.
+            $eligible = (clone $completed)->readyForAnalytics()
+                ->withCount(['shipments', 'orders'])->get();
+            $coverageIssues = function (Show $show): array {
+                $issues = [];
+                if (! in_array($show->analytics_sync_status, ['complete', 'unavailable'], true)
+                    && ($show->gross_revenue === null || $show->whatnot_net === null
+                        || ((float) $show->gross_revenue === 0.0 && (float) $show->whatnot_net === 0.0))) {
+                    $issues[] = 'analytics';
+                }
+                if ((float) $show->gross_revenue > 0) {
+                    if ((int) $show->shipments_count === 0) $issues[] = 'shipments';
+                    if ((int) $show->orders_count === 0) $issues[] = 'orders';
+                }
+                return $issues;
+            };
+            $issuesById = $eligible->mapWithKeys(fn (Show $show) => [$show->id => $coverageIssues($show)]);
+            $missingAnalytics = $issuesById->filter(fn ($issues) => in_array('analytics', $issues, true))->count();
+            $noShipments = $issuesById->filter(fn ($issues) => in_array('shipments', $issues, true))->count();
+            $noOrders = $issuesById->filter(fn ($issues) => in_array('orders', $issues, true))->count();
 
             $this->info($channel->name . ' (@' . $channel->whatnot_username . ')');
             $this->table(
@@ -95,7 +108,7 @@ class AuditWhatnotReporting extends Command
                     $buyers,
                 ]]
             );
-            $this->line("Coverage gaps: {$missingAnalytics} missing analytics · {$noShipments} with no shipments · {$noOrders} with no orders");
+            $this->line("Ended-show coverage gaps (".$eligible->count()." eligible; shipment/order gaps are review candidates): {$missingAnalytics} missing analytics · {$noShipments} with no shipments · {$noOrders} with no orders");
 
             $sources = ShowIngestionLog::query()
                 ->where('whatnot_channel_id', $channel->id)
@@ -121,27 +134,28 @@ class AuditWhatnotReporting extends Command
 
             $this->table(['Source', 'Last Run', 'OK', 'Partial', 'Failed', 'Last Result'], $sourceRows);
 
+            $this->line('Legacy ingestion log history is separate from Seller API synchronization.');
+            $apiHealth = \Illuminate\Support\Facades\DB::table('whatnot_sync_health')
+                ->where('whatnot_channel_id', $channel->id)->orderBy('mode')->get();
+            if ($apiHealth->isNotEmpty()) {
+                $this->table(['API mode', 'Last run', 'Last success', 'Result', 'Orders incomplete'],
+                    $apiHealth->map(fn ($row) => [
+                        $row->mode, $row->last_run_at, $row->last_success_at,
+                        $row->last_run_ok === null ? 'unknown' : ($row->last_run_ok ? 'OK' : 'failed'),
+                        $row->orders_incomplete === null ? 'n/a' : ($row->orders_incomplete ? 'yes' : 'no'),
+                    ])->all());
+            }
+
             $details = (clone $base)
                 ->withCount(['shipments', 'orders'])
                 ->orderByDesc('show_date')
                 ->orderByDesc('id')
                 ->get()
-                ->filter(function (Show $show) {
-                    $missingAnalytics = ! in_array($show->status, ['cancelled'], true)
-                        && ((float) ($show->gross_revenue ?? 0) <= 0 || (float) ($show->whatnot_net ?? 0) <= 0);
-                    $missingShipments = ! in_array($show->status, ['cancelled'], true) && (int) $show->shipments_count === 0;
-                    $missingOrders = ! in_array($show->status, ['cancelled'], true) && (int) $show->orders_count === 0;
-                    return ! $this->option('missing-only') || $missingAnalytics || $missingShipments || $missingOrders;
-                })
+                ->filter(fn (Show $show) => ! $this->option('missing-only') || ! empty($issuesById->get($show->id)))
                 ->take(max(1, min(1000, (int) $this->option('limit'))));
 
-            $rows = $details->map(function (Show $show) {
-                $issues = [];
-                if (! in_array($show->status, ['cancelled'], true)) {
-                    if ((float) ($show->gross_revenue ?? 0) <= 0 || (float) ($show->whatnot_net ?? 0) <= 0) $issues[] = 'analytics';
-                    if ((int) $show->shipments_count === 0) $issues[] = 'shipments';
-                    if ((int) $show->orders_count === 0) $issues[] = 'orders';
-                }
+            $rows = $details->map(function (Show $show) use ($issuesById) {
+                $issues = $issuesById->get($show->id, []);
 
                 $pnl = $show->profitAndLoss();
 
@@ -155,7 +169,7 @@ class AuditWhatnotReporting extends Command
                     '$' . number_format((float) ($pnl['margin'] ?? 0), 2),
                     (int) $show->orders_count,
                     (int) $show->shipments_count,
-                    $issues ? implode(', ', $issues) : 'complete',
+                    $issues ? implode(', ', $issues) : ($issuesById->has($show->id) ? 'no flagged gaps' : 'not eligible'),
                     $show->last_synced_at?->format('m-d H:i') ?? 'never',
                 ];
             })->all();

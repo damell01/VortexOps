@@ -40,9 +40,6 @@ class InventoryAverageCostAdjustment
     {
         abort_unless(self::canAdjust($item), 403);
 
-        if (config('inventory-costing.fifo', false)) {
-            throw new RuntimeException('FIFO average is derived from receipt costs. Correct verified receipt prices instead of overwriting purchase lots.');
-        }
         $reason = trim($reason);
         if (! is_finite($cost) || $cost < 0 || $cost > 999999.9999 || $reason === '' || mb_strlen($reason) > 500) {
             throw new RuntimeException('Enter a valid nonnegative cost and a reason (up to 500 characters).');

@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\DB;
  * written off before lot tracking existed, or through a path that didn't use
  * up a lot. Those leftover "remaining" units keep a sold-out wave in the
  * average forever (first wave $100, all sold; second wave $50 on hand — the
- * average should read $50, not $75). This allocates excess proportionally across remaining
- * lots, the same weighted-average method a sale uses, then recomputes the average
+ * average should read $50, not $75). This allocates excess oldest first across remaining
+ * lots, the same FIFO method a sale uses, then recomputes the average
  * from the lots that are left.
  *
  * The opposite gap (stock no lot covers) is inventory:backfill-lots.
@@ -26,14 +26,10 @@ class SyncInventoryLots extends Command
     protected $signature = 'inventory:sync-lots
         {--apply : Use up the excess and recompute; without this, only previews}';
 
-    protected $description = 'Average cost = average of what is on hand: use up lot quantity that is no longer on the shelves (proportionally) and recompute.';
+    protected $description = 'Average cost = average of what is on hand: use up lot quantity that is no longer on the shelves (oldest first) and recompute.';
 
     public function handle(InventoryLotService $lots): int
     {
-        if (config('inventory-costing.fifo', false)) {
-            $this->error('Legacy proportional reconciliation is disabled under FIFO. Use inventory:preview-fifo.');
-            return self::FAILURE;
-        }
         $rows = self::plan();
 
         if ($rows === []) {
@@ -78,7 +74,7 @@ class SyncInventoryLots extends Command
         return $rows;
     }
 
-    /** The average of the lots left after proportional depletion of $excess units (null: nothing left, the last value is kept). */
+    /** The average of the lots left after FIFO depletion of $excess units (null: nothing left, the last value is kept). */
     private static function averageAfter(int $productId, float $excess): ?float
     {
         $lots = InventoryLot::where('product_id', $productId)->where('status', InventoryLot::STATUS_ACTIVE)->where('remaining_quantity', '>', 0)
@@ -90,7 +86,7 @@ class SyncInventoryLots extends Command
         foreach ($lots as $lot) {
             $units = (int) round((float) $lot->remaining_quantity * 100);
             $cumulative += $units;
-            $target = (int) round($take * $cumulative / $total);
+            $target = min($take, $cumulative);
             $left = ($units - ($target - $allocated)) / 100;
             $allocated = $target;
             $val += $left * (float) $lot->unit_cost;

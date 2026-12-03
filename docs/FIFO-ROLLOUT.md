@@ -1,17 +1,18 @@
-# FIFO rollout (prospective, opt-in)
+# FIFO costing
 
-FIFO consumes oldest verified receipt stock **at the actual stock location**; the product's displayed average remains the weighted cost of all remaining receipt quantities. Transfers retain the same lot IDs and original receipt dates. Show movements capture allocated lot IDs, location, quantities and unit costs. Report reversals restore those allocations, not today's average. Finalized payroll is not changed.
+FIFO is the built-in product-wide accounting method, not a setting. Physical stock continues to be tracked by location. Transfers between locations do not consume cost lots. Sales, giveaways and stock decreases consume oldest remaining receipt lots by received_at and ID. Average cost is recalculated from remaining lots. The last average is retained for a sold-out item; zero stock has zero inventory value.
 
-## Before activation
+Existing remaining lots are the prospective starting pool. No historical sale reconstruction or finalized payroll recalculation is performed. New movements record lot allocations and historical cost; reversals restore recorded lots (at a corrected receipt's current cost if applicable). Older movements without recorded costs remain uncosted. This is accounting FIFO, not physical location-specific receipt picking.
 
-1. Deploy schema and code with `INVENTORY_FIFO_ENABLED=false`.
-2. Back up the database and verify restore procedures. Pause inventory mutations during the initialization and cutover; do not run this alongside receiving, sales or reconciliation jobs.
-3. Run `php artisan inventory:initialize-fifo-locations` (read only). For products in several locations, prepare an operator-verified JSON array of objects containing `lot_id`, `location_id`, and `quantity`. Do not infer historical FIFO positions from proportional balances.
-4. Preview with `--manifest=/secure/path/verified.json`. Correct discrepancies separately using approved records. Initialization requires total stock and every lot/location balance to match; it never changes stock or cost.
-5. Only after authorization, run the same command with `--apply`. It refuses to overwrite existing initialized balances.
-6. Run `php artisan inventory:preview-fifo --all`. Resolve every blocker and verify both database test suites and end-to-end posting, transfers and reversal.
-7. Keep FIFO disabled until all outstanding workflows (including legacy report corrections and receipt cost correction reversals) are safely resolved. Activation is a separate authorized production change.
+Deploy using normal migrations. The lot_allocations column is required; the previously introduced location balance table is unused by this product-wide costing design. No initialization command or configuration flag is required.
 
-Known limitations: legacy reports have no exact lot allocation. They must be reconciled before reversal. Direct average overrides, legacy proportional backfill/reconciliation are intentionally blocked in FIFO mode. New pallet archive/restore operations use receipt-specific allocations; legacy archives require reconciliation. Missing or ambiguous pallet costs must be verified. No historic show product cost, payroll or stock valuation reconstruction is authorized by the initializer.
+Read-only review:
+php artisan inventory:preview-fifo --all
+php artisan inventory:sync-lots
+php artisan inventory:backfill-lots
 
-Do not turn FIFO off and continue stock movements after FIFO activation without a documented reconciliation and rollback plan: the location ledger would no longer be maintained.
+Review coverage gaps and historical valuation differences before any --apply command. Do not assume historical proportional balances represent historical FIFO. Receipt archive/restore retains its existing workflow; validate mixed receipts and archival before use. Existing show/payroll cost snapshots are not changed by this implementation.
+
+Run tests against an isolated database, never production:
+php artisan test tests/Feature/Inventory/OnHandAverageCostTest.php
+php artisan test tests/Feature/Inventory

@@ -635,10 +635,11 @@ class InventoryItemResource extends Resource
                         ->formatStateUsing(fn ($state, $record) => $record
                             ? ($record->average_cost === null ? null : number_format((float) $record->average_cost, 4, '.', ''))
                             : null)
-                        ->disabled()
-                        ->dehydrated(false)
+                        ->disabled(fn ($record) => $record !== null && ! \App\Services\InventoryAverageCostAdjustment::canAdjust($record))
+                        ->dehydrated(fn ($record) => $record === null || \App\Services\InventoryAverageCostAdjustment::canAdjust($record))
+                        ->minValue(0)->maxValue(999999.9999)
                         ->step(0.0001)
-                        ->helperText('Current weighted average cost. This is calculated from stock on hand and updates when costed stock is received or consumed.'),
+                        ->helperText('Edit the average cost directly, even when sold out. New receipts update the weighted average.'),
                     TextInput::make('sale_price')
                         ->label('Sale Price / Target ($)')
                         ->numeric()
@@ -697,7 +698,7 @@ class InventoryItemResource extends Resource
             ->icon('heroicon-o-inbox-arrow-down')
             ->description('Add stock when creating this item')
             ->columnSpanFull()
-            ->visible(fn (Get $get) => !$get('id'))
+            ->visible(fn ($record) => $record === null)
             ->schema([
                 Grid::make(2)->schema([
                     Select::make('initial_stock_location_id')
@@ -731,7 +732,7 @@ class InventoryItemResource extends Resource
             ->icon('heroicon-o-map-pin')
             ->description('Current inventory levels by location')
             ->columnSpanFull()
-            ->visible(fn (Get $get) => !!$get('id'))
+            ->visible(fn ($record) => $record !== null)
             ->schema([
                 Repeater::make('stock')
                     ->relationship('stock')
@@ -757,15 +758,16 @@ class InventoryItemResource extends Resource
                                 ->label('Qty')
                                 ->numeric()
                                 ->step(0.01)
-                                ->disabled(fn (Get $get) => ! \App\Support\StockGate::canChange(auth()->user(), (int) $get('inventory_location_id')))
-                                ->dehydrated(fn (Get $get) => \App\Support\StockGate::canChange(auth()->user(), (int) $get('inventory_location_id')))
+                                ->disabled()
+                                ->dehydrated(false)
                                 ->columnSpan(1),
                         ]),
                     ])
                     ->columnSpanFull()
                     ->addable(false)
                     ->deletable(false)
-                    ->reorderable(false),
+                    ->reorderable(false)
+                    ->saveRelationshipsUsing(fn () => null),
             ]);
     }
 

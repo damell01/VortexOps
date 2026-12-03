@@ -16,6 +16,7 @@ class PalletArchiveService
         $pallet->loadMissing(['lines.inventoryItem', 'lines.location', 'lines.cases']);
 
         $effects = [];
+        $fifo = config('inventory-costing.fifo', false);
         $deleteCandidates = [];
         $retained = [];
 
@@ -36,6 +37,12 @@ class PalletArchiveService
                 $available = max(0.0, (float) ($stock?->quantity ?? 0));
             }
 
+            if ($fifo && $locationId) {
+                $available = (float) DB::table('inventory_lot_locations as balances')
+                    ->join('inventory_lots as lots', 'lots.id', '=', 'balances.lot_id')
+                    ->where('lots.pallet_line_id', $line->id)->where('lots.product_id', $line->inventory_item_id)
+                    ->where('balances.location_id', $locationId)->where('lots.status', 'active')->sum('balances.quantity');
+            }
             $reverseQty = min($qty, $available);
             $alreadyMovedQty = max(0.0, $qty - $reverseQty);
 
@@ -56,7 +63,7 @@ class PalletArchiveService
             if (! $product) continue;
 
             $qtyFromPallet = (float) $rows->sum('quantity');
-            if ($this->productCanBeArchivedWithPallet($product, $pallet, $qtyFromPallet)) {
+            if (!$fifo && $this->productCanBeArchivedWithPallet($product, $pallet, $qtyFromPallet)) {
                 $deleteCandidates[] = ['id' => $product->id, 'name' => $product->name];
             } else {
                 $retained[] = ['id' => $product->id, 'name' => $product->name];
@@ -112,7 +119,7 @@ class PalletArchiveService
     public function archive(Pallet $pallet): array
     {
         if (config('inventory-costing.fifo', false)) {
-            throw new \RuntimeException('Pallet deletion requires receipt-specific reconciliation under FIFO; use an audited stock correction instead.');
+            return $this->archiveFifo($pallet);
         }
         $preview = $this->preview($pallet);
 
@@ -179,7 +186,7 @@ class PalletArchiveService
     public function restore(Pallet $pallet): void
     {
         if (! $pallet->trashed()) return;
-        if (config('inventory-costing.fifo', false)) throw new \RuntimeException('Restoring archived pallets requires receipt-specific reconciliation under FIFO.');
+        if (config('inventory-costing.fifo', false)) { $this->restoreFifo($pallet); return; }
 
         DB::transaction(function () use ($pallet) {
             $pallet->restore();
@@ -239,6 +246,72 @@ class PalletArchiveService
 
             }
         });
+    }
+
+    private function archiveFifo(Pallet $pallet): array
+    {
+        return DB::transaction(function () use ($pallet) {
+            $pallet = Pallet::withTrashed()->lockForUpdate()->findOrFail($pallet->id);
+            if ($pallet->trashed()) throw new \RuntimeException('Pallet is already archived.');
+            $preview = $this->preview($pallet);
+            $lots = app(InventoryLotService::class);
+            foreach ($preview['effects'] as $effect) {
+                $item = Product::findOrFail($effect['product_id']);
+                $location = $effect['location_id'];
+                if (!$location) continue;
+                $lots->assertFifoReady($item, $location);
+                $stock = InventoryStock::where('inventory_item_id', $item->id)->where('inventory_location_id', $location)->lockForUpdate()->first();
+                $allocations = $lots->archiveReceipt($item, $effect['line_id'], $location);
+                $qty = array_sum(array_column($allocations, 'quantity'));
+                if ($qty <= 0) continue;
+                if (!$stock || (float) $stock->quantity < $qty) throw new \RuntimeException('Receipt stock changed during archive.');
+                $before = (float) $stock->quantity;
+                $stock->decrement('quantity', $qty);
+                InventoryMovement::create([
+                    'inventory_item_id' => $item->id, 'from_location_id' => $location,
+                    'quantity' => $qty, 'quantity_before' => $before, 'quantity_after' => $before - $qty,
+                    'movement_type' => 'adjustment', 'reference_type' => 'pallet_fifo_archive', 'reference_id' => $pallet->id,
+                    'lot_allocations' => $allocations, 'reason' => 'Archived receipt stock from pallet #'.$pallet->id,
+                    'reference_unit_cost' => round(array_sum(array_map(fn ($a) => $a['quantity'] * $a['unit_cost'], $allocations)) / $qty, 4),
+                    'created_by' => auth()->id(),
+                ]);
+            }
+            // Keep product and receipt identity, including previously sold or moved stock.
+            $pallet->delete();
+            return $preview;
+        }, 3);
+    }
+
+    private function restoreFifo(Pallet $pallet): void
+    {
+        DB::transaction(function () use ($pallet) {
+            $pallet = Pallet::withTrashed()->lockForUpdate()->findOrFail($pallet->id);
+            if (!$pallet->trashed()) return;
+            $events = InventoryMovement::where('reference_id', $pallet->id)
+                ->whereIn('reference_type', ['pallet_fifo_archive', 'pallet_fifo_restore', 'pallet_archive', 'pallet_restore'])
+                ->orderBy('id')->lockForUpdate()->get();
+            $lastRestore = $events->whereIn('reference_type', ['pallet_fifo_restore', 'pallet_restore'])->max('id') ?? 0;
+            $pending = $events->where('id', '>', $lastRestore);
+            if ($pending->contains('reference_type', 'pallet_archive')) throw new \RuntimeException('Legacy pallet archive has no verified receipt allocations.');
+            $lots = app(InventoryLotService::class);
+            foreach ($pending->where('reference_type', 'pallet_fifo_archive') as $event) {
+                $item = Product::findOrFail($event->inventory_item_id);
+                $location = (int) $event->from_location_id;
+                $lots->assertFifoReady($item, $location);
+                $stock = InventoryStock::firstOrCreate(['inventory_item_id' => $item->id, 'inventory_location_id' => $location], ['quantity' => 0]);
+                $before = (float) $stock->quantity;
+                foreach ($event->lot_allocations as $allocation) $lots->restoreAllocation($item, $allocation, $allocation['quantity']);
+                $stock->increment('quantity', (float) $event->quantity);
+                InventoryMovement::create([
+                    'inventory_item_id' => $item->id, 'to_location_id' => $location,
+                    'quantity' => $event->quantity, 'quantity_before' => $before, 'quantity_after' => $before + (float) $event->quantity,
+                    'movement_type' => 'adjustment', 'reference_type' => 'pallet_fifo_restore', 'reference_id' => $pallet->id,
+                    'lot_allocations' => $event->lot_allocations, 'reference_unit_cost' => $event->reference_unit_cost,
+                    'reason' => 'Restored archived receipt stock from pallet #'.$pallet->id, 'created_by' => auth()->id(),
+                ]);
+            }
+            $pallet->restore();
+        }, 3);
     }
 
     private function receivedQuantityForLine($line): float

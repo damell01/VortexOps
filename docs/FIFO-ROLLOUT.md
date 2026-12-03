@@ -10,8 +10,8 @@ FIFO consumes oldest verified receipt stock **at the actual stock location**; th
 4. Preview with `--manifest=/secure/path/verified.json`. Correct discrepancies separately using approved records. Initialization requires total stock and every lot/location balance to match; it never changes stock or cost.
 5. Only after authorization, run the same command with `--apply`. It refuses to overwrite existing initialized balances.
 6. Run `php artisan inventory:preview-fifo --all`. Resolve every blocker and verify both database test suites and end-to-end posting, transfers and reversal.
-7. Keep FIFO disabled until all outstanding workflows (including pallet archival and legacy report corrections) are safely resolved. Activation is a separate authorized production change.
+7. Keep FIFO disabled until all outstanding workflows (including legacy report corrections and receipt cost correction reversals) are safely resolved. Activation is a separate authorized production change.
 
-Known limitations: legacy reports have no exact lot allocation. They must be reconciled before reversal. Direct average overrides, legacy proportional backfill/reconciliation and pallet archive/restore are intentionally blocked in FIFO mode pending receipt-specific implementations. Missing or ambiguous pallet costs must be verified. No historic show product cost, payroll or stock valuation reconstruction is authorized by the initializer.
+Known limitations: legacy reports have no exact lot allocation. They must be reconciled before reversal. Direct average overrides, legacy proportional backfill/reconciliation are intentionally blocked in FIFO mode. New pallet archive/restore operations use receipt-specific allocations; legacy archives require reconciliation. Missing or ambiguous pallet costs must be verified. No historic show product cost, payroll or stock valuation reconstruction is authorized by the initializer.
 
 Do not turn FIFO off and continue stock movements after FIFO activation without a documented reconciliation and rollback plan: the location ledger would no longer be maintained.

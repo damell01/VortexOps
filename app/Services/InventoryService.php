@@ -270,7 +270,7 @@ class InventoryService
             if ($diff < 0) {
                 $movementCost = app(InventoryLotService::class)->consume($item, abs($diff), $allocations, $fifo, $location->id);
             } elseif ($movementType === 'show_reversal') {
-                $movementCost = $this->restoreShowCost($item, $location, $diff, $referenceType, $referenceId);
+                $movementCost = $this->restoreShowCost($item, $location, $diff, $referenceType, $referenceId, $allocations);
             }
 
             $movement = InventoryMovement::create([
@@ -281,7 +281,7 @@ class InventoryService
                 'quantity_before' => $before,
                 'quantity_after' => $newQuantity,
                 'reference_unit_cost' => $movementCost,
-                ...($fifo && $diff < 0 ? ['lot_allocations' => $allocations] : []),
+                ...($fifo && $allocations !== null ? ['lot_allocations' => $allocations] : []),
                 'movement_type' => $movementType,
                 'reason' => $reason ?? 'Manual adjustment',
                 'reference_type' => $referenceType,
@@ -300,8 +300,9 @@ class InventoryService
      * never invent their price from today's average. FIFO matching here is
      * for the reversal audit trail only, not the inventory valuation method.
      */
-    private function restoreShowCost(Product $item, InventoryLocation $location, float $quantity, ?string $referenceType, ?int $referenceId): ?float
+    private function restoreShowCost(Product $item, InventoryLocation $location, float $quantity, ?string $referenceType, ?int $referenceId, ?array &$allocations = null): ?float
     {
+        $allocations = [];
         $events = InventoryMovement::query()
             ->where('inventory_item_id', $item->id)
             ->where('reference_type', $referenceType)
@@ -356,6 +357,7 @@ class InventoryService
             if ($cost < 0) continue;
             if (isset($entry['allocation'])) {
                 $lots->restoreAllocation($item, $entry['allocation'], $take / 100);
+                $allocations[] = array_merge($entry['allocation'], ['quantity' => $take / 100]);
             } else {
                 $lots->open($item, $take / 100, $cost, [
                     'source' => \App\Models\InventoryLot::SOURCE_ADJUSTMENT,

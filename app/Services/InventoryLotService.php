@@ -241,6 +241,21 @@ class InventoryLotService
         return $allocations;
     }
 
+    /** Receipt-specific removal: only unsold stock from this pallet line at its receiving location. */
+    public function archiveReceipt(Product $item, int $lineId, int $locationId): array
+    {
+        $allocations = [];
+        foreach ($this->locationLots($item, $locationId)->where('lots.pallet_line_id', $lineId)->lockForUpdate()->get() as $balance) {
+            $qty = (float) $balance->quantity;
+            $lot = InventoryLot::whereKey($balance->lot_id)->lockForUpdate()->firstOrFail();
+            $lot->deduct($qty);
+            DB::table('inventory_lot_locations')->where('id', $balance->id)->update(['quantity' => 0]);
+            $allocations[] = ['lot_id' => $lot->id, 'location_id' => $locationId, 'quantity' => $qty, 'unit_cost' => (float) $lot->unit_cost];
+        }
+        $this->recompute($item);
+        return $allocations;
+    }
+
     /** Restore an original receipt allocation, never substitute today's cost. */
     public function restoreAllocation(Product $item, array $allocation, float $qty): void
     {

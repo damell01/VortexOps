@@ -20,7 +20,7 @@ function removeLauncher() {
 }
 
 function positionLauncher() {
-    if (!launcher || !eligible(active) || !active.getClientRects().length) {
+    if (!launcher || !launcher.isConnected || !eligible(active) || !active.getClientRects().length) {
         removeLauncher();
         return;
     }
@@ -33,7 +33,7 @@ function positionLauncher() {
         return;
     }
     launcher.hidden = false;
-    launcher.style.bottom = Math.max(12, window.innerHeight - top - height + 12) + 'px';
+    launcher.style.bottom = 'max(env(safe-area-inset-bottom, 0px), ' + Math.max(12, window.innerHeight - top - height + 12) + 'px)';
 }
 
 function closePad() {
@@ -119,9 +119,9 @@ function openPad(input) {
     try { panel.showModal(); } catch { dialog = null; restoreTarget = null; panel.remove(); }
 }
 
-document.addEventListener('focusin', event => {
+function offerPad(event) {
     if (dialog) return;
-    if (event.target === launcher) return;
+    if (event.target === launcher || (event.target === active && launcher?.isConnected)) return;
     removeLauncher();
     if (!eligible(event.target) || !matchMedia('(max-width: 1023px), (pointer: coarse)').matches) return;
     active = event.target;
@@ -135,6 +135,10 @@ document.addEventListener('focusin', event => {
     launcher.onclick = () => openPad(input);
     (input.closest('[role="dialog"], .fi-modal-window, [data-vx-dialog]') || document.body).append(launcher);
     positionLauncher();
+}
+document.addEventListener('focusin', offerPad);
+document.addEventListener('click', event => {
+    if (eligible(event.target)) offerPad(event);
 });
 window.addEventListener('resize', positionLauncher, { passive: true });
 window.addEventListener('scroll', positionLauncher, { passive: true, capture: true });

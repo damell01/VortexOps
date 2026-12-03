@@ -26,12 +26,20 @@ class AccountInviteController extends Controller
         abort_unless(AccountInvite::current($user, $request->query('v')), 410, 'This invite link has already been used.');
         $data = $request->validate(['password' => ['required', 'string', 'min:8', 'max:255', 'confirmed']]);
 
-        $user->forceFill([
-            'password' => Hash::make($data['password']),
-            'must_change_password' => false,
-            'remember_token' => Str::random(60),
-            'email_verified_at' => $user->email_verified_at ?? now(),
-        ])->save();
+        // Recheck the invite after acquiring the account row lock. Two
+        // concurrent submissions cannot both redeem the same fingerprint.
+        $user = \Illuminate\Support\Facades\DB::transaction(function () use ($user, $request, $data) {
+            $locked = User::query()->lockForUpdate()->findOrFail($user->getKey());
+            abort_unless(AccountInvite::current($locked, $request->query('v')), 410, 'This invite link has already been used.');
+            $locked->forceFill([
+                'password' => Hash::make($data['password']),
+                'must_change_password' => false,
+                'remember_token' => Str::random(60),
+                'email_verified_at' => $locked->email_verified_at ?? now(),
+            ])->save();
+
+            return $locked;
+        });
 
         Auth::guard('web')->login($user);
         $request->session()->regenerate();

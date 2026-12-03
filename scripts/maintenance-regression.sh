@@ -29,7 +29,7 @@ mkdir -p storage/framework/{cache/data,sessions,views} storage/logs bootstrap/ca
 # PHPUnit supplies the test APP_KEY from the committed configuration.
 echo "Testing release $COMMIT; private log: $LOG"
 set +e
-env -i PATH="$PATH" HOME="$WORK" APP_ENV=testing DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL= CACHE_STORE=array SESSION_DRIVER=array QUEUE_CONNECTION=sync MAIL_MAILER=array BROADCAST_CONNECTION=null WHATNOT_SELLER_LIVE_REQUESTS_ENABLED=false WHATNOT_SELLER_SYNC_SCHEDULER_ENABLED=false php vendor/bin/phpunit --configuration phpunit.xml --testsuite=Feature --filter='Inventory|Payroll|PayRun|StreamerLog|StreamerReport|Fulfillment|WhatnotApi|ActivityLog|SystemHealth|VerifyDatabaseBackup|WhatnotSchedule' > "$LOG" 2>&1
+env -i PATH="$PATH" HOME="$WORK" APP_ENV=testing DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL= CACHE_STORE=array SESSION_DRIVER=array QUEUE_CONNECTION=sync MAIL_MAILER=array BROADCAST_CONNECTION=null WHATNOT_SELLER_LIVE_REQUESTS_ENABLED=false WHATNOT_SELLER_SYNC_SCHEDULER_ENABLED=false php vendor/bin/phpunit --configuration phpunit.xml --testsuite=Feature --filter='Inventory|Payroll|PayRun|StreamerLog|StreamerReport|Fulfillment|WhatnotApi|ActivityLog|SystemHealth|VerifyDatabaseBackup|WhatnotSchedule|SecurityRegression|AccountInvite|Impersonation|StorageRetention' > "$LOG" 2>&1
 RESULT=$?
 set -e
 tail -80 "$LOG"

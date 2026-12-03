@@ -121,21 +121,3 @@
     </div>
 </x-filament-panels::page>
 
-.number_format($item->average_cost, 2)) }}</span>
-                            </div>
-                        </div>
-                    </a>
-                        <button type="button" wire:click="mountAction('itemHistory', { item: {{ $item->id }} })" wire:loading.attr="disabled" aria-label="View item history for {{ $item->name }}" class="min-h-11 border-t border-gray-200 px-3 text-sm font-semibold text-primary-600 dark:border-gray-700">Item history</button>
-                    </div>
-                @endforeach
-            </div>
-        @else
-            <div class="vx-empty">
-                <x-heroicon-o-magnifying-glass class="mx-auto h-8 w-8" />
-                <div class="mt-2 font-semibold text-gray-800 dark:text-gray-200">No matching products</div>
-                <div class="mt-1 text-sm">Try another search or clear the stock filter.</div>
-            </div>
-        @endif
-    </div>
-</x-filament-panels::page>
-

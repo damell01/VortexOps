@@ -456,5 +456,86 @@
             .vx-sheet .vx-sheet-footer{min-height:24px;padding:1px 6px!important}
             .vx-sheet .vx-sheet-tab{padding:2px 8px!important}
         }
+
+        /* VortexOps worksheet theme: brand chrome, restrained data surfaces. */
+        .vx-sheet{
+            --sheet-bg:#fff;--sheet-head:#f5f0fc;--sheet-border:#e1d8ef;
+            --sheet-text:#261b39;--sheet-muted:#665875;--sheet-accent:#6d28d9;
+            --sheet-hover:#f6f0ff;--sheet-alt:#fbf9fe;--sheet-select:#ede2ff;
+            --sheet-chip:#eee6fa;--sheet-chip-text:#50317e;
+            border-radius:12px!important;box-shadow:0 6px 24px #29164014;
+        }
+        .dark .vx-sheet{
+            --sheet-bg:#1d162b;--sheet-head:#2e2342;--sheet-border:#443455;
+            --sheet-text:#f0eaf8;--sheet-muted:#c4b5d5;--sheet-accent:#c4a4ff;
+            --sheet-hover:#322246;--sheet-alt:#231a32;--sheet-select:#493268;
+            --sheet-chip:#3d2c54;--sheet-chip-text:#e0d0ff;
+        }
+        .vx-sheet .vx-sheet-main-toolbar{
+            background:linear-gradient(105deg,#291640,#412363)!important;
+            color:#fff;border-bottom-color:#57377a;
+        }
+        .vx-sheet .vx-sheet-main-toolbar .vx-sheet-button{
+            background:#ffffff0d;color:#f5eeff;border-color:#ffffff30;
+            border-radius:6px;gap:4px;
+        }
+        .vx-sheet .vx-sheet-main-toolbar .vx-sheet-button:hover{background:#ffffff20}
+        .vx-sheet .vx-sheet-main-toolbar .vx-sheet-primary{
+            background:#7c3aed!important;color:#fff!important;border-color:#a78bfa!important;
+        }
+        .vx-sheet .vx-sheet-main-toolbar .vx-sheet-add-top{color:#fff;border-color:#a78bfa;background:#ffffff16}
+        .vx-sheet .vx-sheet-view-toggle{background:#180d2a55;border:1px solid #ffffff24;border-radius:7px}
+        .vx-sheet .vx-sheet-view-toggle .vx-sheet-button{border-color:transparent}
+        .vx-sheet .vx-sheet-view-toggle .vx-sheet-view-active{background:#eee5ff!important;color:#492179!important}
+        .vx-sheet .vx-sheet-toolbar:not(.vx-sheet-main-toolbar),.vx-sheet .vx-sheet-formula{background:var(--sheet-head)}
+        .vx-sheet .vx-sheet-toolbar:not(.vx-sheet-main-toolbar) .vx-sheet-button{
+            border-color:var(--sheet-border);border-radius:6px;color:var(--sheet-text);background:var(--sheet-bg);
+        }
+        .vx-sheet .vx-sheet-toolbar:not(.vx-sheet-main-toolbar) .vx-sheet-button:not(:disabled):hover{
+            background:var(--sheet-select);color:var(--sheet-accent);
+        }
+        .vx-sheet .vx-sheet-toolbar .vx-sheet-danger{color:#b91c1c!important}
+        .dark .vx-sheet .vx-sheet-toolbar .vx-sheet-danger{color:#fca5a5!important}
+        .vx-sheet .vx-sheet-table{font-family:inherit;font-size:12px}
+        .vx-sheet .vx-sheet-table>thead>tr>th{
+            background:var(--sheet-head)!important;color:var(--sheet-text)!important;border-bottom:2px solid #b69bdc!important;
+        }
+        .vx-sheet .vx-sheet-letter{color:var(--sheet-accent);border-color:var(--sheet-border)}
+        .vx-sheet .vx-sheet-table tbody tr{background:var(--sheet-bg)}
+        .vx-sheet .vx-sheet-table tbody tr:nth-child(even){background:var(--sheet-alt)}
+        .vx-sheet .vx-sheet-table tbody tr:hover{background:var(--sheet-hover)}
+        .vx-sheet .vx-sheet-table tbody tr>:nth-child(2){background:var(--sheet-bg)}
+        .vx-sheet .vx-sheet-table tbody tr:nth-child(even)>:nth-child(2){background:var(--sheet-alt)}
+        .vx-sheet .vx-sheet-table tbody tr:hover>:nth-child(2){background:var(--sheet-hover)}
+        .vx-sheet .vx-sheet-table tbody tr>th:first-child{background:var(--sheet-head);color:var(--sheet-muted)}
+        .vx-sheet .vx-sheet-table tbody td.vx-sheet-readonly{background:transparent;color:var(--sheet-text)}
+        .vx-sheet .vx-sheet-table td select[data-native-select]{
+            background-color:var(--sheet-chip)!important;color:var(--sheet-chip-text)!important;
+            border-radius:5px!important;
+        }
+        .vx-sheet .vx-sheet-table td input:focus,.vx-sheet .vx-sheet-table td select:focus{
+            outline:2px solid var(--sheet-accent)!important;outline-offset:-2px!important;
+        }
+        .vx-sheet .vx-sheet-table tbody tr td.vx-sheet-selected{
+            background:var(--sheet-select)!important;box-shadow:inset 0 0 0 1px var(--sheet-accent)!important;
+        }
+        .vx-sheet .vx-sheet-table tbody tr td.vx-sheet-changed{background:#fef3c7!important;color:#5a390a!important}
+        .dark .vx-sheet .vx-sheet-table tbody tr td.vx-sheet-changed{background:#493415!important;color:#fff0bd!important}
+        .vx-sheet input[type=checkbox]{accent-color:#7c3aed}
+        .vx-sheet .vx-sheet-row-action{color:var(--sheet-accent);border-radius:4px}
+        .vx-sheet .vx-sheet-row-action:hover{background:var(--sheet-select);text-decoration:none}
+        .vx-sheet .vx-sheet-stock-badge{border-radius:5px;font-weight:600}
+        .vx-sheet .vx-sheet-footer{background:var(--sheet-head);color:var(--sheet-muted)}
+        .vx-sheet .vx-sheet-tab{color:var(--sheet-accent);border-top-color:var(--sheet-accent)}
+        .vx-sheet .vx-sheet-button:focus-visible,.vx-sheet .vx-sheet-row-action:focus-visible,
+        .vx-sheet .vx-sheet-toolbar input:focus-visible,.vx-sheet .vx-sheet-toolbar select:focus-visible{
+            outline:2px solid var(--sheet-accent);outline-offset:1px;
+        }
+        .vx-sheet .vx-sheet-main-toolbar .vx-sheet-button:focus-visible{outline-color:#ddd0ff}
+        .vx-sheet .vx-sheet-scroll{scrollbar-color:#ad96ca var(--sheet-head)}
+        @media(min-width:1024px){
+            .vx-sheet:not(.vx-sheet-expanded){border:1px solid var(--sheet-border)!important}
+            .vx-sheet.vx-sheet-expanded{border-radius:0!important}
+        }
     </style>
 </x-filament-panels::page>

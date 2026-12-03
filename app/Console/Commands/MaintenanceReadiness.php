@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
 
 final class MaintenanceReadiness extends Command
 {
-    protected $signature = 'maintenance:readiness';
+    protected $signature = 'maintenance:readiness {--strict : Fail when automated readiness checks flag issues}';
     protected $description = 'Read-only production readiness checks; no cleanup, migrations or financial changes';
 
     public function handle(): int
@@ -35,11 +35,15 @@ final class MaintenanceReadiness extends Command
             $this->line('Estimated database allocation MiB: '.($total->total_mb ?? 'unknown'));
         }
 
+        $checks = [];
         if (Schema::hasTable('whatnot_sync_health')) {
-            $this->call('whatnot:sync-health');
+            $checks['Whatnot sync'] = $this->call('whatnot:sync-health', ['--strict' => true]);
         }
-        $this->call('inventory:preview-fifo');
+        $checks['Inventory coverage'] = $this->call('inventory:preview-fifo');
+        $checks['System health'] = $this->call('health:check', ['--strict' => true]);
+        $checks['Production debug disabled'] = app()->environment('production') && config('app.debug') ? self::FAILURE : self::SUCCESS;
+        $this->table(['Automated check', 'Result'], collect($checks)->map(fn ($code, $name) => [$name, $code === 0 ? 'PASS' : 'REVIEW'])->values()->all());
         $this->warn('Read-only diagnostics. Backup restoration, payroll regressions, source reconciliation and access controls require independent verification.');
-        return self::SUCCESS;
+        return $this->option('strict') && count(array_filter($checks)) ? self::FAILURE : self::SUCCESS;
     }
 }

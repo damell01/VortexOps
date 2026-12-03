@@ -64,7 +64,9 @@ class InventorySpreadsheet extends Page
             $term = '%'.trim($this->appliedSearch).'%';
             $query->where(fn ($q) => $q->where('products.name','like',$term)
                 ->orWhere('products.sku','like',$term)->orWhere('products.barcode','like',$term)
-                ->orWhere('products.category','like',$term));
+                ->orWhere('products.category','like',$term)
+                ->orWhere('products.product_type','like',$term)
+                ->orWhere('products.sold_as','like',$term));
         }
         $this->total = (clone $query)->count('products.id');
         $this->page = min(max(1,$this->page), max(1,(int) ceil($this->total/self::PAGE_SIZE)));
@@ -126,12 +128,26 @@ class InventorySpreadsheet extends Page
         }
     }
 
+    public function typeOptions(): array
+    {
+        $base = ['box'=>'Box','pack'=>'Pack','case'=>'Case','single'=>'Single','bundle'=>'Bundle','tin'=>'Tin','other'=>'Other'];
+        return $base + collect($this->original)->pluck('product_type')->filter()->unique()
+            ->mapWithKeys(fn ($value) => [$value => ucfirst($value)])->all();
+    }
+
+    public function saleOptions(): array
+    {
+        return InventoryItem::soldAsOptions() + collect($this->original)->pluck('sold_as')->filter()->unique()
+            ->mapWithKeys(fn ($value) => [$value => $value])->all();
+    }
+
     public function addRow(): void
     {
         $this->authorizeSheet();
         if (count($this->rows) >= 150) return;
         $this->rows[] = array_fill_keys(self::FIELDS,null) + ['id'=>null,'qty'=>0,'basis'=>null,'cost_allowed'=>true];
         $this->rows[array_key_last($this->rows)]['is_active'] = true;
+        $this->dispatch('inventory-sheet-row-added');
     }
 
     public function discard(): void { $this->authorizeSheet(); $this->resetErrorBag(); $this->loadRows(); }

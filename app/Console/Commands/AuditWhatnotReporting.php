@@ -66,9 +66,14 @@ class AuditWhatnotReporting extends Command
             $units = (int) (clone $completed)->sum('units_sold');
             $giveaways = (int) (clone $completed)->sum('giveaways_count');
             $buyers = (int) (clone $completed)->sum('buyers_count');
-            $businessNet = (float) (clone $completed)->get()->sum(
-                fn (Show $show) => (float) ($show->profitAndLoss()['margin'] ?? 0),
-            );
+            $businessNet = 0.0;
+            (clone $completed)->with(['latestDeductionRequest.lines', 'streamerLogEntry'])
+                ->withSum('payouts', 'calculated_payout')
+                ->chunkById(200, function ($shows) use (&$businessNet) {
+                    foreach ($shows as $show) {
+                        $businessNet += (float) ($show->profitAndLoss()['margin'] ?? 0);
+                    }
+                });
 
             // Preserve the financial totals above. Coverage is a separate
             // question: upcoming/live shows and verified zero sales are not gaps.
@@ -147,12 +152,14 @@ class AuditWhatnotReporting extends Command
             }
 
             $details = (clone $base)
+                ->when($this->option('missing-only'), fn ($query) => $query->whereIn('id', $issuesById->filter(fn ($issues) => ! empty($issues))->keys()->all()))
                 ->withCount(['shipments', 'orders'])
+                ->with(['latestDeductionRequest.lines', 'streamerLogEntry'])
+                ->withSum('payouts', 'calculated_payout')
                 ->orderByDesc('show_date')
                 ->orderByDesc('id')
-                ->get()
-                ->filter(fn (Show $show) => ! $this->option('missing-only') || ! empty($issuesById->get($show->id)))
-                ->take(max(1, min(1000, (int) $this->option('limit'))));
+                ->limit(max(1, min(1000, (int) $this->option('limit'))))
+                ->get();
 
             $rows = $details->map(function (Show $show) use ($issuesById) {
                 $issues = $issuesById->get($show->id, []);

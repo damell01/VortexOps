@@ -257,7 +257,7 @@ foreach ([1, 2, 3, 4] as $whatnotChannelId) {
 // Seller API runs separately from the established Playwright scraper. This schedule
 // is inert unless all production-only API gates and per-channel switches are enabled.
 Schedule::command('whatnot:api-sync-tick --channel=1 --mode=recent')
-    ->cron('0-59/5 * * * *')
+    ->cron('2-59/5 * * * *')
     ->name('whatnot-api-1-recent')
     ->withoutOverlapping(15)
     ->runInBackground()
@@ -271,14 +271,14 @@ Schedule::command('whatnot:api-sync-tick --channel=1 --mode=analytics')
     ->skip(fn () => ! app()->environment('production') || ! config('services.whatnot_seller.live_requests_enabled', false) || ! config('services.whatnot_seller.contract_verified', false) || ! config('services.whatnot_seller.sync_scheduler_enabled', false));
 
 Schedule::command('whatnot:api-sync-tick --channel=1 --mode=finance')
-    ->cron('0 * * * *')
+    ->cron('1 * * * *')
     ->name('whatnot-api-1-finance')
     ->withoutOverlapping(45)
     ->runInBackground()
     ->skip(fn () => ! app()->environment('production') || ! config('services.whatnot_seller.live_requests_enabled', false) || ! config('services.whatnot_seller.contract_verified', false) || ! config('services.whatnot_seller.sync_scheduler_enabled', false));
 
 Schedule::command('whatnot:api-sync-tick --channel=2 --mode=recent')
-    ->cron('1-59/5 * * * *')
+    ->cron('3-59/5 * * * *')
     ->name('whatnot-api-2-recent')
     ->withoutOverlapping(15)
     ->runInBackground()
@@ -292,14 +292,14 @@ Schedule::command('whatnot:api-sync-tick --channel=2 --mode=analytics')
     ->skip(fn () => ! app()->environment('production') || ! config('services.whatnot_seller.live_requests_enabled', false) || ! config('services.whatnot_seller.contract_verified', false) || ! config('services.whatnot_seller.sync_scheduler_enabled', false));
 
 Schedule::command('whatnot:api-sync-tick --channel=2 --mode=finance')
-    ->cron('0 * * * *')
+    ->cron('12 * * * *')
     ->name('whatnot-api-2-finance')
     ->withoutOverlapping(45)
     ->runInBackground()
     ->skip(fn () => ! app()->environment('production') || ! config('services.whatnot_seller.live_requests_enabled', false) || ! config('services.whatnot_seller.contract_verified', false) || ! config('services.whatnot_seller.sync_scheduler_enabled', false));
 
 Schedule::command('whatnot:api-sync-tick --channel=3 --mode=recent')
-    ->cron('2-59/5 * * * *')
+    ->cron('4-59/5 * * * *')
     ->name('whatnot-api-3-recent')
     ->withoutOverlapping(15)
     ->runInBackground()
@@ -313,14 +313,14 @@ Schedule::command('whatnot:api-sync-tick --channel=3 --mode=analytics')
     ->skip(fn () => ! app()->environment('production') || ! config('services.whatnot_seller.live_requests_enabled', false) || ! config('services.whatnot_seller.contract_verified', false) || ! config('services.whatnot_seller.sync_scheduler_enabled', false));
 
 Schedule::command('whatnot:api-sync-tick --channel=3 --mode=finance')
-    ->cron('0 * * * *')
+    ->cron('23 * * * *')
     ->name('whatnot-api-3-finance')
     ->withoutOverlapping(45)
     ->runInBackground()
     ->skip(fn () => ! app()->environment('production') || ! config('services.whatnot_seller.live_requests_enabled', false) || ! config('services.whatnot_seller.contract_verified', false) || ! config('services.whatnot_seller.sync_scheduler_enabled', false));
 
 Schedule::command('whatnot:api-sync-tick --channel=4 --mode=recent')
-    ->cron('3-59/5 * * * *')
+    ->cron('0-59/5 * * * *')
     ->name('whatnot-api-4-recent')
     ->withoutOverlapping(15)
     ->runInBackground()
@@ -334,7 +334,7 @@ Schedule::command('whatnot:api-sync-tick --channel=4 --mode=analytics')
     ->skip(fn () => ! app()->environment('production') || ! config('services.whatnot_seller.live_requests_enabled', false) || ! config('services.whatnot_seller.contract_verified', false) || ! config('services.whatnot_seller.sync_scheduler_enabled', false));
 
 Schedule::command('whatnot:api-sync-tick --channel=4 --mode=finance')
-    ->cron('0 * * * *')
+    ->cron('34 * * * *')
     ->name('whatnot-api-4-finance')
     ->withoutOverlapping(45)
     ->runInBackground()

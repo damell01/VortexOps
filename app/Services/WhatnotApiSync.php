@@ -52,8 +52,15 @@ final class WhatnotApiSync
         // 0. Shows: every scheduled show (created ahead of time; reschedules
         // and title changes logged), and shows that ended in the window.
         $showCounts = [];
-        try {
-            foreach (['scheduled' => false, 'ended' => true] as $status => $windowed) {
+        $showPagination = [];
+        foreach (['scheduled' => false, 'ended' => true] as $status => $windowed) {
+            try {
+                // Fresh runs revisit the head. Regular applied runs also walk
+                // deeper pages, independently for each status and channel.
+                $cursorKey = 'whatnot-api-shows-cursor:v2:'.$channelId.':'.$status;
+                $resume = ! $livePriority && ! $dryRun;
+                $cursor = $resume ? Cache::get($cursorKey) : null;
+                $cursor = is_string($cursor) ? $cursor : null;
                 $paging = $this->client->eachPage($connection, 'shows', function (array $page) use ($channelId, $dryRun, $since, $windowed, &$showCounts) {
                     foreach ($page['data'] as $show) {
                         if (! is_array($show)) continue;
@@ -61,14 +68,26 @@ final class WhatnotApiSync
                         $showCounts[$outcome] = ($showCounts[$outcome] ?? 0) + 1;
                     }
                     return ! $windowed || ! $this->pageIsOlderThan($page['data'], 'scheduled_start_at', $since);
-                }, ['status' => $status], maxPages: $livePriority ? 3 : 20);
+                }, ['status' => $status], maxPages: $livePriority ? 10 : 20, startCursor: $cursor, allowIncomplete: true);
+                $incomplete = (bool) ($paging['incomplete'] ?? false);
+                $showPagination[$status] = ['pages' => $paging['pages'], 'incomplete' => $incomplete, 'cursor_resumed' => $cursor !== null];
+                if ($resume && $paging['ok']) {
+                    if ($incomplete && is_string($paging['next_cursor'] ?? null)) {
+                        Cache::put($cursorKey, $paging['next_cursor'], now()->addHours(12));
+                    } else {
+                        Cache::forget($cursorKey);
+                    }
+                }
                 if (! $paging['ok']) $summary['errors'][] = 'shows ('.$status.'): HTTP '.$paging['http_status'];
+                elseif ($incomplete) $summary['errors'][] = 'shows ('.$status.'): pagination incomplete; further pages remain';
+            } catch (\Throwable $e) {
+                $summary['errors'][] = 'shows ('.$status.'): '.$e->getMessage();
             }
-            $summary['shows'] = $showCounts;
-            $log('Shows: '.json_encode($showCounts));
-        } catch (\Throwable $e) {
-            $summary['errors'][] = 'shows: '.$e->getMessage();
         }
+        $summary['shows'] = $showCounts;
+        $summary['show_pagination'] = $showPagination;
+        $log('Shows: '.json_encode($showCounts));
+        $log('Show pagination: '.json_encode($showPagination));
 
         }
 
@@ -80,7 +99,7 @@ final class WhatnotApiSync
         // Fresh and historical runs must not share pagination state. A fresh
         // pass always starts at the head to discover newly arriving orders.
         $cursorKey = 'whatnot-api-orders-cursor:'.$channelId.($orderCatchup ? ':catchup' : ($livePriority ? ':fresh' : ':history'));
-        $startCursor = ($livePriority || ($orderCatchup && ! Cache::has($cursorKey))) ? null : Cache::get($cursorKey);
+        $startCursor = ($livePriority || $dryRun) ? null : Cache::get($cursorKey);
         if (! is_string($startCursor)) $startCursor = null;
         try {
             $paging = $this->client->eachPage($connection, 'orders', function (array $page) use ($channelId, $dryRun, $since, &$orderCounts, &$needsItems) {
@@ -90,8 +109,8 @@ final class WhatnotApiSync
                 array_push($needsItems, ...$result['needs_items']);
 
                 return ! $this->pageIsOlderThan($page['data'], 'created_at', $since);
-            }, maxPages: ($livePriority || $orderCatchup) ? 5 : 50, startCursor: $startCursor, allowIncomplete: true);
-            if ($paging['ok']) {
+            }, maxPages: $livePriority ? 5 : ($orderCatchup ? 20 : 50), startCursor: $startCursor, allowIncomplete: true);
+            if ($paging['ok'] && ! $dryRun && ! $livePriority) {
                 if (! empty($paging['incomplete']) && is_string($paging['next_cursor'] ?? null)) {
                     Cache::put($cursorKey, $paging['next_cursor'], now()->addHours(12));
                 } else {

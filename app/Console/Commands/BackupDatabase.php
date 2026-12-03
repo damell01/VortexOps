@@ -14,6 +14,17 @@ class BackupDatabase extends Command
 
     public function handle(): int
     {
+        // Restrict dump and checksum permissions from the moment of creation.
+        $previousUmask = umask(0077);
+        try {
+            return $this->backup();
+        } finally {
+            umask($previousUmask);
+        }
+    }
+
+    private function backup(): int
+    {
         $connection = config('database.default');
 
         $fullPath = match ($connection) {
@@ -22,8 +33,10 @@ class BackupDatabase extends Command
             default  => throw new \RuntimeException("Unsupported DB connection for backup: {$connection}"),
         };
 
+        chmod($fullPath, 0600);
         $this->verifyBackup($fullPath, $connection);
         $checksumPath = $this->writeChecksum($fullPath);
+        chmod($checksumPath, 0600);
         $this->mirrorBackup($fullPath, $checksumPath);
         $this->pruneOldBackups((int) $this->option('prune'));
         $this->keepNewest((int) $this->option('keep'));
@@ -65,7 +78,7 @@ class BackupDatabase extends Command
             $cmd = sprintf(
                 'set -o pipefail; { %s --routines --triggers %s %s%s; } | gzip -1 > %s',
                 $base, $ignore, escapeshellarg($db),
-                $skip ? sprintf('; %s --no-data %s %s', $base, escapeshellarg($db), implode(' ', array_map('escapeshellarg', $skip))) : '',
+                $skip ? sprintf(' && %s --no-data %s %s', $base, escapeshellarg($db), implode(' ', array_map('escapeshellarg', $skip))) : '',
                 escapeshellarg($fullPath),
             );
 
@@ -148,7 +161,9 @@ class BackupDatabase extends Command
         }
 
         $checksumPath = $fullPath . '.sha256';
-        file_put_contents($checksumPath, $checksum . '  ' . basename($fullPath) . PHP_EOL);
+        if (file_put_contents($checksumPath, $checksum . '  ' . basename($fullPath) . PHP_EOL) === false) {
+            throw new \RuntimeException('Unable to write backup checksum');
+        }
 
         return $checksumPath;
     }

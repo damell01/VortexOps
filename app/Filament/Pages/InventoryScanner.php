@@ -384,7 +384,8 @@ class InventoryScanner extends Page
         $this->adjustMode       = true;
         $this->adjustQty        = '';
         $this->adjustReason     = '';
-        $this->adjustUnitCost = '';
+        $cost = InventoryItem::find($this->result['id'] ?? null)?->suggestedReceiptCost();
+        $this->adjustUnitCost = $cost === null ? '' : number_format($cost, 2, '.', '');
         $this->adjustLocationId = $this->result['stock'][0]['location_id'] ?? 0;
     }
 
@@ -555,6 +556,8 @@ class InventoryScanner extends Page
 
     private function selectScannedItem(InventoryItem $item): void
     {
+        $cost = $item->suggestedReceiptCost();
+        $this->qaReceiptCost = $cost === null ? '' : number_format($cost, 2, '.', '');
         $this->selectedItemId = $item->id;
         $this->reset('itemPhoto');
         $this->photoFeedback = null;
@@ -1412,9 +1415,8 @@ class InventoryScanner extends Page
             $this->manualItemId = $item->id;
             $this->manualItemSearch = $item->name;
             $this->manualItemOptions = null;
-            if (! $this->manualUnitCost) {
-                $this->manualUnitCost = '';
-            }
+            $cost = $item->suggestedReceiptCost();
+            $this->manualUnitCost = $cost === null ? '' : number_format($cost, 2, '.', '');
         }
     }
 

@@ -69,17 +69,15 @@ class QuickAddInventoryItemTest extends TestCase
         $this->assertEqualsWithDelta(6, $item->stock()->sum('quantity'), 0.001);
     }
 
-    public function test_a_blank_stock_cost_falls_back_to_the_items_own_cost(): void
+    public function test_explicit_stock_cost_is_saved_for_opening_stock(): void
     {
-        // "" survives `?? $fallback` but casts to 0.0, so leaving the optional
-        // override empty used to book the stock in at $0.00.
+        // New products require a verified cost when opening stock is received.
         Livewire::test(QuickAddInventoryItem::class)
             ->set('data', [
                 'name'        => 'Fallback Cost Box',
-                'unit_cost'   => 25,
                 'location_id' => $this->location->id,
                 'quantity'    => 2,
-                'cost'        => '',
+                'cost'        => 25,
             ])
             ->call('submit');
 

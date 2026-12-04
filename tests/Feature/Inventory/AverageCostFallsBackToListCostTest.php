@@ -45,8 +45,19 @@ class AverageCostFallsBackToListCostTest extends TestCase
     public function test_a_received_average_takes_over_from_the_list_cost(): void
     {
         $item = $this->item(['average_cost' => 94.25]);
+        $location = InventoryLocation::create(['name' => 'Main Shelf', 'is_active' => true]);
+        InventoryStock::create([
+            'inventory_item_id' => $item->id,
+            'inventory_location_id' => $location->id,
+            'quantity' => 4,
+        ]);
 
         $this->assertSame(94.25, $item->effectiveCost());
+        $this->assertSame(94.25, $item->suggestedReceiptCost());
+
+        InventoryStock::where('inventory_item_id', $item->id)->update(['quantity' => 0]);
+        $this->assertSame(89.50, $item->fresh()->effectiveCost());
+        $this->assertSame(89.50, $item->fresh()->suggestedReceiptCost());
     }
 
     public function test_an_item_with_neither_is_worth_nothing_rather_than_erroring(): void

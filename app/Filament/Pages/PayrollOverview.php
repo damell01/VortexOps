@@ -412,6 +412,13 @@ class PayrollOverview extends Page
         ];
     }
 
+    /** Draft entry and final sign-off are separate stages. */
+    private function hasEntryBlockers(Show $show): bool
+    {
+        $state = $show->getAttribute('workflow_state') ?? [];
+        return $show->streamers->isEmpty() || ($state['blockers'] ?? []) !== [];
+    }
+
     public function currentWeekShows(): Collection
     {
         $shows = $this->allCurrentWeekShows();
@@ -424,7 +431,7 @@ class PayrollOverview extends Page
 
         return $shows->filter(function (Show $show) use ($filter): bool {
             $key = $show->getAttribute('workflow_state')['key'] ?? '';
-            $hasPayRunProblems = ($show->getAttribute('payrun_problems') ?? []) !== [];
+            $hasPayRunProblems = $this->hasEntryBlockers($show);
             return match ($filter) {
                 'needs_assignment' => $this->showIsDueForPayroll($show) && $show->streamers->isEmpty(),
                 'blocked' => $this->showIsDueForPayroll($show) && ($hasPayRunProblems || ! in_array($key, ['payroll_ready', 'payroll', 'paid'], true)),
@@ -448,10 +455,10 @@ class PayrollOverview extends Page
             'blocked' => $shows->filter(function (Show $show): bool {
                 if (! $this->showIsDueForPayroll($show)) return false;
                 $key = $show->getAttribute('workflow_state')['key'] ?? '';
-                return ($show->getAttribute('payrun_problems') ?? []) !== [] || ! in_array($key, ['payroll_ready', 'payroll', 'paid'], true);
+                return $this->hasEntryBlockers($show) || ! in_array($key, ['payroll_ready', 'payroll', 'paid'], true);
             })->count(),
-            'ready' => $shows->filter(fn (Show $show) => ($show->getAttribute('payrun_problems') ?? []) === [] && ($show->getAttribute('workflow_state')['key'] ?? '') === 'payroll_ready')->count(),
-            'in_run' => $shows->filter(fn (Show $show) => ($show->getAttribute('payrun_problems') ?? []) === [] && ($show->getAttribute('workflow_state')['key'] ?? '') === 'payroll')->count(),
+            'ready' => $shows->filter(fn (Show $show) => ! $this->hasEntryBlockers($show) && ($show->getAttribute('workflow_state')['key'] ?? '') === 'payroll_ready')->count(),
+            'in_run' => $shows->filter(fn (Show $show) => ! $this->hasEntryBlockers($show) && ($show->getAttribute('workflow_state')['key'] ?? '') === 'payroll')->count(),
             'paid' => $shows->filter(fn (Show $show) => ($show->getAttribute('workflow_state')['key'] ?? '') === 'paid')->count(),
         ];
     }
@@ -539,12 +546,12 @@ class PayrollOverview extends Page
             'shows' => $shows->count(),
             'ready' => $shows->filter(function (Show $show): bool {
                 $key = $show->getAttribute('workflow_state')['key'] ?? '';
-                return ($show->getAttribute('payrun_problems') ?? []) === [] && in_array($key, ['payroll_ready', 'payroll', 'paid'], true);
+                return ! $this->hasEntryBlockers($show) && in_array($key, ['payroll_ready', 'payroll', 'paid'], true);
             })->count(),
             'review' => $shows->filter(function (Show $show): bool {
                 if (! $this->showIsDueForPayroll($show)) return false;
                 $key = $show->getAttribute('workflow_state')['key'] ?? '';
-                return ($show->getAttribute('payrun_problems') ?? []) !== [] || ! in_array($key, ['payroll_ready', 'payroll', 'paid'], true);
+                return $this->hasEntryBlockers($show) || ! in_array($key, ['payroll_ready', 'payroll', 'paid'], true);
             })->count(),
             'show_payroll' => (float) $shows->sum(fn (Show $show) => (float) ($show->getAttribute('pnl_summary')['payouts'] ?? 0)),
         ];
@@ -596,8 +603,8 @@ class PayrollOverview extends Page
                 $problems = $show->getAttribute('payrun_problems') ?? [];
 
                 $priority = ! $due ? 6
-                    : (! $log?->isSubmitted() ? 0
-                    : ($log->approval_status !== 'approved' ? 1
+                    : (app(ShowWorkflowService::class)->requiresReport($show) && ! $log?->isSubmitted() ? 0
+                    : ($log?->isSubmitted() && $log->approval_status !== 'approved' ? 1
                     : ($problems !== [] ? 2
                     : ($key === 'payroll_ready' ? 3
                     : ($key === 'payroll' ? 4 : ($key === 'paid' ? 5 : 2))))));

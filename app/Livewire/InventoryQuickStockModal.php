@@ -51,7 +51,8 @@ class InventoryQuickStockModal extends Component
         $this->locationId = $this->defaultLocationId();
         $this->quantity = '1';
         $this->vendorId = null;
-        $this->unitCost = '';
+        $cost = $record->suggestedReceiptCost();
+        $this->unitCost = $cost === null ? '' : number_format($cost, 2, '.', '');
         $this->reason = '';
         $this->currentBarcode = trim((string) $record->barcode);
         $this->barcode = '';

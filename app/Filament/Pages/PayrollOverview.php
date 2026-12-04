@@ -418,7 +418,7 @@ class PayrollOverview extends Page
             return match ($filter) {
                 'needs_assignment' => $this->showIsDueForPayroll($show) && $show->streamers->isEmpty(),
                 'blocked' => $this->showIsDueForPayroll($show) && ($hasPayRunProblems || ! in_array($key, ['payroll_ready', 'payroll', 'paid'], true)),
-                'needs_log' => $this->showIsDueForPayroll($show) && ! $show->streamerLogEntry?->isSubmitted(),
+                'needs_log' => $this->showIsDueForPayroll($show) && app(ShowWorkflowService::class)->requiresReport($show) && ! $show->streamerLogEntry?->isSubmitted(),
                 'review' => $this->showIsDueForPayroll($show) && $show->streamerLogEntry?->isSubmitted() && $show->streamerLogEntry?->approval_status !== 'approved',
                 'ready' => ! $hasPayRunProblems && $key === 'payroll_ready',
                 'in_run' => ! $hasPayRunProblems && $key === 'payroll',
@@ -453,7 +453,7 @@ class PayrollOverview extends Page
         $logged = $shows->filter(fn (Show $show): bool => (bool) $show->streamerLogEntry?->isSubmitted())->count();
         $approved = $shows->filter(fn (Show $show): bool => $show->streamerLogEntry?->approval_status === 'approved')->count();
         $upcoming = $shows->filter(fn (Show $show): bool => ! $this->showIsDueForPayroll($show))->count();
-        $needsLog = $shows->filter(fn (Show $show): bool => $this->showIsDueForPayroll($show) && ! $show->streamerLogEntry?->isSubmitted())->count();
+        $needsLog = $shows->filter(fn (Show $show): bool => $this->showIsDueForPayroll($show) && app(ShowWorkflowService::class)->requiresReport($show) && ! $show->streamerLogEntry?->isSubmitted())->count();
         $needsReview = $shows->filter(fn (Show $show): bool => $this->showIsDueForPayroll($show) && $show->streamerLogEntry?->isSubmitted() && $show->streamerLogEntry?->approval_status !== 'approved')->count();
 
         return [
@@ -568,7 +568,7 @@ class PayrollOverview extends Page
             ->where('is_operational', true)
             ->where('show_date', '>=', $start->toDateString())->where('show_date', '<', $end->copy()->addDay()->toDateString())
             ->whereNotIn('status', ['cancelled'])
-            ->with(['channel:id,name','streamers:id,name,streamer_type,payout_type,hourly_rate,package_rate,payout_percentage','streamerLogEntry.streamer','streamerLogEntry.items:id,streamer_log_entry_id,inventory_item_id,quantity,deducted_quantity,updated_at','payouts.batch','latestDeductionRequest.lines:id,deduction_request_id,inventory_item_id,quantity_approved,line_total,updated_at'])
+            ->with(['channel:id,name','streamers','streamerLogEntry.streamer','streamerLogEntry.items:id,streamer_log_entry_id,inventory_item_id,quantity,deducted_quantity,updated_at','payouts.batch','latestDeductionRequest.lines:id,deduction_request_id,inventory_item_id,quantity_approved,line_total,updated_at'])
             ->withSum('payouts', 'calculated_payout')
             ->orderByDesc('show_date')
             ->get()

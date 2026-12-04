@@ -33,7 +33,7 @@ final class OtherPaymentAction
             })
             ->schema([
                 Select::make('streamer_id')->label('Team member')
-                    ->options(fn () => $batch->payouts()->with('streamer')->get()
+                    ->options(fn () => $batch->payouts()->whereHas('streamer', fn ($query) => $query->selectableForWork())->with('streamer')->get()
                         ->filter(fn ($p) => $p->streamer_id && $p->streamer)
                         ->unique('streamer_id')
                         ->mapWithKeys(fn ($p) => [$p->streamer_id => $p->streamer->name])->all())
@@ -63,6 +63,7 @@ final class OtherPaymentAction
                         throw new \RuntimeException('Only draft pay runs can be adjusted.');
                     }
                     $streamerId = (int) $data['streamer_id'];
+                    abort_unless(\App\Models\Streamer::query()->selectableForWork()->whereKey($streamerId)->exists(), 422, 'Select an active team member with a user account.');
                     $query = $run->payouts()->where('streamer_id', $streamerId);
                     if (! empty($data['assign_show'])) {
                         $query->whereKey((int) ($data['payout_id'] ?? 0))->whereNotNull('show_id');

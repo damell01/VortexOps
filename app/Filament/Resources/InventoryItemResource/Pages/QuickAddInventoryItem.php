@@ -131,7 +131,7 @@ class QuickAddInventoryItem extends Page
                     'preferred_vendor_id' => $validatedData['preferred_vendor_id'] ?? null,
                     'is_active' => true,
                     // Save the entered reference even if no opening stock is requested.
-                    'unit_cost' => $validatedData['cost'] ?? null,
+                    'unit_cost' => $validatedData['cost'] ?? 0,
                     'average_cost' => $validatedData['cost'] ?? 0,
                 ]);
 

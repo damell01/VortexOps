@@ -992,6 +992,10 @@ class PayoutService
         }
 
         foreach ($entries as $entry) {
+            if ($entry->show && app(ShowWorkflowService::class)->mayIgnoreDraftReport($entry->show)
+                && !$batch->payouts()->where('show_id',$entry->show_id)->whereIn('payout_type',['profit_share','hybrid','shift_share','custom_formula','hourly','show_hours'])->exists()) {
+                continue;
+            }
             $title = $entry->show?->title ?? "Show #{$entry->show_id}";
 
             if ($entry->hasPendingRevisionRequest()) {

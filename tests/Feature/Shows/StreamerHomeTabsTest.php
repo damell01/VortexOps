@@ -3,6 +3,7 @@
 namespace Tests\Feature\Shows;
 
 use App\Filament\Pages\DashboardImproved;
+use App\Filament\Pages\EndOfStreamForm;
 use App\Livewire\StreamerHome;
 use App\Models\Setting;
 use App\Models\Show;
@@ -11,6 +12,7 @@ use App\Models\StreamerLogEntry;
 use App\Models\User;
 use App\Models\WhatnotChannel;
 use App\Support\AdminModules;
+use App\Support\BusinessTime;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -128,16 +130,38 @@ class StreamerHomeTabsTest extends TestCase
         Livewire::test(StreamerHome::class)->call('setTab', 'submitted')->assertSee('Approved');
     }
 
-    public function test_a_future_show_is_upcoming_and_asks_for_nothing(): void
+    public function test_an_assigned_upcoming_show_offers_early_report_access_without_becoming_overdue(): void
     {
-        // Nothing to report on a show that has not aired, and offering the
-        // report would invite filing one against an empty night.
-        $show = $this->show(['show_date' => today()->addWeek()->toDateString(), 'status' => 'draft']);
+        $show = $this->show([
+            'show_date' => BusinessTime::local()->addWeek()->toDateString(),
+            'status' => 'draft',
+        ]);
+        $reportUrl = EndOfStreamForm::getUrl(['showId' => $show->id]);
 
         $this->assertSame([], $this->tab('to_complete'));
         $this->assertSame([$show->id], $this->tab('upcoming'));
         Livewire::test(StreamerHome::class)->call('setTab', 'upcoming')
-            ->assertSee('Your report opens once the show airs.')->assertDontSee('Log hours & items');
+            ->assertSee('Scheduled')
+            ->assertSee('Log hours & items')
+            ->assertSeeHtml('href="'.e($reportUrl).'"');
+        $this->assertFalse(StreamerLogEntry::where('show_id', $show->id)->exists());
+    }
+
+    public function test_an_assigned_upcoming_show_can_resume_its_saved_draft(): void
+    {
+        $show = $this->show([
+            'show_date' => BusinessTime::local()->addWeek()->toDateString(),
+            'status' => 'draft',
+        ]);
+        $draft = $this->entry($show, ['draft_saved_at' => now()]);
+
+        $this->assertSame([], $this->tab('to_complete'));
+        $this->assertSame([$show->id], $this->tab('upcoming'));
+        Livewire::test(StreamerHome::class)->call('setTab', 'upcoming')
+            ->assertSee('Draft')
+            ->assertSee('Continue report')
+            ->assertSeeHtml('href="'.e(EndOfStreamForm::getUrl(['showId' => $show->id])).'"');
+        $this->assertNull($draft->fresh()->submitted_at);
     }
 
     public function test_upcoming_shows_read_forwards(): void

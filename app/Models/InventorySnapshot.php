@@ -73,7 +73,7 @@ class InventorySnapshot extends Model
                 $hasLots = (bool) $item->snapshot_has_costed_lots;
                 // Mirror Product::costBasis without per-product queries.
                 $cost = (float)$item->snapshot_quantity <= 0 && !$hasLots
-                    ? max(0,$unit)
+                    ? ($average > 0 ? $average : max(0,$unit))
                     : ($average > 0 ? $average : ($item->average_cost !== null && $average === 0.0 && $hasLots ? 0.0 : max(0,$unit)));
             }
             $itemValue = $stock->quantity * $cost;

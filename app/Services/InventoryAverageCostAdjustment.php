@@ -82,9 +82,9 @@ class InventoryAverageCostAdjustment
                     'source' => InventoryLot::SOURCE_ADJUSTMENT, 'received_by' => auth()->id(),
                 ]);
             }
-            // Sold-out products have no active lots to recompute. Save the reference directly.
+            // Sold-out products have no active lots. Update the saved receipt reference.
             if ($quantity === 0.0) {
-                $item->update(['average_cost' => $cost]);
+                $item->update(['unit_cost' => $cost, 'average_cost' => $cost]);
             } else {
                 app(InventoryLotService::class)->recompute($item);
             }

@@ -41,6 +41,25 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
 }
 .vxw[data-vx-page="pay-run"] .vxw-stat { min-width: 0; overflow-wrap: anywhere; }
+/* Override the shared horizontal action strip on this page only. */
+.fi-page:has(.vxw[data-vx-page="pay-run"]) .fi-header,
+.fi-page:has(.vxw[data-vx-page="pay-run"]) .fi-header-actions {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    flex-wrap: wrap !important;
+    overflow: visible !important;
+}
+.fi-page:has(.vxw[data-vx-page="pay-run"]) .fi-header-actions {
+    flex: 0 0 100% !important;
+    display: flex !important;
+    justify-content: flex-start !important;
+    gap: .5rem !important;
+}
+.fi-page:has(.vxw[data-vx-page="pay-run"]) .fi-header-actions > * {
+    flex: 0 0 auto;
+    max-width: 100%;
+}
 </style>
 
 @php

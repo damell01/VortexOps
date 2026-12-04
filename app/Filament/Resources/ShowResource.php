@@ -311,10 +311,12 @@ class ShowResource extends Resource
                 MultiSelect::make('streamers')
                     ->label('Streamers')
                     // Active streamers, plus anyone already on the show who has since been archived.
-                    ->options(fn (?Show $record) => Streamer::where('status', 'active')
-                        ->when($record?->exists, fn ($q) => $q->orWhereIn('id', $record->streamers()->pluck('streamers.id')))
-                        ->pluck('name', 'id'))
-                    ->relationship('streamers', 'name')
+                    ->relationship('streamers', 'name', modifyQueryUsing: fn ($query, ?Show $record) => $query->where(fn ($eligible) => $eligible
+                        ->where(fn ($active) => $active->streamers()->selectableForWork())
+                        ->when($record?->exists, fn ($q) => $q->orWhereIn('streamers.id', $record->streamers()->pluck('streamers.id')))))
+                    ->in(fn (?Show $record) => Streamer::query()->where(fn ($q) => $q
+                        ->where(fn ($active) => $active->streamers()->selectableForWork())
+                        ->when($record?->exists, fn ($q) => $q->orWhereIn('id', $record->streamers()->pluck('streamers.id'))))->pluck('id')->all())
                     ->searchable()
                     ->preload()
                     ->columnSpanFull()

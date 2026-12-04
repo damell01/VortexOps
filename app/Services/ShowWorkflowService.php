@@ -67,6 +67,15 @@ class ShowWorkflowService
                     return $this->state('analytics', 'Needs Analytics', 'This show uses Whatnot analytics; no streamer log is required.', 'warning', 2, $blockers);
                 }
 
+                $needsCost = $show->streamers->contains(fn ($member) => in_array(
+                    $member->effectiveCompensation()['effective']['payout_type'] ?? null,
+                    ['profit_share', 'hybrid', 'shift_share'], true
+                ));
+                if ($needsCost && $report?->product_cost === null) {
+                    $blockers[] = 'Confirmed product cost is missing for profit-based compensation.';
+                    return $this->state('payroll_review', 'Needs Product Cost', 'The streamer log is optional, but the configured pay formula needs confirmed costs.', 'warning', 5, $blockers);
+                }
+
                 if ($payouts->isNotEmpty()) {
                     return $this->state('payroll', $batch ? 'In Pay Run' : 'Payroll Draft', $batch ? 'Show analytics are included in the current draft pay run.' : 'Show analytics are ready to be placed into a weekly pay run.', 'primary', 6, $blockers);
                 }
@@ -148,14 +157,14 @@ class ShowWorkflowService
         return ! $remoteOnly && (!is_array($ids) || $show->streamers->contains(fn ($member) => in_array((int)$member->id,array_map('intval',$ids),true)));
     }
 
-    /** Ignore only unsubmitted optional sales-split drafts, never cost-dependent pay or submitted reports. */
+    /** An unsubmitted optional draft is not a report obligation. Financial inputs are validated separately. */
     public function mayIgnoreDraftReport(Show $show): bool
     {
         $show->loadMissing(['streamers','streamerLogEntry','latestDeductionRequest']);
         $report=$show->streamerLogEntry;
         if (!$report || $report->submitted_at || $report->status !== 'pending' || $this->requiresReport($show)) return false;
         if ($report->hasPendingRevisionRequest() || $show->latestDeductionRequest) return false;
-        return $show->streamers->isNotEmpty() && $show->streamers->every(fn ($member) => ($member->effectiveCompensation()['effective']['payout_type'] ?? null) === 'sales_split' && !$member->paidHourlyRate());
+        return $show->streamers->isNotEmpty();
     }
 
     public function steps(): array

@@ -42,14 +42,14 @@ class QuickAddInventoryItemTest extends TestCase
     public function test_it_creates_an_item_from_the_wizard(): void
     {
         Livewire::test(QuickAddInventoryItem::class)
-            ->set('data', ['name' => 'Topps Chrome Box', 'unit_cost' => 42.50])
+            ->set('data', ['name' => 'Topps Chrome Box', 'cost' => 42.50])
             ->call('submit')
             ->assertHasNoErrors();
 
         $item = InventoryItem::firstWhere('name', 'Topps Chrome Box');
 
         $this->assertNotNull($item, 'the wizard did not create the item');
-        $this->assertSame(42.50, (float) $item->unit_cost);
+        $this->assertSame(42.50, (float) $item->average_cost);
     }
 
     public function test_it_adds_opening_stock_when_a_location_and_quantity_are_given(): void
@@ -57,7 +57,7 @@ class QuickAddInventoryItemTest extends TestCase
         Livewire::test(QuickAddInventoryItem::class)
             ->set('data', [
                 'name'        => 'Sealed Case',
-                'unit_cost'   => 100,
+                'cost'        => 100,
                 'location_id' => $this->location->id,
                 'quantity'    => 6,
             ])

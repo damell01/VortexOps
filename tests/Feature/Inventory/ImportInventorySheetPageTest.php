@@ -246,17 +246,17 @@ class ImportInventorySheetPageTest extends TestCase
         $this->assertContains('Unit cost', $fields);
         $this->assertContains('Sale target', $fields);
 
-        $page->set('overwrite', false);
-        $fields = array_column($page->get('rows')[0]['changes'], 'field');
+        $page->call('setImportMode', 'missing');
+        $fields = array_column($page->get('rows')[0]['changes'] ?? [], 'field');
         $this->assertNotContains('Unit cost', $fields);
         $this->assertNotContains('Sale target', $fields);
 
-        $page->set('overwrite', true)->call('import');
+        $page->call('setImportMode', 'all')->call('import');
         $this->assertDatabaseHas('products', [
             'sku' => 'TCH-2026',
             'unit_cost' => 189.99,
             'sale_price' => 249.99,
-            'average_cost' => 133.00,
+            'average_cost' => 189.99,
             'sold_as' => 'Auction',
         ]);
     }

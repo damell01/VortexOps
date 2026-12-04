@@ -49,6 +49,11 @@ class Product extends Model
         // form. Putting it here covers every path there is, including the ones
         // written next year.
         static::creating(function (self $product) {
+            // The schema uses zero as the uncosted default. An empty optional
+            // create-form field must not override that NOT NULL default.
+            if ($product->average_cost === null) {
+                $product->average_cost = 0;
+            }
             if (blank($product->sku)) {
                 $product->sku = static::generateSku();
             }

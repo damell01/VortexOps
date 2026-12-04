@@ -46,7 +46,17 @@
     $money = fn ($v, $d = 2) => '$' . number_format((float) $v, $d);
 @endphp
 
-<div class="vxw" data-vx-page="payroll">
+<div class="vxw" data-vx-page="payroll" x-data="{
+    async openQueue(filter) {
+        await this.$wire.setWorkflow(filter);
+        this.$nextTick(() => {
+            const heading = document.getElementById('vxw-queue-heading');
+            if (!heading) return;
+            heading.focus({preventScroll: true});
+            heading.scrollIntoView({block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+        });
+    }
+}">
     <style>
         .vx-payroll-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}.vx-payroll-period{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--vxw-border);border-radius:12px;background:var(--vxw-surface)}.vx-payroll-period button{padding:4px 9px;border-radius:7px;font-size:18px}.vx-payroll-period strong{font-size:14px}.vx-payroll-period input{max-width:130px;border:0;background:transparent;font-size:12px;color:var(--vxw-muted)}
         .vx-payroll-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:18px}.vx-payroll-kpi{display:flex;align-items:center;gap:12px;padding:18px;border:1px solid var(--vxw-border);border-radius:15px;background:var(--vxw-surface)}.vx-payroll-kpi strong{font-size:24px;font-variant-numeric:tabular-nums}.vx-payroll-kpi p{font-size:12px;color:var(--vxw-muted)}.vx-payroll-icon{padding:12px;border-radius:14px;background:rgb(124 58 237 / .1);color:#7c3aed;flex-shrink:0}.vx-payroll-icon svg{width:22px;height:22px}
@@ -80,7 +90,7 @@
             </div>
             <a class="vxw-btn vxw-btn--primary" href="{{ $current ? \App\Filament\Resources\WeeklyPayoutBatchResource::getUrl('view',['record'=>$current]) : $this->newPayRunUrl() }}">{{ $current ? ($current->status === 'draft' ? 'Continue Pay Run' : 'View Pay Run') : 'Start Pay Run' }}</a>
             @if($workflow['blocked'])
-                <button type="button" class="vxw-btn" wire:click="setWorkflow('blocked')" wire:loading.attr="disabled" wire:target="setWorkflow">Review blocked shows</button>
+                <button type="button" class="vxw-btn" x-on:click="openQueue('blocked')" wire:loading.attr="disabled" wire:target="setWorkflow">Review blocked shows</button>
             @endif
         </div>
     </section>
@@ -123,7 +133,7 @@
     @endif
     <div class="vx-payroll-insights">
         <section class="vxw-card"><div class="vxw-card-body"><div class="flex items-center justify-between gap-3"><h3 class="vxw-h2">Payout trend</h3><span class="vxw-meta">Last 8 weeks</span></div><p class="vxw-sub">Paid runs grouped by period start.</p><div class="vx-payroll-trend" role="img" aria-label="Paid pay run totals for the last eight weeks: {{ collect($trend)->map(fn ($point) => $point['label'].': '.$money($point['total']))->implode('; ') }}">@foreach($trend as $point)<div class="vx-payroll-trend-point" title="{{ $point['label'] }}: {{ $money($point['total']) }}"><div class="vx-payroll-bar" style="height:{{ $point['total'] ? round($point['total']/$trendMax*145) : 3 }}px"></div><span>{{ $point['label'] }}</span></div>@endforeach</div>@if(!array_sum(array_column($trend,'total')))<p class="vxw-meta mt-3">No paid runs in this range.</p>@endif</div></section>
-        <section class="vxw-card"><div class="vxw-card-body"><h3 class="vxw-h2">Pay period status</h3><p class="vxw-sub">{{ $processed }} of {{ $progress['total'] }} shows ready, in a run or paid</p><div class="vx-payroll-progress" role="progressbar" aria-valuenow="{{ $processedPercent }}" aria-valuemin="0" aria-valuemax="100" aria-label="Payroll progress"><span style="width:{{ $processedPercent }}%"></span></div>@foreach([['paid','Completed & paid',$workflow['paid']],['ready','Ready for a run',$workflow['ready']],['in_run','In a pay run',$workflow['in_run']],['review','Pending approval',$progress['needs_review']],['blocked','Blocked',$workflow['blocked']]] as [$filter,$label,$count])<button type="button" class="vx-payroll-status-row" wire:click="setWorkflow('{{ $filter }}')" wire:loading.attr="disabled" wire:target="setWorkflow"><span>{{ $label }}</span><strong>{{ $count }} ›</strong></button>@endforeach</div></section>
+        <section class="vxw-card"><div class="vxw-card-body"><h3 class="vxw-h2">Pay period status</h3><p class="vxw-sub">{{ $processed }} of {{ $progress['total'] }} shows ready, in a run or paid</p><div class="vx-payroll-progress" role="progressbar" aria-valuenow="{{ $processedPercent }}" aria-valuemin="0" aria-valuemax="100" aria-label="Payroll progress"><span style="width:{{ $processedPercent }}%"></span></div>@foreach([['paid','Completed & paid',$workflow['paid']],['ready','Ready for a run',$workflow['ready']],['in_run','In a pay run',$workflow['in_run']],['review','Pending approval',$progress['needs_review']],['blocked','Blocked',$workflow['blocked']]] as [$filter,$label,$count])<button type="button" class="vx-payroll-status-row" x-on:click="openQueue('{{ $filter }}')"  wire:loading.attr="disabled" wire:target="setWorkflow"><span>{{ $label }}</span><strong>{{ $count }} ›</strong></button>@endforeach</div></section>
         <section class="vxw-card"><div class="vxw-card-body"><h3 class="vxw-h2">Quick actions</h3><a class="vx-payroll-quick primary" href="{{ $this->newPayRunUrl() }}"><span>Create a pay run<small>Choose a saved type or a custom run</small></span><span>›</span></a><a class="vx-payroll-quick" href="{{ \App\Filament\Resources\WeeklyPayoutBatchResource::getUrl('index') }}"><span>View history<small>Review past pay runs and details</small></span><span>›</span></a><a class="vx-payroll-quick" href="{{ \App\Filament\Pages\PaymentStructures::getUrl() }}"><span>Rates & Adjustments<small>Manage rates and reusable run types</small></span><span>›</span></a><a class="vx-payroll-quick" href="{{ \App\Filament\Pages\PaymentStructures::getUrl() }}#rates-people"><span>Individual overrides<small>Adjust a person’s compensation</small></span><span>›</span></a></div></section>
     </div>
 
@@ -170,7 +180,7 @@
 
             <div class="vxw-card-head" style="border-top:1px solid var(--vxw-border)">
                 <div>
-                    <h3 id="vxw-queue-heading" class="vxw-h2">{{ $stages[$activeWorkflow][0] ?? 'Shows' }}</h3>
+                    <h3 id="vxw-queue-heading" tabindex="-1" class="vxw-h2" style="scroll-margin-top:160px">{{ $stages[$activeWorkflow][0] ?? 'Shows' }}</h3>
                     <p class="vxw-sub">Shows that need you are listed first. Upcoming shows stay in the period and join the queue after they air.</p>
                 </div>
                 @if($activeWorkflow !== 'all')

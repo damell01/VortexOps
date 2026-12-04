@@ -43,6 +43,9 @@
     $run = $this->record;
     $run->loadMissing(['payouts.streamer','payouts.show.streamerLogEntry','createdBy','finalizedBy']);
     $payouts = $run->payouts;
+    $loanPreview = $run->status === 'draft' ? app(\App\Services\PayoutService::class)->previewFinalization($run) : null;
+    $loanTotal = $loanPreview !== null ? $loanPreview['loan'] : (float)$payouts->sum('loan_repayment_deducted');
+    $netTotal = $loanPreview !== null ? $loanPreview['net'] : (float)$payouts->sum('calculated_payout');
     // Show-level approved tip attribution is read-only here; never modify a saved pay run.
     $tipShowIds = $payouts->pluck('show_id')->filter()->unique()->values()->all();
     $approvedTipsByShow = empty($tipShowIds) ? collect() : \Illuminate\Support\Facades\DB::table('ledger_attributions as a')
@@ -183,6 +186,11 @@
         </div>
         <div class="vxw-stats">
             <div class="vxw-stat"><div class="vxw-stat-label">Total payroll</div><div class="vxw-stat-value">{{ $money($run->total_payout) }}</div></div>
+            <div class="vxw-stat"><div class="vxw-stat-label">{{ $run->status === 'draft' ? 'Expected loan deductions' : 'Loan deductions' }}</div><div class="vxw-stat-value">{{ $money($loanTotal) }}</div></div>
+            <div class="vxw-stat"><div class="vxw-stat-label">{{ $run->status === 'draft' ? 'Expected net pay' : 'Net pay' }}</div><div class="vxw-stat-value">{{ $money($netTotal) }}</div></div>
+            @if($run->status === 'draft')
+                <div class="vxw-stat"><button type="button" class="vxw-btn vxw-btn--sm" wire:click="mountAction('preview')">Review loan deductions &amp; net pay</button></div>
+            @endif
             @foreach(\App\Support\PayrollRoles::ORDER as $role)
                 <?php if (($roleTotals[$role]['people'] ?? 0) > 0 || $role === 'streamer'): ?>
                     <div class="vxw-stat"><div class="vxw-stat-label">{{ \App\Support\PayrollRoles::plural($role) }}</div><div class="vxw-stat-value">{{ $money($roleTotals[$role]['total'] ?? 0) }}</div></div>
@@ -302,9 +310,7 @@
                                             <span class="vxw-pill" style="background:#dcfce7;color:#166534;border-color:#86efac" title="Recorded show tips; whether they are included in payout depends on the pay formula">
                                                 Tips recorded: {{ $money($recordedTip) }}
                                             </span>
-                                            <?php if (! $payout->streamer?->include_tips): ?>
-                                                <span class="vxw-meta" title="This streamer's settings do not include tips in their payout formula">Not included in payout</span>
-                                            <?php endif; ?>
+                                            <span class="vxw-meta">Tips on this pay line: {{ $money($payout->tips_included) }}</span>
                                         <?php endif; ?>
                                     <?php endif; ?>
                                         <div class="vxw-meta">{{ $payout->payout_type === \App\Services\OtherPayService::TYPE ? 'Other Pay' : (\App\Models\Streamer::payoutTypeLabels()[$payout->payout_type] ?? ucfirst(str_replace('_',' ',$payout->payout_type ?? ''))) }}<?php if ($payout->show?->show_date): ?> · {{ $payout->show->show_date->format('M j') }}<?php endif; ?></div>
@@ -347,6 +353,9 @@
                                     <div><div class="vxw-fig-label">Shipments</div><div class="vxw-num">{{ number_format((int)$payout->shipments_count) }}</div></div>
                                     <div><div class="vxw-fig-label">Labels</div><div class="vxw-num">{{ number_format((int)$payout->label_count) }}</div></div>
                                     <div><div class="vxw-fig-label">PWE</div><div class="vxw-num">{{ number_format((int)$payout->pwe_count) }}</div></div>
+                                    @if((float)$payout->loan_repayment_deducted > 0)
+                                        <div><div class="vxw-fig-label">Loan withheld</div><div class="vxw-num">{{ $money($payout->loan_repayment_deducted) }}</div></div>
+                                    @endif
                                     <div class="text-right max-[900px]:text-left"><div class="vxw-fig-label">Amount</div><div class="vxw-fig-value">{{ $money($payout->calculated_payout) }}</div></div>
                                 </article>
                             @endforeach

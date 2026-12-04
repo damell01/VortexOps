@@ -755,7 +755,12 @@ class PayoutService
             return round((float) $logEntry->hours_streamed, 2);
         }
 
-        $minutes = app(TimeTrackingService::class)->clockMinutesForShow($show->id, $streamer->user_id);
+        // Raw clock minutes are useful in the attendance review, but only
+        // approved/payable minutes can become an hourly payroll fallback.
+        $minutes = $streamer->user_id && $show->id
+            ? (int) \App\Models\TimeEntry::where('show_id',$show->id)->where('user_id',$streamer->user_id)
+                ->whereNotNull('clocked_out_at')->get()->sum(fn ($entry)=>$entry->payableMinutes())
+            : 0;
 
         return $minutes > 0 ? round($minutes / 60, 2) : null;
     }
@@ -978,7 +983,7 @@ class PayoutService
             $show = Show::with('streamers')->find($showId);
             if ($show && !(bool)$show->is_operational) continue;
             $state = $show ? app(ShowWorkflowService::class)->stateFor($show) : null;
-            $needsCost = $batch->payouts()->where('show_id',$showId)->whereIn('payout_type',['profit_share','hybrid'])->exists();
+            $needsCost = $batch->payouts()->where('show_id',$showId)->whereIn('payout_type',['profit_share','hybrid','shift_share'])->exists();
             // The operational workflow already recognizes remote and explicitly
             // report-exempt members. Do not invent a second report requirement.
             if (!$needsCost && $show && in_array($state['key'] ?? null,['payroll_ready','payroll','paid'],true) && empty($state['blockers'])) continue;

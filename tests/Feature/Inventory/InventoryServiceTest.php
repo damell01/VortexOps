@@ -102,32 +102,31 @@ class InventoryServiceTest extends TestCase
         $this->assertEquals(80.00, (float) InventoryLot::where('product_id', $this->item->id)->sum('remaining_quantity'));
     }
 
-    public function test_add_stock_with_zero_unit_cost_does_not_update_average_cost(): void
+    public function test_explicit_free_receipt_reduces_weighted_average(): void
     {
         $this->service->addStock($this->item, $this->location, 20, 'opening', null, 0.0);
 
         $this->item->refresh();
-        $this->assertEquals(5.00, (float) $this->item->average_cost);
-        $this->assertEquals(100, (float) $this->item->total_units_received);
+        $this->assertEqualsWithDelta(4.1667, (float) $this->item->average_cost, 0.0001);
+        $this->assertEquals(120, (float) $this->item->total_units_received);
     }
 
-    public function test_add_stock_with_unit_cost_on_adjustment_does_not_update_average_cost(): void
+    public function test_positive_adjustment_with_explicit_cost_updates_average(): void
     {
-        // A unit_cost shouldn't be offered/applied for adjustment movements —
-        // guard the service layer against it regardless of what the caller sends.
+        // Positive adjustments add costed units without counting them as receipts.
         $this->service->addStock($this->item, $this->location, 20, 'adjustment', null, 12.00);
 
         $this->item->refresh();
-        $this->assertEquals(5.00, (float) $this->item->average_cost);
+        $this->assertEqualsWithDelta(6.1667, (float) $this->item->average_cost, 0.0001);
         $this->assertEquals(100, (float) $this->item->total_units_received);
     }
 
-    public function test_add_stock_with_unit_cost_on_return_does_not_update_average_cost(): void
+    public function test_return_with_explicit_cost_updates_average(): void
     {
         $this->service->addStock($this->item, $this->location, 20, 'return', null, 12.00);
 
         $this->item->refresh();
-        $this->assertEquals(5.00, (float) $this->item->average_cost);
+        $this->assertEqualsWithDelta(6.1667, (float) $this->item->average_cost, 0.0001);
         $this->assertEquals(100, (float) $this->item->total_units_received);
     }
 

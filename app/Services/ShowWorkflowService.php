@@ -155,7 +155,7 @@ class ShowWorkflowService
         $report=$show->streamerLogEntry;
         if (!$report || $report->submitted_at || $report->status !== 'pending' || $this->requiresReport($show)) return false;
         if ($report->hasPendingRevisionRequest() || $show->latestDeductionRequest) return false;
-        return $show->streamers->isNotEmpty() && $show->streamers->every(fn ($member) => $member->payout_type === 'sales_split' && !$member->paidHourlyRate());
+        return $show->streamers->isNotEmpty() && $show->streamers->every(fn ($member) => ($member->effectiveCompensation()['effective']['payout_type'] ?? null) === 'sales_split' && !$member->paidHourlyRate());
     }
 
     public function steps(): array

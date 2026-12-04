@@ -37,6 +37,10 @@
         min-width: 0;
     }
 }
+.vxw[data-vx-page="pay-run"] .vxw-stats {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.vxw[data-vx-page="pay-run"] .vxw-stat { min-width: 0; overflow-wrap: anywhere; }
 </style>
 
 @php
@@ -188,9 +192,6 @@
             <div class="vxw-stat"><div class="vxw-stat-label">Total payroll</div><div class="vxw-stat-value">{{ $money($run->total_payout) }}</div></div>
             <div class="vxw-stat"><div class="vxw-stat-label">{{ $run->status === 'draft' ? 'Expected loan deductions' : 'Loan deductions' }}</div><div class="vxw-stat-value">{{ $money($loanTotal) }}</div></div>
             <div class="vxw-stat"><div class="vxw-stat-label">{{ $run->status === 'draft' ? 'Expected net pay' : 'Net pay' }}</div><div class="vxw-stat-value">{{ $money($netTotal) }}</div></div>
-            @if($run->status === 'draft')
-                <div class="vxw-stat"><button type="button" class="vxw-btn vxw-btn--sm" wire:click="mountAction('preview')">Review loan deductions &amp; net pay</button></div>
-            @endif
             @foreach(\App\Support\PayrollRoles::ORDER as $role)
                 <?php if (($roleTotals[$role]['people'] ?? 0) > 0 || $role === 'streamer'): ?>
                     <div class="vxw-stat"><div class="vxw-stat-label">{{ \App\Support\PayrollRoles::plural($role) }}</div><div class="vxw-stat-value">{{ $money($roleTotals[$role]['total'] ?? 0) }}</div></div>
@@ -198,6 +199,14 @@
             @endforeach
             <div class="vxw-stat"><div class="vxw-stat-label">Blockers</div><div class="vxw-stat-value {{ count($problems) ? 'vxw-tone-warn' : 'vxw-tone-ok' }}">{{ count($problems) }}</div></div>
         </div>
+        @if($run->status === 'draft')
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-5 py-3 dark:border-gray-700">
+                <p class="vxw-meta">Review gross pay, scheduled loan deductions and expected take-home pay before finalizing.</p>
+                <button type="button" class="vxw-btn vxw-btn--sm" style="white-space:normal;max-width:100%;height:auto;text-align:center" wire:click="mountAction('preview')" wire:loading.attr="disabled" wire:target="mountAction">
+                    <x-filament::icon icon="heroicon-m-eye" /> Review loan deductions &amp; net pay
+                </button>
+            </div>
+        @endif
     </section>
 
     <?php if ($periodShows !== null): ?>

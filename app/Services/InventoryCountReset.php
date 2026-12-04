@@ -4,13 +4,16 @@ namespace App\Services;
 
 use App\Models\InventoryStock;
 use App\Models\InventoryItem;
+use App\Models\InventoryLocation;
 use App\Models\InventoryLot;
 use App\Models\User;
 use App\Support\AdminModules;
+use App\Support\InventoryVisibility;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /** Explicit all-stock or selected-product write-off. Adding this service never runs a reset. */
 class InventoryCountReset
@@ -36,6 +39,17 @@ class InventoryCountReset
         ])->validate();
 
         return DB::transaction(function () use ($actor, $data, $productIds) {
+            // Both reset modes promise to cover every location for the products
+            // in scope and can clear shared receipt lots. Never reset a partial
+            // set of locations for an actor with a restricted inventory view.
+            if (! $actor->isOwner() && InventoryLocation::query()
+                ->whereNotIn('id', InventoryVisibility::adminVisibleLocationIds($actor))
+                ->exists()) {
+                throw ValidationException::withMessages([
+                    'confirmation' => 'This reset requires unrestricted inventory location access. Ask an authorized administrator to review it.',
+                ]);
+            }
+
             // Deliberately not in channel/business/search context: the confirmation
             // explicitly covers every location. Selected mode only touches its product IDs.
             $stocks = InventoryStock::where('quantity', '!=', 0)->when($productIds !== null, fn ($q) => $q->whereIn('inventory_item_id', $productIds))->orderBy('inventory_item_id')->orderBy('id')

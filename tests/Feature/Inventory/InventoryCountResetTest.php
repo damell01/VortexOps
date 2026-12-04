@@ -9,6 +9,7 @@ use App\Models\InventoryLocation;
 use App\Models\InventoryLot;
 use App\Models\InventoryMovement;
 use App\Models\InventoryStock;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\InventoryCountReset;
 use App\Support\NavVisibility;
@@ -81,6 +82,43 @@ class InventoryCountResetTest extends TestCase
         $this->assertEquals(7, $other->stock()->sum('quantity'));
         $this->assertDatabaseCount('inventory_movements', 2);
     }
+    public function test_location_restricted_admin_cannot_partially_reset_counts_or_lots(): void
+    {
+        $item = $this->item('Shared product', 5);
+        InventoryStock::create([
+            'inventory_item_id' => $item->id,
+            'inventory_location_id' => $this->b->id,
+            'quantity' => 3,
+        ]);
+        $lot = InventoryLot::create([
+            'product_id' => $item->id,
+            'quantity' => 8,
+            'remaining_quantity' => 8,
+            'unit_cost' => 10,
+            'status' => 'active',
+            'received_at' => now(),
+        ]);
+        Setting::set('inventory_hidden_admins:'.$this->b->id, json_encode([$this->admin->id]));
+        \App\Support\InventoryVisibility::flushMemo();
+        $this->assertEquals(5, InventoryStock::where('inventory_item_id', $item->id)->sum('quantity'));
+
+        foreach ([InventoryCountReset::CONFIRMATION => null, InventoryCountReset::SELECTED_CONFIRMATION => [$item->id]] as $confirmation => $ids) {
+            try {
+                app(InventoryCountReset::class)->reset($this->admin, $confirmation, 'Recount all represented locations', $ids);
+                $this->fail('The reset must not silently operate on only visible locations.');
+            } catch (ValidationException $exception) {
+                $this->assertSame([
+                    'This reset requires unrestricted inventory location access. Ask an authorized administrator to review it.',
+                ], $exception->errors()['confirmation'] ?? []);
+            }
+        }
+
+        $this->assertDatabaseHas('inventory_stock', ['inventory_item_id' => $item->id, 'inventory_location_id' => $this->a->id, 'quantity' => 5]);
+        $this->assertDatabaseHas('inventory_stock', ['inventory_item_id' => $item->id, 'inventory_location_id' => $this->b->id, 'quantity' => 3]);
+        $this->assertEquals(8, $lot->fresh()->remaining_quantity);
+        $this->assertDatabaseCount('inventory_movements', 0);
+    }
+
     public function test_canceling_or_failing_confirmation_leaves_stock_unchanged(): void
     {
         $item = $this->item('Keep stock', 5);

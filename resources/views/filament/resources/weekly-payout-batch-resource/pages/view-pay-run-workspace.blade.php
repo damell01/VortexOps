@@ -268,6 +268,10 @@
                         $role = \App\Support\PayrollRoles::of($person);
                         $assistantHours = $role === 'assistant' ? $assistantHoursByUser->get($person?->user_id) : null;
                         $personTotal = (float) $rows->sum('calculated_payout');
+                        $personLoan = $loanPreview !== null ? (float)(collect($loanPreview['rows'])->firstWhere('streamer_id',$streamerId)['loan'] ?? 0) : (float)$rows->sum('loan_repayment_deducted');
+                        $personGross = $loanPreview !== null ? $personTotal : $personTotal + $personLoan;
+                        $personNet = $loanPreview !== null ? max(0,round($personTotal-$personLoan,2)) : $personTotal;
+                        $personTips = (float)$rows->sum('tips_included');
                         $hours = (float) $rows->sum('hours_worked');
                         $labels = (int) $rows->sum('label_count');
                         $pwe = (int) $rows->sum('pwe_count');
@@ -291,24 +295,43 @@
                                 </div>
                                 <div class="vxw-row-line">
                                     <span>{{ $personShows }} {{ \Illuminate\Support\Str::plural('show', $personShows) }}</span>
-                                    <span>{{ number_format($hours, 2) }} hrs</span>
+                                    @if($hours > 0)<span>{{ number_format($hours, 2) }} hrs</span>@endif
+                                    @if($personTips != 0)<span>Tips: {{ $money($personTips) }}</span>@endif
+                                    @if($personLoan > 0)<span class="vxw-pill vxw-pill--warn" title="{{ $loanPreview !== null ? 'Expected deduction at finalization' : 'Actual loan deduction' }}">Loan −{{ $money($personLoan) }}</span>@endif
                                     <?php if ($labels || $pwe): ?><span>{{ $labels }} labels · {{ $pwe }} PWE</span><?php endif; ?>
                                     <?php if ($assistantHours): ?><span>{{ number_format($assistantHours['hours'], 2) }} h clocked <?php if ($assistantHours['pending_review']): ?><span class="text-amber-600">· {{ $assistantHours['pending_review'] }} to review</span><?php endif; ?></span><?php endif; ?>
                                 </div>
                             </div>
                             <div class="vxw-row-side">
-                                <div class="vxw-fig"><div class="vxw-fig-label">Payout</div><div class="vxw-fig-value" style="font-size:15px">{{ $money($personTotal) }}</div></div>
+                                <div class="vxw-fig"><div class="vxw-fig-label">{{ $personLoan > 0 ? ($loanPreview !== null ? 'Expected net' : 'Net payout') : 'Payout' }}</div><div class="vxw-fig-value" style="font-size:15px">{{ $money($personNet) }}</div></div>
                                 <x-filament::icon icon="heroicon-m-chevron-down" class="vxw-chevron" />
                             </div>
                         </summary>
                         <div class="vxw-disclose-body vx-payroll-line-cards">
+                            @if($personLoan > 0)
+                                <div class="flex flex-wrap gap-x-6 gap-y-2 rounded-lg border border-gray-200 px-3 py-2 text-sm dark:border-gray-700">
+                                    <span>Gross <strong>{{ $money($personGross) }}</strong></span>
+                                    <span>{{ $loanPreview !== null ? 'Expected loan' : 'Loan withheld' }} <strong>−{{ $money($personLoan) }}</strong></span>
+                                    <span>Net <strong>{{ $money($personNet) }}</strong></span>
+                                </div>
+                            @endif
                             <?php if ($run->status === 'draft'): ?>
                                 <div class="flex flex-wrap justify-end gap-2 pb-2">
                                     <button type="button" wire:click="mountAction('other_payment', { payout_id: {{ (int) $rows->first()->id }} })" class="vxw-btn vxw-btn--sm"><x-filament::icon icon="heroicon-m-plus-circle" /> Add Payment for {{ $person?->name ?? 'this person' }}</button>
                                 </div>
                             <?php endif; ?>
                             @foreach($rows as $payout)
-                                <article class="vx-payroll-line-card">
+                                <details class="vxw-disclose vx-compact-pay-line" wire:key="pay-line-{{ $payout->id }}">
+                                    <summary class="vxw-row">
+                                        <div class="vxw-row-main">
+                                            <div class="vxw-row-title" style="white-space:normal;overflow-wrap:anywhere">{{ $payout->show?->title ?? 'General payroll line' }}</div>
+                                            <div class="vxw-meta">{{ $payout->show?->show_date?->format('M j') }} · {{ \App\Models\Streamer::payoutTypeLabels()[$payout->payout_type] ?? $payout->payout_type }}
+                                                @if((float)$payout->tips_included !== 0.0) · Tips {{ $money($payout->tips_included) }} @endif
+                                            </div>
+                                        </div>
+                                        <div class="vxw-row-side"><strong>{{ $money($payout->calculated_payout) }}</strong><x-filament::icon icon="heroicon-m-chevron-down" class="vxw-chevron" /></div>
+                                    </summary>
+                                    <article class="vx-payroll-line-card">
                                     <div>
                                         <div class="truncate font-semibold text-[var(--vxw-text)]">{{ $payout->show?->title ?? 'General payroll line' }}</div>
                                     <?php if ($payout->show): ?>
@@ -366,7 +389,8 @@
                                         <div><div class="vxw-fig-label">Loan withheld</div><div class="vxw-num">{{ $money($payout->loan_repayment_deducted) }}</div></div>
                                     @endif
                                     <div class="text-right max-[900px]:text-left"><div class="vxw-fig-label">Amount</div><div class="vxw-fig-value">{{ $money($payout->calculated_payout) }}</div></div>
-                                </article>
+                                    </article>
+                                </details>
                             @endforeach
                         </div>
                     </details>

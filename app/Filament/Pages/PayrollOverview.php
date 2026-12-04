@@ -121,7 +121,17 @@ class PayrollOverview extends Page
     public function prepareCurrentPayRun(): void
     {
         abort_unless(static::canAccess(), 403);
-        $this->redirect(WeeklyPayoutBatchResource::getUrl('create'));
+        $this->redirect($this->newPayRunUrl());
+    }
+
+    public function newPayRunUrl(): string
+    {
+        [$start, $end] = $this->periodBounds();
+
+        return WeeklyPayoutBatchResource::getUrl('create', [
+            'week_start' => $start->toDateString(),
+            'week_end' => $end->toDateString(),
+        ]);
     }
 
     protected function getHeaderActions(): array

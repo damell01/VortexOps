@@ -15,7 +15,7 @@ class CheckSystemHealth extends Command
     /** How long an unchanged set of issues stays quiet before re-alerting. */
     private const RENOTIFY_AFTER_MINUTES = 60;
 
-    protected $signature = 'health:check {--notify : Notify super admins only (database + email) on issues}';
+    protected $signature = 'health:check {--notify : Notify super admins only (database + email) on issues} {--strict : Return failure when health issues exist}';
     protected $description = 'Check queue, disk, and failed jobs; notify super admins only when problems are detected';
 
     public function handle(): int
@@ -27,12 +27,24 @@ class CheckSystemHealth extends Command
             $issues[] = "{$failed} failed job(s) in the queue";
         }
 
-        $pending = DB::table('jobs')->count();
-        if ($pending > 100) {
-            $issues[] = "Queue backlog: {$pending} pending jobs (worker may be stuck)";
+        $connection = (string) config('queue.default');
+        $driver = config("queue.connections.{$connection}.driver");
+        if (in_array($driver, ['redis', 'database'], true)) {
+            try {
+                $queue = (string) config("queue.connections.{$connection}.queue", 'default');
+                $pending = \Illuminate\Support\Facades\Queue::connection($connection)->size($queue);
+                if ($pending > 100) {
+                    $issues[] = "Queue backlog: {$pending} jobs on configured default queue (includes delayed/reserved jobs depending on driver)";
+                }
+            } catch (\Throwable) {
+                $issues[] = 'Configured queue size unavailable — check queue connectivity';
+            }
         }
 
         $workerHeartbeat = Setting::get('worker_last_heartbeat');
+        if (! $workerHeartbeat && app()->environment('production') && in_array($driver, ['redis', 'database'], true)) {
+            $issues[] = 'Queue worker heartbeat missing';
+        }
         if ($workerHeartbeat) {
             $ts = \Carbon\Carbon::parse($workerHeartbeat);
             if ($ts->lt(now()->subMinutes(10))) {
@@ -40,13 +52,49 @@ class CheckSystemHealth extends Command
             }
         }
 
-        $lastImportSuccess = Setting::get('whatnot_last_import_success_at');
-        $importConfigured  = DB::table('whatnot_channels')->where('include_in_import', true)->exists();
-        if ($lastImportSuccess && $importConfigured) {
-            $ts = \Carbon\Carbon::parse($lastImportSuccess);
-            if ($ts->lt(now()->subHours(2))) {
-                $issues[] = "Whatnot import hasn't succeeded since {$ts->diffForHumans()} — the scraper may be failing (check credentials / selectors)";
+        $apiActive = app()->environment('production')
+            && config('services.whatnot_seller.live_requests_enabled', false)
+            && config('services.whatnot_seller.sync_scheduler_enabled', false)
+            && config('services.whatnot_seller.contract_verified', false);
+        $apiChannels = $apiActive ? \App\Models\WhatnotApiConnection::query()
+            ->where('enabled', true)->where('sync_enabled', true)
+            ->pluck('whatnot_channel_id')->unique() : collect();
+        foreach ($apiChannels as $channel) {
+            $rows = DB::table('whatnot_sync_health')->where('whatnot_channel_id', $channel)->get()->keyBy('mode');
+            foreach (['fresh' => 10, 'catchup' => 30, 'recent' => 30, 'analytics' => 60, 'finance' => 180] as $mode => $minutes) {
+                $row = $rows->get($mode);
+                if (! $row || ! $row->last_success_at || \Carbon\Carbon::parse($row->last_success_at)->lt(now()->subMinutes($minutes))) {
+                    $issues[] = "Whatnot Seller API channel {$channel}: {$mode} sync overdue";
+                } elseif (! $row->last_run_ok) {
+                    $issues[] = "Whatnot Seller API channel {$channel}: {$mode} last run failed";
+                }
             }
+        }
+
+        $lastImportSuccess = Setting::get('whatnot_last_import_success_at');
+        $legacyConfigured = config('vortex.whatnot.scraper_schedule', false)
+            && DB::table('whatnot_channels')->where('include_in_import', true)
+                ->whereNotIn('id', $apiChannels->all())->exists();
+        if ($legacyConfigured && (! $lastImportSuccess || \Carbon\Carbon::parse($lastImportSuccess)->lt(now()->subHours(2)))) {
+            $issues[] = 'Whatnot legacy scraper import overdue';
+        }
+
+        $schedulerHeartbeat = Setting::get('scheduler_last_heartbeat');
+        if (! $schedulerHeartbeat || \Carbon\Carbon::parse($schedulerHeartbeat)->lt(now()->subMinutes(10))) {
+            $issues[] = 'Scheduler heartbeat missing or overdue';
+        }
+
+        if (app()->environment('production')) {
+            $backups = glob(storage_path('app/backups/*.sql.gz.sha256')) ?: [];
+            $freshBackup = false;
+            foreach ($backups as $checksum) {
+                $dump = substr($checksum, 0, -7);
+                if (is_file($dump) && filesize($dump) >= 128 && filemtime($dump) >= now()->subHours(30)->timestamp) {
+                    $freshBackup = true;
+                    break;
+                }
+            }
+            if (! $freshBackup) $issues[] = 'No recent database backup with checksum file (30 hour limit)';
         }
 
         $free = disk_free_space(storage_path());
@@ -60,7 +108,7 @@ class CheckSystemHealth extends Command
 
         if (empty($issues)) {
             $this->info('System healthy.');
-            Setting::set('health_alert_last_signature', '');
+            if ($this->option('notify')) Setting::set('health_alert_last_signature', '');
             return self::SUCCESS;
         }
 
@@ -75,7 +123,7 @@ class CheckSystemHealth extends Command
             $this->line("Notified {$count} user(s).");
         }
 
-        return self::SUCCESS;
+        return $this->option('strict') ? self::FAILURE : self::SUCCESS;
     }
 
     /** System-health alerts are intentionally never routed to ordinary admins/users. */

@@ -14,7 +14,7 @@ class InventoryMovement extends Model
     protected $fillable = [
         'inventory_item_id', 'lot_id', 'from_location_id', 'to_location_id',
         'quantity', 'quantity_before', 'quantity_after', 'unit_cost', 'reference_unit_cost', 'movement_type',
-        'reason', 'reference_type', 'reference_id', 'created_by',
+        'reason', 'reference_type', 'reference_id', 'created_by', 'lot_allocations',
     ];
 
     protected $casts = [
@@ -23,6 +23,7 @@ class InventoryMovement extends Model
         'quantity_after' => 'decimal:2',
         'unit_cost' => 'decimal:2',
         'reference_unit_cost' => 'decimal:4',
+        'lot_allocations' => 'array',
     ];
 
     protected static function booted(): void

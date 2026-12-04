@@ -45,8 +45,27 @@ class AverageCostFallsBackToListCostTest extends TestCase
     public function test_a_received_average_takes_over_from_the_list_cost(): void
     {
         $item = $this->item(['average_cost' => 94.25]);
+        $location = InventoryLocation::create(['name' => 'Main Shelf', 'is_active' => true]);
+        InventoryStock::create([
+            'inventory_item_id' => $item->id,
+            'inventory_location_id' => $location->id,
+            'quantity' => 4,
+        ]);
 
         $this->assertSame(94.25, $item->effectiveCost());
+        $this->assertSame(94.25, $item->suggestedReceiptCost());
+
+        InventoryStock::where('inventory_item_id', $item->id)->update(['quantity' => 0]);
+        // Selling out preserves the saved average reference, without
+        // carrying the old quantity into the next weighted-average receipt.
+        $this->assertSame(94.25, $item->fresh()->effectiveCost());
+        $this->assertSame(94.25, $item->fresh()->suggestedReceiptCost());
+
+        // The independent list cost is not overwritten by that reference.
+        $this->assertSame(89.50, (float) $item->fresh()->unit_cost);
+        app(\App\Services\InventoryService::class)->addStock($item->fresh(), $location, 3, unitCost: 110);
+        $this->assertSame(110.0, $item->fresh()->effectiveCost());
+        $this->assertSame(3.0, $item->fresh()->totalQuantity());
     }
 
     public function test_an_item_with_neither_is_worth_nothing_rather_than_erroring(): void

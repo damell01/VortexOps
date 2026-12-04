@@ -170,6 +170,48 @@
         .dark .vx-mobile-proxy-secondary { border-color: rgb(127 29 29); color: rgb(252 165 165); background: rgb(31 41 55); }
         body.vx-has-mobile-action-bar .vx-tour-launcher { bottom: calc(66px + env(safe-area-inset-bottom)); }
     }
+
+    /* Keep working dialogs inside the usable mobile viewport, including the
+       installed app's safe areas. Only the dialog body should scroll. */
+    @media (max-width: 640px) {
+        .fi-modal-window:not(.fi-width-xs):not(.fi-width-sm) {
+            display: flex !important;
+            flex-direction: column !important;
+            min-height: 0 !important;
+            max-height: calc(100dvh - max(.35rem, var(--vx-safe-top)) - max(.35rem, var(--vx-safe-bottom))) !important;
+        }
+        .fi-modal-window .fi-modal-header,
+        .fi-modal-window .fi-modal-footer { flex-shrink: 0; }
+        .fi-modal-window .fi-modal-content {
+            flex: 1 1 auto;
+            min-height: 0;
+            overscroll-behavior-y: contain;
+        }
+        .fi-modal-window .fi-modal-close-btn { min-width: 44px; min-height: 44px; }
+        .fi-modal-window .fi-modal-footer .fi-ac { flex-wrap: wrap; }
+        .fi-modal-window .fi-modal-footer .fi-btn { min-height: 44px; max-width: 100%; }
+        .fi-main, .fi-page, .fi-page-content, .fi-ta-ctn { min-width: 0; max-width: 100%; }
+        .vx-inventory-item .fi-page-header-actions,
+        .vx-inventory-edit .fi-page-header-actions,
+        .vx-inventory-stock .fi-page-header-actions {
+            flex-wrap: wrap !important;
+            overflow-x: visible !important;
+        }
+        .vx-inventory-item .fi-page-header-actions > *,
+        .vx-inventory-edit .fi-page-header-actions > *,
+        .vx-inventory-stock .fi-page-header-actions > * { max-width: 100%; }
+        body.vx-has-mobile-action-bar .fi-main {
+            padding-bottom: calc(5rem + var(--vx-safe-bottom)) !important;
+        }
+        .vx-mobile-proxy-bar button { min-width: 0; overflow-wrap: anywhere; }
+        [data-inventory-recent-changes] article { flex-wrap: wrap; }
+        [data-inventory-recent-changes] article > div:last-child {
+            margin-inline-start: auto;
+            max-width: 100%;
+            overflow-wrap: anywhere;
+        }
+        [data-inventory-recent-changes] section > header h2 { font-size: 1.25rem; }
+    }
 </style>
 
 <script>
@@ -183,7 +225,7 @@
         };
 
         const findButton = label => [...document.querySelectorAll('button, a')]
-            .find(el => visible(el) && textOf(el).toLowerCase() === label.toLowerCase());
+            .find(el => !el.closest('#vx-mobile-proxy-bar') && visible(el) && textOf(el).toLowerCase() === label.toLowerCase());
 
         const buildAdminReviewProxy = () => {
             if (!window.matchMedia('(max-width: 640px)').matches) return removeProxy();
@@ -229,7 +271,8 @@
             setTimeout(buildAdminReviewProxy, 150);
         };
 
-        const observer = new MutationObserver(() => {
+        const observer = new MutationObserver((records) => {
+            if (records.every(record => record.target.closest?.('#vx-mobile-proxy-bar'))) return;
             clearTimeout(window.__vxMobileProxyTimer);
             window.__vxMobileProxyTimer = setTimeout(buildAdminReviewProxy, 100);
         });

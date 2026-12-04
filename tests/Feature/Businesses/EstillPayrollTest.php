@@ -165,6 +165,20 @@ class EstillPayrollTest extends TestCase
         $this->assertSame(['show_tips'], $tips);
     }
 
+    public function test_report_exempt_sales_split_show_can_pass_sign_off(): void
+    {
+        $streamer=$this->member('Report Exempt');
+        $streamer->update(['streamer_type'=>'remote']);
+        $show=$this->show($streamer,['is_operational'=>true]);
+        $run=WeeklyPayoutBatch::create(['week_start'=>now()->startOfWeek()->toDateString(),'week_end'=>now()->endOfWeek()->toDateString(),'status'=>'draft','business_id'=>$this->estill->id]);
+        $service=app(PayoutService::class);
+        foreach ($service->calculateForShow($show->fresh('streamers')) as $line) {
+            $line->update(['weekly_payout_batch_id'=>$run->id]);
+        }
+        $this->assertNotEmpty($run->payouts()->get());
+        $this->assertSame([], $service->signOffProblems($run));
+    }
+
     public function test_tips_stay_on_the_weekly_line_otherwise(): void
     {
         $streamer = $this->member('Tipped Weekly');

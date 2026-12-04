@@ -18,6 +18,8 @@ class RequiredPasswordChangeController extends Controller
 
     public function update(Request $request)
     {
+        abort_unless($request->user()->must_change_password && ! \App\Support\Impersonation::active(), 403);
+
         $data = $request->validate(['password' => ['required', 'string', 'min:8', 'max:255', 'confirmed']]);
         if ($data['password'] === 'password123!' || Hash::check($data['password'], $request->user()->password)) {
             throw ValidationException::withMessages(['password' => 'Choose a new password different from your initial password.']);

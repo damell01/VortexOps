@@ -71,7 +71,6 @@ class InventoryItemFieldsSaveTest extends TestCase
             'category'            => 'Baseball',
             'description'         => 'A description that must survive.',
             'notes'               => 'A note that must survive.',
-            'unit_cost'           => 123.45,
             'average_cost'        => 111.11,
             'reorder_level'       => 7,
             'is_active'           => true,
@@ -115,13 +114,13 @@ class InventoryItemFieldsSaveTest extends TestCase
         // Money is the field people notice going missing, and the one where a
         // silently dropped value is expensive rather than annoying.
         Livewire::test(InventoryItemResource\Pages\CreateInventoryItem::class)
-            ->fillForm(['name' => 'Costed', 'unit_cost' => 249.99, 'average_cost' => 200.5])
+            ->fillForm(['name' => 'Costed', 'sale_price' => 249.99, 'average_cost' => 200.5])
             ->call('create')
             ->assertHasNoFormErrors();
 
         $item = Product::firstWhere('name', 'Costed');
 
-        $this->assertEqualsWithDelta(249.99, (float) $item->unit_cost, 0.001);
+        $this->assertEqualsWithDelta(249.99, (float) $item->sale_price, 0.001);
         $this->assertEqualsWithDelta(200.5, (float) $item->average_cost, 0.001);
     }
 
@@ -132,7 +131,7 @@ class InventoryItemFieldsSaveTest extends TestCase
         $item = Product::create(['name' => 'Before', 'unit_cost' => 1, 'is_active' => true]);
 
         Livewire::test(InventoryItemResource\Pages\EditInventoryItem::class, ['record' => $item->id])
-            ->fillForm(['name' => 'After', 'unit_cost' => 88.25, 'notes' => 'Edited'])
+            ->fillForm(['name' => 'After', 'average_cost' => 88.25, 'notes' => 'Edited'])
             ->call('save')
             ->assertHasNoFormErrors();
 
@@ -151,7 +150,7 @@ class InventoryItemFieldsSaveTest extends TestCase
         Livewire::test(InventoryItemResource\Pages\CreateInventoryItem::class)
             ->fillForm([
                 'name'                      => 'Stocked On Create',
-                'unit_cost'                 => 10,
+                'initial_stock_cost'        => 10,
                 'initial_stock_location_id' => $this->location->id,
                 'initial_stock_quantity'    => 12,
             ])

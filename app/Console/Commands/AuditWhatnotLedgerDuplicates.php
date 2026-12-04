@@ -37,7 +37,7 @@ final class AuditWhatnotLedgerDuplicates extends Command
                 'five_hour_pairs_with_missing_completed' => 0,
                 'pairs_with_attribution' => 0, 'pairs_with_manual_attribution' => 0,
                 'pairs_with_approved_attribution' => 0, 'pairs_with_event_history' => 0,
-                'other_duplicate_groups' => 0, 'examples' => []];
+                'other_duplicate_groups' => 0, 'isolated_pair_count' => 0, 'isolated_pair_signed_cents' => 0, 'isolated_pair_absolute_cents' => 0, 'isolated_pair_both_completed_count' => 0, 'isolated_pair_both_completed_signed_cents' => 0, 'examples' => []];
 
             $candidatePairs = [];
             foreach ($groups->take($limit) as $group) {
@@ -61,6 +61,20 @@ final class AuditWhatnotLedgerDuplicates extends Command
                 if ($pairs === []) {
                     $summary['other_duplicate_groups']++;
                     continue;
+                }
+                // Only count groups containing exactly two records and one
+                // candidate pair. Overlapping pairs must not inflate exposure.
+                if ((int) $group->copies === 2 && count($pairs) === 1) {
+                    [$first, $second] = $pairs[0];
+                    $cents = (int) round((float) $first->amount * 100);
+                    $summary['isolated_pair_count']++;
+                    $summary['isolated_pair_signed_cents'] += $cents;
+                    $summary['isolated_pair_absolute_cents'] += abs($cents);
+                    if ($first->completed_date && $second->completed_date &&
+                        abs(abs($first->completed_date->diffInSeconds($second->completed_date)) - 18000) <= 0.5) {
+                        $summary['isolated_pair_both_completed_count']++;
+                        $summary['isolated_pair_both_completed_signed_cents'] += $cents;
+                    }
                 }
                 foreach ($pairs as [$a, $b]) {
                     $summary['five_hour_pairs']++;
@@ -104,6 +118,7 @@ final class AuditWhatnotLedgerDuplicates extends Command
                 if (isset($events[$a]) || isset($events[$b])) $summary['pairs_with_event_history']++;
             }
             $this->line(json_encode($summary, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+            $this->warn('Isolated pair amounts are hypothetical duplicate exposure, in cents, not verified corrections or payroll impact.');
         }
         $this->info('Read-only audit complete. Attribution and attribution-event dependencies checked; other payroll/report references not checked. No rows were modified.');
         return self::SUCCESS;

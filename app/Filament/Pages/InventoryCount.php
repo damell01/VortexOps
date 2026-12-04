@@ -26,6 +26,7 @@ class InventoryCount extends Page
 
     /** item id => physical quantity entered during this count */
     public array $counts = [];
+    public array $correctionCosts = [];
 
     /** item id => system quantity for the selected location */
     public array $systemCounts = [];
@@ -226,7 +227,7 @@ class InventoryCount extends Page
 
     public function clearCount(int $itemId): void
     {
-        unset($this->counts[$itemId]);
+        unset($this->counts[$itemId], $this->correctionCosts[$itemId]);
         unset($this->items, $this->progress);
     }
 
@@ -240,12 +241,14 @@ class InventoryCount extends Page
         \App\Support\StockGate::authorize($location);
         $qty = max(0, (float) $this->counts[$itemId]);
 
+        if ($qty > (float) ($this->systemCounts[$itemId] ?? 0)) $this->validate(['correctionCosts.'.$itemId => 'required|numeric|min:0']);
         app(InventoryService::class)->adjustStock(
             $item,
             $location,
             $qty,
             'Physical inventory count',
             'adjustment',
+            unitCost: isset($this->correctionCosts[$itemId]) && $this->correctionCosts[$itemId] !== '' ? (float) $this->correctionCosts[$itemId] : null,
         );
 
         $this->counts[$itemId] = $qty;
@@ -265,6 +268,9 @@ class InventoryCount extends Page
 
         $location = InventoryLocation::findOrFail($this->locationId);
         \App\Support\StockGate::authorize($location);
+        foreach ($this->counts as $itemId => $qty) {
+            if ($qty !== '' && $qty !== null && (float) $qty > (float) ($this->systemCounts[$itemId] ?? 0)) $this->validate(['correctionCosts.'.$itemId => 'required|numeric|min:0']);
+        }
         $changed = 0;
         $verified = 0;
 
@@ -286,6 +292,7 @@ class InventoryCount extends Page
                 $qty,
                 'Physical inventory count',
                 'adjustment',
+                unitCost: isset($this->correctionCosts[$itemId]) && $this->correctionCosts[$itemId] !== '' ? (float) $this->correctionCosts[$itemId] : null,
             );
 
             $this->systemCounts[$itemId] = $qty;

@@ -12,7 +12,7 @@ class ShowWorkflowService
     public function stateFor(Show $show): array
     {
         $show->loadMissing([
-            'streamers:id,name,streamer_type',
+            'streamers',
             'streamerLogEntry.streamer',
             'streamerLogEntry.items',
             'payouts.batch',
@@ -22,7 +22,6 @@ class ShowWorkflowService
         $report = $show->streamerLogEntry;
         $payouts = $show->payouts;
         $loggedItems = $report?->items ?? collect();
-        $remoteOnly = $show->streamers->isNotEmpty() && $show->streamers->every(fn ($streamer) => $streamer->streamer_type === 'remote');
         $blockers = [];
 
         if ($show->getAttribute('is_operational') === false || (int) $show->getAttribute('is_operational') === 0) {
@@ -56,16 +55,8 @@ class ShowWorkflowService
             );
         }
 
-        if (! $report) {
-            // Optional per-profile policy. Unconfigured installations retain the
-            // existing in-house log requirement until an admin selects IDs.
-            // Use IDs rather than names: names can be duplicated or changed.
-            $requiredIds = Setting::get('streamer_log_required_ids');
-            $configured = $requiredIds !== null;
-            $ids = $configured ? json_decode((string) $requiredIds, true) : null;
-            $requiresLog = ! $configured || ! is_array($ids)
-                || $show->streamers->contains(fn ($member) => in_array((int) $member->id, array_map('intval', $ids), true));
-            $analyticsOnly = $remoteOnly || ! $requiresLog;
+        if (! $report || $this->mayIgnoreDraftReport($show)) {
+            $analyticsOnly = ! $this->requiresReport($show);
             if ($show->show_date?->isFuture()) {
                 return $this->state('scheduled', 'Scheduled', 'Show has not ended yet.', 'gray', 1, $blockers);
             }
@@ -76,6 +67,8 @@ class ShowWorkflowService
                     return $this->state('analytics', 'Needs Analytics', 'This show uses Whatnot analytics; no streamer log is required.', 'warning', 2, $blockers);
                 }
 
+                // Draft calculations are allowed for report-exempt shows.
+                // Final sign-off independently validates confirmed costs and hours.
                 if ($payouts->isNotEmpty()) {
                     return $this->state('payroll', $batch ? 'In Pay Run' : 'Payroll Draft', $batch ? 'Show analytics are included in the current draft pay run.' : 'Show analytics are ready to be placed into a weekly pay run.', 'primary', 6, $blockers);
                 }
@@ -145,6 +138,26 @@ class ShowWorkflowService
         }
 
         return $this->state('payroll_ready', 'Payroll Ready', 'The streamer report is approved and the required payroll inputs are ready for the weekly pay run.', 'success', 5, $blockers);
+    }
+
+    /** Existing report policy, independent of whether someone opened a draft. */
+    public function requiresReport(Show $show): bool
+    {
+        $show->loadMissing('streamers');
+        $remoteOnly = $show->streamers->isNotEmpty() && $show->streamers->every(fn ($member) => $member->streamer_type === 'remote');
+        $required = Setting::get('streamer_log_required_ids');
+        $ids = $required === null ? null : json_decode((string) $required, true);
+        return ! $remoteOnly && (!is_array($ids) || $show->streamers->contains(fn ($member) => in_array((int)$member->id,array_map('intval',$ids),true)));
+    }
+
+    /** An unsubmitted optional draft is not a report obligation. Financial inputs are validated separately. */
+    public function mayIgnoreDraftReport(Show $show): bool
+    {
+        $show->loadMissing(['streamers','streamerLogEntry','latestDeductionRequest']);
+        $report=$show->streamerLogEntry;
+        if (!$report || $report->submitted_at || $report->status !== 'pending' || $this->requiresReport($show)) return false;
+        if ($report->hasPendingRevisionRequest() || $show->latestDeductionRequest) return false;
+        return $show->streamers->isNotEmpty();
     }
 
     public function steps(): array

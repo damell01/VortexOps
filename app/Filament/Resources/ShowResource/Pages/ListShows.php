@@ -245,10 +245,12 @@ class ListShows extends ListRecords
                         TextInput::make('title')->label('Show Title')->placeholder('e.g., Upcoming Break #50')->maxLength(255)->columnSpan(2),
                         Select::make('whatnot_channel_id')->label('Channel (Optional)')->options(WhatnotChannel::where('status', 'active')->pluck('name', 'id'))->searchable()->nullable()->columnSpan(1),
                         TimePicker::make('end_time')->label('End Time (Optional)')->columnSpan(1),
-                        MultiSelect::make('streamers')->label('Streamers')->options(Streamer::where('status', 'active')->orderBy('name')->pluck('name', 'id'))->preload()->searchable()->columnSpan(2)->helperText('Who will be streaming this show?'),
+                        MultiSelect::make('streamers')->label('Streamers')->options(Streamer::query()->streamers()->selectableForWork()->orderBy('name')->pluck('name', 'id'))->preload()->searchable()->columnSpan(2)->helperText('Who will be streaming this show?'),
                     ]),
                 ])
                 ->action(function (array $data): void {
+                    $ids = array_values(array_unique(array_map('intval', $data['streamers'] ?? [])));
+                    abort_if(Streamer::query()->streamers()->selectableForWork()->whereKey($ids)->count() !== count($ids), 422, 'Select active streamers with user accounts.');
                     $show = Show::create([
                         'show_date' => $data['show_date'],
                         'start_time' => $data['start_time'] ?? null,

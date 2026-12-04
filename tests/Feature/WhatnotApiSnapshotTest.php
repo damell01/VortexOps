@@ -69,7 +69,10 @@ class WhatnotApiSnapshotTest extends TestCase
         $stored = DB::table('whatnot_api_snapshots')->first()->payload;
         $this->assertStringNotContainsString('fixture-show', $stored);
         $this->assertStringContainsString('fixture-show', \Illuminate\Support\Facades\Crypt::decryptString($stored));
-        $this->assertSame(2, DB::table('whatnot_api_sync_audits')->count());
+        // Duplicate payloads intentionally produce neither another snapshot nor
+        // another captured audit row, keeping recurring sync storage bounded.
+        $this->assertSame(1, DB::table('whatnot_api_sync_audits')->count());
+        $this->assertSame('captured', DB::table('whatnot_api_sync_audits')->value('status'));
         $this->assertSame(0, DB::table('whatnot_ledger_entries')->count());
         $this->assertSame(0, DB::table('shows')->count());
     }

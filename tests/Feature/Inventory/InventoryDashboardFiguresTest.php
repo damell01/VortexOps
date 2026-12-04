@@ -117,20 +117,21 @@ class InventoryDashboardFiguresTest extends TestCase
 
         $page = new InventoryValueDashboard();
 
-        // Beta is valued at its list cost when there's no average.
-        $this->assertEqualsWithDelta(180.0, $page->getTotalInventoryValueProperty(), 0.01);
+        // Unverified list costs are not included in current average-cost valuation.
+        $this->assertEqualsWithDelta(140.0, $page->getTotalInventoryValueProperty(), 0.01);
         $this->assertSame('Gamma', $page->getTopItemsProperty()[0]['name']);
         $this->assertSame(['Alpha', 'Delta'], array_column($page->getLowStockHighValueProperty(), 'name'));
 
         $categories = collect($page->getCategoryBreakdownProperty())->keyBy('category');
-        $this->assertEqualsWithDelta(80.0, $categories['Hobby']['value'], 0.01);
+        $this->assertEqualsWithDelta(40.0, $categories['Hobby']['value'], 0.01);
         $this->assertEqualsWithDelta(14.0, $categories['Hobby']['qty'], 0.01);
         $this->assertSame('Retail', $page->getCategoryBreakdownProperty()[0]['category']);
 
         $locations = collect($page->getValueByLocationProperty())->keyBy('name');
         $this->assertSame(3, $locations['Main']['count']);
-        $this->assertEqualsWithDelta(180.0, $locations['Main']['value'], 0.01);
+        $this->assertEqualsWithDelta(130.0, $locations['Main']['value'], 0.01);
         $this->assertSame(2, $locations['Back']['count']);
+        $this->assertEqualsWithDelta($page->getTotalInventoryValueProperty(), $locations->sum('value'), 0.01);
 
         $health = $page->getInventoryHealthProperty();
         $this->assertSame(4, $health['total_items']);

@@ -132,7 +132,10 @@
                                 </td>
                                 <td class="px-4 py-3 text-right font-medium">{{ number_format($system) }}</td>
                                 <td class="px-4 py-3 text-right">
-                                    <input id="count-{{ $item->id }}" wire:model.live.debounce.300ms="counts.{{ $item->id }}" type="number" min="0" step="1" inputmode="numeric" placeholder="Count" class="ml-auto w-28 rounded-lg border-gray-300 text-right text-base font-bold dark:border-gray-700 dark:bg-gray-950" />
+                                    <input id="count-{{ $item->id }}" data-vx-keypad="integer" wire:model.live.debounce.300ms="counts.{{ $item->id }}" type="number" min="0" step="1" inputmode="numeric" placeholder="Count" class="ml-auto w-28 rounded-lg border-gray-300 text-right text-base font-bold dark:border-gray-700 dark:bg-gray-950" />
+                                    @if($hasCount && (float) ($counts[$item->id] ?? 0) > (float) $system)
+                                        <label class="mt-2 block text-xs">Added unit cost ($)<input type="number" min="0" step="0.0001" wire:model="correctionCosts.{{ $item->id }}" data-vx-keypad="decimal" class="block w-28 rounded-lg dark:bg-gray-950" />@error('correctionCosts.'.$item->id)<span class="text-red-600">{{ $message }}</span>@enderror</label>
+                                    @endif
                                 </td>
                                 <td class="px-4 py-3 text-right font-semibold {{ $differenceClass }}">{{ $differenceText }}</td>
                                 <td class="px-4 py-3 text-right">

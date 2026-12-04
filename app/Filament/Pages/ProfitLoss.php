@@ -76,6 +76,17 @@ class ProfitLoss extends Page
     /** @var Collection<int, array<string, mixed>>|null */
     private ?Collection $rowsMemo = null;
 
+    private ?Collection $previousRowsMemo = null;
+
+    private function previousRows(): Collection
+    {
+        if ($this->previousRowsMemo === null) {
+            [$from, $to] = $this->previousRange();
+            $this->previousRowsMemo = app(ProfitLossReport::class)->rows($from, $to, $this->filters());
+        }
+        return $this->previousRowsMemo;
+    }
+
     protected static function passesModuleAccessCheck(): bool
     {
         return (bool) (auth()->user()?->isAdmin() || auth()->user()?->isOwner());
@@ -149,6 +160,7 @@ class ProfitLoss extends Page
     {
         $this->period = in_array($view, ['day', 'week', 'month', 'year', 'custom'], true) ? $view : 'week';
         $this->rowsMemo = null;
+        $this->previousRowsMemo = null;
     }
 
     public function shift(int $by): void
@@ -160,6 +172,7 @@ class ProfitLoss extends Page
             $this->from = $from->copy()->addDays($days)->toDateString();
             $this->to = $to->copy()->addDays($days)->toDateString();
             $this->rowsMemo = null;
+            $this->previousRowsMemo = null;
             return;
         }
         $next = match ($this->period) {
@@ -170,6 +183,7 @@ class ProfitLoss extends Page
         };
         $this->anchor = $next->toDateString();
         $this->rowsMemo = null;
+        $this->previousRowsMemo = null;
     }
 
     public function today(): void
@@ -177,11 +191,13 @@ class ProfitLoss extends Page
         if ($this->period === 'custom') $this->period = 'week';
         $this->anchor = '';
         $this->rowsMemo = null;
+        $this->previousRowsMemo = null;
     }
 
     public function updated(): void
     {
         $this->rowsMemo = null;
+        $this->previousRowsMemo = null;
     }
 
     private function filters(): array
@@ -210,10 +226,7 @@ class ProfitLoss extends Page
 
     public function previousTotals(): array
     {
-        [$from, $to] = $this->previousRange();
-        $report = app(ProfitLossReport::class);
-
-        return $report->totals($report->rows($from, $to, $this->filters()));
+        return app(ProfitLossReport::class)->totals($this->previousRows());
     }
 
     public function trend(): Collection
@@ -233,9 +246,8 @@ class ProfitLoss extends Page
     /** How each streamer did compared with the period before. */
     public function streamerTrend(): Collection
     {
-        [$from, $to] = $this->previousRange();
         $report = app(ProfitLossReport::class);
-        $before = $report->breakdown($report->rows($from, $to, $this->filters()), 'streamer')->keyBy('label');
+        $before = $report->breakdown($this->previousRows(), 'streamer')->keyBy('label');
 
         return $report->breakdown($this->rows(), 'streamer')->map(fn ($row) => $row + [
             'prev_profit' => $before[$row['label']]['profit'] ?? null,

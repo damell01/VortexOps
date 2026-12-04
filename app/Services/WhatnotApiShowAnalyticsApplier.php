@@ -82,7 +82,17 @@ final class WhatnotApiShowAnalyticsApplier
             return ['outcome' => 'not_calculated', 'show_id' => $show->id, 'changes' => []];
         }
         if ($status !== 'GENERATED') {
-            return ['outcome' => 'not_ready', 'show_id' => $show->id, 'changes' => []]; // NOT_ENDED / PENDING
+            // Record explicit upstream waiting evidence, without changing
+            // imported earnings, retry eligibility or existing financial status.
+            if (! $dryRun && in_array($status, ['PENDING', 'NOT_ENDED'], true)) {
+                $meta = is_array($show->raw_import_payload) ? $show->raw_import_payload : [];
+                if (($meta['_analytics_api_calculation_status'] ?? null) !== $status) {
+                    $meta['_analytics_api_calculation_status'] = $status;
+                    $meta['_analytics_api_checked_at'] = now()->toIso8601String();
+                    $show->forceFill(['raw_import_payload' => $meta])->saveQuietly();
+                }
+            }
+            return ['outcome' => 'not_ready', 'show_id' => $show->id, 'changes' => []];
         }
 
         $values = [];
@@ -106,6 +116,36 @@ final class WhatnotApiShowAnalyticsApplier
             return is_numeric($current) ? abs((float) $current - (float) $value) > 0.0001 : $current === null;
         }, ARRAY_FILTER_USE_BOTH);
 
+        // An already-ended show cannot start on a later calendar day.
+        // Use GENERATED analytics, not the scheduled date, and never move a
+        // show with existing orders, payouts or a submitted streamer report.
+        $meta = is_array($show->raw_import_payload) ? $show->raw_import_payload : [];
+        $tz = (string) config('vortex.whatnot.timezone', 'America/Chicago');
+        $startValue = $analytics['start_time'] ?? null;
+        $endValue = $meta['_whatnot_ended_at'] ?? null;
+        if ($show->status === 'draft' && $show->show_date
+            && ($meta['_whatnot_api_state'] ?? null) === 'ended'
+            && is_string($startValue) && is_string($endValue)
+            && preg_match('/(?:Z|[+-]\d{2}:\d{2})$/i', $startValue)
+            && preg_match('/(?:Z|[+-]\d{2}:\d{2})$/i', $endValue)) {
+            try {
+                $start = \Illuminate\Support\Carbon::parse($startValue)->setTimezone($tz);
+                $end = \Illuminate\Support\Carbon::parse($endValue)->setTimezone($tz);
+            } catch (\Throwable $e) {
+                $start = $end = null;
+            }
+            if ($start && $end && $start->lte($end) && $end->lte(now())
+                && $show->show_date->toDateString() > $end->toDateString()
+                && ! $show->orders()->exists()
+                && ! $show->payouts()->exists()
+                && ! \App\Models\StreamerLogEntry::where('show_id', $show->id)
+                    ->where(fn ($q) => $q->whereNotNull('submitted_at')->orWhereNotNull('locked_at')->orWhere('status', '!=', 'pending'))->exists()) {
+                $changes['show_date'] = $start->toDateString();
+                $changes['start_time'] = $start->format('H:i:s');
+                $changes['end_time'] = $end->format('H:i:s');
+            }
+        }
+
         $stamp = array_filter([
             'analytics_sync_status' => self::hasShowColumn('analytics_sync_status') ? 'complete' : null,
             'last_analytics_synced_at' => self::hasShowColumn('last_analytics_synced_at') ? now() : null,
@@ -128,6 +168,8 @@ final class WhatnotApiShowAnalyticsApplier
             if ($changes !== []) WhatnotApiShowImporter::logChanges($show, array_diff_key($changes, ['revision_notes' => true]), 'Seller API show analytics');
             $meta = is_array($show->raw_import_payload) ? $show->raw_import_payload : [];
             $meta['_analytics_api_generated_at'] = now()->toIso8601String();
+            $meta['_analytics_api_calculation_status'] = 'GENERATED';
+            $meta['_analytics_api_checked_at'] = $meta['_analytics_api_generated_at'];
             $show->forceFill($changes + $stamp + ['raw_import_payload' => $meta])->save();
         }
 

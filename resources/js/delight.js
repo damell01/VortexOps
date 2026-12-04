@@ -186,6 +186,7 @@ function liftHeads() {
     headsQueued = false;
     const top = stickyTop();
     document.querySelectorAll('.fi-main table').forEach((table) => {
+        if (table.closest('[data-vx-own-sticky], .vx-sheet')) return;
         const head = table.tHead;
         if (!head || (table.tBodies[0]?.rows.length ?? 0) < 8) return;
         const r = table.getBoundingClientRect(), h = head.offsetHeight;

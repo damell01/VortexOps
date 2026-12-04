@@ -755,7 +755,12 @@ class PayoutService
             return round((float) $logEntry->hours_streamed, 2);
         }
 
-        $minutes = app(TimeTrackingService::class)->clockMinutesForShow($show->id, $streamer->user_id);
+        // Raw clock minutes are useful in the attendance review, but only
+        // approved/payable minutes can become an hourly payroll fallback.
+        $minutes = $streamer->user_id && $show->id
+            ? (int) \App\Models\TimeEntry::where('show_id',$show->id)->where('user_id',$streamer->user_id)
+                ->whereNotNull('clocked_out_at')->get()->sum(fn ($entry)=>$entry->payableMinutes())
+            : 0;
 
         return $minutes > 0 ? round($minutes / 60, 2) : null;
     }
@@ -900,6 +905,7 @@ class PayoutService
 
             if (! isset($byStreamer[$sid])) {
                 $byStreamer[$sid] = [
+                    'streamer_id' => $sid,
                     'streamer' => $payout->streamer?->name ?? 'Unknown streamer',
                     'gross'    => 0.0,
                     'loan'     => 0.0,
@@ -912,9 +918,9 @@ class PayoutService
             // capped at that payout's amount — same as applyLoanRepayments().
             if (! isset($loanApplied[$sid])) {
                 $totalDeducted = 0.0;
-                foreach (($payout->streamer?->loans ?? collect())->where('status', 'active') as $loan) {
-                    if ($loan->deduct_from_payout) {
-                        $totalDeducted += min((float) $loan->weekly_repayment, (float) $loan->remaining_balance);
+                foreach (($payout->streamer?->loans ?? collect())->where('status', 'active')->sortBy('id') as $loan) {
+                    if ($loan->deduct_from_payout && $this->loanPeriodDue($loan,$batch)) {
+                        $totalDeducted += max(0,round(min((float) $loan->weekly_repayment, (float) $loan->remaining_balance, max(0,(float)$payout->calculated_payout-$totalDeducted)),2));
                     }
                 }
                 $realised = min($totalDeducted, (float) $payout->calculated_payout);
@@ -929,6 +935,7 @@ class PayoutService
         foreach ($byStreamer as $row) {
             $rowNet = max(0, round($row['gross'] - $row['loan'], 2));
             $rows[] = [
+                'streamer_id' => $row['streamer_id'],
                 'streamer' => $row['streamer'],
                 'gross'    => round($row['gross'], 2),
                 'loan'     => $row['loan'],
@@ -975,11 +982,22 @@ class PayoutService
         $problems = [];
 
         foreach ($showIds->diff($entries->pluck('show_id')) as $showId) {
-            $title = Show::whereKey($showId)->value('title') ?? "Show #{$showId}";
-            $problems[] = "{$title} — no show report was ever filed.";
+            $show = Show::with('streamers')->find($showId);
+            if ($show && !(bool)$show->is_operational) continue;
+            $state = $show ? app(ShowWorkflowService::class)->stateFor($show) : null;
+            $needsCost = $batch->payouts()->where('show_id',$showId)->whereIn('payout_type',['profit_share','hybrid','shift_share'])->exists();
+            // The operational workflow already recognizes remote and explicitly
+            // report-exempt members. Do not invent a second report requirement.
+            if (!$needsCost && $show && in_array($state['key'] ?? null,['payroll_ready','payroll','paid'],true) && empty($state['blockers'])) continue;
+            $title = $show?->title ?? "Show #{$showId}";
+            $problems[] = "{$title} — ".($needsCost ? 'no show report was ever filed; confirmed product costs require a show report.' : 'no show report was ever filed.');
         }
 
         foreach ($entries as $entry) {
+            if ($entry->show && app(ShowWorkflowService::class)->mayIgnoreDraftReport($entry->show)
+                && !$batch->payouts()->where('show_id',$entry->show_id)->whereIn('payout_type',['profit_share','hybrid','shift_share','custom_formula','hourly','show_hours'])->exists()) {
+                continue;
+            }
             $title = $entry->show?->title ?? "Show #{$entry->show_id}";
 
             if ($entry->hasPendingRevisionRequest()) {
@@ -1154,6 +1172,13 @@ class PayoutService
         });
     }
 
+    private function loanPeriodDue(\App\Models\StreamerLoan $loan, WeeklyPayoutBatch $batch): bool
+    {
+        $end=\Illuminate\Support\Carbon::parse($batch->week_end);
+        $start=$loan->repayment_frequency==='monthly' ? $end->copy()->startOfMonth() : $end->copy()->startOfWeek(\Illuminate\Support\Carbon::MONDAY);
+        return !$loan->last_repayment_period || $loan->last_repayment_period->toDateString() < $start->toDateString();
+    }
+
     private function applyLoanRepayments(WeeklyPayoutBatch $batch): void
     {
         $processedStreamers = [];
@@ -1168,8 +1193,8 @@ class PayoutService
                 continue;
             }
 
-            $activeLoans = $payout->streamer->loans
-                ->where('status', 'active');
+            $activeLoans = \App\Models\StreamerLoan::query()
+                ->where('streamer_id',$payout->streamer_id)->where('status','active')->orderBy('id')->lockForUpdate()->get();
 
             // What is actually there to withhold. Repaying more than the
             // payout is not possible, and a balance written down by more than
@@ -1196,7 +1221,7 @@ class PayoutService
                 $periodStart = ($loan->repayment_frequency === 'monthly')
                     ? $periodEnd->copy()->startOfMonth()
                     : $periodEnd->copy()->startOfWeek(\Illuminate\Support\Carbon::MONDAY);
-                if ($loan->last_repayment_period && $loan->last_repayment_period->toDateString() >= $periodStart->toDateString()) {
+                if (!$this->loanPeriodDue($loan,$batch)) {
                     continue;
                 }
 
@@ -1216,6 +1241,12 @@ class PayoutService
                     'remaining_balance' => $newBalance,
                     'last_repayment_period' => $periodStart->toDateString(),
                     'status'            => $newBalance <= 0 ? 'paid_off' : 'active',
+                ]);
+
+                $loan->payments()->create([
+                    'amount'=>$repayment,'payment_date'=>now()->toDateString(),
+                    'source'=>'payroll','note'=>'Pay Run #'.$batch->id.' · payout #'.$payout->id,
+                    'recorded_by'=>Auth::id(),
                 ]);
 
                 $available     -= $repayment;

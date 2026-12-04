@@ -91,7 +91,7 @@ body:has(.vx-item-shell) .fi-header .fi-ac{display:none!important}
     </div>
     <div class="ivx-stats ivx-hero-stats">
      <div class="ivx-stat"><span class="ivx-stat-ic green" aria-hidden="true"><x-heroicon-o-cube class="h-5 w-5"/></span><div><b @class(['neg' => $totalQty <= 0])>{{number_format($totalQty)}}</b><span>In Stock</span></div></div>
-     <div class="ivx-stat"><span class="ivx-stat-ic violet" aria-hidden="true"><x-heroicon-o-banknotes class="h-5 w-5"/></span><div><b>{{ $record->average_cost === null ? 'Unknown' : '$'.number_format($record->average_cost,2) }}</b><span>Avg Cost</span></div></div>
+     <div class="ivx-stat"><span class="ivx-stat-ic violet" aria-hidden="true"><x-heroicon-o-banknotes class="h-5 w-5"/></span><div><b>{{ $totalQty <= 0 ? '—' : ($record->average_cost === null ? 'Unknown' : '$' . number_format((float) $record->average_cost, 2)) }}</b><span>Avg Cost</span></div></div>
      <div class="ivx-stat"><span class="ivx-stat-ic blue" aria-hidden="true"><x-heroicon-o-tag class="h-5 w-5"/></span><div><b>{{$target?'$'.number_format($target,2):'—'}}</b><span>Sale Target</span></div></div>
      <div class="ivx-stat"><span class="ivx-stat-ic amber" aria-hidden="true"><x-heroicon-o-chart-bar class="h-5 w-5"/></span><div><b>${{number_format(max(0,$totalQty)*$cost,2)}}</b><span>Inventory Value</span></div></div>
     </div>
@@ -126,7 +126,7 @@ body:has(.vx-item-shell) .fi-header .fi-ac{display:none!important}
     <div><dt>Total Stock</dt><dd>{{number_format($totalQty)}}</dd></div>
     <div><dt>Active Lots</dt><dd>{{collect($lots)->where('status','active')->count()}}</dd></div>
     <div><dt>Units Received (all time)</dt><dd>{{number_format((float)$record->total_units_received)}}</dd></div>
-    <div><dt>Average Cost (weighted, on hand)</dt><dd>${{number_format($cost,2)}}</dd></div>
+    <div><dt>Average Cost (weighted, on hand)</dt><dd>{{ $totalQty <= 0 ? '—' : ($record->average_cost === null ? 'Unknown' : '$' . number_format((float) $record->average_cost, 2)) }}</dd></div>
     <div><dt>Reorder at</dt><dd>{{ $record->reorder_level !== null ? number_format((float)$record->reorder_level) : 'Not set' }}</dd></div>
    </dl>
    <p class="mt-3 text-xs leading-5" style="color:#64748b">Average Cost is the weighted cost of stock currently on hand. Authorized inventory corrections are recorded in Cost History; future receipts continue to update the weighted average.</p>
@@ -159,7 +159,7 @@ body:has(.vx-item-shell) .fi-header .fi-ac{display:none!important}
  @if($tab==='cost')
  @php $costHistory=$this->costHistory;$costMetrics=$this->costMetrics; @endphp
  <div class="space-y-4">
-  <div class="vx-stat-grid"><div class="vx-stat"><div class="vx-stat-label">Current Avg Cost</div><div class="vx-stat-value">${{number_format((float)$costMetrics['current_average_cost'],2)}}</div></div><div class="vx-stat"><div class="vx-stat-label">Inventory Value</div><div class="vx-stat-value">${{number_format((float)$costMetrics['inventory_value'],2)}}</div></div><div class="vx-stat"><div class="vx-stat-label">Lowest Recorded</div><div class="vx-stat-value">${{number_format((float)$costMetrics['min_cost'],2)}}</div></div><div class="vx-stat"><div class="vx-stat-label">Highest Recorded</div><div class="vx-stat-value">${{number_format((float)$costMetrics['max_cost'],2)}}</div></div></div>
+  <div class="vx-stat-grid"><div class="vx-stat"><div class="vx-stat-label">Current Avg Cost</div><div class="vx-stat-value">{{ $totalQty <= 0 ? '—' : ($record->average_cost === null ? 'Unknown' : '$' . number_format((float) $record->average_cost, 2)) }}</div></div><div class="vx-stat"><div class="vx-stat-label">Inventory Value</div><div class="vx-stat-value">${{number_format((float)$costMetrics['inventory_value'],2)}}</div></div><div class="vx-stat"><div class="vx-stat-label">Lowest Recorded</div><div class="vx-stat-value">${{number_format((float)$costMetrics['min_cost'],2)}}</div></div><div class="vx-stat"><div class="vx-stat-label">Highest Recorded</div><div class="vx-stat-value">${{number_format((float)$costMetrics['max_cost'],2)}}</div></div></div>
   <div class="vx-card overflow-hidden"><div class="p-5"><h3 class="font-bold">Cost History</h3><p class="mt-1 text-xs text-gray-500">Historical receipt and adjustment costs used to build this item’s weighted average cost.</p></div>
    @if(count($costHistory)===0)<div class="vx-empty">No cost history recorded yet.</div>@else<div class="vx-table-wrap"><table class="vx-table"><thead><tr><th>When</th><th>Type</th><th class="text-right">Unit Cost</th><th class="text-right">Quantity</th><th>Source</th><th>Note</th></tr></thead><tbody>
     @foreach($costHistory as $row)<tr><td class="whitespace-nowrap">{{$row['display']}}</td><td><span class="vx-pill">{{ucfirst($row['type'])}}</span></td><td class="text-right font-semibold">{{$row['unit_cost']!==null?'$'.number_format((float)$row['unit_cost'],2):'Unknown'}}</td><td class="text-right">{{number_format((float)$row['qty'])}}</td><td>{{ucfirst(str_replace('_',' ',$row['source']??'—'))}}</td><td>{{$row['note']}}</td></tr>@endforeach

@@ -101,7 +101,7 @@ class QuickAddStock extends Page
         $this->product = $product;
         $this->lastAdd = null;
         $this->quantity = 1;
-        $this->unitCost = null;
+        $this->unitCost = $product->suggestedReceiptCost();
         $this->productSearch = '';
         $this->productOptions = null;
 
@@ -215,7 +215,7 @@ class QuickAddStock extends Page
             // Resolve per-request — Livewire does not rehydrate private
             // properties, so a mounted service would be gone on wire:click.
             // Route only through InventoryService so stock, movements, and
-            // FIFO lots stay consistent (no parallel InventoryLot::create).
+            // Costed receipt lots stay consistent (no parallel InventoryLot::create).
             app(InventoryService::class)->addStock(
                 $this->product,
                 $location,
@@ -275,7 +275,7 @@ class QuickAddStock extends Page
         if ($product) {
             $this->product = $product;
             $this->quantity = 1;
-            $this->unitCost = null;
+            $this->unitCost = $product->suggestedReceiptCost();
         }
     }
 

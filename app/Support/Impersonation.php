@@ -43,6 +43,7 @@ class Impersonation
 
         activity('auth')->causedBy($actor)->performedOn($target)->log('Logged in as '.$target->name);
         session()->put(self::SESSION_KEY, $actor->id);
+        session()->put('vx_impersonator_password_fingerprint', hash_hmac('sha256', $actor->getAuthPassword(), (string) config('app.key')));
         self::switchTo($target);
     }
 
@@ -50,8 +51,16 @@ class Impersonation
     {
         $impersonator = self::impersonator();
         $current = Auth::user();
-        session()->forget(self::SESSION_KEY);
-        if (! $impersonator) {
+        $fingerprint = session('vx_impersonator_password_fingerprint');
+        $wasActive = self::active();
+        session()->forget([self::SESSION_KEY, 'vx_impersonator_password_fingerprint']);
+        if (! $wasActive) return null;
+        if (! $impersonator || ! $impersonator->isOwner()
+            || ! is_string($fingerprint)
+            || ! hash_equals(hash_hmac('sha256', $impersonator->getAuthPassword(), (string) config('app.key')), $fingerprint)) {
+            Auth::guard('web')->logout();
+            session()->invalidate();
+            session()->regenerateToken();
             return null;
         }
 

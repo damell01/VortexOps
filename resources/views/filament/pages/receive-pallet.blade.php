@@ -348,7 +348,7 @@
                                                             min="1"
                                                             max="{{ $remaining }}"
                                                             inputmode="numeric"
-                                                            wire:model.live.debounce.500ms="partialReceiveQuantity.{{ $line['id'] }}"
+                                                            wire:model.live.debounce.500ms="partialReceiveQuantity.{{ $line['id'] }}" data-vx-keypad="integer"
                                                             placeholder="Qty"
                                                             aria-label="Cases to receive for line {{ $line['line_number'] }}"
                                                             class="w-20 border-0 bg-transparent px-2.5 text-sm text-gray-900 outline-none ring-0 dark:text-white"

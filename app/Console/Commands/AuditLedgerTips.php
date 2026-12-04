@@ -15,7 +15,7 @@ class AuditLedgerTips extends Command
     public function handle(): int
     {
         $limit = max(0, (int) $this->option('limit'));
-        $counts = ['total' => 0, 'exact_order' => 0, 'ambiguous_order' => 0, 'time_candidate' => 0, 'ambiguous_time' => 0, 'unmatched' => 0];
+        $counts = ['total' => 0, 'exact_live_id' => 0, 'conflicting_live_id' => 0, 'exact_order' => 0, 'ambiguous_order' => 0, 'time_candidate' => 0, 'ambiguous_time' => 0, 'unmatched' => 0];
         $amounts = array_fill_keys(array_keys($counts), 0.0);
         $rows = [];
         $query = WhatnotLedgerEntry::query()->whereRaw('LOWER(TRIM(transaction_type)) IN (?, ?)', ['tip', 'tips'])->orderBy('id');
@@ -29,7 +29,16 @@ class AuditLedgerTips extends Command
             $showId = null;
             $orderId = trim((string) $entry->whatnot_order_id);
 
-            if ($orderId !== '' && $orderId !== '-') {
+            $raw = is_array($entry->raw_data) ? $entry->raw_data : [];
+            $liveId = $raw['livestream_id'] ?? null;
+            if (is_string($liveId) && preg_match('/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i', $liveId)) {
+                $ids = Show::query()->where('whatnot_channel_id', $entry->whatnot_channel_id)
+                    ->whereRaw('LOWER(whatnot_show_id) = ?', [strtolower($liveId)])->limit(2)->pluck('id');
+                $category = $ids->count() === 1 ? 'exact_live_id' : 'conflicting_live_id';
+                $showId = $ids->count() === 1 ? $ids->first() : null;
+            }
+
+            if ($category === 'unmatched' && $orderId !== '' && $orderId !== '-') {
                 $showIds = WhatnotShowOrder::query()
                     ->where('whatnot_order_id', $orderId)
                     ->whereHas('show', fn ($q) => $q->where('whatnot_channel_id', $entry->whatnot_channel_id))
@@ -44,12 +53,21 @@ class AuditLedgerTips extends Command
 
             if ($category === 'unmatched' && $entry->created_date && $entry->whatnot_channel_id) {
                 // Candidate only: tips may be sent from a profile outside live shows.
+                $tz = (string) config('vortex.whatnot.timezone', 'America/Chicago');
+                $at = $entry->created_date->copy()->setTimezone($tz);
                 $matches = Show::query()
                     ->where('whatnot_channel_id', $entry->whatnot_channel_id)
+                    ->whereBetween('show_date', [$at->copy()->subDay()->toDateString(), $at->copy()->endOfDay()->toDateTimeString()])
+                    ->where('status', '!=', 'cancelled')
                     ->whereNotNull('start_time')->whereNotNull('end_time')
-                    ->where('start_time', '<=', $entry->created_date)
-                    ->where('end_time', '>=', $entry->created_date)
-                    ->pluck('id')->all();
+                    ->get(['id', 'show_date', 'start_time', 'end_time'])
+                    ->filter(function (Show $show) use ($at, $tz) {
+                        $day = $show->show_date->toDateString();
+                        $start = \Illuminate\Support\Carbon::parse($day.' '.$show->start_time->format('H:i:s'), $tz);
+                        $end = \Illuminate\Support\Carbon::parse($day.' '.$show->end_time->format('H:i:s'), $tz);
+                        if ($end->lt($start)) $end->addDay();
+                        return $at->betweenIncluded($start, $end);
+                    })->pluck('id')->all();
                 if (count($matches) === 1) {
                     $category = 'time_candidate';
                     $showId = $matches[0];
@@ -60,7 +78,7 @@ class AuditLedgerTips extends Command
 
             $counts[$category]++;
             $amounts[$category] += $amount;
-            if (count($rows) < 50 && $category !== 'exact_order') {
+            if (count($rows) < 50 && ! in_array($category, ['exact_order', 'exact_live_id'], true)) {
                 $rows[] = [$entry->id, $entry->whatnot_channel_id ?? '—', $entry->created_date?->toDateTimeString() ?? '—', '$'.number_format($amount, 2), $category, $showId ?? '—'];
             }
         }

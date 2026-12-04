@@ -62,3 +62,16 @@ tests/Browser/output/
 /public/build-old
 
 /public/sw-release.js
+
+# Production-local secrets, Python runtime and Whatnot session state
+/.env.backup.*
+/.env.backup_*
+/.venv/
+__pycache__/
+*.pyc
+/storage/whatnot-browser-home/
+/storage/whatnot-channels/
+/storage/whatnot-scrapling-profile/
+/storage/whatnot-standard-chrome-profile/
+/storage/whatnot-*.pid
+/scripts/whatnot-scrapling.py.bak

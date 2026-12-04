@@ -185,7 +185,7 @@
                                 <div class="vxw-card-body grid gap-3 sm:grid-cols-2 {{ $isAdminViewer && $this->splitsShipments ? 'xl:grid-cols-4' : '' }}">
                                     <div class="vxw-field">
                                         <label class="vxw-label" for="eos-hours">Hours worked</label>
-                                        <input id="eos-hours" type="number" min="0" max="24" step="0.01" inputmode="decimal" wire:model.live.debounce.500ms="hoursStreamed" class="vxw-input vxw-num" placeholder="e.g. 3.5" />
+                                        <input id="eos-hours" data-vx-keypad="decimal" type="number" min="0" max="24" step="0.01" inputmode="decimal" wire:model.live.debounce.500ms="hoursStreamed" class="vxw-input vxw-num" placeholder="e.g. 3.5" />
                                         <div class="vxw-hint">
                                             @if ($clock['minutes'] > 0)
                                                 Clocked for this show: <b>{{ \App\Models\TimeEntry::formatMinutes($clock['minutes']) }}</b> ({{ number_format($clock['minutes'] / 60, 2) }} hrs)
@@ -206,19 +206,19 @@
                                     @if ($isAdminViewer)
                                     <label class="vxw-field">
                                         <span class="vxw-label">Shipments</span>
-                                        <input type="number" min="0" step="1" inputmode="numeric" wire:model.live.debounce.500ms="shipments" class="vxw-input vxw-num" />
+                                        <input type="number" min="0" step="1" inputmode="numeric" wire:model.live.debounce.500ms="shipments" data-vx-keypad="integer" class="vxw-input vxw-num" />
                                         <span class="vxw-hint">This show has {{ number_format($whatnot['shipments'] ?? 0) }} on record.</span>
                                     </label>
                                     @if ($this->splitsShipments)
                                         {{-- Envelopes and packages are paid at different rates. --}}
                                         <label class="vxw-field">
                                             <span class="vxw-label">Envelopes (PWE)</span>
-                                            <input id="eos-pwe" type="number" min="0" step="1" inputmode="numeric" wire:model.live.debounce.500ms="pweCount" class="vxw-input vxw-num" placeholder="0" />
+                                            <input id="eos-pwe" data-vx-keypad="integer" type="number" min="0" step="1" inputmode="numeric" wire:model.live.debounce.500ms="pweCount" class="vxw-input vxw-num" placeholder="0" />
                                             <span class="vxw-hint">Shipments sent in a plain white envelope.</span>
                                         </label>
                                         <label class="vxw-field">
                                             <span class="vxw-label">Packages</span>
-                                            <input id="eos-packages" type="number" min="0" step="1" inputmode="numeric" wire:model.live.debounce.500ms="labelCount" class="vxw-input vxw-num" placeholder="0" />
+                                            <input id="eos-packages" data-vx-keypad="integer" type="number" min="0" step="1" inputmode="numeric" wire:model.live.debounce.500ms="labelCount" class="vxw-input vxw-num" placeholder="0" />
                                             <span class="vxw-hint">
                                                 Shipments sent as a labelled package.
                                                 @if ($pweCount === '' && $labelCount === '')
@@ -277,7 +277,7 @@
                                             </label>
                                             <label class="vxw-field">
                                                 <span class="vxw-label">Qty</span>
-                                                <input wire:model="manualQuantity" min="1" type="number" inputmode="numeric" class="vxw-input" />
+                                                <input wire:model="manualQuantity" data-vx-keypad="integer" min="1" type="number" inputmode="numeric" class="vxw-input" />
                                             </label>
                                             <label class="vxw-field">
                                                 <span class="vxw-label">Type</span>
@@ -332,7 +332,7 @@
                                                         <span class="vxw-hint">Quantity</span>
                                                         <div class="vxw-qty">
                                                             <button type="button" wire:click="setLineQuantity({{ $line->id }}, {{ max(1, $line->quantity - 1) }})" @disabled($line->quantity <= 1) aria-label="One fewer">−</button>
-                                                            <input type="number" min="1" inputmode="numeric" value="{{ $line->quantity }}" wire:change="setLineQuantity({{ $line->id }}, $event.target.value)" aria-label="Quantity of {{ $line->item_name }}" />
+                                                            <input type="number" min="1" inputmode="numeric" value="{{ $line->quantity }}" wire:change="setLineQuantity({{ $line->id }}, $event.target.value)" data-vx-keypad="integer" aria-label="Quantity of {{ $line->item_name }}" />
                                                             <button type="button" wire:click="setLineQuantity({{ $line->id }}, {{ $line->quantity + 1 }})" aria-label="One more">+</button>
                                                         </div>
                                                     </div>
@@ -349,7 +349,7 @@
                                                         <span class="vxw-hint">Unit cost</span>
                                                         <input type="number" min="0" step="0.01" inputmode="decimal" class="vxw-input vxw-num" style="min-height:38px"
                                                             value="{{ number_format($line->effectiveUnitCost(), 2, '.', '') }}"
-                                                            wire:change="setLineCost({{ $line->id }}, $event.target.value)" aria-label="Unit cost of {{ $line->item_name }}" />
+                                                            wire:change="setLineCost({{ $line->id }}, $event.target.value)" data-vx-keypad="decimal" aria-label="Unit cost of {{ $line->item_name }}" />
                                                     </div>
                                                     <div class="pb-2 text-[12px]">
                                                         @if ($line->costIsFromInventory())
@@ -582,7 +582,7 @@
                                         @else
                                             <div class="vxw-qty">
                                                 <button type="button" wire:click="stageItem({{ $item->id }}, -1)" aria-label="One fewer {{ $item->name }}">−</button>
-                                                <input type="number" min="0" inputmode="numeric" value="{{ $stagedQty }}" wire:change="setStagedQuantity({{ $item->id }}, $event.target.value)" aria-label="Quantity of {{ $item->name }}" />
+                                                <input type="number" min="0" inputmode="numeric" value="{{ $stagedQty }}" wire:change="setStagedQuantity({{ $item->id }}, $event.target.value)" data-vx-keypad="integer" aria-label="Quantity of {{ $item->name }}" />
                                                 <button type="button" wire:click="stageItem({{ $item->id }}, 1)" aria-label="One more {{ $item->name }}">+</button>
                                             </div>
                                         @endif

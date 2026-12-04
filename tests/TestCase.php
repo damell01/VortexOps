@@ -9,6 +9,24 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
 {
+    public function createApplication()
+    {
+        $app = parent::createApplication();
+
+        if (! $app->environment('testing')
+            || $app['config']->get('database.default') !== 'sqlite'
+            || $app['config']->get('database.connections.sqlite.database') !== ':memory:'
+            || $app['config']->get('database.connections.sqlite.url')
+            || $app['config']->get('cache.default') !== 'array'
+            || $app['config']->get('session.driver') !== 'array'
+            || $app['config']->get('mail.default') !== 'array'
+            || $app['config']->get('queue.default') !== 'sync') {
+            throw new \RuntimeException('Tests require isolated in-memory SQLite and array cache/session/mail with sync queue. Refusing to run.');
+        }
+
+        return $app;
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

@@ -153,21 +153,21 @@ class InventoryServiceTest extends TestCase
         $this->assertEquals(120, (float) $movement->quantity_after);
     }
 
-    public function test_deduct_stock_consumes_the_oldest_lot_first(): void
+    public function test_deduct_stock_preserves_weighted_average_by_proportional_depletion(): void
     {
         // Fixture already has 100 @ $5 (older). Add a second, newer lot @ $9.
         $this->service->addStock($this->item, $this->location, 50, 'opening', null, 9.00);
 
-        // Selling 120 should exhaust the $5 lot (100) before touching the $9 one (20 of 50 left).
+        // Selling 120 of 150 leaves 20% of each lot and preserves the weighted average.
         $this->service->deductStock($this->item, $this->location, 120);
 
         $oldLot = InventoryLot::where('unit_cost', 5.00)->first();
         $newLot = InventoryLot::where('unit_cost', 9.00)->first();
-        $this->assertEquals(0, (float) $oldLot->remaining_quantity);
-        $this->assertEquals(30, (float) $newLot->remaining_quantity);
+        $this->assertEquals(20, (float) $oldLot->remaining_quantity);
+        $this->assertEquals(10, (float) $newLot->remaining_quantity);
 
         $this->item->refresh();
-        $this->assertEquals(9.0000, (float) $this->item->average_cost);
+        $this->assertEqualsWithDelta(6.3333, (float) $this->item->average_cost, 0.0001);
     }
 
     public function test_adjust_stock_decrease_consumes_lots_and_recomputes_average(): void

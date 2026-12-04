@@ -159,10 +159,15 @@ class BreakdownConservesValueTest extends TestCase
         $this->holds($case, $box, 5);
         $this->stock($case, 1);
 
-        app(ContainerBreakdownService::class)->break($case->fresh(), $this->location, 1);
-
-        // Nothing is recorded against the case, so there is nothing honest to
-        // pass on — overwriting the child's real cost with zero would be worse.
+        try {
+            app(ContainerBreakdownService::class)->break($case->fresh(), $this->location, 1);
+            $this->fail('Unknown container cost must be confirmed before breakdown.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('unit_cost', $e->errors());
+        }
+        $this->assertEquals(1, $case->fresh()->totalQuantity());
+        $this->assertEquals(0, $box->fresh()->totalQuantity());
+        // Unknown cost must not destroy stock or invent value.
         $this->assertEqualsWithDelta(42.00, (float) $box->fresh()->average_cost, 0.0001);
     }
 }

@@ -68,7 +68,11 @@ class InventoryManualPdfTest extends TestCase
             }
         }
 
+        // The directory also contains screenshots used by the interactive
+        // Help Center and its capture workflow, not just the printed manuals.
+        // Keep the PDF reference check strict for the PDF's own image set.
         $onDisk = array_map('basename', glob(public_path(InventoryManual::IMAGE_DIR . '/*.png')) ?: []);
+        $onDisk = array_values(array_filter($onDisk, fn ($name) => ! str_starts_with($name, 'ops-')));
 
         $this->assertSame(
             [],

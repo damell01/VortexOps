@@ -79,7 +79,7 @@ class InventoryWorkspacePagesTest extends TestCase
     {
         $here = $this->item('Here', 5);
         $there = $this->item('There', 0);
-        app(InventoryService::class)->addStock($there, $this->second, 7, 'opening');
+        app(InventoryService::class)->addStock($there, $this->second, 7, 'opening', unitCost: 10);
 
         $rows = Livewire::test(InventoryOverview::class)->set('reportLocation', (string) $this->second->id)->instance()->reportRows()['rows'];
 

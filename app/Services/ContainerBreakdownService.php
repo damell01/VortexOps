@@ -59,6 +59,11 @@ class ContainerBreakdownService
             );
         }
 
+        if ($container->fresh()->costBasis() === null) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'unit_cost' => 'Confirm the container cost before breaking it into products.',
+            ]);
+        }
         $allocation = $this->allocateCost($container, $contents, $count);
 
         return DB::transaction(function () use ($container, $location, $count, $contents, $allocation) {
@@ -126,10 +131,9 @@ class ContainerBreakdownService
         $totalCost = $this->containerUnitCost($container) * $count;
 
         if ($totalCost <= 0) {
-            // Nothing recorded against the container, so there is nothing
-            // honest to pass on. Leaving the children's costs alone beats
-            // overwriting them with a zero.
-            return [];
+            // Unknown costs are rejected above. An explicitly free container
+            // transfers zero value, rather than inventing the children's list value.
+            return $contents->mapWithKeys(fn ($line) => [$line->getKey() => 0.0])->all();
         }
 
         $weights = [];

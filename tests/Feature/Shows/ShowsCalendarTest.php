@@ -218,6 +218,7 @@ class ShowsCalendarTest extends TestCase
     public function test_unassigned_queue_counts_this_month_and_assigning_clears_it(): void
     {
         $show = $this->show('2026-10-20', '18:00', null, 'Needs Host');
+        $this->jess->update(['user_id' => User::factory()->create()->id]);
 
         $page = Livewire::test(Shows::class);
         $this->assertSame(1, $page->instance()->unassignedShows->count());

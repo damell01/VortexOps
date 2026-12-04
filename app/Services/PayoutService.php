@@ -990,7 +990,7 @@ class PayoutService
             // report-exempt members. Do not invent a second report requirement.
             if (!$needsCost && $show && in_array($state['key'] ?? null,['payroll_ready','payroll','paid'],true) && empty($state['blockers'])) continue;
             $title = $show?->title ?? "Show #{$showId}";
-            $problems[] = "{$title} — ".($needsCost ? 'confirmed product costs require a show report.' : 'no show report was ever filed.');
+            $problems[] = "{$title} — ".($needsCost ? 'no show report was ever filed; confirmed product costs require a show report.' : 'no show report was ever filed.');
         }
 
         foreach ($entries as $entry) {

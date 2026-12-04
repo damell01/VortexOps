@@ -32,9 +32,9 @@ class BackfillInventoryLotsTest extends TestCase
 
         InventoryStock::create(['inventory_item_id' => $item->id, 'inventory_location_id' => $location->id, 'quantity' => 40]);
 
-        $this->artisan('inventory:backfill-lots', ['--apply' => true])
+        $this->artisan('inventory:backfill-lots', ['--apply' => true, '--use-list-cost' => true])
             ->expectsConfirmation(
-                '1 synthetic lot(s) will be created for stock received before lot tracking covered it. Continue?',
+                '1 product(s) will be reconciled. Continue?',
                 'yes',
             )
             ->assertSuccessful();
@@ -60,9 +60,9 @@ class BackfillInventoryLotsTest extends TestCase
             'status' => InventoryLot::STATUS_ACTIVE, 'received_at' => now(),
         ]);
 
-        $this->artisan('inventory:backfill-lots', ['--apply' => true])
+        $this->artisan('inventory:backfill-lots', ['--apply' => true, '--use-list-cost' => true])
             ->expectsConfirmation(
-                '1 synthetic lot(s) will be created for stock received before lot tracking covered it. Continue?',
+                '1 product(s) will be reconciled. Continue?',
                 'yes',
             )
             ->assertSuccessful();
@@ -88,7 +88,9 @@ class BackfillInventoryLotsTest extends TestCase
             'status' => InventoryLot::STATUS_ACTIVE, 'received_at' => now(),
         ]);
 
-        $this->artisan('inventory:backfill-lots', ['--apply' => true])->assertSuccessful();
+        $this->artisan('inventory:backfill-lots', ['--apply' => true])
+            ->expectsConfirmation('1 product(s) will be reconciled. Continue?', 'yes')->assertSuccessful();
+        $this->assertEquals(6, (float) $item->fresh()->average_cost);
 
         $this->assertSame(1, InventoryLot::where('product_id', $item->id)->count());
     }

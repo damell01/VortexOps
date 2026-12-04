@@ -44,11 +44,11 @@ class InventoryPriceListExportTest extends TestCase
             $this->assertSame('Added later', $sheet->getCell('B2')->getValue());
             $this->assertSame('=1+1', $sheet->getCell('A2')->getValue());
             $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('A2')->getDataType());
-            $this->assertEquals(0, $sheet->getCell('G2')->getValue());
-            $this->assertSame('Inactive', $sheet->getCell('H2')->getValue());
-            $this->assertEquals(20, $sheet->getCell('F3')->getValue());
-            $this->assertEquals(3, $sheet->getCell('G3')->getValue());
-            $this->assertNull($sheet->getCell('F2')->getValue());
+            $this->assertEquals(0, $sheet->getCell('F2')->getValue());
+            $this->assertSame('Inactive', $sheet->getCell('G2')->getValue());
+            $this->assertEquals(20, $sheet->getCell('E3')->getValue());
+            $this->assertEquals(3, $sheet->getCell('F3')->getValue());
+            $this->assertNull($sheet->getCell('E2')->getValue());
         } finally { @unlink($path); }
     }
     public function test_admin_download_route_and_streamer_denial(): void

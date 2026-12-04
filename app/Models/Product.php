@@ -49,6 +49,11 @@ class Product extends Model
         // form. Putting it here covers every path there is, including the ones
         // written next year.
         static::creating(function (self $product) {
+            // The schema uses zero as the uncosted default. An empty optional
+            // create-form field must not override that NOT NULL default.
+            if ($product->average_cost === null) {
+                $product->average_cost = 0;
+            }
             if (blank($product->sku)) {
                 $product->sku = static::generateSku();
             }
@@ -217,7 +222,7 @@ class Product extends Model
     public function costBasis(): ?float
     {
         if ($this->totalQuantity() <= 0 && ! $this->lots()->where('status', InventoryLot::STATUS_ACTIVE)->where('remaining_quantity', '>', 0)->exists()) {
-            return (float) $this->unit_cost > 0 ? (float) $this->unit_cost : null;
+            return (float) $this->average_cost > 0 ? (float) $this->average_cost : ((float) $this->unit_cost > 0 ? (float) $this->unit_cost : null);
         }
 
         $average = (float) ($this->average_cost ?? 0);
@@ -439,7 +444,7 @@ class Product extends Model
     public function suggestedReceiptCost(): ?float
     {
         if ($this->totalQuantity() <= 0) {
-            return (float) $this->unit_cost > 0 ? (float) $this->unit_cost : null;
+            return (float) $this->average_cost > 0 ? (float) $this->average_cost : ((float) $this->unit_cost > 0 ? (float) $this->unit_cost : null);
         }
 
         return $this->costBasis();

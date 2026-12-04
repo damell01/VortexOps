@@ -207,7 +207,7 @@ class PayrollSimulator extends Page
     /** @return array<int, array{value:int,label:string,color:?string}> */
     public function streamerOptions(): array
     {
-        return Streamer::query()->where('status', 'active')
+        return Streamer::query()->selectableForWork()
             ->when($this->businessId, fn ($q) => $q->where('business_id', $this->businessId))
             ->orderBy('name')->get(['id', 'name'])
             ->map(fn (Streamer $s) => ['value' => $s->id, 'label' => $s->name, 'color' => null])->all();

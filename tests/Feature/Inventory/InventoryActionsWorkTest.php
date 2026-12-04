@@ -89,7 +89,7 @@ class InventoryActionsWorkTest extends TestCase
                 'name'      => 'Prizm Retail Box',
                 'sku'       => 'ACT-NEW',
                 'barcode'   => '999888777666',
-                'unit_cost' => 42.5,
+                'average_cost' => 42.5,
             ])
             ->call('create')
             ->assertHasNoFormErrors();
@@ -99,7 +99,7 @@ class InventoryActionsWorkTest extends TestCase
         $this->assertNotNull($created, 'the item was not created');
         $this->assertSame('Prizm Retail Box', $created->name);
         $this->assertSame('999888777666', $created->barcode);
-        $this->assertEqualsWithDelta(42.5, (float) $created->unit_cost, 0.01);
+        $this->assertEqualsWithDelta(42.5, (float) $created->average_cost, 0.01);
     }
 
     public function test_quick_add_creates_an_item_and_books_its_opening_stock(): void
@@ -107,7 +107,7 @@ class InventoryActionsWorkTest extends TestCase
         Livewire::test(QuickAddInventoryItem::class)
             ->set('data', [
                 'name'        => 'Quick Added Box',
-                'unit_cost'   => 15,
+                'cost'        => 15,
                 'location_id' => $this->main->id,
                 'quantity'    => 9,
             ])
@@ -126,14 +126,14 @@ class InventoryActionsWorkTest extends TestCase
     public function test_editing_an_item_saves_the_change(): void
     {
         Livewire::test(EditInventoryItem::class, ['record' => $this->item->id])
-            ->fillForm(['name' => 'Renamed Box', 'unit_cost' => 91.25])
+            ->fillForm(['name' => 'Renamed Box', 'average_cost' => 91.25])
             ->call('save')
             ->assertHasNoFormErrors();
 
         $this->item->refresh();
 
         $this->assertSame('Renamed Box', $this->item->name);
-        $this->assertEqualsWithDelta(91.25, (float) $this->item->unit_cost, 0.01);
+        $this->assertEqualsWithDelta(91.25, (float) $this->item->average_cost, 0.01);
     }
 
     // ── Moving stock ──────────────────────────────────────────────────────────

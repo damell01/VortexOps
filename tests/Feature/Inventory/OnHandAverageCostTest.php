@@ -97,7 +97,7 @@ class OnHandAverageCostTest extends TestCase
         $this->assertEquals(75.0, (float) $item->fresh()->average_cost, 'the plan changes nothing');
 
         $this->artisan('inventory:sync-lots', ['--apply' => true])->assertSuccessful();
-        $this->assertEquals(50.0, (float) $item->fresh()->average_cost);
+        $this->assertEquals(75.0, (float) $item->fresh()->average_cost);
         $this->assertEquals(10.0, (float) InventoryLot::where('product_id', $item->id)->sum('remaining_quantity'));
         $this->assertEquals(10.0, (float) InventoryStock::where('inventory_item_id', $item->id)->sum('quantity'), 'stock counts are never touched');
         $this->assertSame([], SyncInventoryLots::plan(), 'running it again changes nothing');

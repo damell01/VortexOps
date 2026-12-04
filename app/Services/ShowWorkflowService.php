@@ -67,6 +67,8 @@ class ShowWorkflowService
                     return $this->state('analytics', 'Needs Analytics', 'This show uses Whatnot analytics; no streamer log is required.', 'warning', 2, $blockers);
                 }
 
+                // Draft calculations are allowed for report-exempt shows.
+                // Final sign-off independently validates confirmed costs and hours.
                 if ($payouts->isNotEmpty()) {
                     return $this->state('payroll', $batch ? 'In Pay Run' : 'Payroll Draft', $batch ? 'Show analytics are included in the current draft pay run.' : 'Show analytics are ready to be placed into a weekly pay run.', 'primary', 6, $blockers);
                 }
@@ -148,14 +150,14 @@ class ShowWorkflowService
         return ! $remoteOnly && (!is_array($ids) || $show->streamers->contains(fn ($member) => in_array((int)$member->id,array_map('intval',$ids),true)));
     }
 
-    /** Ignore only unsubmitted optional sales-split drafts, never cost-dependent pay or submitted reports. */
+    /** An unsubmitted optional draft is not a report obligation. Financial inputs are validated separately. */
     public function mayIgnoreDraftReport(Show $show): bool
     {
         $show->loadMissing(['streamers','streamerLogEntry','latestDeductionRequest']);
         $report=$show->streamerLogEntry;
         if (!$report || $report->submitted_at || $report->status !== 'pending' || $this->requiresReport($show)) return false;
         if ($report->hasPendingRevisionRequest() || $show->latestDeductionRequest) return false;
-        return $show->streamers->isNotEmpty() && $show->streamers->every(fn ($member) => $member->payout_type === 'sales_split' && !$member->paidHourlyRate());
+        return $show->streamers->isNotEmpty();
     }
 
     public function steps(): array

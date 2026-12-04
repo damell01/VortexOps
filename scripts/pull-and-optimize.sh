@@ -95,7 +95,7 @@ echo "⚡ Clearing caches..."
 echo "✓ Shared application cache preserved"
 php artisan config:clear
 # Keep the existing route cache readable until its replacement is complete.
-php artisan view:clear
+echo "✓ Live compiled views preserved"
 echo "✓ Caches cleared"
 echo ""
 
@@ -105,7 +105,7 @@ php artisan config:cache
 # atomic rename. Artisan processes that detected a cached route file can
 # still require it while the new cache is being generated.
 (
-    route_cache="$(php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); echo $app->getCachedRoutesPath();')"
+    route_cache="$(php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); echo $app->getCachedRoutesPath();')"
     route_tmp="$(mktemp "$(dirname "$route_cache")/.vortex-routes-XXXXXX")"
     trap 'rm -f -- "$route_tmp"' EXIT
     rm -f -- "$route_tmp"
@@ -118,12 +118,29 @@ php artisan config:cache
     fi
     mv -f -- "$route_tmp" "$route_cache"
 )
-php artisan view:cache
-
-echo "Validating compiled Blade templates..."
-find storage/framework/views -type f -name '*.php' -print0 |
-    xargs -0 -r -n1 php -l >/dev/null
-echo "Compiled Blade syntax passed"
+# Compile into a private sibling directory, then publish individual files
+# atomically. Never delete existing compiled paths during live requests.
+(
+    view_cache="$(php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); echo config("view.compiled");')"
+    test -d "$view_cache"
+    view_tmp="$(mktemp -d "$(dirname "$view_cache")/.vortex-views-XXXXXX")"
+    trap 'rm -rf -- "$view_tmp"' EXIT
+    php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $kernel = $app->make(Illuminate\Contracts\Console\Kernel::class); $kernel->bootstrap(); $app["config"]->set("view.compiled", $argv[1]); exit($kernel->call("view:cache"));' "$view_tmp"
+    find "$view_tmp" -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l >/dev/null
+    for compiled in "$view_tmp"/*.php; do
+        [ -f "$compiled" ] || continue
+        target="$view_cache/$(basename "$compiled")"
+        if [ -f "$target" ]; then
+            chmod --reference="$target" "$compiled"
+            if [ "$(id -u)" -eq 0 ]; then chown --reference="$target" "$compiled"; fi
+        else
+            chmod 664 "$compiled"
+            if [ "$(id -u)" -eq 0 ]; then chown --reference="$view_cache" "$compiled"; fi
+        fi
+        mv -f -- "$compiled" "$target"
+    done
+    echo "✓ Compiled Blade templates validated and published without clearing live views"
+)
 
 # Filament keeps its own cache of registered pages, resources and icons, and
 # it is not touched by view:cache or route:cache. A release that adds a page

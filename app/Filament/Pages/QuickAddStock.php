@@ -101,7 +101,7 @@ class QuickAddStock extends Page
         $this->product = $product;
         $this->lastAdd = null;
         $this->quantity = 1;
-        $this->unitCost = null;
+        $this->unitCost = $product->suggestedReceiptCost();
         $this->productSearch = '';
         $this->productOptions = null;
 
@@ -275,7 +275,7 @@ class QuickAddStock extends Page
         if ($product) {
             $this->product = $product;
             $this->quantity = 1;
-            $this->unitCost = null;
+            $this->unitCost = $product->suggestedReceiptCost();
         }
     }
 

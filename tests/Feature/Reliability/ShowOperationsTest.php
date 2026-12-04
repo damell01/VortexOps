@@ -29,7 +29,9 @@ class ShowOperationsTest extends TestCase
     public function test_bulk_assignment_assigns_only_selected_unassigned_shows(): void
     {
         $this->admin();
-        $streamer = Streamer::create(['name'=>'Test streamer','status'=>'active']);
+        // New assignments require an active streamer with a linked login.
+        $login = User::factory()->create();
+        $streamer = Streamer::create(['name'=>'Test streamer','status'=>'active','user_id'=>$login->id]);
         $a=$this->show(); $b=$this->show(); $other=$this->show();
         Livewire::test(Shows::class)->set('selectedUnassignedShows',[$a->id,$b->id])->set('bulkStreamerId',(string)$streamer->id)->call('assignSelectedShows')->assertHasNoErrors();
         $this->assertSame([$streamer->id], $a->streamers()->pluck('streamers.id')->all());

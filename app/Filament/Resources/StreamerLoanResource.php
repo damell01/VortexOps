@@ -58,7 +58,7 @@ class StreamerLoanResource extends Resource
     {
         return \App\Models\Streamer::query()
             ->where(function ($query) use ($record) {
-                $query->where(fn ($eligible) => $eligible->where('status', 'active')->whereHas('user'));
+                $query->where(fn ($eligible) => $eligible->selectableForWork());
                 if ($record?->streamer_id) $query->orWhereKey($record->streamer_id);
             })
             ->with(['business:id,name', 'user:id'])

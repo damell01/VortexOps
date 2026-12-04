@@ -130,6 +130,9 @@ class QuickAddInventoryItem extends Page
                     'category' => $validatedData['category'] ?? null,
                     'preferred_vendor_id' => $validatedData['preferred_vendor_id'] ?? null,
                     'is_active' => true,
+                    // Save the entered reference even if no opening stock is requested.
+                    'unit_cost' => $validatedData['cost'] ?? null,
+                    'average_cost' => $validatedData['cost'] ?? 0,
                 ]);
 
                 if ($this->photo) {

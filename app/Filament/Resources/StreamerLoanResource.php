@@ -58,14 +58,14 @@ class StreamerLoanResource extends Resource
     {
         return \App\Models\Streamer::query()
             ->where(function ($query) use ($record) {
-                $query->where('status','active');
+                $query->where(fn ($eligible) => $eligible->where('status', 'active')->whereHas('user'));
                 if ($record?->streamer_id) $query->orWhereKey($record->streamer_id);
             })
-            ->with('business:id,name')
+            ->with(['business:id,name', 'user:id'])
             ->orderBy('name')->get()
             ->mapWithKeys(fn ($member) => [$member->id => $member->name
                 . ($member->business ? ' — '.$member->business->name : '')
-                . ($member->status !== 'active' ? ' (historical)' : '')])->all();
+                . ($member->status !== 'active' || ! $member->user ? ' (historical)' : '')])->all();
     }
 
     public static function form(Schema $schema): Schema
@@ -80,7 +80,7 @@ class StreamerLoanResource extends Resource
                     ->native(false)
                     ->preload()
                     ->placeholder('Search or select a streamer')
-                    ->helperText('Choose an active team member. Existing loans retain their historical employee.')
+                    ->helperText('Choose an active team member with an existing user account. Existing loans retain their historical employee.')
                     ->required(),
 
                 TextInput::make('label')

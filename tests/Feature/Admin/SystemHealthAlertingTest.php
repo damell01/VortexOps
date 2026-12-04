@@ -59,14 +59,27 @@ class SystemHealthAlertingTest extends TestCase
 
     public function test_detects_queue_backlog(): void
     {
+        // The suite boots with sync queues for safety. This read-only check
+        // needs a countable queue, so use a test-local in-memory SQLite queue.
+        config([
+            'queue.default' => 'health_backlog_test',
+            'queue.connections.health_backlog_test' => [
+                'driver' => 'database',
+                'connection' => 'sqlite',
+                'table' => 'jobs',
+                'queue' => 'health-backlog-fixture',
+                'retry_after' => 90,
+            ],
+        ]);
+
         $rows = [];
         for ($i = 0; $i < 101; $i++) {
-            $rows[] = ['queue' => 'default', 'payload' => '{}', 'attempts' => 0, 'available_at' => time(), 'created_at' => time()];
+            $rows[] = ['queue' => 'health-backlog-fixture', 'payload' => '{}', 'attempts' => 0, 'available_at' => time(), 'created_at' => time()];
         }
         DB::table('jobs')->insert($rows);
 
         $this->artisan('health:check')
-            ->expectsOutputToContain('Queue backlog')
+            ->expectsOutputToContain('Queue backlog: 101 jobs on configured default queue')
             ->assertSuccessful();
     }
 

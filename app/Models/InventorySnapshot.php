@@ -35,7 +35,7 @@ class InventorySnapshot extends Model
      */
     public static function generateCurrent(): self
     {
-        $stocks = InventoryStock::with(['item', 'location.streamer'])->where('quantity', '>=', 0)->get();
+        $stocks = InventoryStock::with(['item' => fn ($q) => $q->withSum('stock as snapshot_quantity', 'quantity')->withExists(['lots as snapshot_has_costed_lots' => fn ($lots) => $lots->where('status', InventoryLot::STATUS_ACTIVE)->where('remaining_quantity','>',0)]), 'location.streamer'])->where('quantity', '>=', 0)->get();
 
         // Which items have moved recently, in one grouped query.
         //
@@ -65,7 +65,18 @@ class InventorySnapshot extends Model
             // Before anything is received there is no weighted average, and
             // valuing that stock at zero understates the snapshot by whatever
             // the list cost says it is worth.
-            $itemValue = $stock->quantity * ($stock->item?->costBasis() ?? 0);
+            $item = $stock->item;
+            $cost = 0.0;
+            if ($item) {
+                $average = (float) $item->average_cost;
+                $unit = (float) $item->unit_cost;
+                $hasLots = (bool) $item->snapshot_has_costed_lots;
+                // Mirror Product::costBasis without per-product queries.
+                $cost = (float)$item->snapshot_quantity <= 0 && !$hasLots
+                    ? max(0,$unit)
+                    : ($average > 0 ? $average : ($item->average_cost !== null && $average === 0.0 && $hasLots ? 0.0 : max(0,$unit)));
+            }
+            $itemValue = $stock->quantity * $cost;
             $totalValue += $itemValue;
             if ((float) $stock->quantity > 0) $seenItems[$stock->inventory_item_id] = true;
             $totalQuantity += (float) $stock->quantity;

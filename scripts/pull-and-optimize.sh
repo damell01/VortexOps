@@ -105,7 +105,7 @@ php artisan config:cache
 # atomic rename. Artisan processes that detected a cached route file can
 # still require it while the new cache is being generated.
 (
-    route_cache="$(php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); echo $app->getCachedRoutesPath();')"
+    route_cache="$(php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); echo $app->getCachedRoutesPath();')"
     route_tmp="$(mktemp "$(dirname "$route_cache")/.vortex-routes-XXXXXX")"
     trap 'rm -f -- "$route_tmp"' EXIT
     rm -f -- "$route_tmp"

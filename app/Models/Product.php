@@ -222,7 +222,7 @@ class Product extends Model
     public function costBasis(): ?float
     {
         if ($this->totalQuantity() <= 0 && ! $this->lots()->where('status', InventoryLot::STATUS_ACTIVE)->where('remaining_quantity', '>', 0)->exists()) {
-            return (float) $this->unit_cost > 0 ? (float) $this->unit_cost : null;
+            return (float) $this->average_cost > 0 ? (float) $this->average_cost : ((float) $this->unit_cost > 0 ? (float) $this->unit_cost : null);
         }
 
         $average = (float) ($this->average_cost ?? 0);
@@ -444,7 +444,7 @@ class Product extends Model
     public function suggestedReceiptCost(): ?float
     {
         if ($this->totalQuantity() <= 0) {
-            return (float) $this->unit_cost > 0 ? (float) $this->unit_cost : null;
+            return (float) $this->average_cost > 0 ? (float) $this->average_cost : ((float) $this->unit_cost > 0 ? (float) $this->unit_cost : null);
         }
 
         return $this->costBasis();

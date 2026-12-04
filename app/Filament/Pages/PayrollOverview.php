@@ -468,14 +468,14 @@ class PayrollOverview extends Page
 
     public function streamerOptions(): array
     {
-        return $this->streamerOptionsMemo ??= Streamer::query()->inChannelContext()->inBusinessContext()->streamers()->where('status', 'active')->orderBy('name')->pluck('name', 'id')->all();
+        return $this->streamerOptionsMemo ??= Streamer::query()->inChannelContext()->inBusinessContext()->streamers()->selectableForWork()->orderBy('name')->pluck('name', 'id')->all();
     }
 
     public function assignStreamerToShow(int $showId, int $streamerId): void
     {
         abort_unless(auth()->user()?->isAdmin(), 403);
         $show = Show::query()->inChannelContext()->inBusinessContext()->findOrFail($showId);
-        $streamer = Streamer::query()->inChannelContext()->inBusinessContext()->streamers()->where('status', 'active')->findOrFail($streamerId);
+        $streamer = Streamer::query()->inChannelContext()->inBusinessContext()->streamers()->selectableForWork()->findOrFail($streamerId);
         $show->streamers()->sync([$streamer->id => ['is_primary' => true]]);
         $this->clearReadMemo();
         Notification::make()->title('Streamer assigned')->body($streamer->name . ' → ' . ($show->title ?: 'Show #' . $show->id))->success()->send();

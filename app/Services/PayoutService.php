@@ -905,6 +905,7 @@ class PayoutService
 
             if (! isset($byStreamer[$sid])) {
                 $byStreamer[$sid] = [
+                    'streamer_id' => $sid,
                     'streamer' => $payout->streamer?->name ?? 'Unknown streamer',
                     'gross'    => 0.0,
                     'loan'     => 0.0,
@@ -934,6 +935,7 @@ class PayoutService
         foreach ($byStreamer as $row) {
             $rowNet = max(0, round($row['gross'] - $row['loan'], 2));
             $rows[] = [
+                'streamer_id' => $row['streamer_id'],
                 'streamer' => $row['streamer'],
                 'gross'    => round($row['gross'], 2),
                 'loan'     => $row['loan'],

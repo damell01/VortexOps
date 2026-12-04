@@ -431,6 +431,16 @@ class Product extends Model
 
     // ── Computed ───────────────────────────────────────────────────────────────
 
+    /** Suggested receipt price; never changes the saved list cost. */
+    public function suggestedReceiptCost(): ?float
+    {
+        if ($this->totalQuantity() <= 0) {
+            return (float) $this->unit_cost > 0 ? (float) $this->unit_cost : null;
+        }
+
+        return $this->costBasis();
+    }
+
     public function effectiveCost(): float
     {
         return (float) ($this->costBasis() ?? 0);

@@ -13,6 +13,18 @@ use Tests\TestCase;
  */
 class WhatnotSchedulePauseTest extends TestCase
 {
+    public function createApplication()
+    {
+        // Laravel's unlessBetween() captures the clock when it registers an
+        // event, so freeze it before the schedule is bootstrapped.
+        $time = $this->name() === 'test_recent_analytics_and_show_discovery_respect_the_quiet_window_with_switches_on'
+            ? '02:00'
+            : '12:00';
+        Carbon::setTestNow(Carbon::parse("2026-12-05 {$time}", 'America/Chicago'));
+
+        return parent::createApplication();
+    }
+
     /** @return array<int, \Illuminate\Console\Scheduling\Event> */
     private function events(): array
     {
@@ -80,7 +92,6 @@ class WhatnotSchedulePauseTest extends TestCase
 
     public function test_they_run_when_the_scraper_schedule_is_on(): void
     {
-        $this->travelTo(Carbon::parse('2026-12-05 12:00', 'America/Chicago'));
         config(['vortex.whatnot.schedule_enabled' => true, 'vortex.whatnot.scraper_schedule' => true, 'vortex.whatnot.show_end_browser_enabled' => true]);
 
         foreach ($this->whatnotEvents() as $event) {
@@ -90,7 +101,6 @@ class WhatnotSchedulePauseTest extends TestCase
 
     public function test_recent_analytics_and_show_discovery_respect_the_quiet_window_with_switches_on(): void
     {
-        $this->travelTo(Carbon::parse('2026-12-05 02:00', 'America/Chicago'));
         config(['vortex.whatnot.schedule_enabled' => true, 'vortex.whatnot.scraper_schedule' => true, 'vortex.whatnot.show_end_browser_enabled' => true]);
 
         $events = collect($this->whatnotEvents())->keyBy('description');

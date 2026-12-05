@@ -3,6 +3,7 @@
 namespace Tests\Feature\Console;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 /**
@@ -79,10 +80,24 @@ class WhatnotSchedulePauseTest extends TestCase
 
     public function test_they_run_when_the_scraper_schedule_is_on(): void
     {
+        $this->travelTo(Carbon::parse('2026-12-05 12:00', 'America/Chicago'));
         config(['vortex.whatnot.schedule_enabled' => true, 'vortex.whatnot.scraper_schedule' => true, 'vortex.whatnot.show_end_browser_enabled' => true]);
 
         foreach ($this->whatnotEvents() as $event) {
             $this->assertTrue($event->filtersPass($this->app), "{$event->command} was skipped while enabled");
+        }
+    }
+
+    public function test_recent_analytics_and_show_discovery_respect_the_quiet_window_with_switches_on(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-05 02:00', 'America/Chicago'));
+        config(['vortex.whatnot.schedule_enabled' => true, 'vortex.whatnot.scraper_schedule' => true, 'vortex.whatnot.show_end_browser_enabled' => true]);
+
+        $events = collect($this->whatnotEvents())->keyBy('description');
+        foreach (['whatnot-recent-analytics-refresh', 'whatnot-recent-show-discovery'] as $name) {
+            $event = $events->get($name);
+            $this->assertNotNull($event, "{$name} must be scheduled");
+            $this->assertFalse($event->filtersPass($this->app), "{$name} ran during its Chicago quiet window");
         }
     }
 

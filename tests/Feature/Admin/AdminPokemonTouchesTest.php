@@ -44,7 +44,7 @@ class AdminPokemonTouchesTest extends TestCase
     {
         $streamer = Streamer::create(['name' => 'Jay', 'status' => 'active', 'member_type' => 'streamer']);
         $report = function (string $status, ?string $reviewedAt = null) use ($streamer) {
-            $show = Show::create(['title' => 'Show ' . uniqid(), 'show_date' => now()->toDateString(), 'status' => 'draft']);
+            $show = Show::create(['title' => 'Show ' . uniqid(), 'show_date' => \App\Support\BusinessTime::local()->toDateString(), 'status' => 'draft']);
             return StreamerLogEntry::create(['show_id' => $show->id, 'streamer_id' => $streamer->id, 'status' => $status, 'reviewed_at' => $reviewedAt, 'submitted_at' => now()]);
         };
 

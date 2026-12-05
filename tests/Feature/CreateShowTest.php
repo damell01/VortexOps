@@ -36,6 +36,7 @@ class CreateShowTest extends TestCase
         
         Livewire::actingAs($user)
             ->test(CreateShow::class)
+            ->assertSet('data.streamers', [])
             ->set('data.show_date', now()->toDateString())
             ->set('data.title', 'Test Show #1')
             ->set('data.gross_revenue', '100')
@@ -43,5 +44,22 @@ class CreateShowTest extends TestCase
             ->assertHasNoErrors();
         
         $this->assertDatabaseHas('shows', ['title' => 'Test Show #1']);
+    }
+    public function test_create_show_only_defaults_to_an_eligible_linked_streamer(): void
+    {
+        Role::firstOrCreate(['name' => 'streamer', 'guard_name' => 'web']);
+        $user = User::factory()->create(['email' => 'host-admin@test.com']);
+        $user->assignRole('admin', 'streamer');
+        $profile = $user->streamer()->firstOrFail();
+
+        Livewire::actingAs($user)
+            ->test(CreateShow::class)
+            ->assertSet('data.streamers', [$profile->id]);
+
+        $profile->update(['status' => 'inactive']);
+
+        Livewire::actingAs($user)
+            ->test(CreateShow::class)
+            ->assertSet('data.streamers', []);
     }
 }

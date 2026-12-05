@@ -97,6 +97,22 @@ class UserResource extends Resource
         return ($user?->isAdmin() || $user?->isOwner()) ?? false;
     }
 
+    /** Existing user management grants do not authorize managing privileged peers. */
+    public static function mayManageAccount(?User $actor, User $target): bool
+    {
+        if (! $actor) return false;
+        if ($actor->isOwner()) return true;
+        if ($target->isOwner()) return false;
+        return $target->getRoleNames()->intersect(self::PRIVILEGED_ROLES)->isEmpty();
+    }
+
+    public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool
+    {
+        return $record instanceof User
+            && static::mayManageAccount(auth()->user(), $record)
+            && parent::canEdit($record);
+    }
+
     /**
      * Never yourself, never the owner account, and privileged-role holders
      * (admin/super_admin/fulfillment_admin) only by the owner — mirrors the
@@ -168,11 +184,14 @@ class UserResource extends Resource
             ->label('Send invite')
             ->icon('heroicon-o-envelope')
             ->color('gray')
-            ->visible(fn ($record) => auth()->user()?->isAdmin() && $record?->email)
+            ->visible(fn ($record) => auth()->user()?->isAdmin() && $record?->email && static::mayManageAccount(auth()->user(), $record))
             ->requiresConfirmation()
             ->modalHeading(fn ($record) => 'Email ' . $record->name . ' an invite?')
             ->modalDescription('They get a link to set their password. It works once, for ' . \App\Support\AccountInvite::DAYS . ' days. Their current password keeps working until they set a new one.')
-            ->action(fn ($record) => static::notifyInviteResult(\App\Support\AccountInvite::send($record, auth()->user()), $record));
+            ->action(function (User $record) {
+                abort_unless(auth()->user()?->isAdmin() && static::mayManageAccount(auth()->user(), $record), 403);
+                static::notifyInviteResult(\App\Support\AccountInvite::send($record, auth()->user()), $record);
+            });
     }
 
     public static function form(Schema $schema): Schema

@@ -26,6 +26,7 @@ class ImportManifest extends Page
     /** @var 'upload'|'processing'|'verify'|'done' */
     public string $stage = 'upload';
     public $slipFile = null;
+    #[\Livewire\Attributes\Locked]
     public ?int $aiTaskId = null;
     public ?string $parseError = null;
     public bool $parseErrorIsTimeout = false;
@@ -125,7 +126,12 @@ class ImportManifest extends Page
     {
         if (! $this->aiTaskId) return;
 
-        $task = AiTask::find($this->aiTaskId);
+        $task = AiTask::query()
+            ->whereKey($this->aiTaskId)
+            ->where('type', 'parse_pallet_slip')
+            ->where('taskable_type', Pallet::class)
+            ->where('taskable_id', $this->record->getKey())
+            ->first();
         if (! $task) {
             $this->parseError = 'The AI task record could not be found.';
             $this->stage = 'upload';

@@ -21,7 +21,7 @@ class OtherPaymentInPayRunTest extends TestCase
         parent::setUp();
         $this->enableAdminModules();
         $this->actingAs(User::factory()->create(['email' => config('app.owner_email') ?: 'dbellcreations@gmail.com']));
-        $this->person = Streamer::create(['name' => 'Other Pay fixture', 'status' => 'active', 'payout_type' => 'hourly', 'hourly_rate' => 50]);
+        $this->person = Streamer::create(['user_id' => User::factory()->create()->id, 'name' => 'Other Pay fixture', 'status' => 'active', 'payout_type' => 'hourly', 'hourly_rate' => 50]);
         $this->run = WeeklyPayoutBatch::create(['week_start' => '2026-10-19', 'week_end' => '2026-10-25', 'status' => 'draft']);
         $this->payout = Payout::create(['streamer_id' => $this->person->id, 'weekly_payout_batch_id' => $this->run->id, 'payout_type' => 'hourly', 'hours_worked' => 2, 'calculated_payout' => 100, 'status' => 'draft']);
         $this->run->recalculateTotal();

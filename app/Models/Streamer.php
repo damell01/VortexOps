@@ -58,6 +58,12 @@ class Streamer extends Model
 
     public function business(): \Illuminate\Database\Eloquent\Relations\BelongsTo { return $this->belongsTo(Business::class); }
 
+    /** New assignments require an active profile backed by a real login. */
+    public function scopeSelectableForWork(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->where($query->qualifyColumn('status'), 'active')->whereHas('user');
+    }
+
     public function scopeInChannelContext(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
     {
         return \App\Support\ChannelContext::isScoped() ? $query->where('whatnot_channel_id', \App\Support\ChannelContext::currentId()) : $query;

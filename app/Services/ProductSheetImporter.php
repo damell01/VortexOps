@@ -162,7 +162,7 @@ class ProductSheetImporter
      * @param  array<int, array<string, mixed>>  $rows
      * @return array{rows: array<int, array<string, mixed>>, summary: array{create:int,update:int,unchanged:int,total:int,warnings:int}}
      */
-    public function plan(array $rows, bool $overwrite = false, bool $overwritePrices = false): array
+    public function plan(array $rows, bool $overwrite = false, bool $overwritePrices = false, bool $pricesOnly = false): array
     {
         // Batch exact-match lookups for this read-only preview. The write path
         // still matches against current database state for each row.
@@ -175,6 +175,8 @@ class ProductSheetImporter
             [$product, $matchedBy] = $matches[$index];
 
             $attributes = $this->attributesFor($row, $product, $overwrite, $overwritePrices);
+            if ($pricesOnly && $product !== null) $attributes = array_intersect_key($attributes, ['unit_cost'=>true,'sale_price'=>true]);
+            $attributes = $this->withStartingCost($attributes, $row, $product, $overwrite || $overwritePrices);
             $action     = $product === null ? 'create' : ($attributes === [] ? 'unchanged' : 'update');
 
             $warnings = $row['warnings'] ?? [];
@@ -215,14 +217,20 @@ class ProductSheetImporter
      * @param  array<int, array<string, mixed>>  $rows
      * @return array{created:int,updated:int,unchanged:int}
      */
-    public function apply(array $rows, bool $overwrite = false, bool $overwritePrices = false): array
+    public function apply(array $rows, bool $overwrite = false, bool $overwritePrices = false, bool $pricesOnly = false, string $allowedMode = 'all'): array
     {
         $created = $updated = $unchanged = 0;
 
         foreach ($rows as $row) {
             [$product] = $this->match($row);
+            if (($allowedMode === 'new' && $product !== null) || (in_array($allowedMode, ['prices','existing'], true) && $product === null)) {
+                $unchanged++;
+                continue;
+            }
 
             $attributes = $this->attributesFor($row, $product, $overwrite, $overwritePrices);
+            if ($pricesOnly && $product !== null) $attributes = array_intersect_key($attributes, ['unit_cost'=>true,'sale_price'=>true]);
+            $attributes = $this->withStartingCost($attributes, $row, $product, $overwrite || $overwritePrices);
 
             if ($product === null) {
                 $new = Product::create($attributes + ['name' => $row['name'], 'is_active' => true]);
@@ -236,7 +244,20 @@ class ProductSheetImporter
                 continue;
             }
 
-            $product->fill($attributes)->save();
+            $startingCost = $attributes['average_cost'] ?? null;
+            unset($attributes['average_cost']);
+            \Illuminate\Support\Facades\DB::transaction(function () use ($product, $attributes, $startingCost) {
+                if ($startingCost !== null) {
+                    $adjuster = app(InventoryAverageCostAdjustment::class);
+                    $preview = $adjuster->preview($product);
+                    if ($preview['quantity'] !== 0.0) {
+                        throw new \RuntimeException('Stock changed during import. Reload the preview and try again.');
+                    }
+                    $adjuster->adjust($product, (float) $startingCost, 'Starting cost from inventory sheet', $preview['cost'], 0.0);
+                    $product->refresh();
+                }
+                $product->fill($attributes)->save();
+            });
             $updated++;
         }
 
@@ -555,6 +576,24 @@ class ProductSheetImporter
      * @param  array<string, mixed>  $row
      * @return array<string, mixed>
      */
+    /** Set the saved average only for new items or genuinely empty inventory. */
+    private function withStartingCost(array $attributes, array $row, ?Product $product, bool $overwritePrices): array
+    {
+        $cost = $row['cost'] ?? null;
+        if ($cost === null || !is_numeric($cost) || !is_finite((float)$cost) || $cost < 0 || $cost > 999999.99) return $attributes;
+        if ($product === null) {
+            $attributes['average_cost'] = $cost;
+            return $attributes;
+        }
+        if (!InventoryAverageCostAdjustment::canAdjust($product)) return $attributes;
+        if (!$overwritePrices && (float)$product->average_cost > 0) return $attributes;
+        if ($product->average_cost !== null && (float)$product->average_cost === (float)$cost) return $attributes;
+        if (\App\Models\InventoryStock::withoutGlobalScope('streamerLocationOverride')->where('inventory_item_id', $product->id)->where('quantity','!=',0)->exists()) return $attributes;
+        if (\App\Models\InventoryLot::where('product_id',$product->id)->where('status',\App\Models\InventoryLot::STATUS_ACTIVE)->where('remaining_quantity','>',0)->exists()) return $attributes;
+        $attributes['average_cost'] = $cost;
+        return $attributes;
+    }
+
     private function attributesFor(array $row, ?Product $product, bool $overwrite, bool $overwritePrices): array
     {
         $attributes = [];
@@ -607,6 +646,7 @@ class ProductSheetImporter
             'sku'          => 'SKU',
             'product_type' => 'Type',
             'unit_cost'    => 'Unit cost',
+            'average_cost' => 'Saved average cost (no stock)',
             'sale_price'   => 'Sale target',
             'sold_as'      => 'Sold as',
             'notes'        => 'Note',
@@ -620,7 +660,7 @@ class ProductSheetImporter
 
         foreach ($attributes as $key => $value) {
             $from    = $product?->{$key};
-            $isMoney = in_array($key, ['unit_cost', 'sale_price'], true);
+            $isMoney = in_array($key, ['unit_cost', 'average_cost', 'sale_price'], true);
 
             $changes[] = [
                 'field' => $labels[$key] ?? $key,
@@ -701,6 +741,6 @@ class ProductSheetImporter
             }
         }
 
-        return round((float) $value, 2);
+        return is_numeric($value) && is_finite((float) $value) && (float) $value >= 0 && (float) $value <= 999999.99 ? round((float) $value, 2) : null;
     }
 }

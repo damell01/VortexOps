@@ -519,7 +519,7 @@ class FulfillmentCenterWorkflowTest extends TestCase
 
         Livewire::actingAs($this->packer)->test(FulfillmentStationBoard::class, ['runId' => $run->id])
             ->call('openReview')
-            ->assertSee('1 order with no package')->assertSee('late_buyer')->assertSee('I checked the orders above');
+            ->assertSee('1 order with no package')->assertSee('late_buyer')->assertSee('I confirm packing for this show is complete.');
     }
 
     public function test_each_package_has_a_print_label_button_and_reprints_are_counted(): void
@@ -737,7 +737,7 @@ class FulfillmentCenterWorkflowTest extends TestCase
         $run = $this->started();
         Livewire::actingAs($this->packer)->test(FulfillmentStationBoard::class, ['runId' => $run->id])
             ->assertSee('vxf-board', false)->assertDontSee('vxf-dark', false)
-            ->assertSee('Light')->assertSee('Dark')
+            ->assertSee('Switch to light', false)->assertSee('Switch to dark', false)
             ->assertSee('Order ORD-' . $run->show_id . '-')
             ->assertDontSee('1 items');
     }
@@ -829,9 +829,9 @@ class FulfillmentCenterWorkflowTest extends TestCase
         $run = $this->started();
         foreach ([$this->manager, $this->packer] as $user) {
             Livewire::actingAs($user)->test(FulfillmentHome::class)->assertOk()->assertSee('Big Giveys Top Hit Tuesday');
-            Livewire::actingAs($user)->test(FulfillmentStationBoard::class, ['runId' => $run->id])->assertOk()->assertSee('Alpha_Rips')->assertSee('In development');
+            Livewire::actingAs($user)->test(FulfillmentStationBoard::class, ['runId' => $run->id])->assertOk()->assertSee('Alpha_Rips');
             foreach (array_keys(FulfillmentActivity::TABS) as $tab) {
-                Livewire::actingAs($user)->test(FulfillmentActivity::class)->set('tab', $tab)->assertOk()->assertSee('In development');
+                Livewire::actingAs($user)->test(FulfillmentActivity::class)->set('tab', $tab)->assertOk();
             }
         }
         Livewire::actingAs($this->manager)->test(FulfillmentActivity::class, ['runId' => $run->id])->assertOk()->assertSee('Show log');
@@ -847,7 +847,7 @@ class FulfillmentCenterWorkflowTest extends TestCase
         $this->assertNotSame($run->buyers()->where('letter', 'B')->value('id'), $run->fresh()->current_buyer_id);
     }
 
-    public function test_clicking_next_through_a_show_packs_each_buyer_without_a_tap_per_item(): void
+    public function test_navigation_does_not_pack_and_explicit_pack_next_completes_each_buyer(): void
     {
         $run = $this->started();
         $page = Livewire::actingAs($this->packer)->test(FulfillmentStationBoard::class, ['runId' => $run->id]);
@@ -861,8 +861,14 @@ class FulfillmentCenterWorkflowTest extends TestCase
         $page->call('step', -1);
         $this->assertSame($packed, $run->buyers()->where('status', 'packed')->count());
 
-        // Next all the way through: everyone ends up packed.
-        foreach (range(1, $run->buyers()->count() + 1) as $i) $page->call('step', 1);
+        // Next only navigates; it must never confirm unfinished work.
+        $page->call('step', 1);
+        $this->assertSame($packed, $run->buyers()->where('status', 'packed')->count());
+
+        // The explicit action completes the buyer and advances to pending work.
+        foreach ($run->buyers()->where('status', '!=', 'packed')->get() as $buyer) {
+            $page->call('selectBuyer', $buyer->id)->call('packNext');
+        }
         $this->assertSame(0, $run->buyers()->where('status', '!=', 'packed')->count());
         $this->assertSame((int) $run->fresh()->expected_packages, (int) $run->fresh()->completed_packages);
     }

@@ -3,16 +3,21 @@
         x-cloak
         x-show="isOpen"
         class="fixed inset-0 z-[100] flex items-end justify-center bg-black/80 sm:items-center sm:p-5"
-        x-on:keydown.escape.window="close()"
+        x-on:keydown.escape.window="isOpen && close()"
+        x-trap.inert.noscroll="isOpen"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Barcode scanner"
+        data-vx-dialog
         style="display:none"
     >
-        <section class="flex h-[100dvh] w-full flex-col overflow-hidden bg-gray-950 sm:h-auto sm:max-h-[90vh] sm:max-w-xl sm:rounded-2xl sm:bg-white sm:shadow-2xl dark:sm:bg-gray-900">
+        <section class="vx-scanner-panel flex h-[100dvh] min-h-0 w-full flex-col overflow-hidden bg-gray-950 sm:h-auto sm:max-h-[90vh] sm:max-w-xl sm:rounded-2xl sm:bg-white sm:shadow-2xl dark:sm:bg-gray-900">
             <header class="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-gray-950 px-4 pb-3 pt-[max(.75rem,env(safe-area-inset-top))] text-white sm:border-gray-200 sm:bg-white sm:py-3 sm:text-gray-950 dark:sm:border-gray-700 dark:sm:bg-gray-900 dark:sm:text-white">
                 <div class="min-w-0">
                     <div class="text-sm font-semibold" x-text="titleText"></div>
-                    <div class="mt-0.5 truncate text-[10px] text-gray-500 sm:text-xs" x-text="helperText"></div>
+                    <div class="mt-0.5 break-words text-xs text-gray-300 sm:text-gray-600 dark:sm:text-gray-300" x-text="helperText"></div>
                 </div>
-                <button type="button" x-on:click="close()" class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-white sm:bg-gray-100 sm:text-gray-600 dark:sm:bg-gray-800 dark:sm:text-gray-300" aria-label="Close scanner">
+                <button type="button" x-on:click="close()" class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 text-white sm:bg-gray-100 sm:text-gray-600 dark:sm:bg-gray-800 dark:sm:text-gray-300" aria-label="Close scanner">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
                 </button>
             </header>
@@ -47,12 +52,12 @@
             </div>
 
             <footer class="min-h-0 flex-1 shrink-0 space-y-3 overflow-y-auto bg-gray-950 px-4 pb-[max(.85rem,env(safe-area-inset-bottom))] pt-3 text-white sm:flex-none sm:bg-white sm:pb-4 sm:text-gray-950 dark:sm:bg-gray-900 dark:sm:text-white">
-                <div x-show="error" x-text="error" class="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-300 sm:text-red-600" style="display:none"></div>
+                <div x-show="error" x-text="error" role="alert" class="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-300 sm:text-red-600" style="display:none"></div>
 
                 <div>
                     <div class="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-500 sm:text-xs">Manual barcode entry</div>
                     <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                        <input type="text" x-ref="manualInput" x-on:keydown.enter.prevent="submitManual()" inputmode="numeric" autocomplete="off" placeholder="Type or scan barcode…" class="min-h-11 min-w-0 rounded-lg border border-white/20 bg-white/10 px-3 font-mono text-base text-white placeholder:text-gray-500 sm:border-gray-300 sm:bg-white sm:text-gray-950 dark:sm:border-gray-600 dark:sm:bg-gray-800 dark:sm:text-white" />
+                        <input type="text" x-ref="manualInput" aria-label="Enter barcode manually" x-on:keydown.enter.prevent="submitManual()" inputmode="numeric" autocomplete="off" placeholder="Type or scan barcode…" class="min-h-11 min-w-0 rounded-lg border border-white/20 bg-white/10 px-3 font-mono text-base text-white placeholder:text-gray-500 sm:border-gray-300 sm:bg-white sm:text-gray-950 dark:sm:border-gray-600 dark:sm:bg-gray-800 dark:sm:text-white" />
                         <button type="button" x-on:click="submitManual()" class="min-h-11 rounded-lg bg-primary-600 px-4 text-sm font-semibold text-white">Use Code</button>
                     </div>
                 </div>
@@ -76,6 +81,17 @@
         100% { top: 12%; opacity: .35; }
     }
     .vx-scan-line { animation: vxBarcodeScanLine 1.7s ease-in-out infinite; }
+    @media (max-width: 639px) {
+        .vx-scanner-panel .vx-scanner-stage { height: clamp(7rem, 38dvh, 24rem); min-height: 0; }
+        .vx-scanner-panel footer { overscroll-behavior: contain; }
+    }
+    @media (max-height: 500px) and (orientation: landscape) {
+        .vx-scanner-panel .vx-scanner-stage { height: 30dvh; min-height: 0; }
+        .vx-scanner-panel footer { min-height: 0; overflow-y: auto; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .vx-scan-line { animation: none; top: 50%; }
+    }
     body.vx-camera-scanner-open .vx-tour-launcher { display: none !important; }
 </style>
 

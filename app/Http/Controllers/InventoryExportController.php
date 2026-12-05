@@ -18,7 +18,17 @@ class InventoryExportController extends Controller
             ->get();
 
         return Excel::download(
-            new class($items) implements \Maatwebsite\Excel\Concerns\FromCollection, \Maatwebsite\Excel\Concerns\WithHeadings {
+            new class($items) extends \PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder implements \Maatwebsite\Excel\Concerns\FromCollection, \Maatwebsite\Excel\Concerns\WithHeadings, \Maatwebsite\Excel\Concerns\WithCustomValueBinder {
+                public function bindValue(\PhpOffice\PhpSpreadsheet\Cell\Cell $cell, mixed $value): bool
+                {
+                    if (is_string($value)) {
+                        $cell->setValueExplicit($value, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                        return true;
+                    }
+                    return parent::bindValue($cell, $value);
+                }
+            
+            
                 protected $items;
 
                 public function __construct($items)

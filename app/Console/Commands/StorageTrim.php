@@ -242,7 +242,24 @@ class StorageTrim extends Command
 
             return;
         }
+        // Rebuilds can need a second copy of the table and indexes. Check
+        // the actual MySQL data directory, not the application filesystem.
+        $datadir = DB::selectOne('SELECT @@datadir AS path')->path ?? null;
+        if (! is_string($datadir) || ! is_dir($datadir) || ! is_readable($datadir)) {
+            $this->warn('Rebuild skipped: MySQL data-directory free space cannot be verified locally.');
+            return;
+        }
         foreach (array_keys($this->touched) as $table) {
+            $allocation = DB::selectOne('SELECT DATA_LENGTH + INDEX_LENGTH AS bytes FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$table]);
+            $bytes = (int) ($allocation->bytes ?? 0);
+            $free = @disk_free_space($datadir);
+            $total = @disk_total_space($datadir);
+            // Conservative floor: twice the allocation plus a 5 GiB reserve.
+            if ($bytes <= 0 || $free === false || $total === false || $total <= 0
+                || $free < 2 * $bytes + 5 * 1024 ** 3 || $free / $total < 0.15) {
+                $this->warn("Rebuild skipped for {$table}: insufficient or unverifiable disk headroom.");
+                continue;
+            }
             $this->line("Rebuilding {$table}…");
             DB::statement('OPTIMIZE TABLE `' . str_replace('`', '', $table) . '`');
         }

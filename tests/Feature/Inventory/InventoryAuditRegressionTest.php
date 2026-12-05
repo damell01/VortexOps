@@ -30,7 +30,7 @@ class InventoryAuditRegressionTest extends TestCase
         $this->actingAs(User::factory()->create(['email' => config('app.owner_email')]));
         $this->source = InventoryLocation::create(['name' => 'Audit Source', 'status' => 'active']);
         $this->destination = InventoryLocation::create(['name' => 'Audit Destination', 'status' => 'active']);
-        $this->item = InventoryItem::create(['name' => 'Audit Box', 'sku' => 'AUDIT-BOX', 'is_active' => true]);
+        $this->item = InventoryItem::create(['name' => 'Audit Box', 'sku' => 'AUDIT-BOX', 'unit_cost' => 10, 'average_cost' => 10, 'is_active' => true]);
         InventoryStock::create(['inventory_item_id' => $this->item->id, 'inventory_location_id' => $this->source->id, 'quantity' => 20]);
     }
 

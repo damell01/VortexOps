@@ -76,7 +76,8 @@ class ImportProductCostSheetTest extends TestCase
         $this->assertSame('box', $gem->product_type);
         $this->assertSame('50.00', $gem->unit_cost);
         $this->assertSame('92.00', $gem->sale_price);
-        $this->assertNull($gem->marginPotential());
+        $this->assertEquals(50, (float) $gem->average_cost);
+        $this->assertSame(42.0, $gem->marginPotential());
         // Auction / BIN / Both has its own column now, rather than being
         // appended to a notes field nobody can filter on.
         $this->assertSame('Both', $gem->sold_as);

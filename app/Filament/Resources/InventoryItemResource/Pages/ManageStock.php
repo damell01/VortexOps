@@ -29,6 +29,7 @@ class ManageStock extends Page
     public ?string $newQuantity = null;
     public ?string $moveQuantity = null;
     public string $reason = '';
+    public ?string $correctionUnitCost = null;
 
     /** Structured reason for manual count reductions. */
     public string $adjustmentType = 'correction';
@@ -273,6 +274,7 @@ class ManageStock extends Page
                 $label = $this->adjustmentTypeOptions[$this->adjustmentType];
                 $reason = $label . (trim($this->reason) !== '' ? ' — ' . trim($this->reason) : '');
 
+                if ($newQuantity > $this->available) $this->validate(['correctionUnitCost' => 'required|numeric|min:0']);
                 $service->adjustStock(
                     $this->record,
                     $from,
@@ -281,6 +283,7 @@ class ManageStock extends Page
                     $this->adjustmentType === 'correction' ? 'adjustment' : $this->adjustmentType,
                     $this->relatedShowId ? 'show' : null,
                     $this->relatedShowId,
+                    unitCost: filled($this->correctionUnitCost) ? (float) $this->correctionUnitCost : null,
                 );
 
                 Notification::make()->title('Stock adjusted')->body($effect)->success()->send();
@@ -307,6 +310,7 @@ class ManageStock extends Page
         }
 
         $this->reason = '';
+        $this->correctionUnitCost = null;
         $this->adjustmentType = 'correction';
         $this->relatedShowId = null;
         $this->moveQuantity = null;

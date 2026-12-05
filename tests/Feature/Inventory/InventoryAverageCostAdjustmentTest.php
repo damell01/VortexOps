@@ -83,4 +83,22 @@ class InventoryAverageCostAdjustmentTest extends TestCase
         $item = InventoryItem::create(['name' => 'Restricted correction', 'is_active' => true]);
         $this->assertFalse(InventoryAverageCostAdjustment::canAdjust($item));
     }
+
+    public function test_sold_out_cost_and_target_can_be_saved_without_quantity_or_reason(): void
+    {
+        $this->enableAdminModules();
+        $this->actingAs(User::factory()->create(['email' => config('app.owner_email')]));
+        $item = InventoryItem::create(['name' => 'Sold out pricing', 'average_cost' => 20, 'sale_price' => 30, 'is_active' => true]);
+        $service = app(InventoryAverageCostAdjustment::class);
+        $service->adjust($item, 25, '', 20, 0);
+        app(\App\Services\InventoryLotService::class)->recompute($item->fresh());
+        $this->assertEquals(25, $item->fresh()->average_cost);
+        \Livewire\Livewire::test(\App\Filament\Resources\InventoryItemResource\Pages\EditInventoryItem::class, ['record' => $item->id])
+            ->fillForm(['average_cost' => 27, 'sale_price' => 39])
+            ->call('save')->assertHasNoFormErrors();
+        $this->assertEquals(27, $item->fresh()->average_cost);
+        $this->assertEquals(39, $item->fresh()->sale_price);
+        $this->assertEquals(0, $item->fresh()->totalQuantity());
+        $this->assertEquals(0, InventoryLot::where('product_id', $item->id)->count());
+    }
 }

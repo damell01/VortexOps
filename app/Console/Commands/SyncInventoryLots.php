@@ -30,10 +30,6 @@ class SyncInventoryLots extends Command
 
     public function handle(InventoryLotService $lots): int
     {
-        if (config('inventory-costing.fifo', false)) {
-            $this->error('Legacy proportional reconciliation is disabled under FIFO. Use inventory:preview-fifo.');
-            return self::FAILURE;
-        }
         $rows = self::plan();
 
         if ($rows === []) {

@@ -38,6 +38,10 @@ class InventoryNavigation
 
     public static function linksForPage(array $scopes): array
     {
+        if (in_array(Resources\InventoryItemResource\Pages\InventorySpreadsheet::class, $scopes, true)) {
+            return [];
+        }
+
         foreach (self::sections() as $rows) {
             $matches = collect($rows)->contains(fn ($row) => collect($scopes)->contains(
                 fn ($scope) => is_string($scope) && ($scope === $row[0] || str_starts_with($scope, $row[0] . '\\Pages\\')),

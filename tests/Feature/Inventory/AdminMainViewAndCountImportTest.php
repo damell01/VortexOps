@@ -61,9 +61,9 @@ class AdminMainViewAndCountImportTest extends TestCase
 
         $sheet = new Spreadsheet();
         $sheet->getActiveSheet()->fromArray([
-            ['Product Name', 'SKU', 'Qty'],
+            ['Product Name', 'SKU', 'Qty', 'Cost'],
             ['Ice Rider Calyrex Gift Box', 'VB-ICE', 12],
-            ['151 Gathering (Loose Packs)', 'VB-151', 30],
+            ['151 Gathering (Loose Packs)', 'VB-151', 30, 5],
             ['No count yet', 'VB-NC', null],
         ]);
         $path = tempnam(sys_get_temp_dir(), 'inv') . '.xlsx';

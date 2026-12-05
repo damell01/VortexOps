@@ -23,7 +23,14 @@ final class WhatnotApiAudit extends Command
         foreach ($query->get() as $channel) {
             $connection = WhatnotApiConnection::where('whatnot_channel_id', $channel->id)->first();
             $configured = $connection && filled($connection->access_token);
-            $this->line($channel->name.': '.($configured ? 'credentials stored' : 'credentials pending').'; sync disabled by default');
+            $enabled = (bool) ($connection?->enabled ?? false);
+            $syncEnabled = (bool) ($connection?->sync_enabled ?? false);
+            $schedulerReady = app()->environment('production')
+                && config('services.whatnot_seller.live_requests_enabled', false)
+                && config('services.whatnot_seller.sync_scheduler_enabled', false)
+                && config('services.whatnot_seller.contract_verified', false);
+            $state = ! $configured ? 'credentials pending' : (! $enabled ? 'connection disabled' : (! $syncEnabled ? 'channel sync disabled' : (! $schedulerReady ? 'global scheduler gated' : 'scheduled capture enabled')));
+            $this->line($channel->name.': '.($configured ? 'credentials stored' : 'credentials pending').'; '.$state);
             if (! $this->option('live') || ! $configured) {
                 continue;
             }

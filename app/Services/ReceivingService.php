@@ -678,10 +678,6 @@ class ReceivingService
                 ['quantity' => 0]
             );
             $stock = InventoryStock::lockForUpdate()->findOrFail($stock->id);
-            if (config('inventory-costing.fifo', false)) {
-                app(InventoryLotService::class)->assertFifoReady($item, $location->id);
-                if ($totalUnitCost <= 0) throw new \RuntimeException('Verify the pallet invoice cost before FIFO receiving.');
-            }
             $before = (float) $stock->quantity;
             $stock->increment('quantity', $totalQty);
 
@@ -704,7 +700,7 @@ class ReceivingService
             ])->toArray());
 
             // Single cost update for the entire batch, including allocated shipping cost
-            $this->receiveCost($item, $totalQty, $totalUnitCost, $line, $location);
+            $this->receiveCost($item, $totalQty, $totalUnitCost, $line);
 
             return $count;
         });
@@ -799,10 +795,6 @@ class ReceivingService
         }
 
         $stock = InventoryStock::lockForUpdate()->findOrFail($stock->id);
-        if (config('inventory-costing.fifo', false)) {
-            app(InventoryLotService::class)->assertFifoReady($item, $location->id);
-            if ($unitCost <= 0) throw new \RuntimeException('Verify the pallet invoice cost before FIFO receiving.');
-        }
         $before = (float) $stock->quantity;
         $stock->increment('quantity', $qty);
 
@@ -821,7 +813,7 @@ class ReceivingService
             'created_by'        => Auth::id(),
         ]);
 
-        $this->receiveCost($item, $qty, $unitCost, $line, $location);
+        $this->receiveCost($item, $qty, $unitCost, $line);
     }
 
     /**
@@ -829,7 +821,7 @@ class ReceivingService
      * cost was paid (free samples etc. still count toward volume, but a
      * costless lot would only corrupt the average).
      */
-    private function receiveCost(Product $item, float $qty, float $unitCost, PalletLine $line, InventoryLocation $location): void
+    private function receiveCost(Product $item, float $qty, float $unitCost, PalletLine $line): void
     {
         DB::table('products')->where('id', $item->id)->increment('total_units_received', $qty);
         $item->total_units_received = (float) $item->total_units_received + $qty;
@@ -841,7 +833,6 @@ class ReceivingService
         app(InventoryLotService::class)->openReceipt($item, $qty, $unitCost, [
             'pallet_line_id' => $line->id,
             'received_by'    => Auth::id(),
-            'location_id'    => $location->id,
         ]);
     }
 }

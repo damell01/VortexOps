@@ -14,6 +14,17 @@ class BackupDatabase extends Command
 
     public function handle(): int
     {
+        // Restrict dump and checksum permissions from the moment of creation.
+        $previousUmask = umask(0077);
+        try {
+            return $this->backup();
+        } finally {
+            umask($previousUmask);
+        }
+    }
+
+    private function backup(): int
+    {
         $connection = config('database.default');
 
         $fullPath = match ($connection) {
@@ -22,8 +33,10 @@ class BackupDatabase extends Command
             default  => throw new \RuntimeException("Unsupported DB connection for backup: {$connection}"),
         };
 
+        chmod($fullPath, 0600);
         $this->verifyBackup($fullPath, $connection);
         $checksumPath = $this->writeChecksum($fullPath);
+        chmod($checksumPath, 0600);
         $this->mirrorBackup($fullPath, $checksumPath);
         $this->pruneOldBackups((int) $this->option('prune'));
         $this->keepNewest((int) $this->option('keep'));
@@ -65,7 +78,7 @@ class BackupDatabase extends Command
             $cmd = sprintf(
                 'set -o pipefail; { %s --routines --triggers %s %s%s; } | gzip -1 > %s',
                 $base, $ignore, escapeshellarg($db),
-                $skip ? sprintf('; %s --no-data %s %s', $base, escapeshellarg($db), implode(' ', array_map('escapeshellarg', $skip))) : '',
+                $skip ? sprintf(' && %s --no-data %s %s', $base, escapeshellarg($db), implode(' ', array_map('escapeshellarg', $skip))) : '',
                 escapeshellarg($fullPath),
             );
 
@@ -148,14 +161,16 @@ class BackupDatabase extends Command
         }
 
         $checksumPath = $fullPath . '.sha256';
-        file_put_contents($checksumPath, $checksum . '  ' . basename($fullPath) . PHP_EOL);
+        if (file_put_contents($checksumPath, $checksum . '  ' . basename($fullPath) . PHP_EOL) === false) {
+            throw new \RuntimeException('Unable to write backup checksum');
+        }
 
         return $checksumPath;
     }
 
     private function mirrorBackup(string $fullPath, string $checksumPath): void
     {
-        $mirror = trim((string) env('BACKUP_MIRROR_PATH', ''));
+        $mirror = trim((string) config('backup.mirror_path', ''));
         if ($mirror === '') {
             return;
         }
@@ -164,8 +179,28 @@ class BackupDatabase extends Command
 
         foreach ([$fullPath, $checksumPath] as $source) {
             $target = rtrim($mirror, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . basename($source);
-            if (! copy($source, $target)) {
-                throw new \RuntimeException("Failed to mirror backup to {$target}");
+            if (realpath($source) === realpath($target)) {
+                throw new \RuntimeException('Backup mirror must not point to the source file.');
+            }
+            $temporary = tempnam($mirror, '.vortex-backup-');
+            if ($temporary === false) {
+                throw new \RuntimeException('Unable to create temporary mirror file.');
+            }
+            try {
+                if (! chmod($temporary, 0600) || ! copy($source, $temporary)
+                    || ! chmod($temporary, 0600)) {
+                    throw new \RuntimeException('Unable to write protected mirror file.');
+                }
+                $sourceHash = hash_file('sha256', $source);
+                $mirrorHash = hash_file('sha256', $temporary);
+                if ($sourceHash === false || $mirrorHash === false || ! hash_equals($sourceHash, $mirrorHash)) {
+                    throw new \RuntimeException('Backup mirror checksum verification failed.');
+                }
+                if (! rename($temporary, $target)) {
+                    throw new \RuntimeException('Unable to publish verified mirror file.');
+                }
+            } finally {
+                if (is_file($temporary)) @unlink($temporary);
             }
         }
 
@@ -182,7 +217,7 @@ class BackupDatabase extends Command
         $cutoff = time() - ($days * 86400);
         $pruned = 0;
 
-        foreach (glob($dir . '/*') ?: [] as $file) {
+        foreach (glob($dir . '/*.{sql.gz,sqlite,sql.gz.sha256,sqlite.sha256}', GLOB_BRACE) ?: [] as $file) {
             if (is_file($file) && filemtime($file) < $cutoff) {
                 unlink($file);
                 $pruned++;
@@ -201,7 +236,7 @@ class BackupDatabase extends Command
             return;
         }
 
-        $dumps = collect(glob(storage_path('app/backups') . '/*') ?: [])
+        $dumps = collect(glob(storage_path('app/backups') . '/*.{sql.gz,sqlite}', GLOB_BRACE) ?: [])
             ->filter(fn ($f) => is_file($f) && ! str_ends_with($f, '.sha256'))
             ->sortByDesc(fn ($f) => filemtime($f))->values();
         $removed = 0;

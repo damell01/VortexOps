@@ -20,6 +20,7 @@ class InventoryQuickStockModal extends Component
 
     public bool $open = false;
     public $itemPhoto = null;
+    #[\Livewire\Attributes\Locked]
     public ?int $productId = null;
     public string $productName = '';
     public ?int $locationId = null;
@@ -30,9 +31,10 @@ class InventoryQuickStockModal extends Component
     public string $currentBarcode = '';
     public string $barcode = '';
 
+    #[\Livewire\Attributes\On('vx-sheet-open-receipt')]
     public function openForProduct(int $productId): void
     {
-        $record = InventoryItem::find($productId);
+        $record = InventoryItemResource::getEloquentQuery()->find($productId);
 
         if (! $record || ! InventoryItemResource::canEdit($record)) {
             Notification::make()
@@ -49,7 +51,8 @@ class InventoryQuickStockModal extends Component
         $this->locationId = $this->defaultLocationId();
         $this->quantity = '1';
         $this->vendorId = null;
-        $this->unitCost = '';
+        $cost = $record->suggestedReceiptCost();
+        $this->unitCost = $cost === null ? '' : number_format($cost, 2, '.', '');
         $this->reason = '';
         $this->currentBarcode = trim((string) $record->barcode);
         $this->barcode = '';
@@ -128,7 +131,7 @@ class InventoryQuickStockModal extends Component
             'itemPhoto' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
         ]);
 
-        $record = InventoryItem::findOrFail((int) $data['productId']);
+        $record = InventoryItemResource::getEloquentQuery()->findOrFail((int) $data['productId']);
         abort_unless(InventoryItemResource::canEdit($record), 403);
 
         $barcode = trim((string) ($data['barcode'] ?? ''));

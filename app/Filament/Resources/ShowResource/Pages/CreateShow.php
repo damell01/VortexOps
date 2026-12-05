@@ -56,8 +56,8 @@ class CreateShow extends CreateRecord
 
             Step::make('Streamers')->icon('heroicon-o-users')->description('Who streamed this show')->schema([
                 Select::make('streamers')->label('Streamers')->multiple()
-                    ->options(Streamer::where('status', 'active')->orderBy('name')->pluck('name', 'id'))
-                    ->relationship('streamers', 'name')->preload()->searchable()
+                    ->relationship('streamers', 'name', modifyQueryUsing: fn ($query) => $query->streamers()->selectableForWork())
+                    ->in(fn () => Streamer::query()->streamers()->selectableForWork()->pluck('id')->all())->preload()->searchable()
                     ->default($streamerRecord ? [$streamerRecord->id] : [])
                     ->disabled($isStreamerOnly && (bool) $streamerRecord)->dehydrated()
                     ->helperText($isStreamerOnly && $streamerRecord ? "You ({$streamerRecord->name}) are automatically assigned." : 'Select one or more streamers for this show'),

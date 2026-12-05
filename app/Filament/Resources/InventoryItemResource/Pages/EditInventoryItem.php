@@ -17,6 +17,27 @@ class EditInventoryItem extends EditRecord
         $this->data['average_cost'] = $this->record->average_cost;
     }
 
+    protected function handleRecordUpdate(\Illuminate\Database\Eloquent\Model $record, array $data): \Illuminate\Database\Eloquent\Model
+    {
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($record, $data) {
+            $hasCost = array_key_exists('average_cost', $data);
+            $cost = $data['average_cost'] ?? null;
+            unset($data['average_cost']);
+            if ($hasCost && $cost !== null && $cost !== '' &&
+                ($record->average_cost === null || abs((float) $cost - (float) $record->average_cost) > 0.00005)) {
+                $service = app(\App\Services\InventoryAverageCostAdjustment::class);
+                try {
+                    $preview = $service->preview($record);
+                    $service->adjust($record, (float) $cost, '', $preview['cost'], $preview['quantity']);
+                } catch (\RuntimeException $e) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['data.average_cost' => $e->getMessage()]);
+                }
+                $record->refresh();
+            }
+            return parent::handleRecordUpdate($record, $data);
+        });
+    }
+
     protected static string $resource = InventoryItemResource::class;
 
     /** Organize the edit screen into jump-to sections without changing save behavior. */

@@ -53,21 +53,34 @@ class StreamerLoanResource extends Resource
     public static function canDelete($r): bool       { return auth()->user()?->isAdmin() ?? false; }
     public static function canDeleteAny(): bool      { return auth()->user()?->isAdmin() ?? false; }
 
+    /** Existing loans retain their historical employee even if that person leaves. */
+    public static function eligibleEmployeeOptions(?StreamerLoan $record = null): array
+    {
+        return \App\Models\Streamer::query()
+            ->where(function ($query) use ($record) {
+                $query->where(fn ($eligible) => $eligible->selectableForWork());
+                if ($record?->streamer_id) $query->orWhereKey($record->streamer_id);
+            })
+            ->with(['business:id,name', 'user:id'])
+            ->orderBy('name')->get()
+            ->mapWithKeys(fn ($member) => [$member->id => $member->name
+                . ($member->business ? ' — '.$member->business->name : '')
+                . ($member->status !== 'active' || ! $member->user ? ' (historical)' : '')])->all();
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
             Section::make()->columns(2)->columnSpanFull()->schema([
                 Select::make('streamer_id')
                     ->label('Streamer')
-                    ->options(fn (): array => \App\Models\Streamer::query()
-                        ->orderBy('name')
-                        ->pluck('name', 'id')
-                        ->all())
+                    ->options(fn (?StreamerLoan $record): array => static::eligibleEmployeeOptions($record))
+                    ->in(fn (?StreamerLoan $record): array => array_keys(static::eligibleEmployeeOptions($record)))
                     ->searchable()
                     ->native(false)
                     ->preload()
                     ->placeholder('Search or select a streamer')
-                    ->helperText('Tap to choose a streamer, or type their name to filter the list.')
+                    ->helperText('Choose an active team member with an existing user account. Existing loans retain their historical employee.')
                     ->required(),
 
                 TextInput::make('label')

@@ -15,7 +15,7 @@
             <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-100 text-xs font-bold text-primary-700 dark:bg-primary-500/15 dark:text-primary-300">1</span>
             <div class="min-w-0 flex-1">
                 <h2 class="text-base font-semibold text-gray-950 dark:text-white">Choose the sheet</h2>
-                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Upload the whole Streamer Log workbook (Google Sheets → File → Download → Microsoft Excel .xlsx) — the <b>Product cost ref sheet</b> tab is picked for you. A CSV download only holds the tab that was open. The name column may have a blank header; SKU, Type, Auction or BIN?, Cost and Sale price / Target are read when present.</p>
+                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Upload Excel or CSV. The product cost reference worksheet is selected automatically.</p>
 
                 <div class="mt-4 grid gap-4 sm:grid-cols-2">
                     <div>
@@ -29,22 +29,37 @@
                     @if ($sheets !== [])
                         <div>
                             <label class="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-200">Worksheet</label>
-                            <select wire:model.live="sheet" class="min-h-10 w-full rounded-lg border-gray-300 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                            <select data-native-select wire:model.live="sheet" class="min-h-10 w-full rounded-lg border-gray-300 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-white">
                                 @foreach ($sheets as $name)<option value="{{ $name }}">{{ $name }}</option>@endforeach
                             </select>
                         </div>
                     @endif
                 </div>
 
-                @if ($storedPath)
-                    <div class="mt-4 flex flex-wrap items-center gap-4">
-                        <label class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
-                            <input type="checkbox" wire:model.live="overwrite" class="rounded border-gray-300 text-primary-600 focus:ring-primary-500 dark:border-gray-600">
-                            Replace costs and targets that already have a value
-                        </label>
-                        <button type="button" wire:click="startOver" class="vx-plain text-sm font-medium text-gray-500 hover:underline dark:text-gray-400">Start over</button>
+                <div class="mt-4">
+                    <div class="mb-2 flex items-center justify-between gap-2">
+                        <h3 class="text-sm font-bold">What would you like to import?</h3>
+                        @if ($storedPath)<button type="button" wire:click="startOver" class="vx-plain text-xs font-medium text-gray-500 hover:underline">Start over</button>@endif
                     </div>
-                    <p class="mt-1.5 text-[11px] leading-5 text-gray-500">On by default. Clear this checkbox to fill in missing prices only.</p>
+                    <div class="vx-import-modes">
+                        @foreach ([
+                            'all'=>['Import everything','New items and updated prices'],
+                            'prices'=>['Update prices only','Existing costs and sale targets'],
+                            'new'=>['Add new items only','Leave existing items alone'],
+                            'existing'=>['Update existing only','No new products'],
+                            'missing'=>['Fill missing prices','Keep existing populated prices'],
+                        ] as $mode=>[$title,$description])
+                            <button type="button" wire:click="setImportMode('{{ $mode }}')" wire:loading.attr="disabled"
+                                aria-pressed="{{ $importMode === $mode ? 'true' : 'false' }}"
+                                class="vx-import-mode {{ $importMode === $mode ? 'is-selected' : '' }}">
+                                <strong>{{ $title }}</strong><span>{{ $description }}</span>
+                            </button>
+                        @endforeach
+                    </div>
+                    <p class="mt-2 text-xs text-gray-500">Sheet costs set the saved average for new and out-of-stock items. Current weighted averages for stocked items are preserved. Blank prices leave existing values unchanged.</p>
+                </div>
+                @if (\App\Filament\Resources\InventoryItemResource\Pages\InventorySpreadsheet::canAccess())
+                    <a class="mt-3 inline-block text-sm font-semibold text-primary-600" href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('spreadsheet') }}">← Back to spreadsheet</a>
                 @endif
             </div>
         </div>
@@ -73,13 +88,13 @@
                         @if ($summary['attention'])
                             <b>{{ number_format($summary['attention']) }}</b> {{ $summary['attention'] === 1 ? 'row needs' : 'rows need' }} a decision (a warning, or it may already exist). Everything else is ready.
                         @else
-                            Nothing needs a decision: every row is ready.
+                            No matching conflicts or warnings.
                         @endif
                     </p>
                 </div>
-                <button type="button" wire:click="import" wire:loading.attr="disabled" wire:target="import" @disabled($toWrite === 0)
+                <button type="button" wire:click="import" wire:confirm="Apply the previewed inventory changes? Stock quantities and weighted averages of stocked items are preserved. Saved average costs for empty items may change." wire:loading.attr="disabled" wire:target="import" @disabled($toWrite === 0)
                         class="vx-plain shrink-0 rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-50">
-                    <span wire:loading.remove wire:target="import">{{ $toWrite === 0 ? 'Nothing to import' : 'Import '.number_format($toWrite).' '.\Illuminate\Support\Str::plural('row', $toWrite) }}</span><span wire:loading wire:target="import">Importing…</span>
+                    <span wire:loading.remove wire:target="import">{{ $toWrite === 0 ? 'No changes to import' : 'Import '.number_format($toWrite).' '.\Illuminate\Support\Str::plural('row', $toWrite) }}</span><span wire:loading wire:target="import">Importing…</span>
                 </button>
             </div>
 
@@ -161,7 +176,7 @@
                                 <td class="px-4 py-3 align-top"><span class="inline-flex rounded-md px-2 py-0.5 text-xs font-semibold {{ $classes }}">{{ $label }}</span>@if ($row['match'] && $row['action'] !== 'skip')<div class="mt-1 text-xs text-gray-500 dark:text-gray-400">matched on {{ $row['matched_by'] }} → {{ $row['match']['name'] }}</div>@endif</td>
                                 <td class="px-4 py-3 align-top">@if ($row['changes'] === [] || $row['action'] === 'skip')<span class="text-xs text-gray-500">—</span>@else<ul class="space-y-0.5">@foreach ($row['changes'] as $change)<li class="text-xs text-gray-600 dark:text-gray-300"><span class="text-gray-500">{{ $change['field'] }}</span> @if ($change['from'] !== null)<span class="text-gray-400 line-through">{{ $change['from'] }}</span> <span class="text-gray-400">→</span>@endif <b class="text-gray-900 dark:text-white">{{ $change['to'] }}</b></li>@endforeach</ul>@endif</td>
                                 <td class="px-4 py-3 align-top">
-                                    <select aria-label="Import row {{ $row['line'] }}?" wire:change="decide({{ $row['line'] }}, $event.target.value)" class="vxw-select" style="min-width:12rem;font-size:12.5px">
+                                    <select data-native-select aria-label="Import row {{ $row['line'] }}?" wire:change="decide({{ $row['line'] }}, $event.target.value)" class="vxw-select" style="min-width:12rem;font-size:12.5px">
                                         <option value="import" @selected($row['decision'] === 'import')>{{ $row['similar'] !== [] ? 'Import as a new item' : 'Import' }}</option>
                                         @if ($row['similar'] !== [] || $row['decision'] === 'new')<option value="new" @selected($row['decision'] === 'new')>New item — not a duplicate</option>@endif
                                         @foreach ($row['similar'] as $similar)<option value="match:{{ $similar['id'] }}" @selected($row['decision'] === 'match:'.$similar['id'])>Update “{{ \Illuminate\Support\Str::limit($similar['name'], 28) }}”</option>@endforeach
@@ -178,7 +193,7 @@
                                             <label class="vxw-field" style="grid-column:span 2"><span class="vxw-label">Product name</span><input wire:model="editForm.name" type="text" class="vxw-input" required>@error('name')<span class="text-xs text-red-600">{{ $message }}</span>@enderror</label>
                                             <label class="vxw-field"><span class="vxw-label">SKU</span><input wire:model="editForm.sku" type="text" class="vxw-input"></label>
                                             <label class="vxw-field"><span class="vxw-label">Type</span><input wire:model="editForm.type" type="text" list="import-types" class="vxw-input"></label>
-                                            <label class="vxw-field"><span class="vxw-label">Auction or BIN?</span><select wire:model="editForm.sold_as" class="vxw-select"><option value="">—</option>@foreach (\App\Models\Product::soldAsOptions() + array_filter([($editForm['sold_as'] ?? '') => $editForm['sold_as'] ?? null]) as $value => $text)<option value="{{ $value }}">{{ $text }}</option>@endforeach</select></label>
+                                            <label class="vxw-field"><span class="vxw-label">Auction or BIN?</span><select data-native-select wire:model="editForm.sold_as" class="vxw-select"><option value="">—</option>@foreach (\App\Models\Product::soldAsOptions() + array_filter([($editForm['sold_as'] ?? '') => $editForm['sold_as'] ?? null]) as $value => $text)<option value="{{ $value }}">{{ $text }}</option>@endforeach</select></label>
                                             <label class="vxw-field"><span class="vxw-label">Cost</span><input wire:model="editForm.cost" type="number" step="0.01" min="0" class="vxw-input">@error('cost')<span class="text-xs text-red-600">{{ $message }}</span>@enderror</label>
                                             <label class="vxw-field"><span class="vxw-label">Target</span><input wire:model="editForm.sale_price" type="number" step="0.01" min="0" class="vxw-input">@error('sale_price')<span class="text-xs text-red-600">{{ $message }}</span>@enderror</label>
                                             <div class="flex flex-wrap items-center gap-2" style="grid-column:1/-1">
@@ -212,10 +227,18 @@
         <section x-data="{ topInView: true }" x-on:vx-import-top.window="topInView = $event.detail" x-show="! topInView" x-cloak x-transition.opacity class="vx-import-go sticky bottom-3 z-10 rounded-xl border border-primary-200 bg-white/95 p-4 shadow-lg backdrop-blur dark:border-primary-500/30 dark:bg-gray-900/95 dark:border-gray-700 dark:bg-gray-900">
             <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div class="flex items-start gap-3"><span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-100 text-xs font-bold text-primary-700 dark:bg-primary-500/15 dark:text-primary-300">3</span><div><h2 class="text-base font-semibold text-gray-950 dark:text-white">Import it</h2><p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Writes {{ $summary['create'] + $summary['update'] }} rows that actually change something. Existing no-change rows are left alone{{ $summary['skipped'] ? ', and the '.$summary['skipped'].' marked “Don\'t import” are left out' : '' }}.</p></div></div>
-                @php $toWrite = $summary['create'] + $summary['update']; @endphp<button type="button" wire:click="import" wire:loading.attr="disabled" wire:target="import" @disabled($toWrite === 0) class="vx-plain shrink-0 rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-50"><span wire:loading.remove wire:target="import">{{ $toWrite === 0 ? 'Nothing to import' : 'Import '.$toWrite.' '.\Illuminate\Support\Str::plural('row', $toWrite) }}</span><span wire:loading wire:target="import">Importing…</span></button>
+                @php $toWrite = $summary['create'] + $summary['update']; @endphp<button type="button" wire:click="import" wire:confirm="Apply the previewed inventory changes? Stock quantities and weighted averages of stocked items are preserved. Saved average costs for empty items may change." wire:loading.attr="disabled" wire:target="import" @disabled($toWrite === 0) class="vx-plain shrink-0 rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-50"><span wire:loading.remove wire:target="import">{{ $toWrite === 0 ? 'Nothing to import' : 'Import '.$toWrite.' '.\Illuminate\Support\Str::plural('row', $toWrite) }}</span><span wire:loading wire:target="import">Importing…</span></button>
             </div>
             @if ($result)<div class="mt-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-500/20 dark:bg-green-500/10 dark:text-green-300">Done — <b>{{ $result['created'] }}</b> created, <b>{{ $result['updated'] }}</b> updated, <b>{{ $result['unchanged'] }}</b> already matched.</div>@endif
         </section>
     @endif
 </div>
+<style>
+.vx-import-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.vx-import-mode{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:4px;padding:12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#1f2937;min-height:74px}
+.vx-import-mode strong{font-size:13px}.vx-import-mode span{font-size:11px;color:#64748b}
+.vx-import-mode.is-selected{border:2px solid #7c3aed;padding:11px;background:#f5f3ff}
+.vx-import-mode:focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.dark .vx-import-mode{background:#1f2937;color:#f3f4f6;border-color:#4b5563}.dark .vx-import-mode span{color:#cbd5e1}.dark .vx-import-mode.is-selected{background:#31234d;border-color:#a78bfa}
+</style>
 </x-filament-panels::page>

@@ -214,7 +214,7 @@ Channel routing: streamer's `channel_routing_rules` JSON array `[{channel, bank_
    - `receiveAllCasesForLine(PalletLine)` — auto-generates stubs if none exist
 5. `receivePallet(Pallet)` — validates all lines mapped, receives all
 
-`products.average_cost` is a **live FIFO average of what's currently on hand**,
+`products.average_cost` is a **live weighted average of what's currently on hand**,
 not a lifetime average of everything ever bought. Every costed receipt opens
 an `InventoryLot` (`quantity`, `unit_cost`, `remaining_quantity`); every real
 depletion (a sale, a giveaway, damage, a physical-count shrinkage — not a

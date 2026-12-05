@@ -1,17 +1,14 @@
-# FIFO rollout (prospective, opt-in)
+# On-hand weighted-average costing (FIFO rollout superseded)
 
-FIFO consumes oldest verified receipt stock **at the actual stock location**; the product's displayed average remains the weighted cost of all remaining receipt quantities. Transfers retain the same lot IDs and original receipt dates. Show movements capture allocated lot IDs, location, quantities and unit costs. Report reversals restore those allocations, not today's average. Finalized payroll is not changed.
+The production costing method is product-wide on-hand weighted average. Location stock counts are separate; transfers do not change cost. Stock consumption proportionally reduces remaining receipt balances in hundredths of a unit, preserving the average subject to quantity rounding. New costed receipts blend with only the remaining inventory.
 
-## Before activation
+Original receipt costs, historical movement allocations and filed report costs are retained. New report costs snapshot the average before deduction. The legacy database field `fifo_cost_total` is retained as a posted cost snapshot for backwards compatibility; it does not select the costing method. Report reversals restore recorded allocations, whether those were made under the previous FIFO or current weighted-average method. No historical repricing or migration of existing lot balances is required.
 
-1. Deploy schema and code with `INVENTORY_FIFO_ENABLED=false`.
-2. Back up the database and verify restore procedures. Pause inventory mutations during the initialization and cutover; do not run this alongside receiving, sales or reconciliation jobs.
-3. Run `php artisan inventory:initialize-fifo-locations` (read only). For products in several locations, prepare an operator-verified JSON array of objects containing `lot_id`, `location_id`, and `quantity`. Do not infer historical FIFO positions from proportional balances.
-4. Preview with `--manifest=/secure/path/verified.json`. Correct discrepancies separately using approved records. Initialization requires total stock and every lot/location balance to match; it never changes stock or cost.
-5. Only after authorization, run the same command with `--apply`. It refuses to overwrite existing initialized balances.
-6. Run `php artisan inventory:preview-fifo --all`. Resolve every blocker and verify both database test suites and end-to-end posting, transfers and reversal.
-7. Keep FIFO disabled until all outstanding workflows (including legacy report corrections and receipt cost correction reversals) are safely resolved. Activation is a separate authorized production change.
+Read-only coverage and valuation check (legacy command name):
 
-Known limitations: legacy reports have no exact lot allocation. They must be reconciled before reversal. Direct average overrides, legacy proportional backfill/reconciliation are intentionally blocked in FIFO mode. New pallet archive/restore operations use receipt-specific allocations; legacy archives require reconciliation. Missing or ambiguous pallet costs must be verified. No historic show product cost, payroll or stock valuation reconstruction is authorized by the initializer.
+```sh
+php artisan inventory:preview-fifo --all
+php artisan inventory:sync-lots
+```
 
-Do not turn FIFO off and continue stock movements after FIFO activation without a documented reconciliation and rollback plan: the location ledger would no longer be maintained.
+Review any coverage gaps before applying corrections. Run inventory and show-report regression tests on an isolated test database, never against production data.

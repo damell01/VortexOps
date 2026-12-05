@@ -39,18 +39,19 @@
     $role = $user?->isOwner() ? 'Owner' : ($user?->isAdmin() ? 'Admin' : ucwords(str_replace('_', ' ', (string) ($user?->getRoleNames()->first() ?? 'Member'))));
     $initial = mb_strtoupper(mb_substr((string) ($user?->name ?? '?'), 0, 1));
 @endphp
-<div class="vx-mobile-menu" x-data="{open:false,section:@js($openIndex)}" x-on:vx-open-mobile-menu.window="open=true" @keydown.escape.window="open=false" x-cloak>
+<div class="vx-mobile-menu" x-data="{open:false,section:@js($openIndex),query:'',matches(text){return text.toLowerCase().includes(this.query.trim().toLowerCase())}}" x-effect="if(!open) query=''" x-on:vx-open-mobile-menu.window="open=true" x-on:livewire:navigating.document="open=false" @keydown.escape.window="open=false" x-cloak>
 <button type="button" class="vx-mobile-menu-trigger" @click="open=true" :aria-expanded="open" aria-controls="vx-mobile-navigation" aria-label="Open navigation"><x-filament::icon icon="heroicon-o-bars-3"/></button>
 <template x-teleport="body"><div x-show="open" x-cloak class="vx-mobile-menu-overlay"><div class="vx-mobile-menu-backdrop" x-show="open" x-transition.opacity @click="open=false"></div>
 <aside x-trap.inert.noscroll="open" tabindex="-1" role="dialog" aria-modal="true" aria-label="Main navigation" id="vx-mobile-navigation" class="vx-mobile-menu-sheet" x-show="open" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="-translate-x-full" x-transition:enter-end="translate-x-0" @keydown.escape.window="open=false">
-<div class="vx-mobile-menu-head">@if($navLogo && str_ends_with($navLogo, 'images/vb-logo-sidebar.svg'))<span class="vx-mm-brand"><img class="vx-logo-on-light" src="{{ asset('images/vx-nav-logo-light.svg') }}" alt="Vortex Ops" style="height:32px;width:auto"><img class="vx-logo-on-dark" src="{{ asset('images/vx-nav-logo-dark.svg') }}" alt="" aria-hidden="true" style="height:32px;width:auto"></span>@elseif($navLogo)<img src="{{ $navLogo }}" alt="Vortex Ops">@else<span>VortexOps</span>@endif<button @click="open=false" aria-label="Close navigation"><x-filament::icon icon="heroicon-o-x-mark"/></button></div>
+<div class="vx-mobile-menu-head">@if($navLogo && str_ends_with($navLogo, 'images/vb-logo-sidebar.svg'))<span class="vx-mm-brand"><img class="vx-logo-on-light" src="{{ asset('images/vx-nav-logo-light.svg') }}" alt="Vortex Ops" style="height:32px;width:auto"><img class="vx-logo-on-dark" src="{{ asset('images/vx-nav-logo-dark.svg') }}" alt="" aria-hidden="true" style="height:32px;width:auto"></span>@elseif($navLogo)<img src="{{ $navLogo }}" alt="Vortex Ops">@else<span>VortexOps</span>@endif<button type="button" @click="open=false" aria-label="Close navigation"><x-filament::icon icon="heroicon-o-x-mark"/></button></div>
 @if($user)
 <div class="vx-mm-user"><span class="vx-mm-avatar">{{ $initial }}</span><span class="min-w-0"><span class="vx-mm-name">{{ $user->name }}</span><span class="vx-mm-role">{{ $role }}</span></span></div>
 @endif
 <a class="vx-mobile-menu-home @if($isHere($homeUrl)) is-here @endif" href="{{ $homeUrl }}" wire:navigate @click="open=false"><x-filament::icon icon="heroicon-o-home"/><span>{{ $homeLabel }}</span></a>
+<div class="vx-mm-search"><label for="vx-mm-search-input" class="sr-only">Find a page</label><input id="vx-mm-search-input" type="search" x-model="query" placeholder="Find a page…" autocomplete="off" /></div>
 @foreach($groups as $label=>$links)
-<div class="vx-mobile-menu-group"><button type="button" :aria-expanded="section==={{ $loop->index }}" @click="section=section==={{ $loop->index }}?null:{{ $loop->index }}" :class="section==={{ $loop->index }} && 'is-open'"><span class="vx-mm-gl"><x-filament::icon :icon="$icons[$label] ?? 'heroicon-o-squares-2x2'"/>{{ $label }}</span><x-filament::icon icon="heroicon-m-chevron-down" x-bind:class="section==={{ $loop->index }}&&'rotate-180'"/></button>
-<div class="vx-mobile-submenu" x-show="section==={{ $loop->index }}" x-collapse>@foreach($links as $link)@php [$text, $url] = $link; $linkIcon = \App\Support\NavIcons::for($link); @endphp<a href="{{ $url }}" wire:navigate @click="open=false" @class(['is-here' => $isHere($url)]) @if($isHere($url)) aria-current="page" @endif><span class="vx-mm-link">@if($linkIcon)<x-filament::icon :icon="$linkIcon" class="vx-mm-link-icon"/>@endif<span>{{ $text }}</span></span><x-filament::icon icon="heroicon-m-chevron-right"/></a>@endforeach
+<div class="vx-mobile-menu-group" x-show="!query.trim() || matches(@js($label)) || @js(array_column($links, 0)).some(text => matches(text))"><button type="button" :aria-expanded="section==={{ $loop->index }}" @click="section=section==={{ $loop->index }}?null:{{ $loop->index }}" :class="section==={{ $loop->index }} && 'is-open'"><span class="vx-mm-gl"><x-filament::icon :icon="$icons[$label] ?? 'heroicon-o-squares-2x2'"/>{{ $label }}</span><x-filament::icon icon="heroicon-m-chevron-down" x-bind:class="section==={{ $loop->index }}&&'rotate-180'"/></button>
+<div class="vx-mobile-submenu" x-show="query.trim() || section==={{ $loop->index }}" x-collapse>@foreach($links as $link)@php [$text, $url] = $link; $linkIcon = \App\Support\NavIcons::for($link); @endphp<a href="{{ $url }}" x-show="!query.trim() || matches(@js($label)) || matches(@js($text))" wire:navigate @click="open=false" @class(['is-here' => $isHere($url)]) @if($isHere($url)) aria-current="page" @endif><span class="vx-mm-link">@if($linkIcon)<x-filament::icon :icon="$linkIcon" class="vx-mm-link-icon"/>@endif<span>{{ $text }}</span></span><x-filament::icon icon="heroicon-m-chevron-right"/></a>@endforeach
 @if($label==='Admin' && !empty($ownerLinks))<details class="vx-owner-tools"><summary>Owner tools</summary><div>@foreach($ownerLinks as $link)<a href="{{ $link[1] }}" wire:navigate @click="open=false"><span class="vx-mm-link">@if($linkIcon = \App\Support\NavIcons::for($link))<x-filament::icon :icon="$linkIcon" class="vx-mm-link-icon"/>@endif<span>{{ $link[0] }}</span></span></a>@endforeach</div></details>@endif
 </div></div>
 @endforeach
@@ -72,4 +73,22 @@
 .vx-mobile-submenu a.is-here{background:#f5f3ff;color:#6d28d9;font-weight:800;border-radius:10px}
 .dark .vx-mobile-submenu a.is-here{background:#24183f;color:#ddd6fe}
 .vx-mobile-menu-home.is-here{color:#6d28d9}
+
+@media(max-width:1023px){
+    .vx-mobile-menu-trigger,.vx-mobile-menu-head button{min-width:44px;min-height:44px;flex-shrink:0}
+    .vx-mobile-menu-sheet{box-sizing:border-box;max-height:var(--vx-visible-height,100dvh);padding-top:max(14px,env(safe-area-inset-top));padding-bottom:max(20px,env(safe-area-inset-bottom));padding-left:max(14px,env(safe-area-inset-left));overscroll-behavior-y:contain}
+    .vx-mobile-menu-head{position:sticky;top:0;z-index:2;background:#fff;gap:8px}
+    .dark .vx-mobile-menu-head{background:#0f172a}
+    .vx-mobile-menu-head img{max-width:min(170px,48vw)}
+    .vx-mobile-menu-group>button,.vx-mobile-submenu a,.vx-mobile-menu-home{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+    .vx-mm-link,.vx-mm-gl{min-width:0}
+    .vx-mm-link svg,.vx-mm-gl svg{flex-shrink:0}
+    .dark .vx-mobile-menu-home{background:#24183f;color:#ddd6fe}
+    .dark .vx-mobile-menu-group>button.is-open{color:#c4b5fd}
+    .vx-mobile-menu-sheet :is(button,a,summary):focus-visible{outline:2px solid #8b5cf6;outline-offset:2px}
+}
+ .vx-mm-search{margin:12px 0}
+.vx-mm-search input{width:100%;min-width:0;min-height:44px;font-size:16px;border:1px solid #cbd5e1;border-radius:10px;padding:8px 12px;background:#fff;color:#182033}
+.dark .vx-mm-search input{background:#1e293b;color:#f8fafc;border-color:#475569}
+.vx-mm-search input:focus-visible{outline:2px solid #8b5cf6;outline-offset:2px}
 </style>

@@ -28,7 +28,7 @@ trait HasAverageCostAdjustment
                 ->visible(fn () => $this->canAdjustAverageCost())
                 ->modalHeading('Adjust average cost')
                 ->modalWidth('lg')
-                ->modalDescription('Revalues the stock currently on hand, not the stock count or selling price. Active lot costs are corrected; historical movements are not rewritten. A reason and before/after values are recorded.')
+                ->modalDescription('Revalues the stock currently on hand, not the stock count or selling price. Active lot costs are corrected; historical movements are not rewritten. For sold-out items, saves the cost reference. A note is optional; before/after values are recorded.')
                 ->modalSubmitActionLabel('Apply cost correction')
                 ->fillForm(function (): array {
                     $preview = $this->averageCostAdjustmentPreview();
@@ -46,13 +46,13 @@ trait HasAverageCostAdjustment
                             return number_format($qty, 2).' units on hand · Current cost: '.$prior.' · Current value: '.($old === null ? 'Unknown' : '$'.number_format($qty * (float) $old, 2))
                                 .' · New value: '.(is_numeric($new) ? '$'.number_format($qty * (float) $new, 2) : 'Enter a cost');
                         }),
-                    Textarea::make('reason')->label('Reason for correction')->required()->maxLength(500),
+                    Textarea::make('reason')->label('Note (optional)')->maxLength(500),
                 ])
                 ->action(function (array $data): void {
                     abort_unless($this->canAdjustAverageCost(), 403);
                     try {
                         $result = app(\App\Services\InventoryAverageCostAdjustment::class)->adjust(
-                            $this->record, (float) $data['new_cost'], (string) $data['reason'],
+                            $this->record, (float) $data['new_cost'], (string) ($data['reason'] ?? ''),
                             isset($data['expected_cost']) ? (float) $data['expected_cost'] : null, (float) $data['expected_quantity']
                         );
                         $this->record->refresh();

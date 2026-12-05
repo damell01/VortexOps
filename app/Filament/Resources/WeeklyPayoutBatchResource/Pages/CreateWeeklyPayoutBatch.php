@@ -108,12 +108,12 @@ class CreateWeeklyPayoutBatch extends CreateRecord
                     ->default('custom')->inline()->live()->columnSpanFull(),
                 DatePicker::make('week_start')
                     ->label(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('dates_mode') === 'schedule' ? 'Any day in the scheduled period' : 'Start date')
-                    ->required()->default(fn () => now()->toDateString()),
+                    ->required()->default(fn () => self::presetDate('week_start')),
                 DatePicker::make('week_end')
                     ->label('End date')
                     ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('dates_mode') !== 'schedule')
                     ->required(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('dates_mode') !== 'schedule')
-                    ->default(fn () => now()->toDateString())
+                    ->default(fn () => self::presetDate('week_end'))
                     ->afterOrEqual('week_start'),
 
             ]),
@@ -169,6 +169,20 @@ class CreateWeeklyPayoutBatch extends CreateRecord
                     ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('run_mode') === 'other' || $get('kind') === 'other'),
             ]),
         ];
+    }
+
+    private static function presetDate(string $key): string
+    {
+        $value = request()->query($key);
+        if (is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value)) {
+            try {
+                $date = Carbon::createFromFormat('!Y-m-d', $value);
+                if ($date && $date->toDateString() === $value) return $value;
+            } catch (\Throwable) {
+                // Invalid query input must not prevent opening the wizard.
+            }
+        }
+        return now()->toDateString();
     }
 
     private static function presetType(): ?\App\Models\PayRunType

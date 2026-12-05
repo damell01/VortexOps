@@ -37,6 +37,7 @@ class StreamerLogItem extends Model
         'packed_quantity',
         'disposition',
         'unit_cost',
+        'fifo_cost_total',
         'inventory_location_id',
         'deducted_quantity',
         'notes',
@@ -51,6 +52,7 @@ class StreamerLogItem extends Model
         'packed_quantity'   => 'integer',
         'deducted_quantity' => 'integer',
         'unit_cost'         => 'decimal:2',
+        'fifo_cost_total' => 'decimal:2',
         'fulfilled_at'      => 'datetime',
     ];
 
@@ -127,6 +129,8 @@ class StreamerLogItem extends Model
             return 0.0;
         }
 
+        // Historical FIFO snapshots and new average-cost snapshots share this legacy column.
+        if ($this->fifo_cost_total !== null && (int) $this->deducted_quantity > 0) return (float) $this->fifo_cost_total / (int) $this->deducted_quantity;
         $this->loadMissing('inventoryItem');
 
         return (float) ($this->inventoryItem?->effectiveCost() ?? 0.0);
@@ -139,6 +143,7 @@ class StreamerLogItem extends Model
 
     public function getTotalCostAttribute(): float
     {
+        if ($this->unit_cost === null && $this->fifo_cost_total !== null && (int) $this->deducted_quantity === (int) $this->quantity) return (float) $this->fifo_cost_total;
         return round($this->effectiveUnitCost() * (int) $this->quantity, 2);
     }
 

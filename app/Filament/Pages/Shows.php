@@ -144,11 +144,13 @@ class Shows extends Page
                     TimePicker::make('end_time')->label('End time')->seconds(false),
                     TextInput::make('title')->label('Show title')->placeholder('e.g. Vortex Cards — Friday Night Breaks')->maxLength(255)->columnSpanFull(),
                     Select::make('whatnot_channel_id')->label('Channel')->options(fn () => WhatnotChannel::where('status', 'active')->orderBy('name')->pluck('name', 'id'))->searchable()->nullable()->columnSpanFull(),
-                    Select::make('streamers')->label('Streamers')->multiple()->options(fn () => Streamer::query()->inChannelContext()->streamers()->where('status', 'active')->orderBy('name')->pluck('name', 'id'))->searchable()->columnSpanFull(),
+                    Select::make('streamers')->label('Streamers')->multiple()->options(fn () => Streamer::query()->inChannelContext()->streamers()->selectableForWork()->orderBy('name')->pluck('name', 'id'))->searchable()->columnSpanFull(),
                 ]),
             ])
             ->action(function (array $data): void {
                 abort_unless(auth()->user()?->isAdmin(), 403);
+                $ids = array_values(array_unique(array_map('intval', $data['streamers'] ?? [])));
+                abort_if(Streamer::query()->inChannelContext()->streamers()->selectableForWork()->whereKey($ids)->count() !== count($ids), 422, 'Select active streamers with user accounts.');
                 $show = Show::create([
                     'show_date' => $data['show_date'],
                     'start_time' => $data['start_time'] ?? null,
@@ -311,7 +313,7 @@ class Shows extends Page
     #[Computed] public function streamers(): Collection
     {
         $u = auth()->user();
-        if ($u?->isAdmin()) return Streamer::query()->inChannelContext()->streamers()->where('status', 'active')->orderBy('name')->get();
+        if ($u?->isAdmin()) return Streamer::query()->inChannelContext()->streamers()->selectableForWork()->orderBy('name')->get();
         return $u?->streamer ? collect([$u->streamer]) : collect();
     }
 
@@ -757,7 +759,7 @@ class Shows extends Page
     {
         abort_unless(auth()->user()?->isAdmin(), 403);
         $this->validate(['selectedUnassignedShows' => ['required', 'array', 'min:1', 'max:100'], 'selectedUnassignedShows.*' => ['integer'], 'bulkStreamerId' => ['required', 'integer']]);
-        $streamer = Streamer::query()->inChannelContext()->where('status', 'active')->findOrFail((int) $this->bulkStreamerId);
+        $streamer = Streamer::query()->inChannelContext()->streamers()->selectableForWork()->findOrFail((int) $this->bulkStreamerId);
         $eligible = $this->unassignedShows->pluck('id')->all();
         $ids = array_values(array_unique(array_map('intval', $this->selectedUnassignedShows)));
         abort_if(count(array_diff($ids, $eligible)) > 0, 422, 'The selection changed. Refresh and select the unassigned shows again.');
@@ -863,7 +865,7 @@ class Shows extends Page
     {
         abort_unless(auth()->user()?->isAdmin(), 403);
         $show = Show::query()->inChannelContext()->findOrFail($showId);
-        $streamer = Streamer::query()->inChannelContext()->where('status', 'active')->findOrFail($streamerId);
+        $streamer = Streamer::query()->inChannelContext()->streamers()->selectableForWork()->findOrFail($streamerId);
         $show->streamers()->sync([$streamer->id => ['is_primary' => true]]);
         Notification::make()->title('Streamer assigned')->body($streamer->name.' → '.$show->title)->success()->send();
         $this->resetData();

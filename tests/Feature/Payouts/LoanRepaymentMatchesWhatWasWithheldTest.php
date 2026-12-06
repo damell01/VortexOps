@@ -159,6 +159,30 @@ class LoanRepaymentMatchesWhatWasWithheldTest extends TestCase
         $this->assertEqualsWithDelta($preview['net'], (float) $batch->fresh()->total_payout, 0.01);
     }
 
+    public function test_preview_excludes_a_loan_already_repaid_this_period(): void
+    {
+        $streamer=$this->streamer();
+        [$batch,$payout]=$this->batchPaying($streamer,900);
+        $loan=$this->loan($streamer,['last_repayment_period'=>$batch->week_end->copy()->startOfWeek()->toDateString()]);
+        $this->assertEqualsWithDelta(0, $this->service->previewFinalization($batch)['loan'],0.01);
+        $this->service->finalizeBatch($batch);
+        $this->assertEqualsWithDelta(1000,(float)$loan->fresh()->remaining_balance,0.01);
+        $this->assertEqualsWithDelta(900,(float)$payout->fresh()->calculated_payout,0.01);
+        $this->assertSame(0,$loan->payments()->count());
+    }
+
+    public function test_automatic_repayment_has_matching_payment_history(): void
+    {
+        $streamer=$this->streamer();
+        [$batch,$payout]=$this->batchPaying($streamer,900);
+        $loan=$this->loan($streamer);
+        $this->service->finalizeBatch($batch);
+        $payment=$loan->payments()->sole();
+        $this->assertSame('payroll',$payment->source);
+        $this->assertEqualsWithDelta((float)$payout->fresh()->loan_repayment_deducted,(float)$payment->amount,0.01);
+        $this->assertStringContainsString('Pay Run #'.$batch->id,$payment->note);
+    }
+
     public function test_marking_the_same_payout_paid_twice_pays_it_once(): void
     {
         // Outstanding is (due − paid), so a second press of the button wrote

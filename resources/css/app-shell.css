@@ -157,3 +157,25 @@ html.vx-standalone body::before {
         pointer-events: none;
     }
 }
+
+
+/* Connection status stays out of the bottom action and scanner controls. */
+#vx-connection-notice {
+    position: fixed; z-index: 85; top: calc(4.5rem + env(safe-area-inset-top, 0px));
+    inset-inline: max(.75rem, env(safe-area-inset-left, 0px));
+    margin-inline: auto; width: fit-content; max-width: calc(100% - 1.5rem);
+    padding: .65rem .9rem; border-radius: .75rem; font-size: .875rem;
+    line-height: 1.4; color: #78350f; background: #fef3c7;
+    border: 1px solid #fbbf24; box-shadow: 0 4px 16px #0002;
+    pointer-events: none; overflow-wrap: anywhere;
+}
+#vx-connection-notice[data-state="online"] { background: #dcfce7; color: #14532d; border-color: #86efac; }
+.dark #vx-connection-notice { background: #422006; color: #fef3c7; border-color: #a16207; }
+.dark #vx-connection-notice[data-state="online"] { background: #052e16; color: #bbf7d0; border-color: #166534; }
+@media(max-width:767px){
+    .vx-install-guide { padding: max(1rem,env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right)) max(1rem,env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left)); }
+    .vx-install-guide__panel { max-height: calc(var(--vx-visible-height,100dvh) - max(1rem,env(safe-area-inset-top)) - max(1rem,env(safe-area-inset-bottom))); overscroll-behavior: contain; }
+    .vx-install-guide__close { min-height:44px;min-width:44px; }
+    .vx-shell-bar__btn { min-height:44px; }
+    .vx-shell-bar__actions { flex-wrap:wrap; }
+}

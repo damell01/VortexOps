@@ -254,11 +254,8 @@ class FulfillmentStationBoard extends Page
     }
 
     /**
-     * Prev / Next through the buyers. Next means "done with this one": a buyer
-     * still waiting or being packed is marked packed (every package) on the
-     * way past, so a show can be clicked through without a Packed tap per
-     * item. Held buyers (an open issue) are never packed this way, and Prev
-     * never packs anything.
+     * Prev / Next only navigates through buyers. Packing is confirmed
+     * separately by the explicit packing action or completed verification.
      */
     public function step(int $direction): void
     {

@@ -222,7 +222,8 @@ class LedgerResource extends Resource
                             ->required(),
                         Select::make('streamer_id')
                             ->label('Streamer (optional)')
-                            ->options(Streamer::orderBy('name')->pluck('name', 'id'))
+                            ->options(fn () => Streamer::query()->selectableForWork()->orderBy('name')->pluck('name', 'id'))
+                            ->in(fn () => Streamer::query()->selectableForWork()->pluck('id')->all())
                             ->nullable()
                             ->searchable(),
                         Textarea::make('notes')
@@ -230,6 +231,8 @@ class LedgerResource extends Resource
                             ->columnSpanFull(),
                     ])
                     ->action(function (array $data) {
+                        abort_unless(auth()->user()?->isAdmin() || auth()->user()?->isOwner(),403);
+                        abort_if(!empty($data['streamer_id']) && !Streamer::query()->selectableForWork()->whereKey($data['streamer_id'])->exists(),422,'Select an active team member with a user account.');
                         app(LedgerService::class)->record($data);
                         Notification::make()->title('Ledger entry created')->success()->send();
                     }),

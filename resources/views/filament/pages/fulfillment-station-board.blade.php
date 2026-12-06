@@ -174,7 +174,7 @@
                                 <span class="vxf-letter">{{ $b->letter }}</span>
                                 <span style="flex:1;min-width:0">
                                     <span class="vxf-buyer__name">{{ $b->buyer_username }}</span>
-                                    <span class="vxf-sub">{{ $b->packages_count }} pkg · {{ $b->item_count }} items{{ $b->status === 'held' ? ' · On hold' : '' }}</span>
+                                    <span class="vxf-sub">{{ $b->packages_count }} pkg · {{ $b->item_count }} {{ \Illuminate\Support\Str::plural('item', (int) $b->item_count) }}{{ $b->status === 'held' ? ' · On hold' : '' }}</span>
                                 </span>
                                 @if ($b->status === 'packed')<x-heroicon-o-check-circle style="width:20px;height:20px;color:#16a34a" aria-label="Packed" />@endif
                                 @if ($b->status === 'held')<x-heroicon-o-exclamation-triangle style="width:20px;height:20px;color:#d97706" aria-label="On hold" />@endif

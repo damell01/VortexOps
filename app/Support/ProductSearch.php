@@ -40,7 +40,9 @@ class ProductSearch
             ->orderByRaw('CASE WHEN name = ? THEN 0 WHEN name LIKE ? THEN 1 ELSE 2 END', [$term, $term . '%'])
             ->orderBy('name')
             ->limit(max(1, min($limit, 25)))
-            ->get(self::COLUMNS)
+            ->select(self::COLUMNS)
+            ->selectRaw(Product::costBasisSql().' AS resolved_cost_basis')
+            ->get()
             ->map(fn (Product $product) => static::toArray($product))
             ->all();
     }
@@ -70,7 +72,9 @@ class ProductSearch
 
         return $query->orderBy('name')
             ->limit(max(1, min($limit, 100)))
-            ->get(self::COLUMNS)
+            ->select(self::COLUMNS)
+            ->selectRaw(Product::costBasisSql().' AS resolved_cost_basis')
+            ->get()
             ->map(fn (Product $product) => static::toArray($product))
             ->all();
     }
@@ -89,7 +93,7 @@ class ProductSearch
             'sku' => $product->sku,
             'upc' => $product->upc,
             'barcode' => $product->barcode,
-            'unit_cost' => $product->costBasis(),
+            'unit_cost' => $product->resolved_cost_basis === null ? null : (float) $product->resolved_cost_basis,
             'is_container' => (bool) $product->is_container,
         ];
     }

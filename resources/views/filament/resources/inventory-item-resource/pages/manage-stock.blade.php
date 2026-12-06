@@ -88,6 +88,12 @@
                                 class="min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm tabular-nums dark:border-gray-600 dark:bg-gray-800" />
                             <span class="mt-1 block text-[10px] text-gray-500 dark:text-gray-400 sm:text-xs">Enter the quantity that should remain. Example: 10 recorded, 2 given away → enter 8.</span>
                         </label>
+                        @if ((float) $newQuantity > $this->available)
+                            <label class="block text-sm">Verified purchase cost per added unit ($)
+                                <input type="number" min="0" step="0.0001" wire:model="correctionUnitCost" class="mt-1 w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800" placeholder="Actual receipt cost" />
+                                @error('correctionUnitCost') <span class="text-red-600">{{ $message }}</span> @enderror
+                            </label>
+                        @endif
                     @else
                         <label class="block">
                             <span class="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 sm:text-xs">Quantity to move</span>

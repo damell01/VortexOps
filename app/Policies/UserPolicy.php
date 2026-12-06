@@ -24,9 +24,11 @@ class UserPolicy
         return $authUser->can('Create:User');
     }
 
-    public function update(AuthUser $authUser): bool
+    public function update(AuthUser $authUser, \App\Models\User $target): bool
     {
-        return $authUser->can('Update:User');
+        return $authUser instanceof \App\Models\User
+            && \App\Filament\Resources\UserResource::mayManageAccount($authUser, $target)
+            && $authUser->can('Update:User');
     }
 
     public function delete(AuthUser $authUser): bool

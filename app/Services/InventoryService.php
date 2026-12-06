@@ -67,6 +67,14 @@ class InventoryService
 
         return \App\Support\InventoryVisibility::withoutLocationRestrictions(fn () => DB::transaction(function () use ($item, $location, $quantity, $movementType, $reason, $unitCost, $receivedAt) {
             $stock = $this->lockedStock($item, $location);
+            // A blank receipt price means use the saved cost reference, not free stock.
+            // Keep the original movement's purchase price null so estimated costs are distinguishable.
+            $resolvedCost = $unitCost ?? $item->fresh()->costBasis();
+            if ($resolvedCost === null) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'unit_cost' => 'Enter a purchase cost or save an average cost for this product first.',
+                ]);
+            }
 
             // A receipt logged after the fact keeps the day it actually arrived,
             // which is what Inventory Age counts from. Never in the future.
@@ -91,7 +99,7 @@ class InventoryService
                 ]);
             }
 
-            $receiptCost = in_array($movementType, self::COSTED_INTAKE, true) ? $unitCost : null;
+            $receiptCost = $unitCost;
             $movement = InventoryMovement::create([
                 'inventory_item_id' => $item->id,
                 'from_location_id' => null,
@@ -100,17 +108,19 @@ class InventoryService
                 'quantity_before' => $before,
                 'quantity_after' => $before + $quantity,
                 'unit_cost' => $receiptCost,
-                'reference_unit_cost' => $receiptCost === null ? $item->fresh()?->costBasis() : null,
+                'reference_unit_cost' => $receiptCost === null ? $resolvedCost : null,
                 'movement_type' => $movementType,
                 'reason' => $reason,
                 'created_by' => Auth::id(),
             ]);
             if ($receivedAt) $movement->forceFill(['created_at' => $receivedAt])->saveQuietly();
 
-            if (in_array($movementType, self::COSTED_INTAKE, true) && $unitCost !== null && $unitCost >= 0) {
+            if (in_array($movementType, self::COSTED_INTAKE, true)) {
                 DB::table('products')->where('id', $item->id)->increment('total_units_received', $quantity);
-                app(InventoryLotService::class)->openReceipt($item, $quantity, $unitCost, $receivedAt ? ['received_at' => $receivedAt] : []);
             }
+            $attributes = ['source' => $unitCost !== null && in_array($movementType, self::COSTED_INTAKE, true) ? \App\Models\InventoryLot::SOURCE_RECEIVED : \App\Models\InventoryLot::SOURCE_ADJUSTMENT];
+            if ($receivedAt) $attributes['received_at'] = $receivedAt;
+            app(InventoryLotService::class)->openReceipt($item, $quantity, $resolvedCost, $attributes);
 
             $this->notifyIfLowStock($item);
             return $movement;
@@ -199,12 +209,14 @@ class InventoryService
         ?string $referenceType = null,
         ?int $referenceId = null,
         bool $notify = true,
+        ?float $unitCost = null,
+        ?float $legacyReversalCost = null,
     ): InventoryMovement {
         if (! is_finite($newQuantity) || $newQuantity < 0) {
             throw new \RuntimeException('Stock quantity cannot be negative.');
         }
 
-        return \App\Support\InventoryVisibility::withoutLocationRestrictions(fn () => DB::transaction(function () use ($item, $location, $newQuantity, $reason, $movementType, $referenceType, $referenceId, $notify) {
+        return \App\Support\InventoryVisibility::withoutLocationRestrictions(fn () => DB::transaction(function () use ($item, $location, $newQuantity, $reason, $movementType, $referenceType, $referenceId, $notify, $unitCost, $legacyReversalCost) {
             $stock = $this->lockedStock($item, $location);
 
             $diff = $newQuantity - (float) $stock->quantity;
@@ -219,6 +231,16 @@ class InventoryService
                     'reference_id' => $referenceId,
                     'created_by' => Auth::id(),
                 ]);
+            }
+
+            $resolvedCost = $unitCost;
+            if ($diff > 0 && $movementType !== 'show_reversal') {
+                $resolvedCost ??= $item->fresh()->costBasis();
+                if ($resolvedCost === null || !is_finite($resolvedCost) || $resolvedCost < 0) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'unit_cost' => 'Enter a nonnegative cost or save an average cost for this product first.',
+                    ]);
+                }
             }
 
             $before = (float) $stock->quantity;
@@ -248,10 +270,15 @@ class InventoryService
             // Snapshot the cost actually removed, not the post-sale average.
             // A reversal restores the historical cost, even after later receipts.
             $movementCost = null;
+            $allocations = null;
             if ($diff < 0) {
-                $movementCost = app(InventoryLotService::class)->consume($item, abs($diff));
+                $movementCost = app(InventoryLotService::class)->consume($item, abs($diff), $allocations);
             } elseif ($movementType === 'show_reversal') {
-                $movementCost = $this->restoreShowCost($item, $location, $diff, $referenceType, $referenceId);
+                $movementCost = $this->restoreShowCost($item, $location, $diff, $referenceType, $referenceId, $allocations, $legacyReversalCost);
+                if ($movementCost === null) throw new \RuntimeException('Reversal lacks verified historical cost. Reconcile the original deduction before restoring stock.');
+            } else {
+                $movementCost = $resolvedCost;
+                app(InventoryLotService::class)->openReceipt($item, $diff, $resolvedCost, ['source' => \App\Models\InventoryLot::SOURCE_ADJUSTMENT]);
             }
 
             $movement = InventoryMovement::create([
@@ -261,7 +288,9 @@ class InventoryService
                 'quantity' => abs($diff),
                 'quantity_before' => $before,
                 'quantity_after' => $newQuantity,
+                'unit_cost' => $diff > 0 && $movementType !== 'show_reversal' ? $unitCost : null,
                 'reference_unit_cost' => $movementCost,
+                'lot_allocations' => $allocations,
                 'movement_type' => $movementType,
                 'reason' => $reason ?? 'Manual adjustment',
                 'reference_type' => $referenceType,
@@ -280,8 +309,9 @@ class InventoryService
      * never invent their price from today's average. FIFO matching here is
      * for the reversal audit trail only, not the inventory valuation method.
      */
-    private function restoreShowCost(Product $item, InventoryLocation $location, float $quantity, ?string $referenceType, ?int $referenceId): ?float
+    private function restoreShowCost(Product $item, InventoryLocation $location, float $quantity, ?string $referenceType, ?int $referenceId, ?array &$allocations = null, ?float $legacyReversalCost = null): ?float
     {
+        $allocations = [];
         $events = InventoryMovement::query()
             ->where('inventory_item_id', $item->id)
             ->where('reference_type', $referenceType)
@@ -297,8 +327,13 @@ class InventoryService
         $pending = [];
         foreach ($events as $event) {
             if ($event->movement_type !== 'show_reversal') {
-                $pending[] = ['qty' => (int) round(abs($event->signedChange()) * 100),
-                    'cost' => $event->reference_unit_cost];
+                $total = (int) round(abs($event->signedChange()) * 100);
+                foreach ($event->lot_allocations ?? [] as $allocation) {
+                    $units = (int) round($allocation['quantity'] * 100);
+                    $pending[] = ['qty' => $units, 'cost' => $allocation['unit_cost'], 'allocation' => $allocation];
+                    $total -= $units;
+                }
+                if ($total > 0) $pending[] = ['qty' => $total, 'cost' => $event->lot_allocations ? null : $event->reference_unit_cost];
                 continue;
             }
             $used = (int) round(abs($event->signedChange()) * 100);
@@ -311,6 +346,7 @@ class InventoryService
             unset($entry);
         }
 
+        if ($legacyReversalCost !== null && (!is_finite($legacyReversalCost) || $legacyReversalCost < 0)) throw new \RuntimeException('Invalid historical report cost.');
         $needed = (int) round($quantity * 100);
         $left = $needed;
         $known = 0;
@@ -320,26 +356,34 @@ class InventoryService
             if ($left <= 0) break;
             $take = min($entry['qty'], $left);
             $left -= $take;
-            if ($take <= 0 || $entry['cost'] === null) continue;
-            $cost = (float) $entry['cost'];
+            if ($take <= 0 || ($entry['cost'] === null && $legacyReversalCost === null)) continue;
+            $cost = (float) ($entry['cost'] ?? $legacyReversalCost);
             if ($cost < 0) continue;
-            $lots->open($item, $take / 100, $cost, [
-                'source' => \App\Models\InventoryLot::SOURCE_ADJUSTMENT,
-            ]);
+            if (isset($entry['allocation'])) {
+                $lots->restoreAllocation($item, $entry['allocation'], $take / 100);
+                $allocations[] = array_merge($entry['allocation'], ['quantity' => $take / 100]);
+            } else {
+                $lots->open($item, $take / 100, $cost, ['source' => \App\Models\InventoryLot::SOURCE_ADJUSTMENT]);
+            }
             $known += $take;
             $value += ($take / 100) * $cost;
         }
 
+        if ($left > 0 && $legacyReversalCost !== null && $events->isEmpty()) {
+            $lots->open($item, $left / 100, $legacyReversalCost, ['source' => \App\Models\InventoryLot::SOURCE_ADJUSTMENT]);
+            $known += $left;
+            $value += ($left / 100) * $legacyReversalCost;
+        }
         return $needed > 0 && $known === $needed ? round($value / ($known / 100), 4) : null;
     }
 
     /** Apply a scanner's relative correction under the same lock as its write. */
-    public function adjustStockBy(Product $item, InventoryLocation $location, float $delta, ?string $reason = null): InventoryMovement
+    public function adjustStockBy(Product $item, InventoryLocation $location, float $delta, ?string $reason = null, ?float $unitCost = null): InventoryMovement
     {
-        return \App\Support\InventoryVisibility::withoutLocationRestrictions(fn () => DB::transaction(function () use ($item, $location, $delta, $reason) {
+        return \App\Support\InventoryVisibility::withoutLocationRestrictions(fn () => DB::transaction(function () use ($item, $location, $delta, $reason, $unitCost) {
             $stock = $this->lockedStock($item, $location);
 
-            return $this->adjustStock($item, $location, (float) $stock->quantity + $delta, $reason);
+            return $this->adjustStock($item, $location, (float) $stock->quantity + $delta, $reason, unitCost: $unitCost);
         }));
     }
 
@@ -474,7 +518,8 @@ class InventoryService
 
             $before = (float) $stock->quantity;
             $stock->decrement('quantity', $quantity);
-            app(InventoryLotService::class)->consume($item, $quantity);
+            $allocations = null;
+            $cost = app(InventoryLotService::class)->consume($item, $quantity, $allocations);
 
             $movement = InventoryMovement::create([
                 'inventory_item_id' => $item->id,
@@ -483,6 +528,8 @@ class InventoryService
                 'quantity' => $quantity,
                 'quantity_before' => $before,
                 'quantity_after' => $before - $quantity,
+                'reference_unit_cost' => $cost,
+                'lot_allocations' => $allocations,
                 'movement_type' => 'sale_deduction',
                 'reason' => $reason ?? 'Show sale deduction',
                 'reference_type' => $referenceId ? 'deduction_request' : null,

@@ -60,11 +60,14 @@ class InventoryServiceTest extends TestCase
 
     public function test_add_stock_without_unit_cost_leaves_average_cost_unchanged(): void
     {
-        $this->service->addStock($this->item, $this->location, 50, 'opening', null);
+        $movement = $this->service->addStock($this->item, $this->location, 50, 'opening', null);
 
         $this->item->refresh();
         $this->assertEquals(5.00, (float) $this->item->average_cost);
-        $this->assertEquals(100, (float) $this->item->total_units_received);
+        $this->assertNull($movement->unit_cost);
+        $this->assertEquals(5, (float) $movement->reference_unit_cost);
+        $this->assertEquals(150, (float) InventoryLot::where('product_id', $this->item->id)->sum('remaining_quantity'));
+        $this->assertEquals(150, (float) $this->item->total_units_received);
         $this->assertEquals(150, (float) InventoryStock::where('inventory_item_id', $this->item->id)->first()->quantity);
     }
 
@@ -99,32 +102,31 @@ class InventoryServiceTest extends TestCase
         $this->assertEquals(80.00, (float) InventoryLot::where('product_id', $this->item->id)->sum('remaining_quantity'));
     }
 
-    public function test_add_stock_with_zero_unit_cost_does_not_update_average_cost(): void
+    public function test_explicit_free_receipt_reduces_weighted_average(): void
     {
         $this->service->addStock($this->item, $this->location, 20, 'opening', null, 0.0);
 
         $this->item->refresh();
-        $this->assertEquals(5.00, (float) $this->item->average_cost);
-        $this->assertEquals(100, (float) $this->item->total_units_received);
+        $this->assertEqualsWithDelta(4.1667, (float) $this->item->average_cost, 0.0001);
+        $this->assertEquals(120, (float) $this->item->total_units_received);
     }
 
-    public function test_add_stock_with_unit_cost_on_adjustment_does_not_update_average_cost(): void
+    public function test_positive_adjustment_with_explicit_cost_updates_average(): void
     {
-        // A unit_cost shouldn't be offered/applied for adjustment movements —
-        // guard the service layer against it regardless of what the caller sends.
+        // Positive adjustments add costed units without counting them as receipts.
         $this->service->addStock($this->item, $this->location, 20, 'adjustment', null, 12.00);
 
         $this->item->refresh();
-        $this->assertEquals(5.00, (float) $this->item->average_cost);
+        $this->assertEqualsWithDelta(6.1667, (float) $this->item->average_cost, 0.0001);
         $this->assertEquals(100, (float) $this->item->total_units_received);
     }
 
-    public function test_add_stock_with_unit_cost_on_return_does_not_update_average_cost(): void
+    public function test_return_with_explicit_cost_updates_average(): void
     {
         $this->service->addStock($this->item, $this->location, 20, 'return', null, 12.00);
 
         $this->item->refresh();
-        $this->assertEquals(5.00, (float) $this->item->average_cost);
+        $this->assertEqualsWithDelta(6.1667, (float) $this->item->average_cost, 0.0001);
         $this->assertEquals(100, (float) $this->item->total_units_received);
     }
 
@@ -150,21 +152,21 @@ class InventoryServiceTest extends TestCase
         $this->assertEquals(120, (float) $movement->quantity_after);
     }
 
-    public function test_deduct_stock_consumes_the_oldest_lot_first(): void
+    public function test_deduct_stock_preserves_weighted_average_by_proportional_depletion(): void
     {
         // Fixture already has 100 @ $5 (older). Add a second, newer lot @ $9.
         $this->service->addStock($this->item, $this->location, 50, 'opening', null, 9.00);
 
-        // Selling 120 should exhaust the $5 lot (100) before touching the $9 one (20 of 50 left).
+        // Selling 120 of 150 leaves 20% of each lot and preserves the weighted average.
         $this->service->deductStock($this->item, $this->location, 120);
 
         $oldLot = InventoryLot::where('unit_cost', 5.00)->first();
         $newLot = InventoryLot::where('unit_cost', 9.00)->first();
-        $this->assertEquals(0, (float) $oldLot->remaining_quantity);
-        $this->assertEquals(30, (float) $newLot->remaining_quantity);
+        $this->assertEquals(20, (float) $oldLot->remaining_quantity);
+        $this->assertEquals(10, (float) $newLot->remaining_quantity);
 
         $this->item->refresh();
-        $this->assertEquals(9.0000, (float) $this->item->average_cost);
+        $this->assertEqualsWithDelta(6.3333, (float) $this->item->average_cost, 0.0001);
     }
 
     public function test_adjust_stock_decrease_consumes_lots_and_recomputes_average(): void
@@ -179,13 +181,12 @@ class InventoryServiceTest extends TestCase
         $this->assertEquals(5.0000, (float) $this->item->average_cost);
     }
 
-    public function test_adjust_stock_increase_does_not_touch_lots_or_average_cost(): void
+    public function test_adjust_stock_increase_uses_saved_cost_and_preserves_average(): void
     {
-        // Counting more than expected has no known cost behind it.
+        // A count correction without an explicit cost uses the saved average.
         $this->service->adjustStock($this->item, $this->location, 150, 'Found extra stock', 'adjustment');
 
-        $lot = InventoryLot::where('product_id', $this->item->id)->first();
-        $this->assertEquals(100, (float) $lot->remaining_quantity);
+        $this->assertEquals(150, (float) InventoryLot::where('product_id', $this->item->id)->sum('remaining_quantity'));
 
         $this->item->refresh();
         $this->assertEquals(5.0000, (float) $this->item->average_cost);
@@ -200,5 +201,18 @@ class InventoryServiceTest extends TestCase
         // Sold out entirely, but the last real price paid stays as the answer
         // until new stock arrives — not reset to 0.
         $this->assertEquals(5.0000, (float) $this->item->average_cost);
+    }
+    public function test_blank_cost_on_uncosted_item_is_validation_error_and_no_stock_is_added(): void
+    {
+        $item = InventoryItem::create(['name' => 'Uncosted product', 'is_active' => true]);
+        try {
+            $this->service->addStock($item, $this->location, 5);
+            $this->fail('Expected cost validation');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('unit_cost', $e->errors());
+        }
+        $this->assertEquals(0, $item->fresh()->totalQuantity());
+        $this->assertEquals(0, InventoryLot::where('product_id', $item->id)->count());
+        $this->assertEquals(0, InventoryMovement::where('inventory_item_id', $item->id)->count());
     }
 }

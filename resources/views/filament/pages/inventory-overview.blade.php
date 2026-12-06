@@ -27,6 +27,23 @@
 .ivx a.ivx-trow:hover{background:var(--soft)}
 .ivx .ivx-thead{font-size:.68rem;font-weight:700;color:var(--muted);padding-top:12px}
 .ivx .ivx-trow .thumb{width:30px;height:30px;border-radius:7px}
+
+@media(max-width:640px){
+    .ivx,.ivx .ivx-card,.ivx .ivx-kpi,.ivx .ivx-grid2{min-width:0}
+    .ivx .ivx-head{flex-wrap:wrap;gap:8px}
+    .ivx .ivx-kpi .v{overflow-wrap:anywhere;white-space:normal;font-variant-numeric:tabular-nums}
+    .ivx .ivx-tabs button,.ivx .ivx-btn{min-height:44px!important}
+    .ivx .ivx-btn{white-space:normal;line-height:1.3;text-align:center}
+    .ivx .ivx-btn svg,.ivx .ivx-ic{flex-shrink:0}
+    .ivx .ivx-input,.ivx .ivx-search input{min-width:0;font-size:16px;min-height:44px}
+    .ivx .ivx-search{min-width:0}
+    .ivx .ivx-trow{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(40px,auto);gap:6px;padding-inline:10px}
+    .ivx .ivx-trow>*{min-width:0;overflow-wrap:anywhere}
+    .ivx .ivx-chart .plot{min-width:0;gap:1px}
+    .ivx .ivx-chart .plot i{min-width:0}
+    .ivx .ivx-row .ivx-name,.ivx .ivx-row .ivx-meta{overflow-wrap:anywhere}
+    .ivx :is(button,a,input,select):focus-visible{outline:2px solid #8b5cf6;outline-offset:2px}
+}
 </style>
 
 <div class="ivx">

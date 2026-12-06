@@ -12,7 +12,7 @@ use App\Models\Product;
  *
  * Every place stock arrives at a known cost opens a lot here; every place
  * stock genuinely leaves (sold, given away, damaged beyond use — not just
- * moved to another location) consumes remaining lot balances proportionally. This replaces
+ * moved to another location) consumes remaining product-wide lot balances proportionally. This replaces
  * three different "recompute the average" implementations that used to
  * disagree with each other (a lifetime-cumulative WAC, and two separate
  * full-recomputes from PalletLine history using different quantity bases).
@@ -75,14 +75,19 @@ class InventoryLotService
         $onHand = $this->onHand($item);
         $value = $qty * $unitCost;
 
-        // Project using the same proportional depletion as the live receipt.
-        $totals = $this->remainingLots($item)
-            ->selectRaw('SUM(remaining_quantity * unit_cost) as val, SUM(remaining_quantity) as qty')
-            ->first();
-        $covered = (float) ($totals?->qty ?? 0);
-        $kept = min($onHand, $covered);
-        if ($covered > 0) {
-            $value += $kept * (float) $totals->val / $covered;
+        $lots = $this->remainingLots($item)->orderBy('received_at')->orderBy('id')->get();
+        $total = (int) round((float) $lots->sum('remaining_quantity') * 100);
+        $excess = min($total, max(0, $total - (int) round($onHand * 100)));
+        $cumulative = 0;
+        $allocated = 0;
+        foreach ($lots as $lot) {
+            $units = (int) round((float) $lot->remaining_quantity * 100);
+            $cumulative += $units;
+            $target = $total > 0 ? (int) round($excess * $cumulative / $total) : 0;
+            $remove = $target - $allocated;
+            $allocated = $target;
+            $kept = ($units - $remove) / 100;
+            $value += $kept * (float) $lot->unit_cost;
             $qty += $kept;
         }
 
@@ -111,14 +116,14 @@ class InventoryLotService
      * existed, or before a backfill has run) is a data-quality fact to
      * reconcile later, never a reason to block a real operation.
      */
-    public function consume(Product $item, float $qty): ?float
+    public function consume(Product $item, float $qty, ?array &$allocations = null): ?float
     {
+        $allocations = [];
         if ($qty <= 0) {
             return null;
         }
 
-        // Receipt lots retain their original prices; consume their remaining
-        // balances proportionally so sales preserve the moving weighted average.
+        // Receipt lots retain original prices; proportionate depletion preserves the on-hand weighted average.
         // Allocate in hundredths (the lot quantity column's precision).
         $lots = $this->remainingLots($item)
             ->orderBy('received_at')->orderBy('id')
@@ -139,6 +144,7 @@ class InventoryLotService
             if ($deduction > 0) {
                 $value += ($deduction / 100) * (float) $lot->unit_cost;
                 $lot->deduct($deduction / 100);
+                $allocations[] = ['lot_id' => $lot->id, 'quantity' => $deduction / 100, 'unit_cost' => (float) $lot->unit_cost, 'received_at' => $lot->received_at?->toDateTimeString()];
             }
             $allocated = $target;
         }
@@ -147,6 +153,25 @@ class InventoryLotService
 
         // A partially covered deduction cannot establish a reliable cost for all units.
         return $take > 0 && $take === (int) round($qty * 100) ? round($value / ($take / 100), 4) : null;
+    }
+
+    /** Restore original receipt identity at its current corrected cost, preserving the movement's historical cost. */
+    public function restoreAllocation(Product $item, array $allocation, float $qty): void
+    {
+        $lot = InventoryLot::where('product_id', $item->id)->whereKey($allocation['lot_id'])->lockForUpdate()->first();
+        if (!$lot) {
+            // An older archived receipt may no longer exist. Preserve its recorded cost.
+            $this->open($item, $qty, (float) $allocation['unit_cost'], [
+                'source' => InventoryLot::SOURCE_ADJUSTMENT,
+                'received_at' => $allocation['received_at'] ?? now(),
+            ]);
+            return;
+        }
+        if ($lot->status === InventoryLot::STATUS_QUARANTINED || (float) $lot->remaining_quantity + $qty > (float) $lot->quantity + 0.005) {
+            throw new \RuntimeException('Original receipt cannot accept reversal; review inventory.');
+        }
+        $lot->update(['remaining_quantity' => round((float) $lot->remaining_quantity + $qty, 2), 'status' => InventoryLot::STATUS_ACTIVE]);
+        $this->recompute($item);
     }
 
     /**

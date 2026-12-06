@@ -110,7 +110,7 @@
                     <label class="mt-3 block text-xs font-bold text-gray-700 dark:text-gray-200" for="vx-quick-add-qty">Quantity</label>
                     <div class="mt-1 grid grid-cols-[3.25rem_minmax(0,1fr)_3.25rem] overflow-hidden rounded-xl border border-gray-300 dark:border-gray-700">
                         <button type="button" x-on:click="step(-1)" class="vx-qa-pm min-h-14 bg-violet-50 font-bold text-violet-700 dark:bg-violet-950/40 dark:text-violet-300" aria-label="One less">−</button>
-                        <input id="vx-quick-add-qty" x-model.number="qty" type="text" inputmode="none" pattern="[0-9]*" autocomplete="off" aria-label="Quantity to add" x-on:focus="$el.select(); fresh = false" x-on:keydown.enter.prevent="$wire.addStock()"
+                        <input id="vx-quick-add-qty" x-model.number="qty" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="Quantity to add" x-on:focus="$el.select(); fresh = false" x-on:keydown.enter.prevent="$wire.addStock()"
                             class="min-h-14 w-full border-0 border-x border-gray-300 text-center text-2xl font-extrabold tabular-nums focus:ring-0 dark:border-gray-700 dark:bg-gray-900 dark:text-white" />
                         <button type="button" x-on:click="step(1)" class="vx-qa-pm min-h-14 bg-violet-50 font-bold text-violet-700 dark:bg-violet-950/40 dark:text-violet-300" aria-label="One more">+</button>
                     </div>
@@ -124,7 +124,7 @@
                     </div>
 
                     <label class="mt-3 block text-xs font-bold text-gray-700 dark:text-gray-200" for="vx-quick-add-cost">Receipt unit cost ($) — optional</label>
-                    <input id="vx-quick-add-cost" wire:model="unitCost" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Actual purchase price, if known" class="mt-1 min-h-12 w-full rounded-xl border-gray-300 dark:border-gray-700 dark:bg-gray-800" />
+                    <input id="vx-quick-add-cost" data-vx-keypad="decimal" wire:model="unitCost" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Actual purchase price, if known" class="mt-1 min-h-12 w-full rounded-xl border-gray-300 dark:border-gray-700 dark:bg-gray-800" />
                     <p class="mt-1 text-xs text-gray-500">Blank preserves the current average cost. Enter the actual purchase price when known; use 0 only for free stock.</p>
 
                     <label class="mt-3 block text-xs font-bold text-gray-700 dark:text-gray-200" for="vx-quick-add-loc">Location</label>

@@ -109,6 +109,7 @@ class InventoryScanner extends Page
     public bool    $adjustMode   = false;
     public string  $adjustQty    = '';
     public string  $adjustReason = '';
+    public string $adjustUnitCost = '';
     public int     $adjustLocationId = 0;
 
     // ── Keyword search (Look Up / Add Stock, no scanner needed) ─────────────────
@@ -383,6 +384,8 @@ class InventoryScanner extends Page
         $this->adjustMode       = true;
         $this->adjustQty        = '';
         $this->adjustReason     = '';
+        $cost = InventoryItem::find($this->result['id'] ?? null)?->suggestedReceiptCost();
+        $this->adjustUnitCost = $cost === null ? '' : number_format($cost, 2, '.', '');
         $this->adjustLocationId = $this->result['stock'][0]['location_id'] ?? 0;
     }
 
@@ -392,7 +395,9 @@ class InventoryScanner extends Page
             return;
         }
 
+        $this->validate(['adjustQty' => 'required|numeric']);
         $qty = (float) $this->adjustQty;
+        if ($qty > 0) $this->validate(['adjustUnitCost' => 'required|numeric|min:0']);
         if ($qty == 0) {
             return;
         }
@@ -413,6 +418,7 @@ class InventoryScanner extends Page
                 $location,
                 $qty,
                 $this->adjustReason ?: 'Manual scanner adjustment',
+                unitCost: $qty > 0 ? (float) $this->adjustUnitCost : null,
             );
         } catch (\RuntimeException $e) {
             $this->errorMessage = $e->getMessage();
@@ -550,6 +556,8 @@ class InventoryScanner extends Page
 
     private function selectScannedItem(InventoryItem $item): void
     {
+        $cost = $item->suggestedReceiptCost();
+        $this->qaReceiptCost = $cost === null ? '' : number_format($cost, 2, '.', '');
         $this->selectedItemId = $item->id;
         $this->reset('itemPhoto');
         $this->photoFeedback = null;
@@ -1407,9 +1415,8 @@ class InventoryScanner extends Page
             $this->manualItemId = $item->id;
             $this->manualItemSearch = $item->name;
             $this->manualItemOptions = null;
-            if (! $this->manualUnitCost) {
-                $this->manualUnitCost = '';
-            }
+            $cost = $item->suggestedReceiptCost();
+            $this->manualUnitCost = $cost === null ? '' : number_format($cost, 2, '.', '');
         }
     }
 

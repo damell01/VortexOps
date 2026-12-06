@@ -94,12 +94,12 @@ class PayRunReadinessService
                 $problems[] = "{$showTitle} — {$person} is paid using hours, but no confirmed hours worked are available.";
             }
 
-            if (in_array($payout->payout_type, ['profit_share', 'hybrid'], true)
+            if (in_array($payout->payout_type, ['profit_share', 'hybrid', 'shift_share'], true)
                 && $show && \App\Support\ProfitShareFormula::earningsForShow($show) === null) {
                 $problems[] = "{$showTitle} — {$person}'s profit-based payout is missing earnings. Import earnings and recalculate the Pay Run.";
             }
 
-            if (in_array($payout->payout_type, ['profit_share', 'hybrid'], true)
+            if (in_array($payout->payout_type, ['profit_share', 'hybrid', 'shift_share'], true)
                 && $payout->show_id
                 && $show?->streamerLogEntry?->product_cost === null) {
                 $problems[] = "{$showTitle} — {$person}'s profit-based payout does not have confirmed product cost.";

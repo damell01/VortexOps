@@ -11,6 +11,7 @@ import './guided-help.js';
 import './app-shell.js';
 import './spa-links.js';
 import './mobile-controls.js';
+import './numeric-keypad.js';
 import './kpi-fit.js';
 import './carousels.js';
 import './fulfillment-pulse.js';

@@ -357,6 +357,23 @@ class ViewWeeklyPayoutBatch extends ViewRecord
             $resolveBlockers, $finalize,
             \App\Filament\Actions\OtherPaymentAction::make($this->record),
             $override, $editInputs, $markSubmitted, $markPaid, $exportAdp,
+            Action::make('recalculate')->label('Recalculate')->color('gray')->icon('heroicon-o-arrow-path')->visible(fn () => $this->record->status === 'draft')->requiresConfirmation()
+                ->modalHeading('Recalculate draft pay run')
+                ->modalWidth('md')
+                ->modalIcon('heroicon-o-arrow-path')
+                ->modalSubmitActionLabel('Recalculate')
+                ->modalDescription('Re-evaluates eligible pay lines in this run’s date range. Only payroll-ready shows stay in the draft; newly blocked shows are removed until fixed. Apply any Custom Override after recalculating.')
+                ->action(function () {
+                    $result = app(PayRunAutomationService::class)->syncWeek($this->record->week_start, true, $this->record->business_id, $this->record->kind); $this->record->refresh();
+                    $parts = [$result['shows_scanned'] . ' eligible show(s)', $result['payouts_attached'] . ' payout(s) added'];
+                    if (($result['payouts_detached'] ?? 0) > 0) $parts[] = $result['payouts_detached'] . ' blocked payout(s) removed';
+                    $parts[] = count($result['warnings']) . ' warning(s)'; $parts[] = 'total $' . number_format((float)$this->record->total_payout, 2);
+                    Notification::make()->title('Pay Run recalculated')->body(implode(' · ', $parts))->success()->send();
+                }),
+            Action::make('validate_run')->label('Validate Readiness')->color('gray')->icon('heroicon-o-shield-check')->visible(fn () => $this->record->status === 'draft')->modalHeading('Pay Run readiness')->modalSubmitAction(false)->modalCancelActionLabel('Close')
+                ->modalDescription(function () { $p = app(PayRunReadinessService::class)->problems($this->record); return $p === [] ? 'Ready to finalize.' : "Needs attention:\n\n• " . implode("\n• ", $p); }),
+            Action::make('preview')->label('Preview Pay Run')->color('gray')->icon('heroicon-o-eye')->visible(fn () => $this->record->status === 'draft')->modalHeading('Payout preview')->modalSubmitAction(false)->modalCancelActionLabel('Close')
+                ->modalContent(fn () => view('filament.payout-preview', ['preview' => app(PayoutService::class)->previewFinalization($this->record)])),
             ActionGroup::make([
                 Action::make('split_by_business')->label('Split by business')->icon('heroicon-o-building-office-2')
                     ->visible(fn () => $this->record->status === 'draft' && $this->record->business_id === null && \App\Support\BusinessContext::available()->isNotEmpty())
@@ -375,23 +392,6 @@ class ViewWeeklyPayoutBatch extends ViewRecord
                             ->success()->persistent()->send();
                         $this->record->refresh();
                     }),
-                Action::make('recalculate')->label('Recalculate Pay Run')->icon('heroicon-o-arrow-path')->visible(fn () => $this->record->status === 'draft')->requiresConfirmation()
-                    ->modalHeading('Recalculate draft pay run')
-                    ->modalWidth('md')
-                    ->modalIcon('heroicon-o-arrow-path')
-                    ->modalSubmitActionLabel('Recalculate')
-                    ->modalDescription('Re-evaluates eligible pay lines in this run’s date range. Only payroll-ready shows stay in the draft; newly blocked shows are removed until fixed. Apply any Custom Override after recalculating.')
-                    ->action(function () {
-                        $result = app(PayRunAutomationService::class)->syncWeek($this->record->week_start, true, $this->record->business_id, $this->record->kind); $this->record->refresh();
-                        $parts = [$result['shows_scanned'] . ' eligible show(s)', $result['payouts_attached'] . ' payout(s) added'];
-                        if (($result['payouts_detached'] ?? 0) > 0) $parts[] = $result['payouts_detached'] . ' blocked payout(s) removed';
-                        $parts[] = count($result['warnings']) . ' warning(s)'; $parts[] = 'total $' . number_format((float)$this->record->total_payout, 2);
-                        Notification::make()->title('Pay Run recalculated')->body(implode(' · ', $parts))->success()->send();
-                    }),
-                Action::make('validate_run')->label('Validate Readiness')->icon('heroicon-o-shield-check')->visible(fn () => $this->record->status === 'draft')->modalHeading('Pay Run readiness')->modalSubmitAction(false)->modalCancelActionLabel('Close')
-                    ->modalDescription(function () { $p = app(PayRunReadinessService::class)->problems($this->record); return $p === [] ? 'Ready to finalize.' : "Needs attention:\n\n• " . implode("\n• ", $p); }),
-                Action::make('preview')->label('Preview Pay Run')->icon('heroicon-o-eye')->visible(fn () => $this->record->status === 'draft')->modalHeading('Payout preview')->modalSubmitAction(false)->modalCancelActionLabel('Close')
-                    ->modalContent(fn () => view('filament.payout-preview', ['preview' => app(PayoutService::class)->previewFinalization($this->record)])),
                 EditAction::make()->label('Edit Details')->visible(fn () => $this->record->status === 'draft'),
                 DeleteAction::make()->label('Delete Draft')->visible(fn () => $this->record->status === 'draft'),
             ])->label('More')->icon('heroicon-o-ellipsis-horizontal')->button()->color('gray')->visible(fn () => $this->record->status === 'draft'),

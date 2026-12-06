@@ -206,7 +206,7 @@ class ReportsManual
                             ['Tabs', 'Current Inventory, Valuation, Locations, Low Stock, Out of Stock, Recent Activity, Top Value, Top Sold and Idle.'],
                             ['Item list / Export', 'Open the item list, or download the report.'],
                         ],
-                        'note' => 'Average cost is a live FIFO average of what is on hand, so it moves as stock is received and sold.',
+                        'note' => 'Average cost is the weighted average of stock currently on hand. Sales use the current average; new receipts blend their cost with remaining stock.',
                     ],
                 ],
             ],

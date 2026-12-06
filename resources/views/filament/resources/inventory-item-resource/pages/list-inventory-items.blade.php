@@ -128,6 +128,30 @@ body:has(.vx-inventory-list) .fi-page-content{gap:.45rem!important}
 body:has(.vx-inventory-list) .fi-header{margin-bottom:0!important;padding-bottom:0!important}
 @media(min-width:1280px){.vx-inventory-list .vx-inventory-summary{grid-template-columns:minmax(155px,.65fr) minmax(220px,.8fr) minmax(0,2.4fr)!important}.vx-inventory-list .vx-inventory-actions{padding:7px!important}}
 @media(max-width:640px){.vx-inventory-list .vx-product-image{height:115px!important}.vx-inventory-list .vx-product-image:not(.has-photo) img{max-height:78px!important;max-width:78px!important}.vx-inventory-list .vx-card-actions{grid-template-columns:repeat(2,minmax(0,1fr))!important}.vx-inventory-list .vx-card-action{min-height:44px!important;font-size:.7rem!important}}
+
+/* Small-screen catalog polish: preserve every existing action and binding. */
+@media(max-width:640px){
+    .vx-inventory-list .vx-catalog-grid{gap:10px}
+    .vx-inventory-list .vx-product-card{min-width:0}
+    .vx-inventory-list .vx-product-title{overflow-wrap:anywhere;line-height:1.35!important}
+    .vx-inventory-list .vx-product-meta{white-space:normal;overflow-wrap:anywhere;text-overflow:clip}
+    .vx-inventory-list .vx-product-tags{flex-wrap:wrap;justify-content:flex-start;gap:4px}
+    .vx-inventory-list .vx-card-metrics{grid-template-columns:minmax(0,1fr)}
+    .vx-inventory-list .vx-card-metrics .vx-cost-metrics{grid-template-columns:minmax(0,1fr)}
+    .vx-inventory-list .vx-metric-label,.vx-inventory-list .vx-metric-value{white-space:normal;overflow-wrap:anywhere}
+    .vx-inventory-list .vx-card-action{min-height:44px!important;padding:6px 4px!important}
+    .vx-inventory-list .vx-card-action span{min-width:0;overflow-wrap:anywhere!important}
+    .vx-inventory-list .vx-inv-input{min-height:44px!important;font-size:16px!important}
+    .vx-inventory-list .vx-inv-search{min-width:0;flex-basis:100%}
+    .vx-inventory-list .vx-view-btn{min-height:44px}
+    .vx-inventory-list :is(.vx-card-action,.vx-product-link,.vx-health,.vx-view-btn):focus-visible{outline:2px solid #8b5cf6;outline-offset:-2px}
+    .dark .vx-inventory-list .vx-product-meta{color:#cbd5e1}
+}
+@media(max-width:359px){
+    .vx-inventory-list .vx-catalog-grid{grid-template-columns:minmax(0,1fr)!important}
+    .vx-inventory-list .vx-product-image{height:140px!important}
+    .vx-inventory-list .vx-card-metrics{grid-template-columns:64px minmax(0,1fr)}
+}
 </style>
 @if(auth()->user()?->isFulfillment() || auth()->user()?->isFulfillmentAdmin())
     @php
@@ -163,7 +187,7 @@ body:has(.vx-inventory-list) .fi-header{margin-bottom:0!important;padding-bottom
                         </div>
                         <div class="vx-product-body">
                             <div class="vx-product-title">{{ $item->name }}</div>
-                            <div class="vx-product-meta" title="Average cost of what is on hand now">Avg cost: <strong>${{ number_format((float) ($item->average_cost ?? 0), 2) }}</strong></div>
+                            <div class="vx-product-meta" title="{{ $item->totalQuantity() <= 0 ? 'Saved reference cost' : 'Current weighted average cost' }}">{{ $item->totalQuantity() <= 0 ? 'Saved cost' : 'Avg cost' }}: <strong>{{ $item->totalQuantity() <= 0 ? ($item->costBasis() === null ? '—' : '$' . number_format($item->costBasis(), 2)) : ($item->average_cost === null ? 'Unknown' : '$' . number_format((float) $item->average_cost, 2)) }}</strong></div>
                         </div>
                     </article>
                 @endforeach
@@ -241,6 +265,9 @@ body:has(.vx-inventory-list) .fi-header{margin-bottom:0!important;padding-bottom
    @unless($fulfillmentCatalogOnly)<div class="vx-view-toggle" aria-label="Inventory view">
     <button type="button" wire:click="setViewMode('catalog')" class="vx-view-btn {{ $viewMode === 'catalog' ? 'active' : '' }}"><x-heroicon-o-squares-2x2 class="h-4 w-4" /> Cards</button>
     <button type="button" wire:click="setViewMode('table')" class="vx-view-btn {{ $viewMode === 'table' ? 'active' : '' }}"><x-heroicon-o-list-bullet class="h-4 w-4" /> Table</button>
+    @if(\App\Filament\Resources\InventoryItemResource\Pages\InventorySpreadsheet::canAccess())
+    <a class="vx-view-btn" href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('spreadsheet', ['q'=>$catalogSearch]) }}"><x-heroicon-o-table-cells class="h-4 w-4" /> Spreadsheet</a>
+    @endif
    </div>@endunless
     <select wire:model.live="catalogSort" class="{{ ! $fulfillmentCatalogOnly && $viewMode === 'table' ? 'vx-desktop-hidden' : '' }} min-h-11 rounded-lg border-gray-200 bg-white text-sm dark:border-gray-700 dark:bg-gray-800"><option value="name">Sort: Name A-Z</option><option value="qty">Quantity: High-Low</option><option value="newest">Newest</option></select>
    @if(filled($catalogSearch))<button wire:click="clearCatalogSearch" class="{{ ! $fulfillmentCatalogOnly && $viewMode === 'table' ? 'vx-desktop-hidden' : '' }} min-h-11 rounded-lg px-3 text-sm font-semibold text-primary-600">Clear</button>@endif
@@ -295,7 +322,7 @@ body:has(.vx-inventory-list) .fi-header{margin-bottom:0!important;padding-bottom
       <div class="vx-product-body">
        @if($fulfillmentCatalogOnly)<div class="vx-product-title">{{ $item->name }}</div>@else<a href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('view',['record'=>$item]) }}" class="vx-product-link"><div class="vx-product-title">{{ $item->name }}</div></a>@endif
        @if($fulfillmentCatalogOnly)
-        <div class="vx-product-meta" title="Average cost of what is on hand now">Avg cost: <strong>${{ number_format((float)($item->average_cost ?? 0), 2) }}</strong></div>
+        <div class="vx-product-meta" title="{{ $onHand <= 0 ? 'Saved reference cost' : 'Current weighted average cost' }}">{{ $onHand <= 0 ? 'Saved cost' : 'Avg cost' }}: <strong>{{ $onHand <= 0 ? ($item->costBasis() === null ? '—' : '$' . number_format($item->costBasis(), 2)) : ($item->average_cost === null ? 'Unknown' : '$' . number_format((float) $item->average_cost, 2)) }}</strong></div>
        @else
        <div class="vx-product-meta">{{ $item->sku ?: 'No SKU' }}@if($item->brand) · {{ $item->brand }}@endif</div>
        <div class="vx-product-row vx-product-tags"><span class="vx-stock vx-stock-{{ $stockState }}">{{ $stockState==='out'?'Out of stock':($stockState==='low'?'Low stock':'In stock') }}</span><span class="vx-type">{{ $item->is_container ? 'Case' : 'Item' }}</span>@if($item->created_at && $item->created_at->gte(now()->subDays(7)))<span class="vx-type" title="Added within the last seven days">New</span>@endif@if($onHand > 0 && $item->last_receipt_at && \Illuminate\Support\Carbon::parse($item->last_receipt_at)->gte(now()->subDays(7)))<span class="vx-type" title="Inventory received within the last seven days">Recently received</span>@endif@if($item->category)<span class="vx-product-meta">{{ $item->category }}</span>@endif</div>
@@ -303,7 +330,7 @@ body:has(.vx-inventory-list) .fi-header{margin-bottom:0!important;padding-bottom
        @endif
        @unless($fulfillmentCatalogOnly)<div class="vx-card-figs">
         <div class="vx-card-fig is-qty {{ $stockState }}"><div class="vx-metric-label">Qty</div><div class="vx-metric-value">{{ number_format($onHand) }}</div></div>
-        <div class="vx-card-fig"><div class="vx-metric-label">Avg Cost</div><div class="vx-metric-value" title="Average cost of what is on hand now: ${{ number_format((float)($item->average_cost ?? 0),2) }}">${{ number_format((float)($item->average_cost ?? 0),2) }}</div></div>
+        <div class="vx-card-fig"><div class="vx-metric-label">{{ $onHand <= 0 ? 'Saved Cost' : 'Avg Cost' }}</div><div class="vx-metric-value" title="{{ $onHand <= 0 ? 'Saved average or reference cost; no stock value' : 'Average cost of stock on hand' }}">{{ $onHand <= 0 ? ($item->costBasis() === null ? '—' : '$' . number_format($item->costBasis(), 2)) : ($item->average_cost === null ? 'Unknown' : '$' . number_format((float) $item->average_cost, 2)) }}</div></div>
         <div class="vx-card-fig"><div class="vx-metric-label">Value</div><div class="vx-metric-value" title="Total value ${{ number_format($onHand*(float)$item->average_cost,2) }}">${{ number_format($onHand*(float)$item->average_cost,2) }}</div></div>
        </div>@endunless
       </div>

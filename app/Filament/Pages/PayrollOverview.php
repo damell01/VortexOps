@@ -121,7 +121,17 @@ class PayrollOverview extends Page
     public function prepareCurrentPayRun(): void
     {
         abort_unless(static::canAccess(), 403);
-        $this->redirect(WeeklyPayoutBatchResource::getUrl('create'));
+        $this->redirect($this->newPayRunUrl());
+    }
+
+    public function newPayRunUrl(): string
+    {
+        [$start, $end] = $this->periodBounds();
+
+        return WeeklyPayoutBatchResource::getUrl('create', [
+            'week_start' => $start->toDateString(),
+            'week_end' => $end->toDateString(),
+        ]);
     }
 
     protected function getHeaderActions(): array
@@ -402,6 +412,13 @@ class PayrollOverview extends Page
         ];
     }
 
+    /** Draft entry and final sign-off are separate stages. */
+    private function hasEntryBlockers(Show $show): bool
+    {
+        $state = $show->getAttribute('workflow_state') ?? [];
+        return $show->streamers->isEmpty() || ($state['blockers'] ?? []) !== [];
+    }
+
     public function currentWeekShows(): Collection
     {
         $shows = $this->allCurrentWeekShows();
@@ -414,11 +431,11 @@ class PayrollOverview extends Page
 
         return $shows->filter(function (Show $show) use ($filter): bool {
             $key = $show->getAttribute('workflow_state')['key'] ?? '';
-            $hasPayRunProblems = ($show->getAttribute('payrun_problems') ?? []) !== [];
+            $hasPayRunProblems = $this->hasEntryBlockers($show);
             return match ($filter) {
                 'needs_assignment' => $this->showIsDueForPayroll($show) && $show->streamers->isEmpty(),
                 'blocked' => $this->showIsDueForPayroll($show) && ($hasPayRunProblems || ! in_array($key, ['payroll_ready', 'payroll', 'paid'], true)),
-                'needs_log' => $this->showIsDueForPayroll($show) && ! $show->streamerLogEntry?->isSubmitted(),
+                'needs_log' => $this->showIsDueForPayroll($show) && app(ShowWorkflowService::class)->requiresReport($show) && ! $show->streamerLogEntry?->isSubmitted(),
                 'review' => $this->showIsDueForPayroll($show) && $show->streamerLogEntry?->isSubmitted() && $show->streamerLogEntry?->approval_status !== 'approved',
                 'ready' => ! $hasPayRunProblems && $key === 'payroll_ready',
                 'in_run' => ! $hasPayRunProblems && $key === 'payroll',
@@ -438,10 +455,10 @@ class PayrollOverview extends Page
             'blocked' => $shows->filter(function (Show $show): bool {
                 if (! $this->showIsDueForPayroll($show)) return false;
                 $key = $show->getAttribute('workflow_state')['key'] ?? '';
-                return ($show->getAttribute('payrun_problems') ?? []) !== [] || ! in_array($key, ['payroll_ready', 'payroll', 'paid'], true);
+                return $this->hasEntryBlockers($show) || ! in_array($key, ['payroll_ready', 'payroll', 'paid'], true);
             })->count(),
-            'ready' => $shows->filter(fn (Show $show) => ($show->getAttribute('payrun_problems') ?? []) === [] && ($show->getAttribute('workflow_state')['key'] ?? '') === 'payroll_ready')->count(),
-            'in_run' => $shows->filter(fn (Show $show) => ($show->getAttribute('payrun_problems') ?? []) === [] && ($show->getAttribute('workflow_state')['key'] ?? '') === 'payroll')->count(),
+            'ready' => $shows->filter(fn (Show $show) => ! $this->hasEntryBlockers($show) && ($show->getAttribute('workflow_state')['key'] ?? '') === 'payroll_ready')->count(),
+            'in_run' => $shows->filter(fn (Show $show) => ! $this->hasEntryBlockers($show) && ($show->getAttribute('workflow_state')['key'] ?? '') === 'payroll')->count(),
             'paid' => $shows->filter(fn (Show $show) => ($show->getAttribute('workflow_state')['key'] ?? '') === 'paid')->count(),
         ];
     }
@@ -453,7 +470,7 @@ class PayrollOverview extends Page
         $logged = $shows->filter(fn (Show $show): bool => (bool) $show->streamerLogEntry?->isSubmitted())->count();
         $approved = $shows->filter(fn (Show $show): bool => $show->streamerLogEntry?->approval_status === 'approved')->count();
         $upcoming = $shows->filter(fn (Show $show): bool => ! $this->showIsDueForPayroll($show))->count();
-        $needsLog = $shows->filter(fn (Show $show): bool => $this->showIsDueForPayroll($show) && ! $show->streamerLogEntry?->isSubmitted())->count();
+        $needsLog = $shows->filter(fn (Show $show): bool => $this->showIsDueForPayroll($show) && app(ShowWorkflowService::class)->requiresReport($show) && ! $show->streamerLogEntry?->isSubmitted())->count();
         $needsReview = $shows->filter(fn (Show $show): bool => $this->showIsDueForPayroll($show) && $show->streamerLogEntry?->isSubmitted() && $show->streamerLogEntry?->approval_status !== 'approved')->count();
 
         return [
@@ -468,14 +485,14 @@ class PayrollOverview extends Page
 
     public function streamerOptions(): array
     {
-        return $this->streamerOptionsMemo ??= Streamer::query()->inChannelContext()->inBusinessContext()->streamers()->where('status', 'active')->orderBy('name')->pluck('name', 'id')->all();
+        return $this->streamerOptionsMemo ??= Streamer::query()->inChannelContext()->inBusinessContext()->streamers()->selectableForWork()->orderBy('name')->pluck('name', 'id')->all();
     }
 
     public function assignStreamerToShow(int $showId, int $streamerId): void
     {
         abort_unless(auth()->user()?->isAdmin(), 403);
         $show = Show::query()->inChannelContext()->inBusinessContext()->findOrFail($showId);
-        $streamer = Streamer::query()->inChannelContext()->inBusinessContext()->streamers()->where('status', 'active')->findOrFail($streamerId);
+        $streamer = Streamer::query()->inChannelContext()->inBusinessContext()->streamers()->selectableForWork()->findOrFail($streamerId);
         $show->streamers()->sync([$streamer->id => ['is_primary' => true]]);
         $this->clearReadMemo();
         Notification::make()->title('Streamer assigned')->body($streamer->name . ' → ' . ($show->title ?: 'Show #' . $show->id))->success()->send();
@@ -529,12 +546,12 @@ class PayrollOverview extends Page
             'shows' => $shows->count(),
             'ready' => $shows->filter(function (Show $show): bool {
                 $key = $show->getAttribute('workflow_state')['key'] ?? '';
-                return ($show->getAttribute('payrun_problems') ?? []) === [] && in_array($key, ['payroll_ready', 'payroll', 'paid'], true);
+                return ! $this->hasEntryBlockers($show) && in_array($key, ['payroll_ready', 'payroll', 'paid'], true);
             })->count(),
             'review' => $shows->filter(function (Show $show): bool {
                 if (! $this->showIsDueForPayroll($show)) return false;
                 $key = $show->getAttribute('workflow_state')['key'] ?? '';
-                return ($show->getAttribute('payrun_problems') ?? []) !== [] || ! in_array($key, ['payroll_ready', 'payroll', 'paid'], true);
+                return $this->hasEntryBlockers($show) || ! in_array($key, ['payroll_ready', 'payroll', 'paid'], true);
             })->count(),
             'show_payroll' => (float) $shows->sum(fn (Show $show) => (float) ($show->getAttribute('pnl_summary')['payouts'] ?? 0)),
         ];
@@ -568,7 +585,7 @@ class PayrollOverview extends Page
             ->where('is_operational', true)
             ->where('show_date', '>=', $start->toDateString())->where('show_date', '<', $end->copy()->addDay()->toDateString())
             ->whereNotIn('status', ['cancelled'])
-            ->with(['channel:id,name','streamers:id,name,streamer_type,payout_type,hourly_rate,package_rate,payout_percentage','streamerLogEntry.streamer','streamerLogEntry.items:id,streamer_log_entry_id,inventory_item_id,quantity,deducted_quantity,updated_at','payouts.batch','latestDeductionRequest.lines:id,deduction_request_id,inventory_item_id,quantity_approved,line_total,updated_at'])
+            ->with(['channel:id,name','streamers','streamerLogEntry.streamer','streamerLogEntry.items:id,streamer_log_entry_id,inventory_item_id,quantity,deducted_quantity,updated_at','payouts.batch','latestDeductionRequest.lines:id,deduction_request_id,inventory_item_id,quantity_approved,line_total,updated_at'])
             ->withSum('payouts', 'calculated_payout')
             ->orderByDesc('show_date')
             ->get()
@@ -586,8 +603,8 @@ class PayrollOverview extends Page
                 $problems = $show->getAttribute('payrun_problems') ?? [];
 
                 $priority = ! $due ? 6
-                    : (! $log?->isSubmitted() ? 0
-                    : ($log->approval_status !== 'approved' ? 1
+                    : (app(ShowWorkflowService::class)->requiresReport($show) && ! $log?->isSubmitted() ? 0
+                    : ($log?->isSubmitted() && $log->approval_status !== 'approved' ? 1
                     : ($problems !== [] ? 2
                     : ($key === 'payroll_ready' ? 3
                     : ($key === 'payroll' ? 4 : ($key === 'paid' ? 5 : 2))))));

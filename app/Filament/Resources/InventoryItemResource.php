@@ -629,16 +629,17 @@ class InventoryItemResource extends Resource
             ->schema([
                 Grid::make(2)->schema([
                     TextInput::make('average_cost')
-                        ->label('Current Avg Cost ($)')
+                        ->label(fn ($record) => $record && $record->totalQuantity() > 0 ? 'Current Avg Cost ($)' : 'Saved Cost Reference ($)')
                         ->numeric()
                         ->prefix('$')
                         ->formatStateUsing(fn ($state, $record) => $record
                             ? ($record->average_cost === null ? null : number_format((float) $record->average_cost, 4, '.', ''))
                             : null)
-                        ->disabled()
-                        ->dehydrated(false)
+                        ->disabled(fn ($record) => $record !== null && ! \App\Services\InventoryAverageCostAdjustment::canAdjust($record))
+                        ->dehydrated(fn ($record) => $record === null || \App\Services\InventoryAverageCostAdjustment::canAdjust($record))
+                        ->minValue(0)->maxValue(999999.9999)
                         ->step(0.0001)
-                        ->helperText('Current weighted average cost. This is calculated from stock on hand and updates when costed stock is received or consumed.'),
+                        ->helperText('Edit the average cost directly, even when sold out. New receipts update the weighted average.'),
                     TextInput::make('sale_price')
                         ->label('Sale Price / Target ($)')
                         ->numeric()
@@ -697,7 +698,7 @@ class InventoryItemResource extends Resource
             ->icon('heroicon-o-inbox-arrow-down')
             ->description('Add stock when creating this item')
             ->columnSpanFull()
-            ->visible(fn (Get $get) => !$get('id'))
+            ->visible(fn ($record) => $record === null)
             ->schema([
                 Grid::make(2)->schema([
                     Select::make('initial_stock_location_id')
@@ -731,7 +732,7 @@ class InventoryItemResource extends Resource
             ->icon('heroicon-o-map-pin')
             ->description('Current inventory levels by location')
             ->columnSpanFull()
-            ->visible(fn (Get $get) => !!$get('id'))
+            ->visible(fn ($record) => $record !== null)
             ->schema([
                 Repeater::make('stock')
                     ->relationship('stock')
@@ -757,15 +758,16 @@ class InventoryItemResource extends Resource
                                 ->label('Qty')
                                 ->numeric()
                                 ->step(0.01)
-                                ->disabled(fn (Get $get) => ! \App\Support\StockGate::canChange(auth()->user(), (int) $get('inventory_location_id')))
-                                ->dehydrated(fn (Get $get) => \App\Support\StockGate::canChange(auth()->user(), (int) $get('inventory_location_id')))
+                                ->disabled()
+                                ->dehydrated(false)
                                 ->columnSpan(1),
                         ]),
                     ])
                     ->columnSpanFull()
                     ->addable(false)
                     ->deletable(false)
-                    ->reorderable(false),
+                    ->reorderable(false)
+                    ->saveRelationshipsUsing(fn () => null),
             ]);
     }
 
@@ -980,13 +982,14 @@ class InventoryItemResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('average_cost')
                     ->label('Avg Cost')
-                    ->getStateUsing(fn ($record) => $record->average_cost)
+                    ->getStateUsing(fn ($record) => (float) ($record->stock_sum_quantity ?? 0) > 0 ? $record->average_cost : $record->costBasis())
                     ->money('USD')
-                    ->placeholder('Unknown')
+                    ->placeholder('—')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->description(function ($record) {
                         $units = (float) ($record->stock_sum_quantity ?? 0);
+                        if ($units <= 0) return $record->costBasis() === null ? 'No saved cost' : 'Saved cost • out of stock';
                         if ($record->average_cost === null) return 'Average cost not recorded';
                         if ($units > 0) return number_format($units, 2) . ' units • $' . number_format($units * (float) $record->average_cost, 2);
                         return '(' . number_format((float) $record->total_units_received, 0) . ' units received)';
@@ -1522,6 +1525,7 @@ class InventoryItemResource extends Resource
         return [
             'index' => Pages\ListInventoryItems::route('/'),
             'quick-add' => Pages\QuickAddInventoryItem::route('/quick-add'),
+            'spreadsheet' => Pages\InventorySpreadsheet::route('/spreadsheet'),
             'create' => Pages\CreateInventoryItem::route('/create'),
             'view' => Pages\ViewInventoryItem::route('/{record}'),
             'edit' => Pages\EditInventoryItem::route('/{record}/edit'),

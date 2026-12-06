@@ -224,6 +224,7 @@ class InventoryScannerTest extends TestCase
 
         $page->adjustLocationId = $this->location->id;
         $page->adjustQty        = '10';
+        $page->adjustUnitCost = '10';
         $page->adjustReason     = 'Manual count';
         $page->applyAdjust();
 
@@ -296,6 +297,7 @@ class InventoryScannerTest extends TestCase
 
         $page->adjustLocationId = $this->location->id;
         $page->adjustQty        = '7';
+        $page->adjustUnitCost = '10';
         $page->applyAdjust();
 
         // Page re-scans after adjust — result reflects new quantity
@@ -316,6 +318,7 @@ class InventoryScannerTest extends TestCase
 
         $page->adjustLocationId = $this->location->id;
         $page->adjustQty        = '3';
+        $page->adjustUnitCost = '10';
         $page->adjustReason     = '';
         $page->applyAdjust();
 

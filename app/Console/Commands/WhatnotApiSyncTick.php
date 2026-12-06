@@ -20,7 +20,7 @@ use Throwable;
  */
 final class WhatnotApiSyncTick extends Command
 {
-    protected $signature = 'whatnot:api-sync-tick {--channel= : Optional channel ID} {--mode=all : all, fresh, catchup, recent, analytics, or finance}';
+    protected $signature = 'whatnot:api-sync-tick {--channel= : Optional channel ID} {--mode=all : all, fresh, catchup, recent, analytics, or finance} {--wait= : Seconds to wait for the channel lock (0-60)} {--due-minutes= : Skip if this mode succeeded within this many minutes}';
     protected $description = 'Safely capture enabled Whatnot API resources when production API mode is active.';
 
     public function handle(WhatnotApiSync $sync): int
@@ -54,14 +54,34 @@ final class WhatnotApiSyncTick extends Command
         $failures = 0;
         foreach ($query->get() as $connection) {
             $lock = Cache::lock('whatnot-api-sync:'.$connection->whatnot_channel_id, 1800);
-            if (! $lock->get()) {
-                $this->warn('Channel '.$connection->whatnot_channel_id.': sync already running or lock still held; skipped.');
+            // Background reconciliation gets a bounded opportunity to acquire
+            // the existing shared lock rather than losing an entire scheduled slot.
+            // Fresh polling stays non-blocking by default.
+            $wait = $this->option('wait') === null
+                ? ($mode === 'fresh' ? 0 : 20)
+                : max(0, min(60, (int) $this->option('wait')));
+            try {
+                $acquired = $wait > 0 ? $lock->block($wait) : $lock->get();
+            } catch (\Illuminate\Contracts\Cache\LockTimeoutException $e) {
+                $acquired = false;
+            }
+            if (! $acquired) {
+                $this->warn('Channel '.$connection->whatnot_channel_id.': sync lock busy after '.$wait.' seconds; skipped.');
                 continue;
             }
             $healthKey = 'whatnot:sync-health:'.$connection->whatnot_channel_id.':'.$mode;
             $startedAt = microtime(true);
-            Cache::put($healthKey.':started', now()->toIso8601String(), now()->addDays(7));
             try {
+                $dueMinutes = (int) $this->option('due-minutes');
+                if ($dueMinutes > 0 && DB::table('whatnot_sync_health')
+                    ->where('whatnot_channel_id', $connection->whatnot_channel_id)
+                    ->where('mode', $mode)
+                    ->where('last_run_ok', true)
+                    ->where('last_success_at', '>', now()->subMinutes($dueMinutes))->exists()) {
+                    $this->line('Channel '.$connection->whatnot_channel_id.': '.$mode.' already current.');
+                    continue;
+                }
+                Cache::put($healthKey.':started', now()->toIso8601String(), now()->addDays(7));
                 // Writes only when WHATNOT_SELLER_APPLY_ENABLED is on too;
                 // otherwise this is a preview that still records what it saw.
                 $result = $sync->run($connection, ($mode === 'fresh' ? 1 : (int) config('services.whatnot_seller.sync_days', 3)),

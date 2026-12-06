@@ -360,6 +360,18 @@ class ExportController extends Controller
 
     private function row(array $cols): void
     {
-        fputcsv($this->handle, $cols);
+        // Spreadsheet applications may interpret text as executable formulas.
+        // Leave genuine numeric values (including negatives) untouched.
+        $cols = array_map(static function ($value) {
+            if (! is_string($value) || is_numeric($value)) {
+                return $value;
+            }
+
+            return preg_match('/^[\x00-\x20]*[=+@-]|^[\t\r\n]/', $value)
+                ? "'".$value
+                : $value;
+        }, $cols);
+
+        fputcsv($this->handle, $cols, ',', '"', '');
     }
 }

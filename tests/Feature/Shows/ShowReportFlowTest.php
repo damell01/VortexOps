@@ -63,7 +63,7 @@ class ShowReportFlowTest extends TestCase
         $this->show = Show::create([
             'whatnot_channel_id' => $channel->id,
             'title'              => 'Flow Night',
-            'show_date'          => today()->toDateString(),
+            'show_date'          => \App\Support\BusinessTime::local()->toDateString(),
             'status'             => 'mapping',
         ]);
 

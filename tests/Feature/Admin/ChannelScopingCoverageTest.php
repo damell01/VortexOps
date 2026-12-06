@@ -61,7 +61,7 @@ class ChannelScopingCoverageTest extends TestCase
     {
         return Show::create(array_merge([
             'title'              => 'Show for ' . $channel->name,
-            'show_date'          => now()->toDateString(),
+            'show_date'          => \App\Support\BusinessTime::local()->toDateString(),
             'status'             => 'reconciled',
             'created_by'         => $this->creator->id,
             'whatnot_channel_id' => $channel->id,
@@ -133,22 +133,29 @@ class ChannelScopingCoverageTest extends TestCase
 
     public function test_streamer_log_resource_scopes_by_active_channel(): void
     {
+        config(['app.display_timezone' => 'America/Chicago']);
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-03 03:20 UTC'));
+        $this->assertSame('2026-12-02', \App\Support\BusinessTime::local()->toDateString());
         $this->actingAs($this->owner());
         $streamer = Streamer::create(['name' => 'S', 'status' => 'active']);
         $showA = $this->makeShow($this->channelA);
         $showB = $this->makeShow($this->channelB);
         $logA = StreamerLogEntry::create(['show_id' => $showA->id, 'streamer_id' => $streamer->id, 'status' => 'pending']);
         $logB = StreamerLogEntry::create(['show_id' => $showB->id, 'streamer_id' => $streamer->id, 'status' => 'pending']);
+        $future = $this->makeShow($this->channelA, ['show_date' => '2026-12-03']);
+        $futureLog = StreamerLogEntry::create(['show_id' => $future->id, 'streamer_id' => $streamer->id, 'status' => 'pending']);
 
         ChannelContext::setActive($this->channelA->id);
         $ids = StreamerLogResource::getEloquentQuery()->pluck('id');
         $this->assertTrue($ids->contains($logA->id));
         $this->assertFalse($ids->contains($logB->id));
+        $this->assertFalse($ids->contains($futureLog->id));
 
         ChannelContext::setActive(null);
         $ids = StreamerLogResource::getEloquentQuery()->pluck('id');
         $this->assertTrue($ids->contains($logA->id));
         $this->assertTrue($ids->contains($logB->id));
+        $this->assertFalse($ids->contains($futureLog->id));
     }
 
     // ── InventoryStockResource / InventoryMovementResource (scoped via location) ─
@@ -251,12 +258,12 @@ class ChannelScopingCoverageTest extends TestCase
         \App\Models\WhatnotShowOrder::create([
             'show_id' => $showA->id, 'inventory_item_id' => $item->id,
             'whatnot_order_id' => 'A1', 'quantity' => 3, 'total_price' => 30, 'total_cost' => 9,
-            'show_date' => now()->toDateString(),
+            'show_date' => \App\Support\BusinessTime::local()->toDateString(),
         ]);
         \App\Models\WhatnotShowOrder::create([
             'show_id' => $showB->id, 'inventory_item_id' => $item->id,
             'whatnot_order_id' => 'B1', 'quantity' => 7, 'total_price' => 70, 'total_cost' => 21,
-            'show_date' => now()->toDateString(),
+            'show_date' => \App\Support\BusinessTime::local()->toDateString(),
         ]);
 
         ChannelContext::setActive($this->channelA->id);

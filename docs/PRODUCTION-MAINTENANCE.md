@@ -56,5 +56,19 @@ Use an isolated demonstration environment for actions that change data.
 | Security | Role restrictions, unauthenticated access, cookie configuration and dependency findings |
 | Recovery | Latest verified dump restored on an isolated host or database with restricted credentials |
 
+### Read-only role smoke check
+
+Use the same release candidate on staging first, with one approved Admin and one approved Streamer test account in separate browser profiles. Repeat the read-only checks after any approved rollout. Use an existing show and inventory record the account is allowed to see; don't create fixtures in production.
+
+- [ ] **Admin:** Open Help & Guides at `/admin/help-guides`. Open the Receiving article; check that its screen reference loads and search can find the stock quantity or average cost article. Open Inventory Items, switch views, and check that an existing item page renders without editing it. Open Shows and confirm an existing show and its current stage are visible.
+- [ ] **Streamer:** Open My Dashboard and My Reports as the Streamer, not by switching from an active Admin tab. Confirm the assigned show and current report status are visible. Open Help & Guides and confirm streamer-facing guidance loads without admin-only content. Check that the Streamer navigation does not expose payroll or inventory administration.
+- [ ] **Keyboard and mobile:** Open and close Help & Guides search and contents using the keyboard; check visible focus, readable headings and screenshots, and that opening or hiding contents on a narrow viewport does not cause page-wide horizontal scrolling.
+
+Open and navigate only. Don't save or submit a report (some report routes can start a draft), scan or adjust stock, import prices, assign fulfillment, send messages, or modify pay runs during this smoke check. Run the write-based acceptance scenarios above only in an isolated demonstration environment. Record role, release commit, environment, date, expected/actual result and a private screenshot or log reference. Do not include credentials or customer data.
+
+### Current candidate blockers (December 6, 2026)
+
+The [verification-only candidate](https://github.com/damell01/VortexOps/pull/552) at `d6456f1` still has five matching failures in [SQLite](https://github.com/damell01/VortexOps/actions/runs/47650594047/job/146085494364) and [integration](https://github.com/damell01/VortexOps/actions/runs/47650594048/job/146085494147): payroll reconciliation diagnostics, Admin profile editing, role escalation coverage, historical inventory-cost reversal, and the show-report cost snapshot. MySQL verification is blocked by the test isolation guard. Do not bypass it. The [16 passing Help Center browser checks](https://github.com/damell01/VortexOps/actions/runs/47674246167/job/146160213822) were on a separate draft, not live role sign-off. Refresh this evidence against the exact release before making a maintenance-readiness decision.
+
 ### Release decision
 Do not mark critical tests, isolated recovery or financial reconciliation as passed without evidence. Document unresolved exceptions and owner approval. Keep sensitive logs and database dumps outside public storage. Do not use artisan down as part of routine maintenance.

@@ -29,7 +29,6 @@ class OwnerMessageAudit extends Page
     public function mount(): void
     {
         $this->authorizeAudit();
-        activity()->causedBy(auth()->user())->log('Opened owner message audit');
     }
 
     public function hydrate(): void { $this->authorizeAudit(); }

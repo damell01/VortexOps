@@ -16,9 +16,9 @@ final class PayRunReconciliationDiagnostics
         $batch->loadMissing('payouts.show');
         $flags = [];
         $showIds = $batch->payouts->pluck('show_id')->filter()->unique()->values();
-        $allLines = \App\Models\Payout::query()->whereIn('show_id',$showIds)
+        $allLines = $showIds->isEmpty() ? collect() : \App\Models\Payout::query()->whereIn('show_id',$showIds)
             ->with('batch:id,status')->get()->groupBy('show_id');
-        $ledgerTips = \Illuminate\Support\Facades\DB::table('ledger_attributions as a')
+        $ledgerTips = $showIds->isEmpty() ? collect() : \Illuminate\Support\Facades\DB::table('ledger_attributions as a')
             ->join('whatnot_ledger_entries as le','le.id','=','a.whatnot_ledger_entry_id')
             ->whereIn('a.show_id',$showIds)->where('a.status','approved')
             ->where(fn ($q)=>$q->where('a.category','tips')->orWhereRaw('LOWER(TRIM(le.transaction_type)) IN (?, ?)',['tip','tips']))

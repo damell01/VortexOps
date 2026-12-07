@@ -41,6 +41,10 @@ class CreateShow extends CreateRecord
         $user           = auth()->user();
         $isStreamerOnly = $user?->isStreamer() && ! $user?->isAdmin() && ! $user?->isOwner();
         $streamerRecord = $user?->streamer;
+        // Pre-fill your own profile only when it may be picked (active, with a
+        // login, a streamer). Otherwise the form rejected its own default.
+        $selfSelectable = $streamerRecord
+            && Streamer::query()->streamers()->selectableForWork()->whereKey($streamerRecord->id)->exists();
 
         return [
             Step::make('Show Details')->icon('heroicon-o-video-camera')->description('Basic information about the stream')->schema([
@@ -58,7 +62,7 @@ class CreateShow extends CreateRecord
                 Select::make('streamers')->label('Streamers')->multiple()
                     ->relationship('streamers', 'name', modifyQueryUsing: fn ($query) => $query->streamers()->selectableForWork())
                     ->in(fn () => Streamer::query()->streamers()->selectableForWork()->pluck('id')->all())->preload()->searchable()
-                    ->default($streamerRecord ? [$streamerRecord->id] : [])
+                    ->default($selfSelectable ? [$streamerRecord->id] : [])
                     ->disabled($isStreamerOnly && (bool) $streamerRecord)->dehydrated()
                     ->helperText($isStreamerOnly && $streamerRecord ? "You ({$streamerRecord->name}) are automatically assigned." : 'Select one or more streamers for this show'),
             ]),

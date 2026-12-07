@@ -206,7 +206,9 @@ class ShowCostAndHoursComeFromTheSystemTest extends TestCase
 
         $line = $this->entry()->items()->firstOrFail()->fresh();
 
-        $this->assertSame('89.50', (string) $line->unit_cost);
+        // Frozen in fifo_cost_total at posting; unit_cost stays empty for
+        // inventory-derived lines (it is only for a typed cost).
+        $this->assertNull($line->unit_cost);
         $this->assertSame(179.00, $line->total_cost);
         $this->assertSame('179.00', (string) $this->entry()->product_cost);
     }

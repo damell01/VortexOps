@@ -153,4 +153,26 @@ class ShowSupervisorRoleTest extends TestCase
 
         $this->assertFalse($target->fresh()->hasRole(User::SHOW_SUPERVISOR_ROLE));
     }
+
+    public function test_the_owner_assigns_it_on_the_users_screen_next_to_streamer(): void
+    {
+        config(['app.owner_email' => 'owner@test.com']);
+        $owner = User::factory()->create(['email' => 'owner@test.com']);
+        $target = User::factory()->create();
+        $target->assignRole('streamer');
+        $this->actingAs($owner);
+
+        $this->assertDatabaseHas('roles', ['name' => User::SHOW_SUPERVISOR_ROLE], null);
+        $this->assertSame([], \App\Support\NavVisibility::visibleForRole(User::SHOW_SUPERVISOR_ROLE), 'it grants no pages of its own');
+
+        Livewire::test(EditUser::class, ['record' => $target->getRouteKey()])
+            ->assertSee('Streamer Supervisor')
+            ->fillForm(['roles' => [Role::findByName('streamer', 'web')->id, Role::findByName(User::SHOW_SUPERVISOR_ROLE, 'web')->id]])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $target = $target->fresh();
+        $this->assertTrue($target->hasRole('streamer'));
+        $this->assertTrue($target->isShowSupervisor());
+    }
 }

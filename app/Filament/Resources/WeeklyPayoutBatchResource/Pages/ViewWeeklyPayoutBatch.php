@@ -201,7 +201,25 @@ class ViewWeeklyPayoutBatch extends ViewRecord
                 $payout = $this->record->payouts()->where('streamer_id', $id)->orderBy('id')->firstOrFail();
                 $fields = [];
                 foreach (\App\Models\StreamerLoan::where('streamer_id', $id)->where('status', 'active')->orderBy('id')->get() as $loan) {
-                    $fields[] = TextInput::make('loan_'.$loan->id)->label($loan->label)->prefix(' { return []; }
+                    $fields[] = TextInput::make('loan_'.$loan->id)->label($loan->label)->prefix('$')->numeric()->minValue(0)->maxValue((float) $loan->remaining_balance)->step(0.01)->nullable()
+                        ->placeholder('Automatic schedule')
+                        ->helperText('Outstanding $'.number_format((float) $loan->remaining_balance, 2).' · '.($loan->deduct_from_payout ? 'Scheduled $'.number_format((float) $loan->weekly_repayment, 2).' '.($loan->repayment_frequency ?: 'weekly') : 'Automatic deductions off').' · first payout available $'.number_format(max(0, (float) $payout->calculated_payout), 2));
+                }
+                $fields[] = Textarea::make('reason')->label('Reason for change')->required()->maxLength(500)->rows(2);
+                return $fields;
+            })
+            ->action(function (array $data, array $arguments): void {
+                abort_unless($this->canManageLoanDeductions(), 403);
+                $amounts = [];
+                foreach ($data as $key => $value) {
+                    if (preg_match('/^loan_(\d+)$/', $key, $matches)) $amounts[(int) $matches[1]] = $value;
+                }
+                app(PayoutService::class)->saveLoanDeductionOverrides($this->record, (int) ($arguments['streamer_id'] ?? 0), $amounts, $data['reason']);
+                Notification::make()->title('Loan deductions saved')->body('Expected net pay updated. Loan balances change at finalization.')->success()->send();
+            });
+    }
+
+    protected function getHeaderWidgets(): array { return []; }
     public function getWidgetData(): array { return ['record' => $this->record]; }
 
     protected function getHeaderActions(): array

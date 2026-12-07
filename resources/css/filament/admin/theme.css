@@ -2070,3 +2070,10 @@ body:has(.fi-modal.fi-modal-open) :is(.fi-topbar-ctn,.vx-tabbar):not(:has(.fi-mo
     padding-inline:0 !important;
   }
 }
+
+/* Phone dialogs follow the visible area above the keyboard (see app.js), so
+   the header and the confirm buttons stay on screen while typing. */
+@media (max-width:767px){
+  .fi-modal.fi-modal-open .fi-modal-window-ctn{top:var(--vx-vv-top,0px)!important;bottom:auto!important;height:var(--vx-vv-h,100dvh)!important;max-height:var(--vx-vv-h,100dvh)!important}
+  .fi-modal.fi-modal-open:not(.fi-no-database) .fi-modal-window:not(.fi-modal-slide-over){max-height:calc(var(--vx-vv-h,100dvh) - max(12px,env(safe-area-inset-top)) - max(12px,env(safe-area-inset-bottom)))!important}
+}

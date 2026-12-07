@@ -131,7 +131,11 @@ function installVortexNavigationLoader() {
     const status=loader.querySelector('.vx-loader-status');let statusTimers=[];
     const resetStatus=()=>{statusTimers.forEach(clearTimeout);statusTimers=[];if(status)status.textContent=window.__vxPackNext?'Opening your show…':'Loading VortexOps…'};
     const runStatus=()=>{resetStatus();[['Ripping Pack…',480],['Revealing Cards…',980],['Found a Hit…',1500],['Grading Hit…',2050],['Almost Ready…',2600]].forEach(([copy,ms])=>statusTimers.push(setTimeout(()=>{if(status)status.textContent=copy},ms)))};
-    let timer=null,watchdog=null;
+    let timer=null,watchdog=null,leaving=false;
+    // A plain link only proves the page is leaving once beforeunload fires. Clicks
+    // that never leave (a handler took them, the response was a file) used to put
+    // the full-screen pack over a page that was already done, until a tap.
+    window.addEventListener('beforeunload',()=>{leaving=true});
     // The loader is shown from a link click, before anything knows whether the
     // click will really leave the page. A download (export/PDF/CSV) or a link
     // whose own handler cancels it never navigates, which used to leave this
@@ -149,6 +153,8 @@ function installVortexNavigationLoader() {
             // should never flash a full-screen overlay.
             timer=setTimeout(()=>{
                 if(loginTransition() || document.hidden)return;
+                if(event && !leaving)return; // plain link that has not unloaded: the bar is enough
+                if(!loader.isConnected)document.body.appendChild(loader);
                 runStatus();loader.classList.add('vx-show');
                 watchdog=setTimeout(()=>{loader.classList.remove('vx-show');resetStatus()},limit);
             },500);
@@ -157,9 +163,12 @@ function installVortexNavigationLoader() {
     let bar=document.getElementById('vx-nav-bar');if(!bar){bar=document.createElement('div');bar.id='vx-nav-bar';bar.setAttribute('aria-hidden','true');document.body.appendChild(bar)}
     // Brief navigation uses a slim progress bar; slower navigation gets the branded animation.
     let barTimer=null;const showBar=(limit=8000)=>{clearTimeout(barTimer);bar.classList.remove('vx-done');void bar.offsetWidth;bar.classList.add('vx-run');barTimer=setTimeout(()=>bar.classList.remove('vx-run'),limit)};
-    const hide=()=>{clearTimeout(timer);clearTimeout(watchdog);resetStatus();loader.classList.remove('vx-show');if(bar.classList.contains('vx-run')){bar.classList.add('vx-done');clearTimeout(barTimer);barTimer=setTimeout(()=>bar.classList.remove('vx-run','vx-done'),350)}};
-    if(!window.__vortexNavLoaderBound){window.__vortexNavLoaderBound=true;document.addEventListener('livewire:navigate',(e)=>{if(!e.defaultPrevented)window.__vortexNavLoader?.show()});document.addEventListener('livewire:navigated',()=>{window.__vxPackNext=false;window.__vortexNavLoader?.hide()})}
-    window.__vortexNavLoader={show,hide,bar:showBar};window.addEventListener('pageshow',hide);
+    const hide=()=>{clearTimeout(timer);clearTimeout(watchdog);resetStatus();leaving=false;loader.classList.remove('vx-show');document.querySelectorAll('#vx-nav-loader.vx-show').forEach(node=>node.classList.remove('vx-show'));if(bar.classList.contains('vx-run')){bar.classList.add('vx-done');clearTimeout(barTimer);barTimer=setTimeout(()=>bar.classList.remove('vx-run','vx-done'),350)}};
+    if(!window.__vortexNavLoaderBound){window.__vortexNavLoaderBound=true;document.addEventListener('livewire:navigate',(e)=>{if(!e.defaultPrevented)window.__vortexNavLoader?.show()});document.addEventListener('livewire:navigated',()=>{window.__vxPackNext=false;window.__vortexNavLoader?.reattach();window.__vortexNavLoader?.hide()});window.addEventListener('popstate',()=>window.__vortexNavLoader?.hide())}
+    // Livewire's page swap replaces <body>: put the one live loader and bar back,
+    // and drop any stale copies a cached page brought with it.
+    const reattach=()=>{document.querySelectorAll('#vx-nav-loader').forEach(node=>{if(node!==loader)node.remove()});document.querySelectorAll('#vx-nav-bar').forEach(node=>{if(node!==bar)node.remove()});if(!loader.isConnected)document.body.appendChild(loader);if(!bar.isConnected)document.body.appendChild(bar)};
+    window.__vortexNavLoader={show,hide,reattach,bar:showBar};window.addEventListener('pageshow',hide);
     document.addEventListener('click',(event)=>{const link=event.target.closest?.('a[href]');if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||link.target==='_blank'||link.hasAttribute('download')||link.hasAttribute('wire:click')||link.hasAttribute('x-on:click')||link.hasAttribute('@click'))return;const url=new URL(link.href,location.href);if(url.origin!==location.origin||url.href===location.href||(url.hash&&url.pathname===location.pathname&&url.search===location.search))return;if(/(^|\/)(export|exports|download|print)(\/|$)|\.(pdf|csv|xlsx|zip)$|[?&]download=/i.test(url.pathname+url.search))return;const pack=/\/admin\/end-of-stream/.test(url.pathname)||link.hasAttribute('data-vx-pack');window.__vxPackNext=pack;if(link.hasAttribute('wire:navigate'))return;show(event,link.hasAttribute('wire:navigate')?12000:4000)},{capture:true});
     loader.addEventListener('click',hide);document.addEventListener('keydown',(e)=>{if(e.key==='Escape')hide()});document.addEventListener('visibilitychange',hide);
     requestAnimationFrame(hide);
@@ -378,3 +387,30 @@ const scanFlipbooks = () => {
 new MutationObserver(scanFlipbooks).observe(document.documentElement, { childList: true, subtree: true });
 scanFlipbooks();
 
+
+// iPhone text boxes, app-wide.
+// 1. iOS zooms the whole page into any field under 16px and stays zoomed, which
+//    left dialogs cut off on the right. maximum-scale=1 stops that focus zoom;
+//    iOS still allows pinch-to-zoom, and other platforms are left alone.
+// 2. The keyboard shrinks only the visual viewport, so a dialog sized to the
+//    screen slid under it. Publish the visible area (--vx-vv-top / --vx-vv-h)
+//    for the phone CSS to fit open dialogs into.
+(() => {
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (ios) {
+        document.querySelectorAll('meta[name="viewport"]').forEach((meta) => {
+            if (!/maximum-scale/.test(meta.content)) meta.content += ', maximum-scale=1';
+        });
+    }
+    const vv = window.visualViewport;
+    if (!vv || window.__vxViewportTracked) return;
+    window.__vxViewportTracked = true;
+    const root = document.documentElement.style;
+    const publish = () => {
+        root.setProperty('--vx-vv-h', Math.round(vv.height) + 'px');
+        root.setProperty('--vx-vv-top', Math.round(vv.offsetTop) + 'px');
+    };
+    vv.addEventListener('resize', publish);
+    vv.addEventListener('scroll', publish);
+    publish();
+})();

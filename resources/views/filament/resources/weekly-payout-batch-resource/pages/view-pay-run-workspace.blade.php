@@ -60,6 +60,26 @@
     flex: 0 0 auto;
     max-width: 100%;
 }
+/* Filament v5 nests actions in fi-ac / fi-header-actions-ctn. Wrap both levels. */
+.fi-page:has(.vxw[data-vx-page="pay-run"]) .fi-header-actions-ctn,
+.fi-page:has(.vxw[data-vx-page="pay-run"]) .fi-header > .fi-ac,
+.fi-page:has(.vxw[data-vx-page="pay-run"]) .fi-header-actions-ctn > .fi-ac,
+.fi-page:has(.vxw[data-vx-page="pay-run"]) .fi-header-actions > .fi-ac {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    flex: 0 1 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    justify-content: flex-start !important;
+    overflow: visible !important;
+    white-space: normal !important;
+    gap: .5rem !important;
+}
+.fi-page:has(.vxw[data-vx-page="pay-run"]) .fi-header .fi-btn {
+    flex: 0 0 auto !important;
+    max-width: 100% !important;
+}
 </style>
 
 @php
@@ -220,7 +240,7 @@
         </div>
         @if($run->status === 'draft')
             <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-5 py-3 dark:border-gray-700">
-                <p class="vxw-meta">Review gross pay, scheduled loan deductions and expected take-home pay before finalizing.</p>
+                <p class="vxw-meta">Review gross pay, loan deductions and expected take-home pay. Expand a person below to change or hold a deduction for this run.</p>
                 <button type="button" class="vxw-btn vxw-btn--sm" style="white-space:normal;max-width:100%;height:auto;text-align:center" wire:click="mountAction('preview')" wire:loading.attr="disabled" wire:target="mountAction">
                     <x-filament::icon icon="heroicon-m-eye" /> Review loan deductions &amp; net pay
                 </button>
@@ -337,7 +357,7 @@
                             <?php if ($run->status === 'draft'): ?>
                                 <div class="flex flex-wrap justify-end gap-2 pb-2">
                                     @if($streamerId && $this->canManageLoanDeductions())
-                                        <button type="button" wire:click="mountAction('loanDeductions', { streamer_id: {{ (int) $streamerId }} })" class="vxw-btn vxw-btn--sm"><x-filament::icon icon="heroicon-m-banknotes" /> Loan Deductions</button>
+                                        <button type="button" wire:click="mountAction('loanDeductions', { streamer_id: {{ (int) $streamerId }} })" class="vxw-btn vxw-btn--sm"><x-filament::icon icon="heroicon-m-banknotes" /> Edit / Hold Loan Deduction</button>
                                     @endif
                                     <button type="button" wire:click="mountAction('other_payment', { payout_id: {{ (int) $rows->first()->id }} })" class="vxw-btn vxw-btn--sm"><x-filament::icon icon="heroicon-m-plus-circle" /> Add Payment for {{ $person?->name ?? 'this person' }}</button>
                                 </div>

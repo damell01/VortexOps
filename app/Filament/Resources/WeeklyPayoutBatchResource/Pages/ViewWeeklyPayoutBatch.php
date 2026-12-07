@@ -181,8 +181,8 @@ class ViewWeeklyPayoutBatch extends ViewRecord
     {
         return Action::make('loanDeductions')->label('Loan Deductions')->icon('heroicon-o-banknotes')
             ->visible(fn () => $this->canManageLoanDeductions())
-            ->modalHeading('Manage loan deductions')
-            ->modalDescription('Blank = regular automatic schedule. Zero = skip this run. Enter an amount to replace the automatic deduction or manually collect on an existing loan. Manual amounts take priority. Deductions are limited to the first payout and outstanding balance; later changes to pay or balance may reduce the actual deduction.')
+            ->modalHeading('Loan deductions for this pay run')
+            ->modalDescription('Choose what to deduct from this pay run only. Regular loan amounts and repayment schedules are not changed.')
             ->modalSubmitActionLabel('Save deductions')
             ->fillForm(function (array $arguments): array {
                 abort_unless($this->canManageLoanDeductions(), 403);
@@ -191,7 +191,9 @@ class ViewWeeklyPayoutBatch extends ViewRecord
                 $values = $this->record->loan_deduction_overrides ?? [];
                 $data = ['reason' => ''];
                 foreach (\App\Models\StreamerLoan::where('streamer_id', $id)->where('status', 'active')->get() as $loan) {
-                    $data['loan_'.$loan->id] = $values[$loan->id]['amount'] ?? null;
+                    $amount = $values[$loan->id]['amount'] ?? null;
+                    $data['mode_'.$loan->id] = $amount === null ? 'automatic' : ((float) $amount === 0.0 ? 'hold' : 'custom');
+                    $data['loan_'.$loan->id] = $amount;
                 }
                 return $data;
             })
@@ -201,20 +203,37 @@ class ViewWeeklyPayoutBatch extends ViewRecord
                 $payout = $this->record->payouts()->where('streamer_id', $id)->orderBy('id')->firstOrFail();
                 $fields = [];
                 foreach (\App\Models\StreamerLoan::where('streamer_id', $id)->where('status', 'active')->orderBy('id')->get() as $loan) {
-                    $fields[] = TextInput::make('loan_'.$loan->id)->label($loan->label)->prefix('$')->numeric()->minValue(0)->maxValue((float) $loan->remaining_balance)->step(0.01)->nullable()
-                        ->placeholder('Automatic schedule')
-                        ->helperText('Outstanding $'.number_format((float) $loan->remaining_balance, 2).' · '.($loan->deduct_from_payout ? 'Scheduled $'.number_format((float) $loan->weekly_repayment, 2).' '.($loan->repayment_frequency ?: 'weekly') : 'Automatic deductions off').' · first payout available $'.number_format(max(0, (float) $payout->calculated_payout), 2));
+                    $mode = 'mode_'.$loan->id;
+                    $fields[] = \Filament\Schemas\Components\Section::make($loan->label)
+                        ->description('Remaining balance: $'.number_format((float) $loan->remaining_balance, 2).' · '.($loan->deduct_from_payout ? 'Regular repayment: $'.number_format((float) $loan->weekly_repayment, 2).' '.($loan->repayment_frequency ?: 'weekly') : 'No automatic deduction'))
+                        ->schema([
+                            Select::make($mode)->label('This pay run')->options([
+                                'automatic' => 'Use regular deduction',
+                                'custom' => 'Change amount for this run',
+                                'hold' => 'Hold off this pay run',
+                            ])->default('automatic')->required()->native(false)->live(),
+                            TextInput::make('loan_'.$loan->id)->label('Deduct this amount')->prefix('$')->numeric()->minValue(0)->maxValue((float) $loan->remaining_balance)->step(0.01)
+                                ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get($mode) === 'custom')
+                                ->required(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get($mode) === 'custom'),
+                        ]);
                 }
-                $fields[] = Textarea::make('reason')->label('Reason for change')->required()->maxLength(500)->rows(2);
+                $fields[] = Textarea::make('reason')->label('Note (optional)')->maxLength(500)->rows(2);
                 return $fields;
             })
             ->action(function (array $data, array $arguments): void {
                 abort_unless($this->canManageLoanDeductions(), 403);
                 $amounts = [];
                 foreach ($data as $key => $value) {
-                    if (preg_match('/^loan_(\d+)$/', $key, $matches)) $amounts[(int) $matches[1]] = $value;
+                    if (! preg_match('/^mode_(\d+)$/', $key, $matches)) continue;
+                    $id = (int) $matches[1];
+                    abort_unless(in_array($value, ['automatic', 'custom', 'hold'], true), 422);
+                    $amounts[$id] = match ($value) {
+                        'automatic' => null,
+                        'hold' => 0,
+                        'custom' => $data['loan_'.$id] ?? throw \Illuminate\Validation\ValidationException::withMessages(['loan_'.$id => 'Enter an amount.']),
+                    };
                 }
-                app(PayoutService::class)->saveLoanDeductionOverrides($this->record, (int) ($arguments['streamer_id'] ?? 0), $amounts, $data['reason']);
+                app(PayoutService::class)->saveLoanDeductionOverrides($this->record, (int) ($arguments['streamer_id'] ?? 0), $amounts, trim((string) ($data['reason'] ?? '')) ?: 'One-time pay run deduction adjustment');
                 Notification::make()->title('Loan deductions saved')->body('Expected net pay updated. Loan balances change at finalization.')->success()->send();
             });
     }

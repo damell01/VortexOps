@@ -64,6 +64,18 @@ jobs:
               echo "Branch advanced while validation ran; a newer deployment will handle it."
               exit 0
             fi
+            exec 9>"$(git rev-parse --absolute-git-dir)/vortex-deploy.lock"
+            flock -w 120 9
+            export VORTEX_DEPLOY_LOCK_HELD=1
+            if [ "$(git rev-parse "origin/$BRANCH")" != "$VERIFIED_SHA" ]; then
+              echo "Branch advanced; skipping stale deployment."
+              exit 0
+            fi
+            if [ "$BRANCH" = "Production" ]; then
+              php artisan down --retry=30 --render="errors::503"
+              export VORTEX_DEPLOY_MAINTENANCE_HELD=1
+              sleep 5
+            fi
             git checkout -B "$BRANCH" "$VERIFIED_SHA"
             git reset --hard "$VERIFIED_SHA"
 

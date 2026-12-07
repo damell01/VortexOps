@@ -157,6 +157,9 @@ class ViewWeeklyPayoutBatch extends ViewRecord
         $rows = app(\App\Services\LedgerTipReport::class)->byStreamer(
             $this->record->week_start->toDateString(),
             $this->record->week_end->toDateString(),
+            'all',
+            $this->record->business_id ? (string) $this->record->business_id : 'all',
+            false,
         );
 
         return array_values(array_filter($rows, fn ($row) => in_array((int) $row['streamer_id'], $onRun, true)));

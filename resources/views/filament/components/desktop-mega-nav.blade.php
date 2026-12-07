@@ -107,7 +107,7 @@ if($user?->isAdmin() || $user?->isOwner()) $groups['Admin']=[
  ...(\App\Filament\Pages\Communications::canAccess() ? [['Announcements',\App\Filament\Pages\Communications::getUrl(['tab' => 'announcements'], panel:'admin')]] : []),
  ...($user?->isOwner() ? [
    ['Owner Tools',\App\Filament\Pages\OwnerTools::getUrl(panel:'admin')],
-   ['Message Audit',\App\Filament\Pages\OwnerMessageAudit::getUrl(panel:'admin')],
+   ...(\Illuminate\Support\Facades\Route::has('filament.admin.pages.owner-message-audit') && \App\Filament\Pages\OwnerMessageAudit::canAccess() ? [['Message Audit', route('filament.admin.pages.owner-message-audit')]] : []),
    ['Import Status',\App\Filament\Pages\ImportStatus::getUrl(panel:'admin')],
    ['Show Data Audit',\App\Filament\Pages\ShowDataAudit::getUrl(panel:'admin')],
    ['Show Ingestion Logs',\App\Filament\Resources\ShowIngestionLogResource::getUrl('index')],

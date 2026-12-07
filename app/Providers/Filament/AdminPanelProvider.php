@@ -537,6 +537,7 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::BODY_END, fn () => auth()->check() ? view('filament.components.guided-help') : '')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
+                \App\Filament\Pages\OwnerMessageAudit::class,
                 DashboardImproved::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')

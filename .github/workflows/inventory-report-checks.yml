@@ -30,6 +30,7 @@ jobs:
           --health-interval=10s --health-timeout=5s --health-retries=10
     env:
       APP_ENV: testing
+      VORTEX_TEST_MYSQL: "1"
       DB_CONNECTION: mysql
       DB_HOST: 127.0.0.1
       DB_PORT: 3306
@@ -51,17 +52,18 @@ jobs:
       - run: composer install --no-interaction --prefer-dist --no-progress --optimize-autoloader
       - run: cp .env.example .env
       - run: php artisan key:generate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
       - name: Inventory reporting integration tests
         run: php artisan test tests/Feature/Inventory/InventoryReportOperationsTest.php
       - name: Existing inventory report render test
         run: php artisan test tests/Feature/Inventory/EveryInventoryPageRendersTest.php --filter='test_the_page_opens.*(InventoryReport|InventoryAge|InventoryAnalytics|InventoryValueDashboard|InventoryVelocityAnalytics|ListInventoryItems)'
       - name: Business report render regression
         run: php artisan test tests/Feature/Reports/ReportPagesRenderTest.php
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-      - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
       - name: Prepare mobile UI fixtures
         shell: bash
@@ -77,7 +79,6 @@ jobs:
           cat /tmp/mobile-seed.log
           if [ "$SEED_STATUS" -ne 0 ] && ! grep -q 'This Pay Run overlaps Pay Run #1' /tmp/mobile-seed.log; then exit "$SEED_STATUS"; fi
           php artisan tinker --execute="\App\Models\Setting::set('enabled_admin_modules', json_encode(array_keys(\App\Support\AdminModules::definitions())));"
-          npm run build
       - name: Mobile and desktop browser checks
         shell: bash
         run: |

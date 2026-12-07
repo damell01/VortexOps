@@ -34,7 +34,7 @@
             @endif
         </div>
 
-        <div wire:loading.class="opacity-60" wire:target="setTab,setDays,search,restore,restoreSelected,undoReset" style="transition:opacity 150ms">
+        <div wire:loading.class="opacity-60" wire:target="setTab,setDays,search,restore,restoreSelected,undoReset,undoResetsFrom" style="transition:opacity 150ms">
         @if($this->tab === 'items')
             @if($canRestore && $items->isNotEmpty())
                 <div class="vxw-card-foot" style="border-top:0;border-bottom:1px solid var(--vxw-border)">
@@ -104,13 +104,41 @@
                 @endforelse
             </div>
         @else
+            @if($canUndo && $resets->contains(fn ($r) => $r['undoable'] && ! $r['undone']))
+                <div class="vxw-card-foot" style="border-top:0;border-bottom:1px solid var(--vxw-border);justify-content:flex-start">
+                    <x-filament::icon icon="heroicon-m-information-circle" class="h-4 w-4 text-[var(--vxw-faint)]" />
+                    <span class="vxw-meta"><strong class="text-[var(--vxw-text)]">Undo from this day on</strong> puts stock back to how it was before that day's resets — that day and every later reset still in place.</span>
+                </div>
+            @endif
             <div class="vxw-rows">
-                @forelse($resets as $reset)
+                @forelse($resets->groupBy('day') as $day => $dayResets)
+                    @php
+                        $pending = $resets->filter(fn ($r) => $r['day'] >= $day && $r['undoable'] && ! $r['undone']);
+                        $pendingUnits = $units($pending->sum('units'));
+                        $dayLabel = \Illuminate\Support\Carbon::parse($day)->format('D, M j');
+                    @endphp
+                    <div class="vxw-row" wire:key="reset-day-{{ $day }}" style="background:var(--vxw-surface-2)">
+                        <div class="vxw-row-main">
+                            <span class="vxw-row-title">{{ $dayLabel }}</span>
+                            <span class="vxw-meta">{{ $dayResets->count() }} {{ \Illuminate\Support\Str::plural('reset', $dayResets->count()) }} · {{ $units($dayResets->sum('units')) }} units removed</span>
+                        </div>
+                        <div class="vxw-row-side">
+                            @if($canUndo && $pending->isNotEmpty())
+                                <button type="button" class="vxw-btn vxw-btn--primary vxw-btn--sm" wire:click="undoResetsFrom('{{ $day }}')" wire:loading.attr="disabled" wire:target="undoResetsFrom"
+                                    wire:confirm="Put stock back to how it was before {{ $dayLabel }}? This undoes {{ $pending->count() }} {{ \Illuminate\Support\Str::plural('reset', $pending->count()) }} ({{ $pendingUnits }} units) made that day or later. Counts that changed since are added to, not overwritten.">
+                                    Undo from this day on
+                                </button>
+                            @elseif($dayResets->every(fn ($r) => $r['undone']))
+                                <span class="vxw-pill vxw-pill--ok vxw-pill--dot">All undone</span>
+                            @endif
+                        </div>
+                    </div>
+                    @foreach($dayResets as $reset)
                     <div class="vxw-row" wire:key="reset-{{ $reset['id'] }}">
                         <div class="vxw-row-main">
                             <div class="vxw-row-line">
                                 <span @class(['vxw-pill vxw-pill--dot', 'vxw-pill--warn' => $reset['scope'] === 'All stock', 'vxw-pill--info' => $reset['scope'] !== 'All stock'])>{{ $reset['scope'] }}</span>
-                                <span>{{ $reset['at']?->format('M j, g:i A') }} · {{ $reset['at']?->diffForHumans() }}</span>
+                                <span>{{ $reset['at']?->format('g:i A') }}</span>
                                 <span>by {{ $reset['by'] }}</span>
                             </div>
                             <span class="vxw-row-title" style="white-space:normal">{{ $reset['reason'] ?: 'No reason given' }}</span>
@@ -123,10 +151,11 @@
                             @if($reset['undone'])
                                 <span class="vxw-pill vxw-pill--ok vxw-pill--dot">Undone</span>
                             @elseif($canUndo && $reset['undoable'])
-                                <button type="button" class="vxw-btn vxw-btn--sm" wire:click="undoReset('{{ $reset['id'] }}')" wire:confirm="Put back the {{ $units($reset['units']) }} units this reset removed? Counts that changed since are added to, not overwritten.">Undo reset</button>
+                                <button type="button" class="vxw-btn vxw-btn--sm" wire:click="undoReset('{{ $reset['id'] }}')" wire:confirm="Put back the {{ $units($reset['units']) }} units this one reset removed? Counts that changed since are added to, not overwritten.">Undo just this</button>
                             @endif
                         </div>
                     </div>
+                    @endforeach
                 @empty
                     <div class="vxw-empty">
                         <x-filament::icon icon="heroicon-o-arrow-path" />

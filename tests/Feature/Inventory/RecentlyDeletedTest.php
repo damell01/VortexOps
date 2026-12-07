@@ -147,6 +147,32 @@ class RecentlyDeletedTest extends TestCase
         $this->assertEquals(7, $this->onHand($item, $this->a));
     }
 
+    public function test_undo_from_a_day_on_rewinds_that_day_and_later_only(): void
+    {
+        $early = $this->item('Early reset', [$this->a->id => 4]);
+        $late = $this->item('Late reset', [$this->a->id => 9]);
+
+        app(InventoryCountReset::class)->reset($this->admin, InventoryCountReset::SELECTED_CONFIRMATION, 'Old recount', [$early->id], $this->a->id);
+        // Move the first reset three days back.
+        InventoryMovement::withoutGlobalScopes()->where('reference_type', InventoryRecentlyDeleted::RESET_REFERENCE)
+            ->update(['created_at' => now()->subDays(3)]);
+        app(InventoryCountReset::class)->reset($this->admin, InventoryCountReset::SELECTED_CONFIRMATION, 'Bad recount', [$late->id], $this->a->id);
+
+        $today = \App\Support\BusinessTime::local(now())->toDateString();
+        $result = $this->service()->undoResetsFrom($this->admin, $today);
+
+        $this->assertSame(1, $result['resets']);
+        $this->assertEquals(9, $this->onHand($late, $this->a));
+        $this->assertEquals(0, $this->onHand($early, $this->a), 'a reset before that day stays in place');
+
+        $threeDaysAgo = \App\Support\BusinessTime::local(now()->subDays(3))->toDateString();
+        $again = $this->service()->undoResetsFrom($this->admin, $threeDaysAgo);
+
+        $this->assertSame(1, $again['resets'], 'only the reset not already undone');
+        $this->assertEquals(4, $this->onHand($early, $this->a));
+        $this->assertEquals(9, $this->onHand($late, $this->a), 'nothing is put back twice');
+    }
+
     public function test_the_page_lists_and_restores_for_an_admin(): void
     {
         $item = $this->item('Page item', [$this->a->id => 1]);

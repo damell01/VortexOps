@@ -116,6 +116,27 @@ class RecentlyDeleted extends Page
         $this->restore($this->selected, $withStock);
     }
 
+    /** Undo every reset still in place from $day (business time) onward. */
+    public function undoResetsFrom(string $day): void
+    {
+        abort_unless($this->canUndoResets(), 403);
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) return;
+
+        $result = app(InventoryRecentlyDeleted::class)->undoResetsFrom(auth()->user(), $day);
+        unset($this->resets);
+
+        if ($result['resets'] === 0) {
+            Notification::make()->title('Nothing to undo')->body('Every reset from that day on has already been undone.')->warning()->send();
+            return;
+        }
+
+        Notification::make()
+            ->title($result['resets'].' '.($result['resets'] === 1 ? 'reset' : 'resets').' undone')
+            ->body('Stock is back to how it was before '.\Illuminate\Support\Carbon::parse($day)->format('M j').'\'s resets: '.rtrim(rtrim(number_format($result['units'], 2), '0'), '.').' units put back.'.($result['skipped'] ? ' '.implode(' ', $result['skipped']) : ''))
+            ->{$result['skipped'] ? 'warning' : 'success'}()
+            ->send();
+    }
+
     public function undoReset(string $resetId): void
     {
         abort_unless($this->canUndoResets(), 403);

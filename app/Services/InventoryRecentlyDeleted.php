@@ -134,6 +134,8 @@ class InventoryRecentlyDeleted
                 return [
                     'id' => $resetId,
                     'at' => $first->created_at,
+                    // The business day it happened on, for "undo from this day on".
+                    'day' => \App\Support\BusinessTime::local($first->created_at)->toDateString(),
                     'scope' => str_starts_with((string) $first->reason, 'All-stock') ? 'All stock' : 'Selected stock',
                     'reason' => $this->resetReason($first->reason),
                     'by' => $first->created_by ? (User::find($first->created_by)?->name ?? 'Someone') : 'System',
@@ -183,6 +185,34 @@ class InventoryRecentlyDeleted
             }
 
             return ['units' => $units, 'rows' => $count, 'skipped' => array_values(array_unique($skipped))];
+        });
+    }
+
+    /**
+     * Rewind resets to a day: undo every reset still in place that was made on
+     * $day (business time) or later, all or nothing.
+     *
+     * @return array{resets:int, units:float, skipped:array<int,string>}
+     */
+    public function undoResetsFrom(User $actor, string $day): array
+    {
+        abort_unless(InventoryCountReset::canReset($actor), 403);
+        $from = Carbon::createFromFormat('!Y-m-d', $day, \App\Support\BusinessTime::zone());
+        abort_if($from === false, 404);
+
+        $targets = $this->resets($from->copy()->utc())
+            ->filter(fn (array $reset) => $reset['undoable'] && ! $reset['undone']);
+
+        return DB::transaction(function () use ($actor, $targets) {
+            $count = 0; $units = 0.0; $skipped = [];
+            foreach ($targets as $reset) {
+                $result = $this->undoReset($actor, $reset['id']);
+                $count++;
+                $units += $result['units'];
+                $skipped = array_merge($skipped, $result['skipped']);
+            }
+
+            return ['resets' => $count, 'units' => $units, 'skipped' => array_values(array_unique($skipped))];
         });
     }
 

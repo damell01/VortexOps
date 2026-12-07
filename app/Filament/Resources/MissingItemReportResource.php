@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Concerns\HasModuleAccess;
 use App\Filament\Resources\MissingItemReportResource\Pages;
 use App\Models\MissingItemReport;
+use App\Models\Pallet;
 use App\Models\Product;
 use App\Support\AdminModules;
 use BackedEnum;
@@ -69,6 +70,7 @@ class MissingItemReportResource extends Resource
                     Select::make('pallet_id')
                         ->label('Pallet')
                         ->relationship('pallet', 'reference')
+                        ->getOptionLabelFromRecordUsing(fn (Pallet $record): string => $record->displayName())
                         ->searchable()
                         ->preload()
                         ->required(),
@@ -79,9 +81,13 @@ class MissingItemReportResource extends Resource
                             ->where(fn ($q) => $q->where('name', 'like', "%{$search}%")->orWhere('sku', 'like', "%{$search}%"))
                             ->orderBy('name')
                             ->limit(30)
-                            ->pluck('name', 'id')
+                            ->get(['id', 'name', 'sku'])
+                            ->mapWithKeys(fn (Product $product) => [$product->id => $product->name ?: ($product->sku ?: 'Item #'.$product->id)])
                             ->toArray())
-                        ->getOptionLabelUsing(fn ($value) => Product::find($value)?->name)
+                        ->getOptionLabelUsing(function ($value): ?string {
+                            $product = Product::find($value);
+                            return $product ? ($product->name ?: ($product->sku ?: 'Item #'.$product->id)) : null;
+                        })
                         ->required(),
                     TextInput::make('expected_quantity')
                         ->label('Expected Quantity')

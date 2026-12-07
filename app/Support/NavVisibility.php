@@ -66,6 +66,11 @@ class NavVisibility
     /** Default page grants. Assistants have a fixed clock-and-paid-pay workspace. */
     public const ROLE_DEFAULTS = [
         'streamer_assistant' => [\App\Filament\Pages\DashboardImproved::class],
+        // Held on top of streamer: its show screens are opened in code
+        // (User::isShowSupervisor()), so it grants no pages of its own and the
+        // streamer role decides the rest. Saving it unchanged on the Roles
+        // screen therefore grants nothing extra.
+        'streamer_supervisor' => [],
     ];
 
     private static ?array $roleMemo = null;

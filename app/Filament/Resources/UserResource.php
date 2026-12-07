@@ -33,7 +33,7 @@ class UserResource extends Resource
     use HasAdminNavVisibility;
 
     /** Roles only the owner may grant/revoke. */
-    public const PRIVILEGED_ROLES = ['admin', 'super_admin', 'fulfillment_admin'];
+    public const PRIVILEGED_ROLES = ['admin', 'super_admin', 'fulfillment_admin', User::SHOW_SUPERVISOR_ROLE];
 
     /**
      * Roles nobody may grant from the UI — not even the owner. The owner
@@ -261,10 +261,11 @@ class UserResource extends Resource
                         'fulfillment_admin' => 'Fulfillment Admin',
                         'fulfillment' => 'Fulfillment',
                         'streamer' => 'Streamer',
+                        User::SHOW_SUPERVISOR_ROLE => 'Streamer Supervisor',
                         default => str($record->name)->replace('_', ' ')->title()->toString(),
                     })
                     ->preload()
-                    ->helperText('Admin — full access. Streamer — scoped to their own inventory locations. Fulfillment — scoped to their assigned shows. Fulfillment Admin — sees every channel\'s fulfillment work.'),
+                    ->helperText('Admin — full access. Streamer — scoped to their own inventory locations. Fulfillment — scoped to their assigned shows. Fulfillment Admin — sees every channel\'s fulfillment work. Streamer Supervisor — add with Streamer: sees and edits every show and show report, but no pay, rates or profit.'),
 
                 TagsInput::make('streamer_aliases')
                     ->label('Streamer Aliases')

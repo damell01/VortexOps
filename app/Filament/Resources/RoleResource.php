@@ -20,7 +20,7 @@ use Spatie\Permission\Models\Role;
 class RoleResource extends Resource
 {
     protected static ?string $model = Role::class;
-    public const CORE_ROLES = ['admin', 'super_admin', 'streamer', 'fulfillment', 'fulfillment_admin'];
+    public const CORE_ROLES = ['admin', 'super_admin', 'streamer', 'fulfillment', 'fulfillment_admin', 'streamer_supervisor'];
     protected static ?string $navigationLabel = 'Roles & Permissions';
     public const NOT_ROLE_CONTROLLED = NavVisibility::ALWAYS_AVAILABLE;
 

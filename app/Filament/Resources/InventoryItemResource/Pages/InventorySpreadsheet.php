@@ -250,28 +250,30 @@ class InventorySpreadsheet extends Page
 
     public function resetSelectedAction(): \Filament\Actions\Action
     {
-        $phrase=\App\Services\InventoryCountReset::SELECTED_CONFIRMATION;
+        // One location at a time (the one picked above the sheet), and no typed
+        // phrase: the reason and the confirm click are the safeguard.
         return \Filament\Actions\Action::make('resetSelected')
             ->label('Reset selected stock')->color('danger')->requiresConfirmation()
             ->visible(fn()=>\App\Services\InventoryCountReset::canReset(auth()->user()))
-            ->modalHeading(fn()=> 'Reset stock for '.count($this->actionProductIds).' selected products?')
-            ->modalDescription('Resets selected products across their locations, not just the displayed warehouse. Products, prices and historical payroll are preserved.')
+            ->modalHeading(fn()=> 'Reset stock at '.($this->warehouseOptions()[$this->warehouse] ?? 'this location').' for '.count($this->actionProductIds).' selected '.(count($this->actionProductIds)===1?'product':'products').'?')
+            ->modalDescription('Only this location is reset. The same products keep their stock at every other location. Products, prices and historical payroll are preserved.')
             ->mountUsing(function (\Filament\Schemas\Schema $form): void {
                 $this->requireCleanSheet();
                 abort_unless(\App\Services\InventoryCountReset::canReset(auth()->user()),403);
                 $this->actionProductIds=$this->query()->whereKey($this->cleanSelection())->pluck('products.id')->map(fn($id)=>(int)$id)->all();
                 if (!$this->actionProductIds) throw ValidationException::withMessages(['sheet'=>'Select at least one product.']);
+                if ($this->warehouse === 'all') throw ValidationException::withMessages(['sheet'=>'Pick a location above the sheet first. Reset selected stock clears one location at a time.']);
                 $form->fill();
             })
             ->schema([
-                \Filament\Forms\Components\Textarea::make('reason')->required()->minLength(3)->maxLength(500),
-                \Filament\Forms\Components\TextInput::make('confirmation')->label('Type '.$phrase)->required()->rule('in:'.$phrase),
+                \Filament\Forms\Components\Textarea::make('reason')->label('Reason for reset')->required()->minLength(3)->maxLength(500)->rows(2),
             ])
             ->action(function(array $data):void {
                 $this->requireCleanSheet();
                 abort_unless(\App\Services\InventoryCountReset::canReset(auth()->user()) && count($this->actionProductIds)>0,403);
                 abort_unless($this->query()->whereKey($this->actionProductIds)->count('products.id')===count($this->actionProductIds),403);
-                app(\App\Services\InventoryCountReset::class)->reset(auth()->user(),$data['confirmation'],$data['reason'],$this->actionProductIds);
+                abort_if($this->warehouse === 'all' || ! array_key_exists($this->warehouse, $this->warehouseOptions()), 422);
+                app(\App\Services\InventoryCountReset::class)->reset(auth()->user(),\App\Services\InventoryCountReset::SELECTED_CONFIRMATION,$data['reason'],$this->actionProductIds,(int)$this->warehouse);
                 $this->actionProductIds=[];
                 $this->loadRows();
                 Notification::make()->title('Selected stock reset')->success()->send();

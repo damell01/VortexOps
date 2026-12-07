@@ -15,7 +15,112 @@ function labelFor(select) {
     }
     return 'Choose an option';
 }
+// Small, single-choice lists are non-modal anchored popovers.
+function useCompactPicker(select) {
+    return !select.multiple && [...select.options].filter(o => !o.hidden).length <= 12
+        && !select.closest('[data-modal-picker]');
+}
+function openCompactPicker(select, trigger) {
+    dismiss?.();
+    const panel = document.createElement('div');
+    panel.className = 'vx-compact-picker';
+    panel.setAttribute('role', 'group');
+    panel.setAttribute('aria-label', labelFor(select));
+    const list = document.createElement('div');
+    list.className = 'vx-picker-options';
+    panel.append(list);
+    const options = [...select.options].filter(o => !o.hidden);
+    const buttons = options.map(option => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.disabled = option.disabled || Boolean(option.closest('optgroup')?.disabled);
+        button.setAttribute('aria-pressed', String(option.selected));
+        const text = document.createElement('span');
+        text.textContent = option.label;
+        const check = document.createElement('span');
+        check.textContent = option.selected ? '✓' : '';
+        check.setAttribute('aria-hidden', 'true');
+        button.append(text, check);
+        button.onclick = () => {
+            if (!select.isConnected || select.disabled) return close(false);
+            select.selectedIndex = option.index;
+            select.dispatchEvent(new Event('input', { bubbles: true }));
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            syncControl(select, trigger);
+            close(true);
+        };
+        list.append(button);
+        return button;
+    });
+    const host = trigger.closest('.fi-modal-window, .vx-mobile-menu-sheet') || document.body;
+    host.append(panel);
+    const position = () => {
+        if (!trigger.isConnected || !select.isConnected || !trigger.getClientRects().length) return close(false);
+        const rect = trigger.getBoundingClientRect();
+        const viewport = window.visualViewport;
+        const left = viewport?.offsetLeft || 0, top = viewport?.offsetTop || 0;
+        const width = viewport?.width || window.innerWidth, height = viewport?.height || window.innerHeight;
+        const gap = 6, margin = 8;
+        const below = top + height - rect.bottom - gap - margin;
+        const above = rect.top - top - gap - margin;
+        const useAbove = below < Math.min(panel.scrollHeight, 280) && above > below;
+        const maxHeight = Math.max(0, Math.min(360, useAbove ? above : below));
+        if (maxHeight < 48) return close(false);
+        const menuWidth = Math.min(Math.max(rect.width, 180), width - margin * 2);
+        panel.style.width = menuWidth + 'px';
+        panel.style.maxHeight = maxHeight + 'px';
+        panel.style.left = Math.max(left + margin, Math.min(rect.left, left + width - menuWidth - margin)) + 'px';
+        panel.style.top = (useAbove ? rect.top - gap - panel.offsetHeight : rect.bottom + gap) + 'px';
+    };
+    const close = (restoreFocus = false) => {
+        panel.remove();
+        trigger.setAttribute('aria-expanded', 'false');
+        document.removeEventListener('pointerdown', outside, true);
+        document.removeEventListener('keydown', keyboard, true);
+        window.removeEventListener('resize', position);
+        window.removeEventListener('scroll', position, true);
+        window.visualViewport?.removeEventListener('resize', position);
+        window.visualViewport?.removeEventListener('scroll', position);
+        if (dismiss === close) dismiss = null;
+        if (restoreFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
+    const outside = event => {
+        if (!panel.contains(event.target) && !trigger.contains(event.target)) close(false);
+    };
+    const keyboard = event => {
+        if (event.key === 'Escape') {
+            event.preventDefault(); event.stopImmediatePropagation(); close(true);
+        } else if (event.key === 'Tab') {
+            close(true); // leave normal tab navigation intact
+        } else if (['ArrowDown','ArrowUp','Home','End'].includes(event.key)) {
+            event.preventDefault(); event.stopImmediatePropagation();
+            const enabled = buttons.filter(b => !b.disabled);
+            if (!enabled.length) return;
+            const i = enabled.indexOf(document.activeElement);
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? enabled.length - 1
+                : event.key === 'ArrowDown' ? Math.min(enabled.length - 1, i + 1) : Math.max(0, i - 1);
+            enabled[next].focus();
+        }
+    };
+    trigger.setAttribute('aria-haspopup', 'true');
+    trigger.setAttribute('aria-expanded', 'true');
+    dismiss = close;
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', keyboard, true);
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    window.visualViewport?.addEventListener('resize', position);
+    window.visualViewport?.addEventListener('scroll', position);
+    position();
+    if (panel.isConnected) (buttons.find(b => !b.disabled && b.getAttribute('aria-pressed') === 'true')
+        || buttons.find(b => !b.disabled))?.focus({ preventScroll: true });
+}
 function openPicker(select, trigger) {
+    if (useCompactPicker(select)) {
+        if (trigger.getAttribute('aria-expanded') === 'true') { dismiss?.(true); return; }
+        return openCompactPicker(select, trigger);
+    }
+    trigger.setAttribute('aria-haspopup', 'dialog');
     dismiss?.();
     const overlay = document.createElement('div');
     overlay.className = 'vx-picker-overlay';
@@ -114,6 +219,7 @@ function syncControl(select, trigger) {
     const text = [...select.selectedOptions].map(o => o.text).join(', ') || 'Choose…';
     if (trigger.textContent !== text) trigger.textContent = text;
     trigger.disabled = select.disabled;
+    trigger.setAttribute('aria-haspopup', useCompactPicker(select) ? 'true' : 'dialog');
     trigger.setAttribute('aria-label', labelFor(select) + ': ' + text);
 }
 function decorateControls() {

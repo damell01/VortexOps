@@ -275,7 +275,10 @@ class InventoryService
                 $movementCost = app(InventoryLotService::class)->consume($item, abs($diff), $allocations);
             } elseif ($movementType === 'show_reversal') {
                 $movementCost = $this->restoreShowCost($item, $location, $diff, $referenceType, $referenceId, $allocations, $legacyReversalCost);
-                if ($movementCost === null) throw new \RuntimeException('Reversal lacks verified historical cost. Reconcile the original deduction before restoring stock.');
+                // Refuse only costed stock coming back at an unknown cost. An item
+                // that has never had a cost has nothing to misstate: its stock
+                // simply returns (no lot opens).
+                if ($movementCost === null && $item->fresh()->costBasis() !== null) throw new \RuntimeException('Reversal lacks verified historical cost. Reconcile the original deduction before restoring stock.');
             } else {
                 $movementCost = $resolvedCost;
                 app(InventoryLotService::class)->openReceipt($item, $diff, $resolvedCost, ['source' => \App\Models\InventoryLot::SOURCE_ADJUSTMENT]);

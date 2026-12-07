@@ -502,10 +502,14 @@ class StreamerLogEntry extends Model
                 );
 
                 $updates = ['inventory_location_id' => $location->id, 'deducted_quantity' => $alreadyPosted + $quantity];
-                if ($line->unit_cost === null && $movement->reference_unit_cost !== null && ($alreadyPosted === 0 || $line->fifo_cost_total !== null)) {
+                // Freeze at the pre-deduction on-hand average, or the lot cost the
+                // deduction took. Stock without lot coverage still has a saved
+                // average: freezing only when lots covered it left such reports
+                // following the live cost, so a later receipt restated a paid show.
+                $portionCost = $averageBefore ?? ($movement->reference_unit_cost !== null ? (float) $movement->reference_unit_cost : null);
+                if ($line->unit_cost === null && $portionCost !== null && ($alreadyPosted === 0 || $line->fifo_cost_total !== null)) {
                     // The legacy column name is retained for compatibility with filed reports.
-                    // New portions use the pre-deduction on-hand weighted average.
-                    $allocatedCost = $quantity * ($averageBefore ?? (float) $movement->reference_unit_cost);
+                    $allocatedCost = $quantity * $portionCost;
                     $updates['fifo_cost_total'] = round((float) ($line->fifo_cost_total ?? 0) + $allocatedCost, 2);
                     $costChanged = true;
                 }
@@ -610,7 +614,10 @@ class StreamerLogEntry extends Model
                     'show_reversal',
                     'show',
                     $this->show->id,
-                    legacyReversalCost: $line->unit_cost !== null ? (float) $line->unit_cost : null,
+                    // The line's own cost: typed, or frozen when it was posted.
+                    legacyReversalCost: $line->unit_cost !== null
+                        ? (float) $line->unit_cost
+                        : ($line->fifo_cost_total !== null && (float) $line->deducted_quantity > 0 ? round((float) $line->fifo_cost_total / (float) $line->deducted_quantity, 4) : null),
                 );
                 $line->update(['deducted_quantity' => 0, 'fifo_cost_total' => null]);
                 break;

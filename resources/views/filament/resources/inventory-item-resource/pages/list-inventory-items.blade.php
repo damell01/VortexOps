@@ -86,7 +86,7 @@
 .vx-inventory-list .vx-product-card .vx-card-actions{grid-template-columns:repeat(3,minmax(0,1fr))!important;padding:8px!important;gap:5px!important}
 .vx-inventory-list .vx-product-card .vx-card-action{flex-direction:row;min-height:38px!important;font-size:.67rem!important;padding:5px 3px!important;gap:3px}
 .vx-inventory-list .vx-product-card .vx-card-action span{overflow-wrap:anywhere!important;word-break:normal}
-.vx-inventory-list .vx-product-card .vx-product-image.has-photo img{object-fit:contain!important;padding:.3rem!important}
+.vx-inventory-list .vx-product-card .vx-product-image.has-photo img{object-fit:cover!important;padding:0!important}
 @media(max-width:1023px){.vx-inventory-list .vx-view-toggle{display:inline-flex!important}.vx-inventory-list .vx-inventory-items-panel{display:block!important;max-width:100%;overflow-x:auto}.vx-inventory-list .vx-catalog-view.vx-desktop-hidden{display:none!important}}
 @media(max-width:640px){.vx-inventory-list .vx-product-card .vx-card-actions{grid-template-columns:repeat(2,minmax(0,1fr))!important}.vx-inventory-list .vx-product-card .vx-card-action{min-height:44px!important}.vx-inventory-list .vx-catalog-view.vx-desktop-hidden{display:none!important}}
 
@@ -115,7 +115,7 @@ body:has(.vx-inventory-list) .fi-page-content{gap:.65rem!important}
 /* Follow-up to live inventory screenshots: reduce card height without hiding actions. */
 .vx-inventory-list .vx-product-image{aspect-ratio:auto!important;height:132px!important;min-height:0!important}
 .vx-inventory-list .vx-product-image:not(.has-photo) img{width:auto!important;height:auto!important;max-width:98px!important;max-height:98px!important;padding:6px!important;object-fit:contain!important}
-.vx-inventory-list .vx-product-image.has-photo img{width:100%!important;height:100%!important;object-fit:contain!important;padding:5px!important}
+.vx-inventory-list .vx-product-image.has-photo img{width:100%!important;height:100%!important;object-fit:cover!important;padding:0!important;object-position:center}
 .vx-inventory-list .vx-product-body{padding:9px 10px!important;gap:5px!important}
 .vx-inventory-list .vx-product-title{font-size:.84rem!important;line-height:1.2rem!important}
 .vx-inventory-list .vx-card-actions{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px!important;padding:7px!important}
@@ -254,7 +254,7 @@ body:has(.vx-inventory-list) .fi-header{margin-bottom:0!important;padding-bottom
  @if(auth()->user()?->isAdmin())
  <div class="flex flex-wrap items-center gap-2">
   <a href="{{ route('export.inventory-prices') }}" class="inline-flex items-center gap-2 rounded-xl border border-primary-200 bg-primary-50 px-4 py-2 text-sm font-semibold text-primary-700 dark:border-primary-800 dark:bg-primary-950/30 dark:text-primary-300"><x-heroicon-o-arrow-down-tray class="h-4 w-4"/>Inventory & Prices (.xlsx)</a>
-  @if(\App\Services\InventoryCountReset::canReset(auth()->user()))<x-filament::button color="danger" size="sm" outlined icon="heroicon-o-arrow-path" wire:click="mountAction('resetAllCounts')">Reset all stock</x-filament::button>@endif
+  @if(\App\Services\InventoryCountReset::canReset(auth()->user()))<x-filament::button color="danger" size="sm" outlined icon="heroicon-o-arrow-path" wire:click="mountAction('resetAllCounts')" :disabled="$this->inventoryPageLocationId() === null">Reset Location Stock</x-filament::button>@endif
  </div>
  @endif</div>
  <section class="rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900 sm:p-5">

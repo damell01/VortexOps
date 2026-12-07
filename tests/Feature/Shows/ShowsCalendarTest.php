@@ -34,7 +34,7 @@ class ShowsCalendarTest extends TestCase
         $this->actingAs(User::factory()->create(['email' => config('app.owner_email')]));
 
         $this->channel = WhatnotChannel::create(['name' => 'Vortex Cards', 'whatnot_username' => 'vortexcards', 'status' => 'active']);
-        $this->jess = Streamer::create(['whatnot_channel_id' => $this->channel->id, 'name' => 'Jess', 'email' => 'jess@example.com', 'payout_type' => 'profit_share', 'payout_percentage' => 20, 'status' => 'active']);
+        $this->jess = Streamer::create(['whatnot_channel_id' => $this->channel->id, 'name' => 'Jess', 'email' => 'jess@example.com', 'payout_type' => 'profit_share', 'payout_percentage' => 20, 'status' => 'active', 'user_id' => \App\Models\User::factory()->create()->id]);
     }
 
     protected function tearDown(): void

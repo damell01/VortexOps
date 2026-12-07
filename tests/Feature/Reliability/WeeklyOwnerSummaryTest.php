@@ -69,6 +69,19 @@ class WeeklyOwnerSummaryTest extends TestCase
         }
     }
 
+    public function test_mail_stats_use_two_columns_and_escape_values(): void
+    {
+        $html = (string) \App\Support\MailTable::stats([
+            'Gross' => '$308,726.03', 'Net' => '$271,247.24',
+            'Hours' => '318.2', 'Units' => '68316', 'Gross / hr' => '<unsafe>',
+        ]);
+        $this->assertSame(3, substr_count($html, '<tr>'));
+        $this->assertSame(6, substr_count($html, '<td '));
+        $this->assertStringContainsString('table-layout:fixed', $html);
+        $this->assertStringContainsString('&lt;unsafe&gt;', $html);
+        $this->assertStringNotContainsString('<unsafe>', $html);
+    }
+
     public function test_command_sends_to_the_owner(): void
     {
         Notification::fake();

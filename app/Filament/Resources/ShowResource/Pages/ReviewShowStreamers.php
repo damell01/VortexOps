@@ -36,7 +36,7 @@ class ReviewShowStreamers extends ListRecords
 
     public static function canAccess(array $parameters = []): bool
     {
-        return (auth()->user()?->isAdmin() ?? false) && ShowResource::canAccess();
+        return (auth()->user()?->canManageShows() ?? false) && ShowResource::canAccess();
     }
 
     public static function canAssign(): bool

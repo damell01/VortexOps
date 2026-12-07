@@ -22,8 +22,8 @@ class EditStreamerLogEntry extends EditRecord
 
         // Verify user has access to this record (bypass channel context for viewing across channels)
         $user = auth()->user();
-        if ($user?->isStreamer() && ! $user->isAdmin() && ! $user->isOwner()) {
-            // Streamers can only access their own logs
+        if ($user?->isStreamer() && ! $user->isAdmin() && ! $user->isOwner() && ! $user->isShowSupervisor()) {
+            // Streamers can only access their own logs (show supervisors read all)
             $streamerId = $user->streamer?->id;
             if ($record->streamer_id !== $streamerId) {
                 abort(403);
@@ -31,6 +31,12 @@ class EditStreamerLogEntry extends EditRecord
         }
 
         return $record;
+    }
+
+    /** A show supervisor can read other streamers' reports but never save them. */
+    protected function beforeSave(): void
+    {
+        abort_if(StreamerLogResource::supervisorViewingOthers($this->record), 403);
     }
 
     public function getView(): string
@@ -41,7 +47,8 @@ class EditStreamerLogEntry extends EditRecord
     protected function getHeaderActions(): array
     {
         $user = auth()->user();
-        $isStreamer = $user?->isStreamer() && !$user->isAdmin();
+        $isStreamer = $user?->isStreamer() && !$user->isAdmin()
+            && ! StreamerLogResource::supervisorViewingOthers($this->record);
         $isAdmin = $user?->isAdmin();
 
         $actions = [];

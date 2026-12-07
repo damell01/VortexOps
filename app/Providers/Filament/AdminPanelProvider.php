@@ -5,7 +5,6 @@ namespace App\Providers\Filament;
 use App\Models\Setting;
 use App\Models\WhatnotChannel;
 use App\Support\ChannelContext;
-use App\Filament\Plugins\ScopedQuickCreatePlugin;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use App\Support\AdminModules;
 use App\Http\Middleware\EnforceNavVisibility;
@@ -537,6 +536,7 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::BODY_END, fn () => auth()->check() ? view('filament.components.guided-help') : '')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
+                \App\Filament\Pages\OwnerMessageAudit::class,
                 DashboardImproved::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
@@ -557,21 +557,6 @@ class AdminPanelProvider extends PanelProvider
             ->middleware([\App\Http\Middleware\RequirePasswordChange::class], isPersistent: true)
             ->plugins([
                 FilamentShieldPlugin::make(),
-                ScopedQuickCreatePlugin::make()
-                    ->excludes([
-                        \App\Filament\Resources\PayoutResource::class,
-                        \App\Filament\Resources\WeeklyPayoutBatchResource::class,
-                        \App\Filament\Resources\ActivityLogResource::class,
-                        // Quick Create inserts with whatever the form supplies.
-                        // These records cannot exist without a parent show, so
-                        // an empty create hits a NOT NULL show_id and 500s.
-                        // They are created from the show they belong to.
-                        \App\Filament\Resources\ShipmentResource::class,
-                        \App\Filament\Resources\ShippingSurchargeResource::class,
-                        \App\Filament\Resources\DeductionRequestResource::class,
-                        \App\Filament\Resources\StreamerLogResource::class,
-                    ])
-                    ->hidden(fn () => ! (auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isStreamer())),
             ])
             ->authMiddleware([
                 Authenticate::class,

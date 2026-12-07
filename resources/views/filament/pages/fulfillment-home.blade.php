@@ -582,12 +582,6 @@
                 @endif
             </section>
 
-            @if (class_exists(\App\Filament\Pages\Communications::class) && \App\Filament\Pages\Communications::canAccess())
-                <a class="vxf-card vxf-card__body" style="display:flex;gap:10px;align-items:center;text-decoration:none;color:inherit" href="{{ \App\Filament\Pages\Communications::getUrl() }}">
-                    <span class="vxf-dot" aria-hidden="true"><x-heroicon-o-chat-bubble-left-right /></span>
-                    <span><strong>Messages</strong><span class="vxf-sub">Talk to the fulfillment team</span></span>
-                </a>
-            @endif
             </div>
             @endisland
         </aside>

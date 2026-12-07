@@ -49,13 +49,12 @@ changed '^database/migrations/' && MIGRATIONS_CHANGED=1
 changed '^(database/migrations/|app/Models/|app/Services/.*(Inventory|Payout|Payroll|Show|Fulfillment)|app/Actions/)' && DB_RISK_CHANGED=1
 changed '^(app/Jobs/|app/Listeners/|app/Events/|app/AI/|config/queue\.php|routes/console\.php)' && WORKER_CHANGED=1
 
-maintenance_enabled=0
-restore_app() {
-  if [ "$maintenance_enabled" -eq 1 ]; then
-    php artisan up >/dev/null 2>&1 || true
-  fi
-}
-trap restore_app EXIT
+maintenance_enabled="${VORTEX_DEPLOY_MAINTENANCE_HELD:-0}"
+if [ "${VORTEX_DEPLOY_LOCK_HELD:-0}" != "1" ]; then
+  exec 9>"$(git rev-parse --absolute-git-dir)/vortex-deploy.lock"
+  flock -w 120 9
+fi
+trap 'if [ "$maintenance_enabled" -eq 1 ]; then echo "Deployment interrupted: maintenance mode retained; inspect and rerun deployment."; fi' EXIT
 
 echo "Deploying VortexOps $BRANCH ($ENVIRONMENT) from $APP_DIR"
 echo "Commit: $(git rev-parse --short HEAD)"
@@ -67,11 +66,11 @@ else
   printf '%s\n' "$CHANGED_FILES"
 fi
 
-# Only use maintenance mode for changes that can alter schema/dependencies.
-# Ordinary PHP/Blade/CSS fixes remain online during the short cache refresh.
-if [ "$BRANCH" = "Production" ] && { [ "$FULL_DEPLOY" -eq 1 ] || [ "$COMPOSER_CHANGED" -eq 1 ] || [ "$MIGRATIONS_CHANGED" -eq 1 ]; }; then
-  php artisan down --retry=60 --secret="vortexops-deploy" || true
+# Protect every in-place production update.
+if [ "$BRANCH" = "Production" ] && [ "$maintenance_enabled" -eq 0 ]; then
+  php artisan down --retry=30 --render="errors::503"
   maintenance_enabled=1
+  sleep 5
 fi
 
 # Back up only before changes that can affect persistent data/schema. A UI or
@@ -82,11 +81,14 @@ fi
 
 # Clear stale compiled state before swapping caches. This is intentionally done
 # on every deploy because PHP/routes/config may change even when no build does.
-php artisan optimize:clear
+php artisan config:clear
+php artisan event:clear
+# Preserve shared cache state and compiled views.
+php artisan filament:clear-cached-components
 
 if [ "$COMPOSER_CHANGED" -eq 1 ]; then
   echo "Composer files changed: installing PHP dependencies"
-  if [ "$BRANCH" = "Production" ]; then
+  if [ "$BRANCH" = "Production" ] && [ -n "${DEPLOY_FROM_CI:-}" ]; then
     composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
   else
     composer install --no-interaction --prefer-dist --optimize-autoloader
@@ -196,8 +198,9 @@ php artisan filament:clear-cached-components || true
 # demand because this app can exceed PCRE limits during a global view:cache.
 php artisan config:cache
 php artisan event:cache
-php artisan route:cache
 php artisan filament:optimize
+php artisan route:cache
+php artisan route:list --path=admin >/dev/null
 
 # Restart queues only when long-running worker code/config changed. Normal
 # request/response PHP changes are picked up by PHP-FPM after the reload below.
@@ -260,11 +263,6 @@ fi
 
 php artisan health:check >/dev/null
 
-if [ "$maintenance_enabled" -eq 1 ]; then
-  php artisan up
-  maintenance_enabled=0
-fi
-
 # Deploys run as root but the scheduler, queue and PHP run as www-data. A log
 # or cache file root created here (or by a command run by hand) would refuse
 # the scheduler's writes; a job appending to such a log exits with code 2.
@@ -277,5 +275,10 @@ SW_RELEASE_TMP="$(mktemp public/.sw-release.XXXXXX)"
 printf "self.VORTEX_RELEASE = '%s';\n" "$NEW_SHA" > "$SW_RELEASE_TMP"
 chmod 644 "$SW_RELEASE_TMP"
 mv -f "$SW_RELEASE_TMP" public/sw-release.js
+
+if [ "$maintenance_enabled" -eq 1 ]; then
+  php artisan up
+  maintenance_enabled=0
+fi
 
 echo "Bare-metal deploy complete: $BRANCH @ $(git rev-parse --short HEAD)"

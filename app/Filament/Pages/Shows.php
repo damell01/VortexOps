@@ -110,7 +110,7 @@ class Shows extends Page
                 ->color(fn () => $this->unassignedShows->isNotEmpty() ? 'warning' : 'gray')
                 ->badge(fn () => $this->unassignedShows->count() ?: null)
                 ->badgeColor('warning')
-                ->visible(fn () => auth()->user()?->isAdmin() ?? false)
+                ->visible(fn () => auth()->user()?->canManageShows() ?? false)
                 ->modalWidth('5xl')
                 ->modalHeading('Unassigned shows')
                 ->modalDescription(fn () => 'Shows in '.$this->anchorDate()->format('F Y').' that still need a streamer.')
@@ -128,7 +128,7 @@ class Shows extends Page
             ->label('Add Show')
             ->icon('heroicon-o-plus')
             ->color('primary')
-            ->visible(fn () => auth()->user()?->isAdmin() ?? false)
+            ->visible(fn () => auth()->user()?->canManageShows() ?? false)
             ->modalWidth('5xl')
             ->modalHeading('Add show')
             ->modalSubmitActionLabel('Add show')
@@ -148,7 +148,7 @@ class Shows extends Page
                 ]),
             ])
             ->action(function (array $data): void {
-                abort_unless(auth()->user()?->isAdmin(), 403);
+                abort_unless(auth()->user()?->canManageShows(), 403);
                 $ids = array_values(array_unique(array_map('intval', $data['streamers'] ?? [])));
                 abort_if(Streamer::query()->inChannelContext()->streamers()->selectableForWork()->whereKey($ids)->count() !== count($ids), 422, 'Select active streamers with user accounts.');
                 $show = Show::create([
@@ -313,7 +313,7 @@ class Shows extends Page
     #[Computed] public function streamers(): Collection
     {
         $u = auth()->user();
-        if ($u?->isAdmin()) return Streamer::query()->inChannelContext()->streamers()->selectableForWork()->orderBy('name')->get();
+        if ($u?->canManageShows()) return Streamer::query()->inChannelContext()->streamers()->selectableForWork()->orderBy('name')->get();
         return $u?->streamer ? collect([$u->streamer]) : collect();
     }
 
@@ -326,7 +326,7 @@ class Shows extends Page
     {
         $u = auth()->user();
         $q = Show::query()->inChannelContext();
-        if ($u?->isStreamer() && ! $u?->isAdmin()) {
+        if ($u?->isStreamer() && ! $u?->canManageShows()) {
             $id = $u->streamer?->id;
             $q->whereHas('streamers', fn ($x) => $x->where('streamers.id', $id));
         }
@@ -340,7 +340,7 @@ class Shows extends Page
         [$from, $to] = $this->gridRange();
         $q = $this->scopedQuery()->whereBetween('show_date', [$from->toDateString(), $to->toDateString()]);
         if ($this->filterStatus !== 'all') $q->where('status', $this->filterStatus);
-        if ($this->filterStreamer !== '' && auth()->user()?->isAdmin()) $q->whereHas('streamers', fn ($x) => $x->where('streamers.id', (int) $this->filterStreamer));
+        if ($this->filterStreamer !== '' && auth()->user()?->canManageShows()) $q->whereHas('streamers', fn ($x) => $x->where('streamers.id', (int) $this->filterStreamer));
         if ($this->filterChannel !== '') $q->where('whatnot_channel_id', (int) $this->filterChannel);
         if ($this->filterHasTips) $q->where('tips', '>', 0);
         if ($hidden = $this->hiddenChannelKeys()) {
@@ -387,7 +387,7 @@ class Shows extends Page
             'money' => $this->showsMoney(),
             'view' => ShowResource::canAccess(),
             // Admins and the owner may edit every show (Gate::before); others are asked per show.
-            'editAll' => (bool) ($u?->isAdmin() || $u?->isOwner()),
+            'editAll' => (bool) ($u?->canManageShows() || $u?->isOwner()),
             'viewBase' => ShowResource::getUrl('view', ['record' => '__ID__']),
             'editBase' => ShowResource::getUrl('edit', ['record' => '__ID__']),
         ];
@@ -569,7 +569,7 @@ class Shows extends Page
             'to' => $to->toDateString(),
             'today' => today()->toDateString(),
             'anchor' => $this->anchorDate()->toDateString(),
-            'canAdd' => (bool) auth()->user()?->isAdmin(),
+            'canAdd' => (bool) auth()->user()?->canManageShows(),
             'shows' => $this->presented->keyBy('id'),
         ];
     }
@@ -656,7 +656,7 @@ class Shows extends Page
 
     #[Computed] public function unassignedShows(): Collection
     {
-        if (! auth()->user()?->isAdmin()) return collect();
+        if (! auth()->user()?->canManageShows()) return collect();
         $a = $this->anchorDate();
         return Show::query()->inChannelContext()
             ->whereBetween('show_date', [$a->copy()->startOfMonth()->toDateString(), $a->copy()->endOfMonth()->toDateString()])
@@ -679,7 +679,7 @@ class Shows extends Page
     public function reviewDetectedHostAction(): Action
     {
         return Action::make('reviewDetectedHost')
-            ->visible(fn () => auth()->user()?->isAdmin() ?? false)
+            ->visible(fn () => auth()->user()?->canManageShows() ?? false)
             ->modalHeading('Review detected streamer')
             ->modalDescription('Review the titles, profile and aliases. You can create a linked streamer login here; payroll terms can be configured later in Users.')
             ->modalSubmitActionLabel('Save account and assignments')
@@ -705,7 +705,7 @@ class Shows extends Page
 
     public function saveDetectedHost(string $key, array $data): void
     {
-        abort_unless(auth()->user()?->isAdmin(), 403);
+        abort_unless(auth()->user()?->canManageShows(), 403);
         $group = $this->detectedHostGroups->get($key);
         abort_unless($group, 422, 'Refresh the unassigned shows and review this group again.');
         $data = validator($data, ['name' => 'required|string|max:255', 'streamer_id' => 'nullable|integer', 'aliases' => 'nullable|string|max:1000', 'show_ids' => 'required|array|min:1|max:100', 'show_ids.*' => 'integer'])->validate();
@@ -757,7 +757,7 @@ class Shows extends Page
 
     public function assignSelectedShows(): void
     {
-        abort_unless(auth()->user()?->isAdmin(), 403);
+        abort_unless(auth()->user()?->canManageShows(), 403);
         $this->validate(['selectedUnassignedShows' => ['required', 'array', 'min:1', 'max:100'], 'selectedUnassignedShows.*' => ['integer'], 'bulkStreamerId' => ['required', 'integer']]);
         $streamer = Streamer::query()->inChannelContext()->streamers()->selectableForWork()->findOrFail((int) $this->bulkStreamerId);
         $eligible = $this->unassignedShows->pluck('id')->all();
@@ -863,7 +863,7 @@ class Shows extends Page
 
     public function assignStreamer(int $showId, int $streamerId): void
     {
-        abort_unless(auth()->user()?->isAdmin(), 403);
+        abort_unless(auth()->user()?->canManageShows(), 403);
         $show = Show::query()->inChannelContext()->findOrFail($showId);
         $streamer = Streamer::query()->inChannelContext()->streamers()->selectableForWork()->findOrFail($streamerId);
         $show->streamers()->sync([$streamer->id => ['is_primary' => true]]);

@@ -102,7 +102,7 @@ class StreamsOverview extends Page
     {
         $query = Show::query()->inChannelContext()->where('is_operational', true);
         $user = auth()->user();
-        if ($user?->isStreamer() && ! $user?->isAdmin() && $user->streamer) $query->whereHas('streamers', fn ($q) => $q->where('streamers.id', $user->streamer->id));
+        if ($user?->isStreamer() && ! $user?->canManageShows() && $user->streamer) $query->whereHas('streamers', fn ($q) => $q->where('streamers.id', $user->streamer->id));
         return $query;
     }
 

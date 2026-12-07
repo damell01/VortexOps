@@ -210,6 +210,31 @@ class User extends Authenticatable implements FilamentUser
         return $this->hasRole('streamer') && ! $this->isAdmin() && ! $this->isStreamerAssistant();
     }
 
+    /** Spatie role added on top of `streamer` for a show supervisor. */
+    public const SHOW_SUPERVISOR_ROLE = 'streamer_supervisor';
+
+    /**
+     * A streamer who also supervises shows: sees and edits every show and can
+     * read every show report, but no pay, pay rates or business profit. Stays
+     * a streamer (isStreamer() remains true) — this is not admin.
+     */
+    public function isShowSupervisor(): bool
+    {
+        return $this->hasRole(self::SHOW_SUPERVISOR_ROLE) && ! $this->isStreamerAssistant();
+    }
+
+    /** Create, edit and see every show (admins, and show supervisors). */
+    public function canManageShows(): bool
+    {
+        return $this->isAdmin() || $this->isShowSupervisor();
+    }
+
+    /** Pay, pay rates and business profit on show screens: admins and the owner only. */
+    public function canSeeShowMoney(): bool
+    {
+        return $this->isAdmin();
+    }
+
     public function isStreamerAssistant(): bool
     {
         return $this->hasRole(\App\Support\AssistantPayrollRole::NAME) && ! $this->isOwner();

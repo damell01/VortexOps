@@ -1,6 +1,6 @@
 <x-filament-panels::page>
 @php
-$reviewQueue=$this->activeTab === 'flagged' && auth()->user()?->isAdmin();
+$reviewQueue=$this->activeTab === 'flagged' && auth()->user()?->canManageShows();
 $stats=$reviewQueue ? [] : $this->getStats();
 $statusClass=fn(string $label)=>match(true){str_contains(strtolower($label),'closed')=>'vx-status vx-status--closed',str_contains(strtolower($label),'cancel')=>'vx-status vx-status--cancelled',str_contains(strtolower($label),'approval')=>'vx-status vx-status--approval',str_contains(strtolower($label),'review')=>'vx-status vx-status--review',str_contains(strtolower($label),'reconcil')=>'vx-status vx-status--reconciled',default=>'vx-status vx-status--draft'};
 @endphp

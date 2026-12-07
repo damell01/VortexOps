@@ -64,7 +64,18 @@ class ShowResource extends Resource
     // Streamers can access shows; row-level scoping in getEloquentQuery() limits what they see
     protected static function passesModuleAccessCheck(): bool { return true; }
 
-    public static function canCreate(): bool    { return auth()->user()?->isAdmin() ?? false; }
+    /**
+     * A show supervisor sees show numbers but no pay, rates or business profit,
+     * and can't change the figures pay is worked out from. Ordinary streamers
+     * and admins are unaffected.
+     */
+    public static function supervisorWithoutMoney(): bool
+    {
+        $user = auth()->user();
+        return (bool) ($user?->isShowSupervisor() && ! $user->canSeeShowMoney());
+    }
+
+    public static function canCreate(): bool    { return auth()->user()?->canManageShows() ?? false; }
 
     public static function canEdit($r): bool
     {
@@ -77,8 +88,8 @@ class ShowResource extends Resource
 
         $user = auth()->user();
 
-        // Admins can always edit
-        if ($user?->isAdmin()) {
+        // Admins and show supervisors can edit any show
+        if ($user?->canManageShows()) {
             return true;
         }
 
@@ -128,7 +139,7 @@ class ShowResource extends Resource
         // Assistant accounts never load show rows, including through nested components.
         if ($user?->isStreamerAssistant()) return $query->whereRaw('1 = 0');
         $query->inChannelContext();
-        if ($user && $user->isStreamer() && ! $user->isAdmin()) {
+        if ($user && $user->isStreamer() && ! $user->canManageShows()) {
             $streamerId = $user->streamer?->id ?? 0;
             $query->whereHas('streamers', fn ($q) => $q->where('streamers.id', $streamerId));
         }
@@ -250,7 +261,8 @@ class ShowResource extends Resource
 
                     Tab::make('Approval')
                         ->icon('heroicon-o-clipboard-document-check')
-                        ->visible(fn (?Show $record) => (bool) $record?->latestDeductionRequest)
+                        // Inventory deduction costs are business cost: not for supervisors.
+                        ->visible(fn (?Show $record) => (bool) $record?->latestDeductionRequest && ! static::supervisorWithoutMoney())
                         ->schema([
                             static::approvalSummarySection(),
                         ]),
@@ -396,6 +408,8 @@ class ShowResource extends Resource
     {
         return Section::make('Financials')
             ->description('Revenue from this show — gross, net from Whatnot, and tips received.')
+            // Supervisors may read these, not change them: streamer pay is worked out from them.
+            ->disabled(fn () => static::supervisorWithoutMoney())
             ->columns(3)->columnSpanFull()->schema([
                 TextInput::make('gross_revenue')
                     ->label('Gross Revenue')
@@ -418,6 +432,7 @@ class ShowResource extends Resource
                 // A special show can keep a different % from a sales-split
                 // streamer than their usual one.
                 TextInput::make('house_cut_override')
+                    ->visible(fn () => ! static::supervisorWithoutMoney())
                     ->label('Business keeps (this show only)')
                     ->numeric()->minValue(\App\Support\SavedValue::limit(0))->maxValue(\App\Support\SavedValue::limit(100))->step(0.01)
                     ->suffix('%')
@@ -431,6 +446,7 @@ class ShowResource extends Resource
     {
         return Section::make('Paper Sales')
             ->description('Manual paper sales or off-platform sales logged during the show.')
+            ->disabled(fn () => static::supervisorWithoutMoney())
             ->columns(3)->columnSpanFull()->schema([
                 TextInput::make('paper_sales_gross')
                     ->label('Paper Sales Gross')
@@ -703,7 +719,8 @@ class ShowResource extends Resource
     {
         return Section::make('P&L Summary')
                 ->description('Profit & Loss: (Whatnot net + tips) − COGS − streamer payouts.')
-                ->visible(fn (?Show $record) => $record !== null)
+                // Business profit and streamer pay: never for a supervisor.
+                ->visible(fn (?Show $record) => $record !== null && ! static::supervisorWithoutMoney())
                 ->columnSpanFull()
                 ->schema([
                     Placeholder::make('pl_card')
@@ -858,6 +875,8 @@ class ShowResource extends Resource
                     ->toggleable(),
 
                 TextColumn::make('net_margin')
+                    // Business profit after payouts: not for show supervisors.
+                    ->visible(fn () => ! static::supervisorWithoutMoney())
                     ->label('Net Margin')
                     ->state(fn (Show $record): float => $record->profitAndLoss()['margin'])
                     ->money('USD')
@@ -1107,7 +1126,7 @@ class ShowResource extends Resource
                     ->label('Cancel')
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
-                    ->visible(fn () => auth()->user()?->isAdmin())
+                    ->visible(fn () => auth()->user()?->canManageShows())
                     ->requiresConfirmation()
                     ->modalHeading('Cancel Show')
                     ->modalDescription('Are you sure you want to cancel this show? This cannot be undone.')
@@ -1118,7 +1137,7 @@ class ShowResource extends Resource
                     ->icon('heroicon-o-check-badge')
                     ->color('warning')
                     ->visible(fn (Show $record) => (bool) $record->channel_attribution_suspect
-                        && (auth()->user()?->isAdmin() ?? false))
+                        && (auth()->user()?->canManageShows() ?? false))
                     ->modalHeading('Confirm channel attribution')
                     ->modalDescription('This show was also scraped under another channel, so its attribution may be wrong. Confirm the correct channel to clear the review flag.')
                     ->modalSubmitActionLabel('Confirm & clear flag')
@@ -1242,7 +1261,7 @@ class ShowResource extends Resource
                         ->label('Clear channel-review flag')
                         ->icon('heroicon-o-check-badge')
                         ->color('warning')
-                        ->visible(fn () => auth()->user()?->isAdmin())
+                        ->visible(fn () => auth()->user()?->canManageShows())
                         ->requiresConfirmation()
                         ->modalDescription('Clear the channel-review flag on the selected shows, keeping their current channel.')
                         ->action(fn (Collection $records) => $records->each->update(['channel_attribution_suspect' => false]))
@@ -1260,7 +1279,7 @@ class ShowResource extends Resource
                         ->label('Detect Streamers')
                         ->icon('heroicon-o-user-circle')
                         ->color('gray')
-                        ->visible(fn () => auth()->user()?->isAdmin())
+                        ->visible(fn () => auth()->user()?->canManageShows())
                         ->requiresConfirmation()
                         ->modalDescription('Matches each selected show\'s title against the active streamer roster and attaches any high-confidence match. Shows that already have a streamer attached are skipped.')
                         ->action(function (Collection $records): void {

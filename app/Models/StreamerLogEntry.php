@@ -614,7 +614,10 @@ class StreamerLogEntry extends Model
                     'show_reversal',
                     'show',
                     $this->show->id,
-                    legacyReversalCost: $line->unit_cost !== null ? (float) $line->unit_cost : null,
+                    // The line's own cost: typed, or frozen when it was posted.
+                    legacyReversalCost: $line->unit_cost !== null
+                        ? (float) $line->unit_cost
+                        : ($line->fifo_cost_total !== null && (float) $line->deducted_quantity > 0 ? round((float) $line->fifo_cost_total / (float) $line->deducted_quantity, 4) : null),
                 );
                 $line->update(['deducted_quantity' => 0, 'fifo_cost_total' => null]);
                 break;

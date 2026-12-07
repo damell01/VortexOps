@@ -195,7 +195,7 @@ document.addEventListener('keydown', e => {
 }, true);
 
 // The visual viewport shrinks when a phone keyboard opens, unlike many
-// layout viewports. Only apply the measurements on mobile, at normal zoom.
+// layout viewports. Track both axes when the keyboard or browser zoom pans it.
 let viewportFrame = 0;
 function syncMobileViewport() {
     if (viewportFrame) return;
@@ -203,15 +203,19 @@ function syncMobileViewport() {
         viewportFrame = 0;
         const root = document.documentElement;
         const viewport = window.visualViewport;
-        if (!phone.matches || !viewport || Math.abs(viewport.scale - 1) > .05) {
+        if (!phone.matches || !viewport) {
             root.style.removeProperty('--vx-visible-height');
             root.style.removeProperty('--vx-visible-top');
+            root.style.removeProperty('--vx-visible-width');
+            root.style.removeProperty('--vx-visible-left');
             root.classList.remove('vx-keyboard-open');
             return;
         }
-        root.style.setProperty('--vx-visible-height', Math.round(viewport.height) + 'px');
-        root.style.setProperty('--vx-visible-top', Math.max(0, Math.round(viewport.offsetTop)) + 'px');
-        root.classList.toggle('vx-keyboard-open', window.innerHeight - viewport.height > 120);
+        root.style.setProperty('--vx-visible-height', viewport.height + 'px');
+        root.style.setProperty('--vx-visible-top', Math.max(0, viewport.offsetTop) + 'px');
+        root.style.setProperty('--vx-visible-width', viewport.width + 'px');
+        root.style.setProperty('--vx-visible-left', Math.max(0, viewport.offsetLeft) + 'px');
+        root.classList.toggle('vx-keyboard-open', window.innerHeight - viewport.height * viewport.scale > 120);
     });
 }
 window.visualViewport?.addEventListener('resize', syncMobileViewport, {passive: true});

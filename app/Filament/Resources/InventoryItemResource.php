@@ -1452,12 +1452,12 @@ class InventoryItemResource extends Resource
                         ->visible(fn () => \App\Services\InventoryCountReset::canReset(auth()->user()))
                         ->requiresConfirmation()->modalHeading('Reset selected products’ stock to zero?')
                         ->modalDescription('Resets only selected products, across all their locations. Products, prices and history are kept.')
+                        ->modalSubmitActionLabel('Reset selected stock to 0')
                         ->schema([
                             Textarea::make('reason')->label('Reason for reset')->required()->minLength(3)->maxLength(500),
-                            TextInput::make('confirmation')->label('Type RESET SELECTED STOCK to confirm')->required()->rule('in:RESET SELECTED STOCK'),
                         ])
                         ->action(function (\Illuminate\Database\Eloquent\Collection $records, array $data): void {
-                            $result = app(\App\Services\InventoryCountReset::class)->reset(auth()->user(), $data['confirmation'], $data['reason'], $records->modelKeys());
+                            $result = app(\App\Services\InventoryCountReset::class)->resetSelected(auth()->user(), $data['reason'], $records->modelKeys());
                             Notification::make()->title('Selected stock reset')->body($result['rows'].' stock rows reset to zero.')->success()->send();
                         })->deselectRecordsAfterCompletion(),
                     \Filament\Actions\BulkAction::make('delete_selected')

@@ -25,6 +25,11 @@ class InventoryCountReset
             && ! \App\Support\NavVisibility::isReadOnlyForUser(\App\Filament\Resources\InventoryItemResource::class, $user);
     }
 
+    public function resetSelected(User $actor, string $reason, array $productIds): array
+    {
+        return $this->reset($actor, self::SELECTED_CONFIRMATION, $reason, $productIds);
+    }
+
     public function reset(User $actor, string $confirmation, string $reason, ?array $productIds = null): array
     {
         abort_unless(self::canReset($actor), 403);

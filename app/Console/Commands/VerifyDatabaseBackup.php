@@ -12,7 +12,10 @@ final class VerifyDatabaseBackup extends Command
 
     public function handle(): int
     {
-        $files = glob(storage_path('app/backups/*.{sql.gz,sqlite}'), GLOB_BRACE) ?: [];
+        $files = array_merge(
+            glob(storage_path('app/backups/*.sql.gz')) ?: [],
+            glob(storage_path('app/backups/*.sqlite')) ?: [],
+        );
         $files = array_values(array_filter($files, fn ($file) => is_file($file) && ! is_link($file)));
         usort($files, fn ($a, $b) => filemtime($b) <=> filemtime($a));
         $file = $files[0] ?? null;

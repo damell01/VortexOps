@@ -1,6 +1,6 @@
 # VortexOps Deployment & Optimization Guide
 
-Complete guide for deploying and maintaining the VortexOps application with mobile-optimized UI.
+Use the [production maintenance runbook](docs/PRODUCTION-MAINTENANCE.md) for current release, validation, security and recovery procedures. The [deployment guide](docs/DEPLOYMENT.md) covers first-time VPS and Docker setup. The examples below are for local or isolated environments unless the runbook explicitly calls for a production step.
 
 ## 📱 Mobile Optimizations
 
@@ -236,25 +236,9 @@ After any deployment:
 - [ ] Review error logs: `tail -f storage/logs/laravel.log`
 - [ ] Test main workflows (receiving, inventory, reports)
 
-## 🔄 Rollback Procedure
+## Rollback
 
-If something goes wrong:
-
-```bash
-# Option 1: Via backups
-cd backups/YYYYMMDD_HHMMSS
-mysql -u root -p database_name < database.sql
-cp .env.backup /path/to/app/.env
-
-# Option 2: Via git
-git revert <commit-hash>
-./scripts/production-deploy.sh
-
-# Option 3: Manual
-git reset --hard <previous-commit>
-php artisan migrate:rollback
-./scripts/pull-and-optimize.sh
-```
+Use the [production release and recovery procedure](docs/PRODUCTION-MAINTENANCE.md#release). Revert compatible code through the release workflow. Handle schema or data recovery as a separate operation with a verified backup and an isolated restore.
 
 ## 📱 Mobile Testing Checklist
 
@@ -299,14 +283,8 @@ chmod +x scripts/*.sh
 ```
 
 ### Database migration fails
-```bash
-# Check what's pending
-php artisan migrate:status
 
-# Rollback and retry
-php artisan migrate:rollback
-php artisan migrate --force
-```
+Record the migration and error, then use `php artisan migrate:status` to check what ran. Reproduce and validate the recovery in an isolated environment before continuing the release.
 
 ### Assets don't load
 ```bash

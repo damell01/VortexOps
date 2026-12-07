@@ -61,10 +61,8 @@ class RoleEscalationTest extends TestCase
 
         Livewire::actingAs($this->admin());
 
-        // Try to strip super_admin by submitting only a non-privileged role.
         Livewire::test(EditUser::class, ['record' => $target->getRouteKey()])
-            ->fillForm(['roles' => [$this->roleId['streamer']]])
-            ->call('save');
+            ->assertForbidden();
 
         $this->assertTrue($target->fresh()->hasRole('super_admin'), 'a non-owner must not be able to remove super_admin');
     }

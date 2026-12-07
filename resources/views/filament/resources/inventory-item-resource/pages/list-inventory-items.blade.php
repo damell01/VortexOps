@@ -53,7 +53,7 @@
 .vx-inventory-list{gap:.7rem!important}
 .vx-inventory-summary{display:grid;grid-template-columns:minmax(170px,1fr) minmax(205px,260px) minmax(420px,1.8fr);align-items:center;gap:12px;border:1px solid #ddd6fe;border-radius:18px;padding:12px 14px;background:linear-gradient(115deg,#faf5ff,#fff 65%);box-shadow:0 2px 10px rgba(76,29,149,.05)}
 .vx-inventory-heading h1{font-size:1.5rem;line-height:1.2;font-weight:850;color:#1e1b4b}.vx-inventory-heading p{font-size:.75rem;color:#64748b;margin-top:3px}
-.vx-inventory-summary section[aria-label="Inventory warehouse selector"]{justify-content:flex-start;min-width:0}.vx-inventory-summary section[aria-label="Inventory warehouse selector"]>div{width:100%;min-width:0}.vx-inventory-summary #vx-warehouse-location{min-width:0!important;width:100%;padding-block:.5rem}
+.vx-inventory-summary section[aria-label="Inventory warehouse selector"]{justify-content:flex-start;min-width:0}.vx-inventory-summary section[aria-label="Inventory warehouse selector"]>div:not(.sr-only){width:100%;min-width:0}.vx-inventory-summary #vx-warehouse-location{min-width:0!important;width:100%;padding-block:.5rem}
 .vx-inventory-summary .vx-health-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;min-width:0}
 .vx-inventory-summary .vx-health{min-height:64px;padding:8px;border-radius:11px;box-shadow:none}.vx-inventory-summary .vx-health strong{font-size:1.2rem;line-height:1.25}.vx-inventory-summary .vx-health-meta{display:block;margin-top:2px}.vx-inventory-summary .vx-health-label{font-size:.67rem}.vx-inventory-summary .vx-health-percent{display:none}
 .vx-inventory-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid #e9d5ff;border-radius:15px;padding:8px;background:#fff}

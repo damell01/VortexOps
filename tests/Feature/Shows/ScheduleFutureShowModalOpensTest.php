@@ -94,13 +94,14 @@ class ScheduleFutureShowModalOpensTest extends TestCase
     {
         // The field is optional. A show saved with a null title lists as a
         // blank row and reads as "'' is set for ..." in its own confirmation.
+        $date = now()->addWeek();
         Livewire::test(ListShows::class)
-            ->callAction('schedule_show', ['show_date' => '2026-12-05'])
+            ->callAction('schedule_show', ['show_date' => $date->toDateString()])
             ->assertHasNoActionErrors();
 
         $show = Show::latest('id')->first();
 
         $this->assertNotNull($show);
-        $this->assertSame('Show on Dec 05, 2026', $show->title);
+        $this->assertSame('Show on '.$date->format('M d, Y'), $show->title);
     }
 }

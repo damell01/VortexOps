@@ -182,7 +182,11 @@ class RestoreDatabase extends Command
     private function backupFiles(): array
     {
         $dir   = storage_path('app/backups');
-        $files = glob($dir . '/*.{sql,sql.gz,sqlite}', GLOB_BRACE) ?: [];
+        $files = array_merge(
+            glob($dir.'/*.sql') ?: [],
+            glob($dir.'/*.sql.gz') ?: [],
+            glob($dir.'/*.sqlite') ?: [],
+        );
         usort($files, fn ($a, $b) => filemtime($a) <=> filemtime($b));
         return $files;
     }

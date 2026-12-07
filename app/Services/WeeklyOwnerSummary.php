@@ -27,7 +27,7 @@ class WeeklyOwnerSummary
         $prevStart = $start->copy()->subWeek();
 
         $shows = $this->shows($start, $end);
-        $previous = $this->shows($prevStart, $prevStart->copy()->endOfWeek());
+        $previous = $this->shows($prevStart, $prevStart->copy()->endOfWeek(), includeDetails: false);
         $totals = $this->totals($shows);
         $prevTotals = $this->totals($previous);
 
@@ -52,12 +52,12 @@ class WeeklyOwnerSummary
         ];
     }
 
-    private function shows(Carbon $from, Carbon $to): Collection
+    private function shows(Carbon $from, Carbon $to, bool $includeDetails = true): Collection
     {
         return Show::query()
             ->whereNotIn('status', ['cancelled'])
             ->whereBetween('show_date', [$from->toDateString(), $to->copy()->endOfDay()->toDateTimeString()])
-            ->with(['channel:id,name', 'streamers:id,name'])
+            ->when($includeDetails, fn ($query) => $query->with(['channel:id,name', 'streamers:id,name']))
             ->get(['id', 'whatnot_channel_id', 'gross_revenue', 'whatnot_net', 'completed_earnings', 'show_duration', 'units_sold']);
     }
 
@@ -103,7 +103,9 @@ class WeeklyOwnerSummary
             return collect((new NeedsAttentionWidget)->summaryItems())
                 ->map(fn (array $item) => ['count' => $item['count'], 'label' => $item['label']])
                 ->all();
-        } catch (\Throwable) {
+        } catch (\Throwable $exception) {
+            report($exception);
+
             return [];
         } finally {
             if ($previous) {

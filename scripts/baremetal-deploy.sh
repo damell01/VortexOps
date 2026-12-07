@@ -70,7 +70,7 @@ fi
 # Only use maintenance mode for changes that can alter schema/dependencies.
 # Ordinary PHP/Blade/CSS fixes remain online during the short cache refresh.
 if [ "$BRANCH" = "Production" ] && { [ "$FULL_DEPLOY" -eq 1 ] || [ "$COMPOSER_CHANGED" -eq 1 ] || [ "$MIGRATIONS_CHANGED" -eq 1 ]; }; then
-  php artisan down --retry=60 --secret="vortexops-deploy" || true
+  php artisan down --retry=60
   maintenance_enabled=1
 fi
 
@@ -80,9 +80,9 @@ if [ "$BRANCH" = "Production" ] && { [ "$FULL_DEPLOY" -eq 1 ] || [ "$DB_RISK_CHA
   php artisan db:backup --prune=7 --keep=4
 fi
 
-# Clear stale compiled state before swapping caches. This is intentionally done
-# on every deploy because PHP/routes/config may change even when no build does.
-php artisan optimize:clear
+# Preserve shared scheduler locks and sync state, and leave compiled views
+# available to requests already using them. Blade recompiles changed views on demand.
+php artisan optimize:clear --except=cache,views
 
 if [ "$COMPOSER_CHANGED" -eq 1 ]; then
   echo "Composer files changed: installing PHP dependencies"

@@ -673,7 +673,7 @@ class ListInventoryItems extends ListRecords
 
     private function stockResetAction(bool $all): Action
     {
-        $confirmation = $all ? \App\Services\InventoryCountReset::CONFIRMATION : \App\Services\InventoryCountReset::SELECTED_CONFIRMATION;
+        $confirmation = \App\Services\InventoryCountReset::CONFIRMATION;
         return Action::make($all ? 'resetAllCounts' : 'resetSelectedCounts')->label($all ? 'Reset all stock' : 'Reset selected stock')->icon('heroicon-o-arrow-path')->color('danger')
             ->visible(fn () => \App\Services\InventoryCountReset::canReset(auth()->user()))
             ->requiresConfirmation()->modalHeading(fn () => $all ? 'Reset ALL stock to zero?' : 'Reset stock for '.count($this->stockResetProductIds).' selected products?')
@@ -689,11 +689,14 @@ class ListInventoryItems extends ListRecords
             })
             ->schema([
                 Textarea::make('reason')->label('Reason for reset')->required()->minLength(3)->maxLength(500)->rows(2),
-                TextInput::make('confirmation')->label('Type '.$confirmation.' to confirm')->required()->rule('in:'.$confirmation)->autocomplete(false),
+                ...($all ? [TextInput::make('confirmation')->label('Type '.$confirmation.' to confirm')->required()->rule('in:'.$confirmation)->autocomplete(false)] : []),
             ])
             ->action(function (array $data) use ($all): void {
                 abort_unless(\App\Services\InventoryCountReset::canReset(auth()->user()), 403);
-                $result = app(\App\Services\InventoryCountReset::class)->reset(auth()->user(), $data['confirmation'], $data['reason'], $all ? null : $this->stockResetProductIds);
+                $reset = app(\App\Services\InventoryCountReset::class);
+                $result = $all
+                    ? $reset->reset(auth()->user(), $data['confirmation'], $data['reason'])
+                    : $reset->resetSelected(auth()->user(), $data['reason'], $this->stockResetProductIds);
                 $this->statsMemo = null;
                 $this->clearSelection();
                 unset($this->catalogItems, $this->catalogTotal, $this->fulfillmentDirectoryItems, $this->fulfillmentDirectoryTotal);

@@ -6,6 +6,12 @@ Built with **Laravel 13** + **Filament v5**. Phases 1–3 complete: inventory fo
 
 ---
 
+## Operations documentation
+
+- [Production maintenance runbook](docs/PRODUCTION-MAINTENANCE.md)
+- [Deployment and initial setup](docs/DEPLOYMENT.md)
+- [Operator guide](docs/USER_GUIDE.md) and **Help & Guides** inside VortexOps
+
 ## Walkthrough Video
 
 Full end-to-end walkthrough at 1440 × 900 — every workflow, every page, every clickable action. Captured automatically by the Playwright tour.

@@ -40,7 +40,7 @@ class CreateShow extends CreateRecord
     {
         $user           = auth()->user();
         $isStreamerOnly = $user?->isStreamer() && ! $user?->isAdmin() && ! $user?->isOwner();
-        $streamerRecord = $user?->streamer;
+        $streamerRecord = $user?->streamer()->streamers()->selectableForWork()->first();
 
         return [
             Step::make('Show Details')->icon('heroicon-o-video-camera')->description('Basic information about the stream')->schema([

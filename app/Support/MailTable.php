@@ -31,7 +31,7 @@ class MailTable
         $align = fn (int $i) => in_array($i, $numeric, true) ? 'right' : 'left';
         $head = '';
         foreach ($headers as $i => $h) {
-            $head .= '<th style="padding:7px 8px;text-align:'.$align($i).';font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6b7280;border-bottom:2px solid '.self::BORDER.';white-space:nowrap">'.e($h).'</th>';
+            $head .= '<th scope="col" style="padding:7px 8px;text-align:'.$align($i).';font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6b7280;border-bottom:2px solid '.self::BORDER.';white-space:normal">'.e($h).'</th>';
         }
         $body = '';
         foreach ($rows as $r => $row) {
@@ -41,7 +41,7 @@ class MailTable
             $body .= '<tr style="background:#f5f3ff">'.self::cells($footer, $align, true).'</tr>';
         }
 
-        return new HtmlString('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:4px 0 18px;font-size:13px;line-height:1.35;color:#1f2937;border:1px solid '.self::BORDER.';border-radius:8px"><thead><tr>'.$head.'</tr></thead><tbody>'.$body.'</tbody></table>');
+        return new HtmlString('<table class="vx-mail-data" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:4px 0 18px;font-size:13px;line-height:1.35;color:#1f2937;border:1px solid '.self::BORDER.';border-radius:8px"><thead><tr>'.$head.'</tr></thead><tbody>'.$body.'</tbody></table>');
     }
 
     /**
@@ -51,13 +51,18 @@ class MailTable
      */
     public static function stats(array $stats): HtmlString
     {
-        $cells = '';
-        foreach ($stats as $label => $value) {
-            [$text, $tone] = is_array($value) ? [$value['text'], $value['tone'] ?? null] : [$value, null];
-            $cells .= '<td style="padding:8px 10px;background:#f5f3ff;border:4px solid #ffffff;border-radius:10px;vertical-align:top"><div style="font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#7c3aed">'.e($label).'</div><div style="margin-top:2px;font-size:16px;font-weight:800;color:'.self::tone($tone, '#111827').'">'.e($text).'</div></td>';
+        $rows = '';
+        foreach (array_chunk($stats, 2, true) as $pair) {
+            $cells = '';
+            foreach ($pair as $label => $value) {
+                [$text, $tone] = is_array($value) ? [$value['text'], $value['tone'] ?? null] : [$value, null];
+                $cells .= '<td width="50%" style="width:50%;padding:12px;background:#f5f3ff;border:3px solid #ffffff;border-radius:8px;vertical-align:top"><div style="font-size:11px;font-weight:700;color:#6d28d9">'.e($label).'</div><div style="margin-top:4px;font-size:18px;font-weight:800;overflow-wrap:anywhere;color:'.self::tone($tone, '#111827').'">'.e($text).'</div></td>';
+            }
+            if (count($pair) === 1) $cells .= '<td width="50%" style="width:50%"></td>';
+            $rows .= '<tr>'.$cells.'</tr>';
         }
 
-        return new HtmlString('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:separate;margin:2px 0 14px"><tr>'.$cells.'</tr></table>');
+        return new HtmlString('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;table-layout:fixed;border-collapse:separate;margin:4px 0 18px">'.$rows.'</table>');
     }
 
     private static function cells(array $row, callable $align, bool $bold): string
@@ -65,7 +70,7 @@ class MailTable
         $out = '';
         foreach (array_values($row) as $i => $cell) {
             [$text, $sub, $tone] = is_array($cell) ? [$cell['text'] ?? '', $cell['sub'] ?? null, $cell['tone'] ?? null] : [(string) $cell, null, null];
-            $out .= '<td style="padding:7px 8px;text-align:'.$align($i).';border-bottom:1px solid '.self::BORDER.';vertical-align:top;'.($bold ? 'font-weight:800;' : '').($align($i) === 'right' ? 'white-space:nowrap;' : '').'color:'.self::tone($tone, '#1f2937').'">'
+            $out .= '<td style="padding:7px 8px;text-align:'.$align($i).';border-bottom:1px solid '.self::BORDER.';vertical-align:top;'.($bold ? 'font-weight:800;' : '').($align($i) === 'right' ? 'white-space:normal;' : '').'color:'.self::tone($tone, '#1f2937').'">'
                 .e($text).($sub !== null && $sub !== '' ? '<div style="font-size:11px;color:#6b7280;font-weight:400">'.e($sub).'</div>' : '').'</td>';
         }
 

@@ -558,8 +558,6 @@ class AdminPanelProvider extends PanelProvider
             ->plugins([
                 FilamentShieldPlugin::make(),
             ])
-                    ->hidden(fn () => ! (auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isStreamer())),
-            ])
             ->authMiddleware([
                 Authenticate::class,
                 // After Authenticate, so there is a user to read roles from.

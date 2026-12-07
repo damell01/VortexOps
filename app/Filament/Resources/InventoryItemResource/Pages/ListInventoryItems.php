@@ -704,7 +704,7 @@ class ListInventoryItems extends ListRecords
                 // a selected reset is the reason plus the confirm click.
                 $all ? TextInput::make('confirmation')->label('Type '.$confirmation.' to confirm')->required()->rule('in:'.$confirmation)->autocomplete(false) : null,
             ])))
-            ->action(function (array $data) use ($all): void {
+            ->action(function (array $data) use ($all, $confirmation): void {
                 abort_unless(\App\Services\InventoryCountReset::canReset(auth()->user()), 403);
                 $result = app(\App\Services\InventoryCountReset::class)->reset(auth()->user(), $all ? (string) ($data['confirmation'] ?? '') : $confirmation, $data['reason'], $all ? null : $this->stockResetProductIds, $all ? null : $this->stockResetLocationId);
                 $this->statsMemo = null;

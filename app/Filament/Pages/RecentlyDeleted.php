@@ -37,7 +37,10 @@ class RecentlyDeleted extends Page
 
     public static function canAccess(): bool
     {
-        return InventoryItemResource::canAccess() && InventoryRecentlyDeleted::canView(auth()->user());
+        // A role granted this page on Roles & Permissions may see the list;
+        // restoring and undoing stay admin-only (canRestoreItems/canUndoResets).
+        return InventoryItemResource::canAccess()
+            && (\App\Support\RoleAccess::grants(static::class) || InventoryRecentlyDeleted::canView(auth()->user()));
     }
 
     public function mount(): void

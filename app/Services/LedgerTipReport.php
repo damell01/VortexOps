@@ -82,15 +82,16 @@ class LedgerTipReport
      * Shared shows, duplicate order matches and missing streamer links remain
      * unattributed; never distribute their amounts automatically.
      */
-    public function byStreamer(string $from, string $until, string $channel = 'all'): array
+    public function byStreamer(string $from, string $until, string $channel = 'all', string $business = 'all', bool $channelContext = true): array
     {
         return WhatnotLedgerEntry::query()
-            ->inChannelContext()
+            ->when($channelContext, fn ($q) => $q->inChannelContext())
             ->join('ledger_attributions as attribution', function (JoinClause $join) {
                 $join->on('attribution.whatnot_ledger_entry_id', '=', 'whatnot_ledger_entries.id')
                     ->where('attribution.status', '=', 'approved');
             })
             ->join('streamers', 'streamers.id', '=', 'attribution.streamer_id')
+            ->when(ctype_digit($business), fn ($q) => $q->where('attribution.business_id', (int) $business))
             ->whereRaw('LOWER(TRIM(whatnot_ledger_entries.transaction_type)) IN (?, ?)', ['tip', 'tips'])
             ->where('whatnot_ledger_entries.created_date', '>=', Carbon::parse($from)->startOfDay())
             ->where('whatnot_ledger_entries.created_date', '<', Carbon::parse($until)->startOfDay()->addDay())

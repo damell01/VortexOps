@@ -26,14 +26,14 @@ class InventoryCountReset
     }
 
     /**
-     * $locationId (selected mode only) limits the reset to that one location:
+     * $locationId limits the reset to that one location:
      * the selected products' stock there goes to zero and every other location
      * keeps its count. Only the units removed there leave the cost lots.
      */
     public function reset(User $actor, string $confirmation, string $reason, ?array $productIds = null, ?int $locationId = null): array
     {
         abort_unless(self::canReset($actor), 403);
-        if ($productIds === null) $locationId = null; // "Reset ALL stock" always means every location
+        // Respect an explicitly supplied location for both reset modes.
         $data = Validator::make(['confirmation' => $confirmation, 'reason' => trim($reason), 'product_ids' => $productIds, 'location_id' => $locationId], [
             'confirmation' => ['required', Rule::in([$productIds === null ? self::CONFIRMATION : self::SELECTED_CONFIRMATION])],
             'reason' => 'required|string|min:3|max:500',
@@ -56,7 +56,7 @@ class InventoryCountReset
             $lotBefore = $lots->map(fn ($l) => ['lot_id' => $l->id, 'product_id' => $l->product_id, 'remaining_quantity' => (float) $l->remaining_quantity])->all();
             $costs = $items->mapWithKeys(fn ($item) => [$item->id => $item->average_cost]);
             $resetId = (string) Str::uuid();
-            $summary = ['reset_id' => $resetId, 'scope' => $productIds === null ? 'all' : 'selected', 'selected_product_ids' => $productIds, 'location_id' => $locationId, 'products' => $items->count(), 'rows' => $stocks->count(),
+            $summary = ['reset_id' => $resetId, 'scope' => $productIds === null ? ($locationId === null ? 'all' : 'location') : 'selected', 'selected_product_ids' => $productIds, 'location_id' => $locationId, 'products' => $items->count(), 'rows' => $stocks->count(),
                 'locations' => $stocks->pluck('inventory_location_id')->unique()->count(),
                 'units_removed' => $stocks->where('quantity', '>', 0)->sum('quantity'),
                 'negative_units_corrected' => abs($stocks->where('quantity', '<', 0)->sum('quantity'))];
@@ -64,7 +64,7 @@ class InventoryCountReset
             foreach ($stocks as $stock) {
                 if (! $items->has($stock->inventory_item_id) || ! $stock->location) throw new \RuntimeException('A stock row is missing its product or location. Nothing was reset.');
                 app(InventoryService::class)->adjustStock($items[$stock->inventory_item_id], $stock->location, 0,
-                    ($productIds === null ? 'All-stock reset ' : 'Selected-stock reset ').$resetId.': '.$data['reason'], 'adjustment', 'inventory_reset', notify: false);
+                    ($productIds === null && $locationId === null ? 'All-stock reset ' : 'Selected-stock reset ').$resetId.': '.$data['reason'], 'adjustment', 'inventory_reset', notify: false);
             }
             // One location: adjustStock() already took exactly the removed units
             // out of the cost lots, and other locations still hold costed stock.
@@ -78,7 +78,7 @@ class InventoryCountReset
             }
             if ($stocks->isNotEmpty()) {
                 activity('inventory')->causedBy($actor)->withProperties($summary + ['reason' => $data['reason'], 'stock_before' => $before, 'lots_before' => $lotBefore])
-                    ->log($productIds === null ? 'All inventory counts reset to zero' : ($locationId !== null ? 'Selected inventory counts reset to zero at one location' : 'Selected inventory counts reset to zero'));
+                    ->log($locationId !== null ? 'Selected inventory counts reset to zero at one location' : ($productIds === null ? 'All inventory counts reset to zero' : 'Selected inventory counts reset to zero'));
             }
             return $summary;
         }, 3);

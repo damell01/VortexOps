@@ -158,16 +158,16 @@ class PayrollOverview extends Page
     }
 
     /**
-     * Whatnot ledger tips over the selected pay period, per channel, every
-     * business together (channels are shared, so tips are not split by
-     * business). Follows the channel picker.
+     * Approved business attribution scopes period tips; shared channels do not
+     * imply shared ownership. All-business view retains the channel picker.
      *
      * @return array{total: float, channels: list<array{channel: string, total: float}>}
      */
     public function periodTips(): array
     {
         [$start, $end] = $this->periodBounds();
-        $report = app(\App\Services\LedgerTipReport::class)->between($start->toDateString(), $end->toDateString());
+        $business = $this->currentPayRun()?->business_id ?? \App\Support\BusinessContext::currentId();
+        $report = app(\App\Services\LedgerTipReport::class)->between($start->toDateString(), $end->toDateString(), 'all', $business ? (string) $business : 'all', ! $business);
         $channels = collect($report['rows'])
             ->groupBy('channel')
             ->map(fn ($rows, $channel) => ['channel' => $channel, 'total' => $rows->sum('net') / 100])

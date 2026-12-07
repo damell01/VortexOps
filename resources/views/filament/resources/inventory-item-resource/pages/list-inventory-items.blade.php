@@ -254,7 +254,7 @@ body:has(.vx-inventory-list) .fi-header{margin-bottom:0!important;padding-bottom
  @if(auth()->user()?->isAdmin())
  <div class="flex flex-wrap items-center gap-2">
   <a href="{{ route('export.inventory-prices') }}" class="inline-flex items-center gap-2 rounded-xl border border-primary-200 bg-primary-50 px-4 py-2 text-sm font-semibold text-primary-700 dark:border-primary-800 dark:bg-primary-950/30 dark:text-primary-300"><x-heroicon-o-arrow-down-tray class="h-4 w-4"/>Inventory & Prices (.xlsx)</a>
-  @if(\App\Services\InventoryCountReset::canReset(auth()->user()))<x-filament::button color="danger" size="sm" outlined icon="heroicon-o-arrow-path" wire:click="mountAction('resetAllCounts')">Reset all stock</x-filament::button>@endif
+  @if(\App\Services\InventoryCountReset::canReset(auth()->user()))<x-filament::button color="danger" size="sm" outlined icon="heroicon-o-arrow-path" wire:click="mountAction('resetAllCounts')" :disabled="$this->inventoryPageLocationId() === null">Reset Location Stock</x-filament::button>@endif
  </div>
  @endif</div>
  <section class="rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900 sm:p-5">

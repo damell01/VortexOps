@@ -78,6 +78,7 @@ class EveryGrantedPageOpensTest extends TestCase
         \App\Filament\Pages\WhatnotApiDashboard::class => 'owner only',
         \App\Filament\Pages\WhatnotApiChanges::class => 'owner only',
         \App\Filament\Pages\OwnerTools::class => 'owner only',
+        \App\Filament\Pages\OwnerMessageAudit::class => 'owner only',
         \App\Filament\Pages\YearEndPay::class => 'owner only for now',
         \App\Filament\Pages\WhatnotSyncMonitor::class => 'owner only (Owner Tools)',
 
@@ -125,8 +126,11 @@ class EveryGrantedPageOpensTest extends TestCase
 
     public function test_a_role_granted_everything_is_denied_only_what_another_rule_withholds(): void
     {
+        $denied = $this->sweep()['denied'];
+        $this->assertContains(\App\Filament\Pages\OwnerMessageAudit::class, $denied, 'Granting every page must not open the owner message audit to an admin.');
+
         $unexpected = array_values(array_diff(
-            $this->sweep()['denied'],
+            $denied,
             array_keys(self::RESTRICTED_BY_SOMETHING_ELSE),
         ));
 

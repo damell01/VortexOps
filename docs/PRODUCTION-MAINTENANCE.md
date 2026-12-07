@@ -10,13 +10,25 @@ Maintenance mode here means normal live service with limited development, not La
 - Alerts: investigate fresh sync overdue after 10 minutes, catchup/recent after 30, analytics after 60, finance after 180; finance retries every 10 minutes when due (one-hour success gate). Busy locks are not proof of failure. Never clear shared cache or force-release active locks.
 
 ## Release
-Deploy from Production via scripts/pull-and-optimize.sh Production; do not clean untracked runtime data or force-reset tracked local edits. Validate PHP source and compiled Blade views; smoke-test inventory cards, table, edit/save, add stock, show report, payroll preview and fulfillment. Keep deployment rollback commit available. Never revert schema or financial data merely to revert application code.
+Use the [Deploy workflow](https://github.com/damell01/VortexOps/actions/workflows/deploy.yml) for normal Production releases. Validation runs against SQLite and MySQL. If either fails, the workflow skips the VPS deployment. Compare the intended commit, the deploy job result, and the deployed revision before assuming a change is live.
+
+For an approved manual release, run `bash scripts/pull-and-optimize.sh Production` from `/var/www/vortexops`. The script performs its own fast-forward pull. Keep shared cache state and sync locks intact. Avoid general cache clearing on the live application. Review a diverged checkout before taking any action that discards its changes.
+
+Smoke-test inventory cards, table, stock history, edit/save and receiving, then show reports, payroll preview and fulfillment. Use an isolated environment for actions that create records or dispatch messages. To roll back compatible code, prepare a revert through the release workflow. Handle schema and financial recovery separately.
+
+### Email verification
+
+The shared redesign and its regression test are on Production at `ed5f6b8`. Its automatic deployment was blocked in validation. Check the latest successful deployment before checking live templates.
+
+1. Run `bash scripts/maintenance-regression.sh WeeklyOwnerSummaryTest` from a checkout with development dependencies and compiled Vite assets. It runs a temporary copy with isolated settings. The command checks the rendered HTML, summary calculations, and recipient routing.
+2. Use the rendered sample from the isolated test environment. A Chromium check passed at 320, 390, 768 and 1280 pixels and confirmed the Outlook fallback markup is present. In a test environment, deliver it to controlled mailboxes and review Apple Mail on iPhone, Gmail on web and mobile, and classic Outlook on Windows. Check layout at narrow widths, headings and column values, the dashboard button, the notification-settings link, and the plain-text version. Record client, version, and result.
+3. For missing live email, verify the published audience and Email selection, `NOTIFICATION_EMAILS_ENABLED`, **Admin → Notifications → Manage Email**, the recipient's email preference, and the mailer and queue status. Check Email Log and the mail provider before trying again.
 
 ## Regression isolation
 Run in a separate checkout, without production .env or cached configuration. Use SQLite :memory:, array cache/session/mail, fake external requests, and no production credentials. Confirm effective DB connection before running RefreshDatabase tests. Do not run tests against the live deployment database.
 
 ## Backups and recovery
-Local backups: storage/app/backups. Verify checksum and compression integrity; confirm off-server encrypted copy separately. Test restore into an isolated database/server with no production credentials, jobs, webhooks or scheduler. Never use db:restore against production as a test. Retain MySQL binary logs for recovery; do not delete manually. Do not prune active Docker volumes.
+Run `php artisan db:verify-backup` for the newest local file in `storage/app/backups`. Use `--verify-mirror` when a mirror is configured, then independently confirm it is encrypted and off-server. A second path on the same server does not verify off-server recovery. Test restore into an isolated database/server with no production credentials, jobs, webhooks or scheduler. Never use db:restore against production as a test. Retain MySQL binary logs for recovery; do not delete manually. Do not prune active Docker volumes.
 
 ## Acceptance gates
 - No PHP or Blade compile errors; core pages render for authorized roles.
@@ -37,6 +49,7 @@ Run after deploying the intended commit:
 ```bash
 php artisan maintenance:readiness --strict --verify-backup
 composer audit --locked --no-dev
+npm audit --omit=dev
 bash scripts/maintenance-regression.sh
 ```
 
@@ -58,3 +71,9 @@ Use an isolated demonstration environment for actions that change data.
 
 ### Release decision
 Do not mark critical tests, isolated recovery or financial reconciliation as passed without evidence. Document unresolved exceptions and owner approval. Keep sensitive logs and database dumps outside public storage. Do not use artisan down as part of routine maintenance.
+
+## Maintenance review findings
+
+- Local dependency audits of the `ed5f6b8` lockfiles reported 130 Composer advisories across 23 packages and 14 affected npm packages in the production dependency graph. Review applicability and upgrade on a separate branch with regression coverage for sign-in, Livewire forms, spreadsheets and scanning. Keep the full audit output private where required. A scan is evidence of dependency status, not a production penetration test.
+- Before signing off, run `php artisan maintenance:readiness --strict --verify-mirror --database` from the production checkout when the mirror is configured. Review debug and session-cookie settings, live sync health, failed jobs and the read-only database diagnostics. Keep query plans and restores confined to environments authorized for the data.
+- Production deployment, native email-client renders, off-server storage, isolated restore and live workload measurements need their own evidence. Duplicate-show and financial reconciliation remain deferred.

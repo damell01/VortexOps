@@ -31,7 +31,7 @@ class MailTable
         $align = fn (int $i) => in_array($i, $numeric, true) ? 'right' : 'left';
         $head = '';
         foreach ($headers as $i => $h) {
-            $head .= '<th scope="col" style="padding:7px 8px;text-align:'.$align($i).';font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6b7280;border-bottom:2px solid '.self::BORDER.';white-space:normal">'.e($h).'</th>';
+            $head .= '<th scope="col" style="padding:7px 6px;text-align:'.$align($i).';font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6b7280;border-bottom:2px solid '.self::BORDER.';white-space:normal">'.e($h).'</th>';
         }
         $body = '';
         foreach ($rows as $r => $row) {
@@ -70,7 +70,7 @@ class MailTable
         $out = '';
         foreach (array_values($row) as $i => $cell) {
             [$text, $sub, $tone] = is_array($cell) ? [$cell['text'] ?? '', $cell['sub'] ?? null, $cell['tone'] ?? null] : [(string) $cell, null, null];
-            $out .= '<td style="padding:7px 8px;text-align:'.$align($i).';border-bottom:1px solid '.self::BORDER.';vertical-align:top;'.($bold ? 'font-weight:800;' : '').($align($i) === 'right' ? 'white-space:normal;' : '').'color:'.self::tone($tone, '#1f2937').'">'
+            $out .= '<td style="padding:7px 6px;text-align:'.$align($i).';border-bottom:1px solid '.self::BORDER.';vertical-align:top;'.($bold ? 'font-weight:800;' : '').($align($i) === 'right' ? 'white-space:normal;' : '').'color:'.self::tone($tone, '#1f2937').'">'
                 .e($text).($sub !== null && $sub !== '' ? '<div style="font-size:11px;color:#6b7280;font-weight:400">'.e($sub).'</div>' : '').'</td>';
         }
 

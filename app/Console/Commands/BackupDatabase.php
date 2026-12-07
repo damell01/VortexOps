@@ -217,7 +217,12 @@ class BackupDatabase extends Command
         $cutoff = time() - ($days * 86400);
         $pruned = 0;
 
-        foreach (glob($dir . '/*.{sql.gz,sqlite,sql.gz.sha256,sqlite.sha256}', GLOB_BRACE) ?: [] as $file) {
+        $files = [];
+        foreach (['sql.gz', 'sqlite', 'sql.gz.sha256', 'sqlite.sha256'] as $extension) {
+            $files = array_merge($files, glob($dir.'/*.'.$extension) ?: []);
+        }
+
+        foreach ($files as $file) {
             if (is_file($file) && filemtime($file) < $cutoff) {
                 unlink($file);
                 $pruned++;
@@ -236,7 +241,10 @@ class BackupDatabase extends Command
             return;
         }
 
-        $dumps = collect(glob(storage_path('app/backups') . '/*.{sql.gz,sqlite}', GLOB_BRACE) ?: [])
+        $dumps = collect(array_merge(
+            glob(storage_path('app/backups/*.sql.gz')) ?: [],
+            glob(storage_path('app/backups/*.sqlite')) ?: [],
+        ))
             ->filter(fn ($f) => is_file($f) && ! str_ends_with($f, '.sha256'))
             ->sortByDesc(fn ($f) => filemtime($f))->values();
         $removed = 0;

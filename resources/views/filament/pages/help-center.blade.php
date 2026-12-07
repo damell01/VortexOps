@@ -30,6 +30,16 @@
                 }
             }
             if ($isAdmin) {
+                $articles['troubleshoot.email'] = [
+                    'title' => 'An announcement or summary email did not arrive',
+                    'intro' => 'Email delivery and on-screen notifications have separate settings.',
+                    'steps' => [
+                        'Check the announcement’s audience, schedule, and Email option before publishing. The weekly summary goes to the owner.',
+                        'In Admin → Notifications → Manage Email, check Send notification emails and the configured mailer. If the server email switch is off or the mailer only records messages, ask the owner to check the server configuration.',
+                        'Ask the recipient to check By email under My Notifications, then check Email Log for a matching attempt before sending anything again.',
+                    ],
+                    'related' => ['page.notifications', 'page.my-notifications'],
+                ];
                 $articles['troubleshoot.stock'] = ['title' => 'Stock quantity or average cost looks wrong', 'intro' => 'Investigate inventory discrepancies without changing purchase history.', 'steps' => ['Check the product and location, then compare physical stock with the recorded balance.', 'Review receiving history, movements and cost history before making an adjustment.', 'Escalate an unexplained difference rather than repeating receipts or transfers.'], 'related' => ['page.item','page.receiving','page.count','page.cost-history']];
                 $articles['troubleshoot.sync'] = ['title' => 'Whatnot import failed or data is missing', 'intro' => 'Identify the affected channel and missing date range before retrying.', 'steps' => ['Check the import log and last successful synchronization.', 'Compare the same channel and dates in Whatnot and VortexOps.', 'Record the exact error and ask the administrator to resolve expired sessions or repeated failures.'], 'related' => ['page.scraper','page.ingestion-log','page.channels','page.ledger']];
                 $articles['troubleshoot.report'] = ['title' => 'A show report needs corrections', 'intro' => 'Review missing or incorrect report information without altering finalized payroll.', 'steps' => ['Open the correct show report in the inbox.', 'Identify missing quantities, hours or notes and request changes with a reason.', 'Escalate corrections affecting finalized pay runs rather than resetting a report to force recalculation.'], 'related' => ['page.inbox','page.report','page.pay-runs']];

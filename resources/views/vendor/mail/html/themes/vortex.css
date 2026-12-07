@@ -307,7 +307,7 @@ body { color: #3f3f46; }
 .logo { width: 44px; height: 44px; max-height: 44px; border-radius: 12px; vertical-align: middle; margin-right: 10px; }
 .brand-name { vertical-align: middle; color: #18181b; }
 .inner-body { background-color: #ffffff; border: 1px solid #e9e5f5; border-radius: 16px; box-shadow: 0 2px 6px rgba(76, 29, 149, .06); }
-.content-cell { padding: 24px; }
+.content-cell { padding: 16px; }
 h1 { color: #18181b; font-size: 20px; font-weight: 800; }
 p { font-size: 15px; line-height: 1.6; color: #3f3f46; }
 a { color: #6d28d9; }

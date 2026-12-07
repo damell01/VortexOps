@@ -35,9 +35,13 @@ test('payroll workspace, full-width creation and persistent clock reminder', asy
         const form = el.closest('form');
         return { section: section?.getBoundingClientRect().width || 0, form: form?.getBoundingClientRect().width || 0 };
     });
-    // The redesigned desktop workspace reserves a right-hand column for the live draft summary.
+    // Keep the setup section readable across most of the form width.
     expect(widths.section).toBeGreaterThan(widths.form * 0.55);
-    await expect(page.getByText('Pay run summary')).toBeVisible();
+    const next = page.getByRole('button', { name: 'Next', exact: true }).filter({ visible: true });
+    await next.click();
+    await expect(page.getByRole('heading', { name: 'Choose the dates', exact: true })).toBeVisible();
+    await next.click();
+    await expect(page.getByRole('heading', { name: 'Add a note', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Create draft pay run', exact: true })).toBeVisible();
     await page.screenshot({ path: `tests/Browser/screenshots/payroll-workspace/create-${testInfo.project.name}.png`, fullPage: true });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 2);

@@ -94,7 +94,7 @@ class InventoryCountResetTest extends TestCase
         $selected = $this->item('First', 5);
         $other = $this->item('Second', 7);
         Livewire::test(ListInventoryItems::class)->set('selectedItems', [(string) $selected->id])->mountAction('resetSelectedCounts')
-            ->set('selectedItems', [(string) $other->id])->setActionData(['confirmation' => 'RESET SELECTED STOCK', 'reason' => 'Recount first box'])
+            ->set('selectedItems', [(string) $other->id])->setActionData(['reason' => 'Recount first box'])
             ->callMountedAction()->assertHasNoActionErrors();
         $this->assertEquals(0, $selected->stock()->sum('quantity'));
         $this->assertEquals(7, $other->stock()->sum('quantity'));
@@ -104,7 +104,7 @@ class InventoryCountResetTest extends TestCase
         $matched = $this->item('Match box', 5);
         $other = $this->item('Other box', 7);
         Livewire::test(ListInventoryItems::class)->set('catalogSearch', 'Match')->call('selectAllMatchingItems')->mountAction('resetSelectedCounts')
-            ->setActionData(['confirmation' => 'RESET SELECTED STOCK', 'reason' => 'Recount matching products'])->callMountedAction()->assertHasNoActionErrors();
+            ->setActionData(['reason' => 'Recount matching products'])->callMountedAction()->assertHasNoActionErrors();
         $this->assertEquals(0, $matched->stock()->sum('quantity'));
         $this->assertEquals(7, $other->stock()->sum('quantity'));
     }
@@ -112,7 +112,7 @@ class InventoryCountResetTest extends TestCase
     {
         $matched = $this->item('Selected table row', 5);
         $other = $this->item('Other table row', 7);
-        Livewire::test(ListInventoryItems::class)->callTableBulkAction('reset_selected_stock', [$matched], ['confirmation' => 'RESET SELECTED STOCK', 'reason' => 'Recount selected row'])->assertHasNoActionErrors();
+        Livewire::test(ListInventoryItems::class)->callTableBulkAction('reset_selected_stock', [$matched], ['reason' => 'Recount selected row'])->assertHasNoActionErrors();
         $this->assertEquals(0, $matched->stock()->sum('quantity'));
         $this->assertEquals(7, $other->stock()->sum('quantity'));
     }

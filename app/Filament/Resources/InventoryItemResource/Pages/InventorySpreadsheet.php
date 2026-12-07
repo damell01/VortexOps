@@ -250,12 +250,12 @@ class InventorySpreadsheet extends Page
 
     public function resetSelectedAction(): \Filament\Actions\Action
     {
-        $phrase=\App\Services\InventoryCountReset::SELECTED_CONFIRMATION;
         return \Filament\Actions\Action::make('resetSelected')
             ->label('Reset selected stock')->color('danger')->requiresConfirmation()
             ->visible(fn()=>\App\Services\InventoryCountReset::canReset(auth()->user()))
             ->modalHeading(fn()=> 'Reset stock for '.count($this->actionProductIds).' selected products?')
             ->modalDescription('Resets selected products across their locations, not just the displayed warehouse. Products, prices and historical payroll are preserved.')
+            ->modalSubmitActionLabel('Reset selected stock to 0')
             ->mountUsing(function (\Filament\Schemas\Schema $form): void {
                 $this->requireCleanSheet();
                 abort_unless(\App\Services\InventoryCountReset::canReset(auth()->user()),403);
@@ -265,13 +265,12 @@ class InventorySpreadsheet extends Page
             })
             ->schema([
                 \Filament\Forms\Components\Textarea::make('reason')->required()->minLength(3)->maxLength(500),
-                \Filament\Forms\Components\TextInput::make('confirmation')->label('Type '.$phrase)->required()->rule('in:'.$phrase),
             ])
             ->action(function(array $data):void {
                 $this->requireCleanSheet();
                 abort_unless(\App\Services\InventoryCountReset::canReset(auth()->user()) && count($this->actionProductIds)>0,403);
                 abort_unless($this->query()->whereKey($this->actionProductIds)->count('products.id')===count($this->actionProductIds),403);
-                app(\App\Services\InventoryCountReset::class)->reset(auth()->user(),$data['confirmation'],$data['reason'],$this->actionProductIds);
+                app(\App\Services\InventoryCountReset::class)->resetSelected(auth()->user(), $data['reason'], $this->actionProductIds);
                 $this->actionProductIds=[];
                 $this->loadRows();
                 Notification::make()->title('Selected stock reset')->success()->send();

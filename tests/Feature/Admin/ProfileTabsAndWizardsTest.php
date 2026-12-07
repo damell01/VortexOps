@@ -66,7 +66,8 @@ class ProfileTabsAndWizardsTest extends TestCase
         $admin = $this->admin();
         $this->actingAs($admin);
 
-        $html = $this->get('/admin/users/'.$admin->id.'/edit')->assertOk()->getContent();
+        $target = User::factory()->create();
+        $html = $this->get('/admin/users/'.$target->id.'/edit')->assertOk()->getContent();
         $this->assertStringContainsString('fi-sc-tabs', $html);
         $this->assertStringContainsString('Role &amp; access', $html);
     }

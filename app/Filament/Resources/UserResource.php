@@ -33,7 +33,7 @@ class UserResource extends Resource
     use HasAdminNavVisibility;
 
     /** Roles only the owner may grant/revoke. */
-    public const PRIVILEGED_ROLES = ['admin', 'super_admin', 'fulfillment_admin'];
+    public const PRIVILEGED_ROLES = ['admin', 'super_admin', 'fulfillment_admin', User::SHOW_SUPERVISOR_ROLE];
 
     /**
      * Roles nobody may grant from the UI — not even the owner. The owner

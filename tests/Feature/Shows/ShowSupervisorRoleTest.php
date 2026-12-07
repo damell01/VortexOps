@@ -1,0 +1,156 @@
+<?php
+
+namespace Tests\Feature\Shows;
+
+use App\Filament\Pages\WhatnotSheetCheck;
+use App\Filament\Resources\ShowResource;
+use App\Filament\Resources\ShowResource\Pages\EditShow;
+use App\Filament\Resources\ShowResource\Pages\ReviewShowChannels;
+use App\Filament\Resources\ShowResource\Pages\ReviewShowStreamers;
+use App\Filament\Resources\StreamerLogResource;
+use App\Filament\Resources\StreamerLogResource\Pages\EditStreamerLogEntry;
+use App\Filament\Resources\StreamerLogResource\Pages\ListStreamerLogEntries;
+use App\Filament\Resources\UserResource\Pages\EditUser;
+use App\Models\Payout;
+use App\Models\Show;
+use App\Models\Streamer;
+use App\Models\StreamerLogEntry;
+use App\Models\User;
+use App\Models\WhatnotChannel;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+/**
+ * The Streamer Supervisor: a streamer who can also see, create and edit every
+ * show and work the Shows menu, without seeing anyone's pay, rates, product
+ * cost or the business's profit.
+ */
+class ShowSupervisorRoleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $supervisor;
+    private Streamer $own;
+    private Streamer $other;
+    private Show $otherShow;
+    private StreamerLogEntry $otherReport;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->enableAdminModules();
+        foreach (['admin', 'streamer'] as $role) Role::findOrCreate($role, 'web');
+
+        $channel = WhatnotChannel::create(['name' => 'Vortex Cards', 'whatnot_username' => 'vortexcards', 'status' => 'active']);
+
+        $this->artisan('roles:show-supervisor')->assertSuccessful();
+        $this->supervisor = User::factory()->create(['email' => 'brandon@test.com']);
+        $this->supervisor->assignRole('streamer');
+        $this->own = Streamer::create(['whatnot_channel_id' => $channel->id, 'name' => 'Brandon', 'payout_type' => 'hourly', 'hourly_rate' => 21, 'user_id' => $this->supervisor->id]);
+        $this->artisan('roles:show-supervisor', ['email' => 'brandon@test.com'])->assertSuccessful();
+
+        $this->other = Streamer::create(['whatnot_channel_id' => $channel->id, 'name' => 'Tyler', 'payout_type' => 'profit_share', 'payout_percentage' => 20, 'user_id' => User::factory()->create()->id]);
+        $this->otherShow = Show::create([
+            'whatnot_channel_id' => $channel->id, 'title' => 'TYLER SUNDAY BREAKS', 'show_date' => now()->subDay()->toDateString(),
+            'gross_revenue' => 5000, 'whatnot_net' => 4100, 'status' => 'reconciled',
+        ]);
+        $this->otherShow->streamers()->attach($this->other->id);
+        $this->otherReport = StreamerLogEntry::create(['show_id' => $this->otherShow->id, 'streamer_id' => $this->other->id, 'status' => 'streamer_reviewed', 'product_cost' => 1234.56]);
+        Payout::create(['show_id' => $this->otherShow->id, 'streamer_id' => $this->other->id, 'whatnot_channel_id' => $channel->id, 'payout_type' => 'profit_share', 'calculated_payout' => 777.77, 'status' => 'draft']);
+
+        $this->supervisor = $this->supervisor->fresh();
+        $this->actingAs($this->supervisor);
+    }
+
+    public function test_the_role_is_added_on_top_of_the_streamer_role(): void
+    {
+        $this->assertTrue($this->supervisor->hasRole('streamer'));
+        $this->assertTrue($this->supervisor->hasRole(User::SHOW_SUPERVISOR_ROLE));
+        $this->assertTrue($this->supervisor->isStreamer());
+        $this->assertTrue($this->supervisor->isShowSupervisor());
+        $this->assertFalse($this->supervisor->isAdmin());
+        $this->assertTrue($this->supervisor->canManageShows());
+        $this->assertFalse($this->supervisor->canSeeShowMoney());
+    }
+
+    public function test_the_command_refuses_someone_who_is_not_a_streamer_and_can_remove_it(): void
+    {
+        User::factory()->create(['email' => 'nope@test.com']);
+        $this->artisan('roles:show-supervisor', ['email' => 'nope@test.com'])->assertFailed();
+        $this->assertFalse(User::firstWhere('email', 'nope@test.com')->hasRole(User::SHOW_SUPERVISOR_ROLE));
+
+        $this->artisan('roles:show-supervisor', ['email' => 'brandon@test.com', '--remove' => true])->assertSuccessful();
+        $fresh = User::firstWhere('email', 'brandon@test.com');
+        $this->assertFalse($fresh->hasRole(User::SHOW_SUPERVISOR_ROLE));
+        $this->assertTrue($fresh->hasRole('streamer'), 'removing the supervisor role leaves them a streamer');
+    }
+
+    public function test_a_supervisor_sees_creates_and_edits_every_show(): void
+    {
+        $this->assertTrue(ShowResource::canCreate());
+        $this->assertTrue(ShowResource::canEdit($this->otherShow));
+        $this->assertTrue(ShowResource::getEloquentQuery()->whereKey($this->otherShow->id)->exists());
+        $this->assertTrue(ReviewShowChannels::canAccess());
+        $this->assertTrue(ReviewShowStreamers::canAccess());
+        $this->assertFalse(ShowResource::canDelete($this->otherShow), 'deleting shows stays with admins');
+    }
+
+    public function test_editing_another_streamers_show_hides_pay_and_profit(): void
+    {
+        Livewire::test(EditShow::class, ['record' => $this->otherShow->getRouteKey()])
+            ->assertOk()
+            ->assertSchemaStateSet(['title' => 'TYLER SUNDAY BREAKS'])
+            ->assertDontSee('777.77')
+            ->assertDontSee('Profit & Loss');
+    }
+
+    public function test_the_report_inbox_lists_every_report_without_cost_or_pay(): void
+    {
+        $this->assertTrue(StreamerLogResource::getEloquentQuery()->whereKey($this->otherReport->id)->exists());
+        $this->assertTrue(StreamerLogResource::shouldRegisterNavigation());
+
+        Livewire::test(ListStreamerLogEntries::class)
+            ->assertOk()
+            ->loadTable()
+            ->assertCanSeeTableRecords([$this->otherReport])
+            ->assertDontSee('1,234.56')
+            ->assertDontSee('777.77');
+    }
+
+    public function test_another_streamers_report_is_read_only_and_costless(): void
+    {
+        $this->assertTrue(StreamerLogResource::supervisorViewingOthers($this->otherReport));
+        $this->assertTrue(StreamerLogResource::isLockedForCurrentUser($this->otherReport));
+
+        Livewire::test(EditStreamerLogEntry::class, ['record' => $this->otherReport->getRouteKey()])
+            ->assertOk()
+            ->assertSee('Read only')
+            ->assertDontSee('1,234.56')
+            ->assertDontSee('777.77')
+            ->call('save')
+            ->assertForbidden();
+    }
+
+    public function test_whatnot_sheet_check_opens_but_deleting_shows_does_not(): void
+    {
+        $this->assertTrue(WhatnotSheetCheck::canAccess());
+        $this->assertFalse((new WhatnotSheetCheck())->canDeleteShows());
+    }
+
+    public function test_only_the_owner_can_grant_the_role(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $target = User::factory()->create();
+        $this->actingAs($admin);
+
+        Livewire::test(EditUser::class, ['record' => $target->getRouteKey()])
+            ->fillForm(['roles' => [Role::findByName(User::SHOW_SUPERVISOR_ROLE, 'web')->id]])
+            ->call('save');
+
+        $this->assertFalse($target->fresh()->hasRole(User::SHOW_SUPERVISOR_ROLE));
+    }
+}

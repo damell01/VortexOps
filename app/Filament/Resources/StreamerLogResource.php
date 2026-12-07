@@ -96,18 +96,36 @@ class StreamerLogResource extends Resource
     /** Secondary Shows workspace screen; permissions and direct access remain unchanged. */
     public static function shouldRegisterNavigation(): bool
     {
-        return static::canAccess() && (\App\Support\RoleAccess::grants(static::class) || auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isFulfillmentAdmin());
+        return static::canAccess() && (\App\Support\RoleAccess::grants(static::class) || auth()->user()?->isAdmin() || auth()->user()?->isShowSupervisor() || auth()->user()?->isOwner() || auth()->user()?->isFulfillmentAdmin());
     }
 
     /**
      * Streamers can edit their log entries until they submit. After submission,
      * they can only edit within the allowed time window. Admins can always edit.
      */
+    /**
+     * A show supervisor (not an admin) looking at another streamer's report:
+     * they may read it, but not change it or see its product cost or pay.
+     */
+    public static function supervisorViewingOthers(?StreamerLogEntry $record): bool
+    {
+        $user = auth()->user();
+
+        return $record !== null
+            && (bool) $user?->isShowSupervisor()
+            && ! $user->canSeeShowMoney()
+            && ($user->streamer?->id === null || $user->streamer->id !== $record->streamer_id);
+    }
+
     public static function isLockedForCurrentUser(?StreamerLogEntry $record): bool
     {
         $user = auth()->user();
         if (! $record || $user?->isAdmin() || $user?->isOwner()) {
             return false;
+        }
+
+        if (static::supervisorViewingOthers($record)) {
+            return true;
         }
 
         // Streamers can edit until submission or within the edit window
@@ -189,6 +207,7 @@ class StreamerLogResource extends Resource
                         ->helperText('Auto-filled from show data — update if you need to correct it')
                         ->extraAttributes(['data-validation' => json_encode(['min' => 0, 'minMessage' => 'Revenue must be at least 0'])]),
                     TextInput::make('product_cost')
+                        ->hidden(fn (?StreamerLogEntry $record) => static::supervisorViewingOthers($record))
                         ->label('Product Cost Total')
                         ->numeric()
                         ->prefix('$')
@@ -275,7 +294,9 @@ class StreamerLogResource extends Resource
                 TextColumn::make('gross_revenue')->label('Sales')
                     ->state(fn (StreamerLogEntry $record) => $record->gross_revenue ?? $record->show?->gross_revenue)
                     ->money('USD')->alignEnd(),
-                TextColumn::make('product_cost')->label('Product cost')->money('USD')->alignEnd(),
+                TextColumn::make('product_cost')->label('Product cost')
+                    ->state(fn (StreamerLogEntry $record) => static::supervisorViewingOthers($record) ? null : $record->product_cost)
+                    ->money('USD')->alignEnd(),
                 TextColumn::make('estimated_pay_display')->label('Est. pay')
                     ->state(function (StreamerLogEntry $record) {
                         $user = auth()->user();
@@ -788,7 +809,7 @@ class StreamerLogResource extends Resource
         }
 
         $user = auth()->user();
-        if ($user?->isStreamer() && ! $user?->isAdmin() && ! $user?->isOwner()) {
+        if ($user?->isStreamer() && ! $user?->isAdmin() && ! $user?->isOwner() && ! $user?->isShowSupervisor()) {
             $streamerId = $user->streamer?->id;
             if ($streamerId) {
                 // Every show the streamer was on — including shows co-hosted with

@@ -30,6 +30,13 @@ if($assistantOnly){
 }elseif($streamerOnly){
  if(\App\Filament\Pages\Shows::canAccess()) $groups['Shows']=array_values(array_filter([
   ['Show Calendar',\App\Filament\Pages\Shows::getUrl(panel:'admin')],
+  // A show supervisor is still a streamer, plus the show review screens.
+  ...($user?->isShowSupervisor() ? array_filter([
+   \App\Filament\Resources\ShowResource\Pages\ReviewShowChannels::canAccess() ? ['Channel Review',\App\Filament\Resources\ShowResource::getUrl('channel-review')] : null,
+   \App\Filament\Resources\ShowResource\Pages\ReviewShowStreamers::canAccess() ? ['Stream Review',\App\Filament\Resources\ShowResource::getUrl('stream-review')] : null,
+   \App\Filament\Pages\WhatnotSheetCheck::canAccess() ? ['Whatnot Sheet Check',\App\Filament\Pages\WhatnotSheetCheck::getUrl(panel:'admin')] : null,
+   \App\Filament\Resources\StreamerLogResource::canAccess() ? ['Show Report Inbox',\App\Filament\Resources\StreamerLogResource::getUrl('index')] : null,
+  ]) : []),
   \App\Filament\Pages\ShowLeaderboard::canAccess() ? ['Show Leaderboard',\App\Filament\Pages\ShowLeaderboard::getUrl(panel:'admin')] : null,
   \App\Filament\Pages\EndOfStreamForm::canAccess() ? ['Log a Show',\App\Filament\Pages\EndOfStreamForm::getUrl(panel:'admin')] : null,
   \App\Filament\Pages\Timekeeping::canAccess() ? ['Timekeeping',\App\Filament\Pages\Timekeeping::getUrl(panel:'admin')] : null,
@@ -40,7 +47,7 @@ if($assistantOnly){
  ...(\App\Filament\Pages\ShowLeaderboard::canAccess() ? [['Show Leaderboard',\App\Filament\Pages\ShowLeaderboard::getUrl(panel:'admin')]] : []),
  ...($user?->isAdmin() ? [['Channel Review',\App\Filament\Resources\ShowResource::getUrl('channel-review')]] : []),
  ...(\App\Filament\Resources\ShowResource\Pages\ReviewShowStreamers::canAccess() ? [['Stream Review',\App\Filament\Resources\ShowResource::getUrl('stream-review')]] : []),
- ...($user?->isOwner() ? [['Whatnot Sheet Check',\App\Filament\Pages\WhatnotSheetCheck::getUrl(panel:'admin')]] : []),
+ ...(\App\Filament\Pages\WhatnotSheetCheck::canAccess() ? [['Whatnot Sheet Check',\App\Filament\Pages\WhatnotSheetCheck::getUrl(panel:'admin')]] : []),
  ['Show Report Inbox',\App\Filament\Resources\StreamerLogResource::getUrl('index')],
 ];
 // The Fulfillment Center for admins and the owner (fulfillment-only roles get it below).

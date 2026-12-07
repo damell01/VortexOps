@@ -48,7 +48,11 @@ class WhatnotSheetCheck extends Page
 
     public static function getNavigationGroup(): string|\UnitEnum|null { return 'Shows'; }
     public static function getNavigationIcon(): string|\BackedEnum|null { return 'heroicon-o-table-cells'; }
-    public static function canAccess(): bool { return (bool) auth()->user()?->isOwner(); }
+    /** The owner, and show supervisors (who fix shows but never delete them). */
+    public static function canAccess(): bool { return (bool) (auth()->user()?->isOwner() || auth()->user()?->isShowSupervisor()); }
+
+    /** Deleting shows stays with the owner. */
+    public function canDeleteShows(): bool { return (bool) auth()->user()?->isOwner(); }
     public function getView(): string { return 'filament.pages.whatnot-sheet-check'; }
 
     public function getSubheading(): ?string
@@ -129,6 +133,7 @@ class WhatnotSheetCheck extends Page
             ->modalHeading('Apply these changes?')
             ->schema(fn () => [
                 \Filament\Forms\Components\Toggle::make('delete_extras')
+                    ->visible(fn () => $this->canDeleteShows())
                     ->label('Also delete the '.$this->deletableCount().' show(s) no Whatnot export lists')
                     ->helperText(($this->plan()['all_channels'] ?? false)
                         ? 'Shows with finalized or paid pay, or an approved report, are kept and listed for you to check.'
@@ -139,7 +144,7 @@ class WhatnotSheetCheck extends Page
                     ->label('Also delete the '.$this->blockedCount().' with pay or an approved report')
                     ->helperText('Only while payroll is not live: their pay lines are removed with them.')
                     ->default(false)
-                    ->visible(fn () => ($this->plan()['all_channels'] ?? false) && $this->blockedCount() > 0),
+                    ->visible(fn () => $this->canDeleteShows() && ($this->plan()['all_channels'] ?? false) && $this->blockedCount() > 0),
             ])
             ->modalDescription(function () {
                 $items = collect($this->plan()['items'] ?? []);
@@ -155,7 +160,8 @@ class WhatnotSheetCheck extends Page
                 if (! $plan) {
                     return;
                 }
-                $this->result = app(WhatnotSheetReconciler::class)->apply($plan, (bool) ($data['delete_extras'] ?? false), (bool) ($data['include_paid'] ?? false));
+                $delete = $this->canDeleteShows();
+                $this->result = app(WhatnotSheetReconciler::class)->apply($plan, $delete && (bool) ($data['delete_extras'] ?? false), $delete && (bool) ($data['include_paid'] ?? false));
                 $this->check(notify: false);
                 $failed = count($this->result['failed']);
                 Notification::make()
@@ -216,7 +222,7 @@ class WhatnotSheetCheck extends Page
     /** Delete one leftover the exports do not list, chosen by the owner. */
     public function deleteUnlisted(int $showId): void
     {
-        abort_unless(static::canAccess(), 403);
+        abort_unless($this->canDeleteShows(), 403);
         $item = collect($this->plan()['items'] ?? [])->first(fn ($it) => $it['action'] === 'extra' && (int) $it['show_id'] === $showId);
         if (! $item) {
             return;

@@ -28,6 +28,7 @@ class InventoryNavigation
             'history' => [
                 [Pages\InventoryActivity::class, 'Recent activity', null],
                 [Resources\InventoryMovementResource::class, 'Inventory log', 'index'],
+                [Pages\RecentlyDeleted::class, 'Recently deleted', null],
             ],
             'setup' => [
                 [Resources\InventoryLocationResource::class, 'Locations', 'index'],

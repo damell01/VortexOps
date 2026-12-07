@@ -58,6 +58,7 @@ if(\App\Support\AdminModules::isEnabled('inventory') && \App\Filament\Resources\
  \App\Filament\Pages\InventoryReport::canAccess() ? ['Inventory Report',\App\Filament\Pages\InventoryReport::getUrl(panel:'admin'),'Reports'] : null,
  \App\Filament\Pages\ProductInsights::canAccess() ? ['Product Insights',\App\Filament\Pages\ProductInsights::getUrl(panel:'admin'),'Reports'] : null,
  \App\Filament\Pages\InventoryActivity::canAccess() ? ['Inventory History',\App\Filament\Pages\InventoryActivity::getUrl(panel:'admin'),'History & setup'] : null,
+ \App\Filament\Pages\RecentlyDeleted::canAccess() ? ['Recently Deleted',\App\Filament\Pages\RecentlyDeleted::getUrl(panel:'admin'),'History & setup'] : null,
  \App\Filament\Resources\InventoryLocationResource::canAccess() ? ['Locations',\App\Filament\Resources\InventoryLocationResource::getUrl('index'),'History & setup'] : null,
  \App\Filament\Resources\VendorResource::canAccess() ? ['Vendors',\App\Filament\Resources\VendorResource::getUrl('index'),'History & setup'] : null,
 ]));

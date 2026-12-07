@@ -183,6 +183,33 @@ class LoanRepaymentMatchesWhatWasWithheldTest extends TestCase
         $this->assertStringContainsString('Pay Run #'.$batch->id,$payment->note);
     }
 
+    public function test_manual_deductions_replace_schedule_and_can_collect_nonautomatic_loans(): void
+    {
+        $streamer = $this->streamer();
+        [$batch, $payout] = $this->batchPaying($streamer, 900);
+        $first = $this->loan($streamer);
+        $second = $this->loan($streamer, ['deduct_from_payout' => false]);
+        $this->service->saveLoanDeductionOverrides($batch, $streamer->id, [$first->id => 0, $second->id => 125], 'Agreed repayment');
+        $this->assertEquals(1000, $second->fresh()->remaining_balance);
+        $this->assertEquals(125, $this->service->previewFinalization($batch)['loan']);
+        $this->service->finalizeBatch($batch);
+        $this->assertEquals(1000, $first->fresh()->remaining_balance);
+        $this->assertEquals(875, $second->fresh()->remaining_balance);
+        $this->assertEquals(775, $payout->fresh()->calculated_payout);
+        $this->assertEquals(125, $second->payments()->sole()->amount);
+    }
+
+    public function test_blank_override_restores_automatic_schedule(): void
+    {
+        $streamer = $this->streamer();
+        [$batch, $payout] = $this->batchPaying($streamer, 900);
+        $loan = $this->loan($streamer);
+        $this->service->saveLoanDeductionOverrides($batch, $streamer->id, [$loan->id => 50], 'Temporary');
+        $this->assertEquals(50, $this->service->previewFinalization($batch)['loan']);
+        $this->service->saveLoanDeductionOverrides($batch, $streamer->id, [$loan->id => null], 'Restore schedule');
+        $this->assertEquals(250, $this->service->previewFinalization($batch)['loan']);
+    }
+
     public function test_marking_the_same_payout_paid_twice_pays_it_once(): void
     {
         // Outstanding is (due − paid), so a second press of the button wrote

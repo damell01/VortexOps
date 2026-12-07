@@ -336,6 +336,9 @@
                             @endif
                             <?php if ($run->status === 'draft'): ?>
                                 <div class="flex flex-wrap justify-end gap-2 pb-2">
+                                    @if($streamerId && $this->canManageLoanDeductions())
+                                        <button type="button" wire:click="mountAction('loanDeductions', { streamer_id: {{ (int) $streamerId }} })" class="vxw-btn vxw-btn--sm"><x-filament::icon icon="heroicon-m-banknotes" /> Loan Deductions</button>
+                                    @endif
                                     <button type="button" wire:click="mountAction('other_payment', { payout_id: {{ (int) $rows->first()->id }} })" class="vxw-btn vxw-btn--sm"><x-filament::icon icon="heroicon-m-plus-circle" /> Add Payment for {{ $person?->name ?? 'this person' }}</button>
                                 </div>
                             <?php endif; ?>

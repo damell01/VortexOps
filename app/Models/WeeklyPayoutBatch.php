@@ -95,6 +95,7 @@ class WeeklyPayoutBatch extends Model
         'week_end'     => 'date',
         'total_payout' => 'decimal:2',
         'finalized_at' => 'datetime',
+        'loan_deduction_overrides' => 'array',
     ];
 
     public function payouts(): HasMany

@@ -526,12 +526,12 @@
                                 @foreach($bizNet['channels'] as $c)
                                     <div><dt>{{ $c['channel'] }} <span class="vxw-meta">({{ $c['shows'] }} {{ \Illuminate\Support\Str::plural('show', $c['shows']) }})</span></dt><dd>{{ $money($c['net']) }}</dd></div>
                                     @if(($c['chargebacks'] ?? 0) != 0)
-                                        <div data-vx-channel-chargebacks><dt style="padding-left:12px"><button type="button" class="vx-cb-link" wire:click="mountAction('channelChargebacks', { channel: @js($c['channel']) })">− Ledger chargebacks <span class="vxw-meta">({{ $c['chargeback_entries'] }})</span></button></dt><dd class="text-danger-600">−{{ $money($c['chargebacks']) }}</dd></div>
+                                        <div data-vx-channel-chargebacks><dt style="padding-left:12px"><button type="button" class="vx-cb-link" wire:click="mountAction('channelChargebacks', { channel: @js($c['channel']) })">− Ledger chargebacks <span class="vxw-meta">({{ $c['chargeback_entries'] }})</span></button></dt><dd class="text-danger-600" style="white-space:nowrap">−{{ $money($c['chargebacks']) }}</dd></div>
                                     @endif
                                 @endforeach
                                 <div><dt><strong>Total</strong></dt><dd><strong>{{ $money($bizNet['total']) }}</strong></dd></div>
                                 @if(($bizNet['chargebacks'] ?? 0) != 0)
-                                    <div><dt>− Ledger chargebacks (charged to the channel)</dt><dd>−{{ $money($bizNet['chargebacks']) }}</dd></div>
+                                    <div><dt>− Ledger chargebacks (charged to the channel)</dt><dd style="white-space:nowrap">−{{ $money($bizNet['chargebacks']) }}</dd></div>
                                     <div><dt><strong>Net after chargebacks</strong></dt><dd><strong>{{ $money($bizNet['total_after_chargebacks']) }}</strong></dd></div>
                                 @endif
                             </dl>

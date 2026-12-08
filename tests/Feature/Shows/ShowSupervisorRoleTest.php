@@ -292,6 +292,13 @@ class ShowSupervisorRoleTest extends TestCase
             ->assertDontSee('20.00');
     }
 
+    public function test_the_streamer_directory_has_its_own_top_nav_link(): void
+    {
+        $html = view('filament.components.desktop-mega-nav')->render();
+
+        $this->assertMatchesRegularExpression('/class="vx-mega-trigger[^"]*" href="[^"]*streamer-directory"/', $html);
+    }
+
     public function test_a_plain_streamer_gets_none_of_the_supervisor_screens(): void
     {
         $this->actingAs($this->other->user->fresh()->assignRole('streamer'));

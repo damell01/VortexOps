@@ -116,7 +116,12 @@ class LedgerChargebacksInPayRunTest extends TestCase
         // The switch lives on Payment Structures with the other type settings.
         \Livewire\Livewire::test(\App\Filament\Pages\PaymentStructures::class)
             ->assertSee('Take ledger chargebacks')
-            ->assertSet('run_types.0.ledger_charges', true);
+            ->assertSet('run_types.0.ledger_charges', true)
+            ->assertSee('Ledger chargebacks start date')
+            ->set('ledger_charges_since', '2026-10-01')
+            ->call('save')
+            ->assertHasNoErrors();
+        $this->assertSame('2026-10-01', PayRunLedgerChargeService::since());
     }
 
     public function test_vcx_chargebacks_come_off_the_channel_not_the_streamer(): void

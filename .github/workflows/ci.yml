@@ -82,6 +82,10 @@ jobs:
 
   test-mysql:
     name: PHPUnit (MySQL 8.4)
+    # Informational only: tests/TestCase.php refuses to run anywhere but
+    # in-memory SQLite, so this job cannot pass and must not hold up deploys.
+    # The SQLite job above is the gate.
+    continue-on-error: true
     timeout-minutes: 25
     runs-on: ubuntu-24.04
 

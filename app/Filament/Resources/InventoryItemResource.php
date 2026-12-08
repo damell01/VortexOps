@@ -257,6 +257,7 @@ class InventoryItemResource extends Resource
 
     public static function canCreate(): bool
     {
+        if (static::supervisorEditing()) return static::canAccess();
         if (\App\Support\InventoryVisibility::isReadOnlyStreamer()) return false;
         if (\App\Support\StockGate::isFulfillmentOnly(auth()->user())) return false;
         $user = auth()->user();
@@ -264,9 +265,9 @@ class InventoryItemResource extends Resource
     }
 
     /**
-     * A show supervisor (not an admin) may edit a product's details: name,
-     * SKU, barcode, photo, sale target, category and notes. Never its cost,
-     * margin, stock or case contents; see SUPERVISOR_EDITABLE.
+     * A show supervisor (not an admin) manages products like an admin: creates
+     * them and edits every field, average cost included. Stock counts and
+     * moves are not theirs (StockGate), and deleting stays with admins.
      */
     public static function supervisorEditing(): bool
     {
@@ -274,9 +275,6 @@ class InventoryItemResource extends Resource
 
         return (bool) ($user?->isShowSupervisor() && ! $user->isAdmin() && ! $user->isOwner());
     }
-
-    /** The only product fields a show supervisor's save may write. */
-    public const SUPERVISOR_EDITABLE = ['name', 'sku', 'barcode', 'image_path', 'is_active', 'category', 'sold_as', 'sale_price', 'reorder_level', 'description', 'notes'];
 
     public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool
     {
@@ -610,7 +608,7 @@ class InventoryItemResource extends Resource
                         ])
                         ->createOptionUsing(fn (array $data) => $data['category'])
                         ->helperText('Group items by type (e.g., Sports Cards, Autographs)'),
-                    Select::make('preferred_vendor_id')->hidden(fn () => static::supervisorEditing())
+                    Select::make('preferred_vendor_id')
                         ->label('Preferred Vendor')
                         ->options(fn () => Vendor::activeOptions())
                         ->searchable()
@@ -645,7 +643,6 @@ class InventoryItemResource extends Resource
             ->schema([
                 Grid::make(2)->schema([
                     TextInput::make('average_cost')
-                        ->hidden(fn () => static::supervisorEditing())
                         ->label(fn ($record) => $record && $record->totalQuantity() > 0 ? 'Current Avg Cost ($)' : 'Saved Cost Reference ($)')
                         ->numeric()
                         ->prefix('$')
@@ -666,7 +663,6 @@ class InventoryItemResource extends Resource
                         ->placeholder('—')
                         ->helperText('What this should sell for'),
                     Placeholder::make('margin_potential')
-                        ->hidden(fn () => static::supervisorEditing())
                         ->label('Margin Potential')
                         ->content(function ($record, $get) {
                             $sale = (float) ($get('sale_price') ?? 0);
@@ -999,7 +995,6 @@ class InventoryItemResource extends Resource
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('average_cost')
-                    ->visible(fn () => ! static::supervisorEditing())
                     ->label('Avg Cost')
                     ->getStateUsing(fn ($record) => (float) ($record->stock_sum_quantity ?? 0) > 0 ? $record->average_cost : $record->costBasis())
                     ->money('USD')
@@ -1030,7 +1025,6 @@ class InventoryItemResource extends Resource
                 // is real for this item, and a saved copy of that subtraction
                 // is wrong the moment a receipt moves the weighted average.
                 TextColumn::make('margin_potential')
-                    ->visible(fn () => ! static::supervisorEditing())
                     ->label('Margin Potential')
                     ->getStateUsing(fn ($record) => $record->marginPotential())
                     ->money('USD')
@@ -1050,7 +1044,6 @@ class InventoryItemResource extends Resource
                     ))
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('inventory_value')
-                    ->visible(fn () => ! static::supervisorEditing())
                     ->label('Inventory Value')
                     ->getStateUsing(fn ($record) => ((float) ($record->stock_sum_quantity ?? 0)) * ((float) ($record->average_cost ?? 0)))
                     ->money('USD')

@@ -176,18 +176,37 @@ class ShowSupervisorRoleTest extends TestCase
         $this->assertTrue($target->isShowSupervisor());
     }
 
-    public function test_a_supervisor_edits_product_details_but_never_cost_or_stock(): void
+    public function test_a_supervisor_adds_and_moves_stock_at_main_and_streamer_shelves(): void
+    {
+        $main = \App\Models\InventoryLocation::create(['name' => 'Main Storage', 'status' => 'active']);
+        $shelf = \App\Models\InventoryLocation::create(['name' => 'Tyler shelf', 'status' => 'active', 'streamer_id' => $this->other->id]);
+        $item = \App\Models\InventoryItem::create(['name' => 'Prizm Hobby', 'sku' => 'PRZ-1', 'is_active' => true]);
+
+        $this->assertFalse(\App\Support\InventoryVisibility::isReadOnlyStreamer($this->supervisor));
+        $this->assertTrue(\App\Support\StockGate::canChangeAny($this->supervisor));
+        $this->assertTrue(\App\Support\StockGate::canChange($this->supervisor, $main));
+        $this->assertTrue(\App\Support\StockGate::canChange($this->supervisor, $shelf));
+        $this->assertEqualsCanonicalizing([$main->id, $shelf->id], \App\Support\StockGate::changeableIds($this->supervisor));
+
+        // A plain streamer is still read-only.
+        $plain = $this->other->user;
+        $this->assertTrue(\App\Support\InventoryVisibility::isReadOnlyStreamer($plain->assignRole('streamer')));
+        $this->assertFalse(\App\Support\StockGate::canChange($plain, $main));
+    }
+
+    public function test_a_supervisor_manages_products_including_average_cost(): void
     {
         $item = \App\Models\InventoryItem::create(['name' => 'Prizm Hobby', 'sku' => 'PRZ-1', 'average_cost' => 10, 'sale_price' => 20, 'is_active' => true]);
 
+        $this->assertTrue(\App\Filament\Resources\InventoryItemResource::canCreate());
         $this->assertTrue(\App\Filament\Resources\InventoryItemResource::canEdit($item));
-        $this->assertFalse(\App\Filament\Resources\InventoryItemResource::canDelete($item));
-        $this->assertFalse(\App\Filament\Resources\InventoryItemResource::canCreate());
+        $this->assertTrue(\App\Services\InventoryAverageCostAdjustment::canAdjust($item));
+        $this->assertFalse(\App\Filament\Resources\InventoryItemResource::canDelete($item), 'deleting stays with admins');
 
         Livewire::test(\App\Filament\Resources\InventoryItemResource\Pages\EditInventoryItem::class, ['record' => $item->getRouteKey()])
             ->assertOk()
-            ->assertDontSee('Margin Potential')
-            ->assertActionHidden('stock')
+            ->assertSee('Margin Potential')
+            ->assertActionVisible('stock')
             ->fillForm(['name' => 'Prizm Hobby Box', 'sku' => 'PRZ-2', 'sale_price' => 35])
             ->call('save')
             ->assertHasNoFormErrors();
@@ -196,7 +215,13 @@ class ShowSupervisorRoleTest extends TestCase
         $this->assertSame('Prizm Hobby Box', $item->name);
         $this->assertSame('PRZ-2', $item->sku);
         $this->assertEquals(35, (float) $item->sale_price);
-        $this->assertEquals(10, (float) $item->average_cost, 'cost is not theirs to change');
+
+        Livewire::test(\App\Filament\Resources\InventoryItemResource\Pages\CreateInventoryItem::class)
+            ->assertOk()
+            ->fillForm(['name' => 'Select Blaster', 'sku' => 'SEL-1', 'sale_price' => 30])
+            ->call('create')
+            ->assertHasNoFormErrors();
+        $this->assertDatabaseHas('products', ['name' => 'Select Blaster', 'sku' => 'SEL-1']);
     }
 
     public function test_a_supervisor_sends_a_submitted_report_back_but_cannot_approve_it(): void

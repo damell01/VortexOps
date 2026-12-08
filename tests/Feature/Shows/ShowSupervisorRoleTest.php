@@ -299,6 +299,17 @@ class ShowSupervisorRoleTest extends TestCase
         $this->assertMatchesRegularExpression('/class="vx-mega-trigger[^"]*" href="[^"]*streamer-directory"/', $html);
     }
 
+    public function test_supervisor_pages_open_even_when_the_streamer_role_has_a_saved_page_list(): void
+    {
+        // Production saves an explicit page list for the streamer role; it
+        // never names the supervisor's own screens.
+        \App\Models\Setting::set('role_visible_nav', json_encode(['streamer' => [\App\Filament\Pages\Shows::class]]));
+        \App\Support\NavVisibility::flushMemo();
+
+        $this->get(\App\Filament\Pages\StreamerDirectory::getUrl(panel: 'admin'))->assertOk();
+        $this->get(\App\Filament\Pages\WhatnotSheetCheck::getUrl(panel: 'admin'))->assertOk();
+    }
+
     public function test_admins_find_the_streamer_directory_in_the_shows_dropdown(): void
     {
         $admin = User::factory()->create();

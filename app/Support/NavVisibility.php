@@ -63,6 +63,17 @@ class NavVisibility
         \App\Filament\Pages\FulfillmentActivity::class => [\App\Filament\Resources\FulfillmentResource::class, \App\Filament\Pages\FulfillmentSchedule::class, \App\Filament\Pages\FulfillmentReports::class],
     ];
 
+    /**
+     * Screens a show supervisor opens because of the role itself, whatever
+     * the streamer role's saved page list says: that list never names them,
+     * so without this the page gate 403'd them before their own canAccess()
+     * (which checks isShowSupervisor()/canManageShows()) could run.
+     */
+    public const SUPERVISOR_PAGES = [
+        \App\Filament\Pages\StreamerDirectory::class,
+        \App\Filament\Pages\WhatnotSheetCheck::class,
+    ];
+
     /** Default page grants. Assistants have a fixed clock-and-paid-pay workspace. */
     public const ROLE_DEFAULTS = [
         'streamer_assistant' => [\App\Filament\Pages\DashboardImproved::class],
@@ -165,6 +176,8 @@ class NavVisibility
             return true;
         }
         if (in_array($class, self::ALWAYS_AVAILABLE, true)) return false;
+        if (in_array($class, self::SUPERVISOR_PAGES, true)
+            && method_exists($user, 'isShowSupervisor') && $user->isShowSupervisor()) return false;
         // Admins run the floor with the fulfillment team, so every Fulfillment
         // Center page is theirs whatever a saved role list from before it says.
         // Only an explicit Hide on the Roles screen takes one away.

@@ -25,6 +25,8 @@ class StreamerDirectory extends Page
     #[Url(as: 'status')] public string $status = 'active';
     /** The streamer whose profile is open (their schedule and show history). */
     #[Url(as: 'streamer')] public ?int $openStreamerId = null;
+    /** Bumped on every open so the modal starts fresh even if a close never reached the server. */
+    public int $profileOpenCount = 0;
 
     public static function shouldRegisterNavigation(): bool { return false; }
     public function getView(): string { return 'filament.pages.streamer-directory'; }
@@ -71,6 +73,7 @@ class StreamerDirectory extends Page
     public function openStreamer(int $id): void
     {
         $this->openStreamerId = $id;
+        $this->profileOpenCount++;
         unset($this->profile);
     }
 

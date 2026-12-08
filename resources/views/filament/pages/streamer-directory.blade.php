@@ -126,8 +126,10 @@ a.vx-sd-show:hover{border-color:var(--primary-400,#818cf8)}
             $usd = fn ($v) => '$'.number_format((float) $v, 2);
             $m90 = $profile['money90']; $mm = $profile['moneyMonth'];
         @endphp
-        <div x-data="{ tab: @js($profile['upcoming']->isEmpty() && $profile['recent']->isNotEmpty() ? 'past' : 'upcoming') }" x-on:keydown.escape.window="$wire.closeStreamer()">
-            <div class="vx-sd-veil" wire:click.self="closeStreamer">
+        {{-- Closing hides the modal at once in the browser, then tells the server;
+             a slow or failed request (e.g. during a deploy) can't leave it stuck open. --}}
+        <div wire:key="profile-{{ $p->id }}-{{ $this->profileOpenCount }}" x-data="{ open: true, tab: @js($profile['upcoming']->isEmpty() && $profile['recent']->isNotEmpty() ? 'past' : 'upcoming'), close() { this.open = false; const u = new URL(location.href); u.searchParams.delete('streamer'); history.replaceState(history.state, '', u); $wire.closeStreamer().catch(() => {}); } }" x-show="open" x-on:keydown.escape.window="close()">
+            <div class="vx-sd-veil" x-on:click.self="close()">
                 <div class="vx-sd-panel" role="dialog" aria-modal="true" aria-label="{{ $p->name }}’s schedule and shows">
                     <div class="vx-sd-panel-head">
                         <div class="vx-sd-avatar" aria-hidden="true">{{ $initials($p->name) }}</div>
@@ -140,7 +142,7 @@ a.vx-sd-show:hover{border-color:var(--primary-400,#818cf8)}
                                 @if($profile['usualTime'])<span class="vx-sd-tag">around {{ $profile['usualTime'] }}</span>@endif
                             </div>
                         </div>
-                        <button type="button" class="vx-sd-close" wire:click="closeStreamer" aria-label="Close"><x-filament::icon icon="heroicon-m-x-mark" /></button>
+                        <button type="button" class="vx-sd-close" x-on:click="close()" aria-label="Close"><x-filament::icon icon="heroicon-m-x-mark" /></button>
                     </div>
                     <div class="vx-sd-panel-body">
                         <div class="vx-sd-info">

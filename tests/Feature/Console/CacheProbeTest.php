@@ -59,4 +59,16 @@ class CacheProbeTest extends TestCase
 
         $this->artisan('cache:probe', ['store' => 'redis_failover'])->assertExitCode(0);
     }
+
+    public function test_the_app_boots_with_production_cache_store(): void
+    {
+        // Other providers read the cache while booting; the failover_locks
+        // driver must exist by then (a deploy once died on "not supported").
+        $result = \Illuminate\Support\Facades\Process::path(base_path())
+            ->env(['CACHE_STORE' => 'redis_failover', 'REDIS_CLIENT' => 'predis', 'REDIS_PORT' => '1', 'APP_ENV' => 'local'])
+            ->run([PHP_BINARY, 'artisan', 'about', '--only=cache']);
+
+        $this->assertStringNotContainsString('not supported', $result->output().$result->errorOutput());
+        $this->assertTrue($result->successful(), $result->errorOutput());
+    }
 }

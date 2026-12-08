@@ -43,6 +43,16 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        // Production's cache store uses this driver, and other providers read
+        // the cache while booting — so it is registered the moment the cache
+        // manager exists, not in boot() (which runs too late for them).
+        $this->app->afterResolving('cache', function (\Illuminate\Cache\CacheManager $cache, $app) {
+            $cache->extend('failover_locks', fn ($app, array $config) => $app['cache']->repository(
+                new \App\Cache\LockFailoverStore($app['cache'], $app['events'], $config['stores']),
+                ['events' => false, ...$config],
+            ));
+        });
+
         $this->app->scoped(\App\Support\RequestMetrics::class);
         // Messenger speed: Chatify looks blocks and settings up once per person
         // per conversation (400+ queries to list a dozen chats). These subclasses
@@ -80,12 +90,6 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        // Before anything reads the cache: production's store uses this driver.
-        \Illuminate\Support\Facades\Cache::extend('failover_locks', fn ($app, array $config) => $this->app['cache']->repository(
-            new \App\Cache\LockFailoverStore($this->app['cache'], $this->app['events'], $config['stores']),
-            ['events' => false, ...$config],
-        ));
-
         // First: the message observer below reads these flags once at boot.
         \App\Support\TeamMessagingSwitch::apply();
 

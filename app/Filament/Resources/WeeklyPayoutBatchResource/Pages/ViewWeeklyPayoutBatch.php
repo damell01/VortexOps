@@ -195,6 +195,30 @@ class ViewWeeklyPayoutBatch extends ViewRecord
      *
      * @return list<array{when: \Illuminate\Support\Carbon, who: ?string, title: string, detail: ?string, tone: string}>
      */
+    /** Friendly names for the things people do to a pay run. */
+    private const HISTORY_LABELS = [
+        'Payout manually overridden in Pay Run' => ['Pay amount changed', 'heroicon-m-pencil-square', 'info'],
+        'Show payroll inputs edited from draft pay run' => ['Show inputs edited', 'heroicon-m-adjustments-horizontal', 'info'],
+        'Draft loan deductions updated' => ['Loan deductions changed', 'heroicon-m-banknotes', 'info'],
+        'Other payment added' => ['Other payment added', 'heroicon-m-plus-circle', 'ok'],
+        'Pay change carried onto this run' => ['Pay change carried in', 'heroicon-m-arrow-uturn-right', 'info'],
+        'Ledger chargeback edited' => ['Chargeback edited', 'heroicon-m-pencil-square', 'accent'],
+        'Ledger chargeback removed' => ['Chargeback removed', 'heroicon-m-x-circle', 'warn'],
+        'Ledger chargeback restored' => ['Chargeback restored', 'heroicon-m-arrow-path', 'accent'],
+        'Pay Run finalized with open warnings' => ['Finalized with open warnings', 'heroicon-m-exclamation-triangle', 'warn'],
+        'ADP CSV exported' => ['ADP file exported', 'heroicon-m-arrow-down-tray', 'muted'],
+    ];
+
+    /** Automatic bookkeeping that is not a change anyone made. */
+    private const HISTORY_SKIP = ['Existing Other Pay preserved separately'];
+
+    /**
+     * What people did to this run: amounts changed, payments added or removed,
+     * chargebacks edited, status moves. The lines the calculator writes on
+     * build or recalculate are not listed — they are the run itself.
+     *
+     * @return list<array{title: string, icon: string, tone: string, person: ?string, show: ?string, from: ?string, to: ?string, reason: ?string, when: mixed, who: ?string}>
+     */
     public function history(int $limit = 80): array
     {
         $run = $this->record;
@@ -206,41 +230,44 @@ class ViewWeeklyPayoutBatch extends ViewRecord
             ->with('causer')
             ->where(function ($q) use ($run, $payoutIds, $payoutType, $runType) {
                 $q->where(fn ($q) => $q->where('subject_type', $runType)->where('subject_id', $run->id))
-                    ->orWhere(fn ($q) => $q->where('subject_type', $payoutType)->whereIn('subject_id', $payoutIds));
+                    ->orWhere(fn ($q) => $q->where('subject_type', $payoutType)->whereIn('subject_id', $payoutIds)
+                        ->whereNotIn('description', ['created', 'updated', 'deleted']));
             })
             ->latest('id')->limit($limit * 3)->get();
 
         $payouts = $run->payouts()->with(['streamer:id,name', 'show:id,title'])->get()->keyBy('id');
+        $streamerNames = \App\Models\Streamer::query()
+            ->whereIn('id', $activities->map(fn ($a) => $a->properties['streamer_id'] ?? null)->filter()->unique())
+            ->pluck('name', 'id');
         $money = fn ($v) => '$'.number_format((float) $v, 2);
         $rows = [];
 
         foreach ($activities as $activity) {
             $props = $activity->properties?->toArray() ?? [];
             $payout = $activity->subject_type === $payoutType ? $payouts->get($activity->subject_id) : null;
-            $who = $payout ? trim(($payout->streamer?->name ?? 'Someone').($payout->show ? ' · '.$payout->show->title : '')) : null;
+            $base = ['person' => $payout?->streamer?->name ?? (isset($props['streamer_id']) ? $streamerNames->get($props['streamer_id']) : null),
+                'show' => $payout?->show?->title, 'from' => null, 'to' => null, 'reason' => null];
             $row = null;
 
-            if ($activity->description === 'updated' || $activity->event === 'updated') {
+            if ($activity->description === 'created') {
+                if (! $payout) $row = ['title' => 'Pay run created', 'icon' => 'heroicon-m-sparkles', 'tone' => 'muted'] + $base;
+            } elseif ($activity->description === 'updated') {
                 $new = $props['attributes'] ?? [];
-                $old = $props['old'] ?? [];
-                if ($payout && array_key_exists('calculated_payout', $new)) {
-                    $row = ['title' => 'Pay changed: '.$money($old['calculated_payout'] ?? 0).' → '.$money($new['calculated_payout']), 'detail' => $who, 'tone' => 'info'];
-                } elseif (! $payout && array_key_exists('status', $new)) {
+                if (! $payout && array_key_exists('status', $new) && $new['status'] !== 'draft') {
                     $label = \App\Models\WeeklyPayoutBatch::statusLabels()[$new['status']] ?? ucfirst((string) $new['status']);
-                    $row = ['title' => 'Status: '.$label, 'detail' => null, 'tone' => 'ok'];
+                    $row = ['title' => 'Marked '.$label, 'icon' => 'heroicon-m-check-circle', 'tone' => 'ok'] + $base;
                 }
-            } elseif ($activity->description === 'created') {
-                $row = $payout
-                    ? ['title' => 'Pay line added: '.$money($props['attributes']['calculated_payout'] ?? $payout->calculated_payout), 'detail' => $who, 'tone' => 'muted']
-                    : ['title' => 'Pay run created', 'detail' => null, 'tone' => 'muted'];
-            } else {
-                $detail = collect([
-                    $who,
-                    isset($props['previous_amount'], $props['override_amount']) ? $money($props['previous_amount']).' → '.$money($props['override_amount']) : null,
-                    isset($props['before']['amount'], $props['after']['amount']) && $props['before']['amount'] != $props['after']['amount'] ? $money($props['before']['amount']).' → '.$money($props['after']['amount']) : null,
-                    $props['reason'] ?? null,
-                ])->filter()->implode(' · ');
-                $row = ['title' => $activity->description, 'detail' => $detail ?: null, 'tone' => str_contains(strtolower($activity->description), 'remov') ? 'warn' : 'accent'];
+            } elseif (! in_array($activity->description, self::HISTORY_SKIP, true) && $activity->description !== 'deleted') {
+                [$title, $icon, $tone] = self::HISTORY_LABELS[$activity->description] ?? [$activity->description, 'heroicon-m-pencil', 'accent'];
+                $row = ['title' => $title, 'icon' => $icon, 'tone' => $tone] + $base;
+                if (isset($props['previous_amount'], $props['override_amount'])) {
+                    [$row['from'], $row['to']] = [$money($props['previous_amount']), $money($props['override_amount'])];
+                } elseif (isset($props['before']['amount'], $props['after']['amount']) && $props['before']['amount'] != $props['after']['amount']) {
+                    [$row['from'], $row['to']] = [$money($props['before']['amount']), $money($props['after']['amount'])];
+                } elseif (isset($props['amount']) && is_numeric($props['amount'])) {
+                    $row['to'] = $money($props['amount']);
+                }
+                $row['reason'] = filled($props['reason'] ?? null) ? (string) $props['reason'] : null;
             }
 
             if ($row === null) continue;

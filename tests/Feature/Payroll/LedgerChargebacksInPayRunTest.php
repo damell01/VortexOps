@@ -245,8 +245,9 @@ class LedgerChargebacksInPayRunTest extends TestCase
         // The run keeps a history of what changed, by whom and why.
         $page = Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()]);
         $titles = collect($page->instance()->history())->pluck('title');
-        $this->assertContains('Ledger chargeback edited', $titles);
-        $this->assertContains('Ledger chargeback removed', $titles);
+        $this->assertContains('Chargeback edited', $titles);
+        $this->assertContains('Chargeback removed', $titles);
+        $page->assertSee('Whatnot refunded it');
         $page->assertSee('Split with the house');
 
         // Removed stays removed: a later sync does not bring it back.
@@ -261,7 +262,10 @@ class LedgerChargebacksInPayRunTest extends TestCase
 
         app(PayoutService::class)->finalizeBatch($run, force: true);
         $this->assertEqualsWithDelta(75, (float) $run->payouts()->first()->calculated_payout, 0.001);
-        $this->assertContains('Pay changed: $100.00 → $75.00', collect(Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])->instance()->history())->pluck('title'));
+        // Automatic line amounts are the run itself, not changes: they stay out of History.
+        $titles = collect(Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])->instance()->history())->pluck('title');
+        $this->assertContains('Marked Finalized', $titles);
+        $this->assertEmpty($titles->filter(fn ($t) => str_starts_with($t, 'Pay line') || str_starts_with($t, 'Pay changed')));
     }
 
     public function test_the_streamer_sees_where_each_charge_stands_on_their_own_page(): void

@@ -599,7 +599,7 @@
             <?php endif; ?>
             @php $history = $this->history(); @endphp
             <section class="vxw-card" aria-label="Pay run history">
-                <details class="vxw-disclose" @if(count($history)) open @endif>
+                <details class="vxw-disclose" open>
                     <summary class="vxw-card-head" style="border-bottom:0">
                         <h3 class="vxw-h2">History</h3>
                         <span class="vxw-meta">{{ count($history) }} {{ \Illuminate\Support\Str::plural('change', count($history)) }}</span>
@@ -607,26 +607,62 @@
                     </summary>
                     <div class="vxw-card-body vx-hist" style="padding-top:0">
                         <style>
-                            .vx-hist ol{display:grid;gap:8px;max-height:420px;overflow-y:auto;margin:0;padding:0 2px 0 0;list-style:none}
-                            .vx-hist li{display:grid;grid-template-columns:10px 1fr;gap:8px;font-size:.8125rem;line-height:1.35}
-                            .vx-hist i{width:8px;height:8px;margin-top:5px;border-radius:999px;background:var(--vxw-muted,#9ca3af)}
-                            .vx-hist i.t-ok{background:var(--vxw-ok,#059669)}.vx-hist i.t-info{background:var(--vxw-info,#2563eb)}
-                            .vx-hist i.t-warn{background:var(--vxw-warn,#d97706)}.vx-hist i.t-accent{background:var(--vxw-accent,#7c3aed)}
-                            .vx-hist b{font-weight:600;overflow-wrap:anywhere}
-                            .vx-hist small{display:block;color:var(--vxw-muted,#6b7280);font-size:.75rem;overflow-wrap:anywhere}
+                            .vx-hist{--h-line:rgb(229 231 235)}
+                            .dark .vx-hist{--h-line:rgb(55 65 81)}
+                            .vx-hist-scroll{max-height:460px;overflow-y:auto;padding-right:4px}
+                            .vx-hist-day{margin:12px 0 6px;font-size:.6875rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgb(107 114 128)}
+                            .vx-hist-day:first-child{margin-top:4px}
+                            .vx-hist ol{position:relative;display:grid;gap:4px;margin:0;padding:0;list-style:none}
+                            .vx-hist li{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding-bottom:10px}
+                            .vx-hist li:not(:last-child)::before{content:"";position:absolute;left:13px;top:30px;bottom:0;width:2px;background:var(--h-line)}
+                            .vx-hist-ic{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:999px;background:rgb(243 244 246);color:rgb(107 114 128)}
+                            .vx-hist-ic svg{width:15px;height:15px}
+                            .vx-hist-ic.t-ok{background:#ecfdf5;color:#059669}.vx-hist-ic.t-info{background:#eff6ff;color:#2563eb}
+                            .vx-hist-ic.t-warn{background:#fffbeb;color:#d97706}.vx-hist-ic.t-accent{background:#f5f3ff;color:#7c3aed}
+                            .dark .vx-hist-ic{background:rgb(31 41 55)}
+                            .dark .vx-hist-ic.t-ok{background:rgba(16,185,129,.15);color:#6ee7b7}.dark .vx-hist-ic.t-info{background:rgba(59,130,246,.15);color:#93c5fd}
+                            .dark .vx-hist-ic.t-warn{background:rgba(245,158,11,.15);color:#fcd34d}.dark .vx-hist-ic.t-accent{background:rgba(139,92,246,.15);color:#c4b5fd}
+                            .vx-hist-top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 8px;padding-top:4px}
+                            .vx-hist-title{font-size:.8125rem;font-weight:700;line-height:1.3}
+                            .vx-hist-time{font-size:.6875rem;color:rgb(107 114 128);white-space:nowrap;font-variant-numeric:tabular-nums}
+                            .vx-hist-sub{margin-top:2px;font-size:.75rem;color:rgb(75 85 99);line-height:1.35;overflow-wrap:anywhere}
+                            .dark .vx-hist-sub{color:rgb(156 163 175)}
+                            .vx-hist-amt{display:inline-flex;align-items:center;gap:5px;margin-top:5px;padding:2px 8px;border-radius:8px;background:rgb(249 250 251);border:1px solid var(--h-line);font-size:.75rem;font-weight:600;font-variant-numeric:tabular-nums}
+                            .dark .vx-hist-amt{background:rgb(17 24 39)}
+                            .vx-hist-amt s{color:rgb(156 163 175);font-weight:500}
+                            .vx-hist-reason{margin-top:5px;padding:5px 8px;border-left:3px solid var(--h-line);font-size:.75rem;font-style:italic;color:rgb(75 85 99);overflow-wrap:anywhere}
+                            .dark .vx-hist-reason{color:rgb(209 213 219)}
+                            .vx-hist-empty{padding:18px 8px;text-align:center;font-size:.8125rem;color:rgb(107 114 128)}
                         </style>
                         @if($history === [])
-                            <p class="vxw-meta">No changes recorded yet.</p>
+                            <p class="vx-hist-empty">No changes yet. Edits to pay, chargebacks, loans and status show here.</p>
                         @else
-                            <ol>
-                                @foreach($history as $h)
-                                    <li><i class="t-{{ $h['tone'] }}"></i><div>
-                                        <b>{{ $h['title'] }}</b>
-                                        @if($h['detail'])<small>{{ $h['detail'] }}</small>@endif
-                                        <small>{{ $h['when']?->copy()->timezone(\App\Support\BusinessTime::zone())->format('M j, g:i A') }}{{ $h['who'] ? ' · '.$h['who'] : ' · System' }}</small>
-                                    </div></li>
+                            <div class="vx-hist-scroll">
+                                @foreach(collect($history)->groupBy(fn ($h) => $h['when']?->copy()->timezone(\App\Support\BusinessTime::zone())->format('D, M j') ?? '') as $day => $items)
+                                    <div class="vx-hist-day">{{ $day }}</div>
+                                    <ol>
+                                        @foreach($items as $h)
+                                            <li>
+                                                <span class="vx-hist-ic t-{{ $h['tone'] }}"><x-filament::icon :icon="$h['icon']" /></span>
+                                                <div>
+                                                    <div class="vx-hist-top">
+                                                        <span class="vx-hist-title">{{ $h['title'] }}</span>
+                                                        <span class="vx-hist-time">{{ $h['when']?->copy()->timezone(\App\Support\BusinessTime::zone())->format('g:i A') }}</span>
+                                                    </div>
+                                                    @if($h['person'] || $h['show'])
+                                                        <div class="vx-hist-sub">{{ collect([$h['person'], $h['show']])->filter()->implode(' · ') }}</div>
+                                                    @endif
+                                                    @if($h['to'])
+                                                        <span class="vx-hist-amt">@if($h['from'])<s>{{ $h['from'] }}</s> →@endif {{ $h['to'] }}</span>
+                                                    @endif
+                                                    @if($h['reason'])<div class="vx-hist-reason">“{{ $h['reason'] }}”</div>@endif
+                                                    <div class="vx-hist-sub">by {{ $h['who'] ?: 'System' }}</div>
+                                                </div>
+                                            </li>
+                                        @endforeach
+                                    </ol>
                                 @endforeach
-                            </ol>
+                            </div>
                         @endif
                     </div>
                 </details>

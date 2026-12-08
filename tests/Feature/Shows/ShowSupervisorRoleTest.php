@@ -107,7 +107,7 @@ class ShowSupervisorRoleTest extends TestCase
             ->assertDontSee('Profit & Loss');
     }
 
-    public function test_the_report_inbox_lists_every_report_without_cost_or_pay(): void
+    public function test_the_report_inbox_lists_every_report_with_cost_but_not_pay(): void
     {
         $this->assertTrue(StreamerLogResource::getEloquentQuery()->whereKey($this->otherReport->id)->exists());
         $this->assertTrue(StreamerLogResource::shouldRegisterNavigation());
@@ -116,11 +116,11 @@ class ShowSupervisorRoleTest extends TestCase
             ->assertOk()
             ->loadTable()
             ->assertCanSeeTableRecords([$this->otherReport])
-            ->assertDontSee('1,234.56')
+            ->assertSee('1,234.56')
             ->assertDontSee('777.77');
     }
 
-    public function test_another_streamers_report_is_read_only_and_costless(): void
+    public function test_another_streamers_report_is_read_only_shows_cost_but_not_pay(): void
     {
         $this->assertTrue(StreamerLogResource::supervisorViewingOthers($this->otherReport));
         $this->assertTrue(StreamerLogResource::isLockedForCurrentUser($this->otherReport));
@@ -128,7 +128,7 @@ class ShowSupervisorRoleTest extends TestCase
         Livewire::test(EditStreamerLogEntry::class, ['record' => $this->otherReport->getRouteKey()])
             ->assertOk()
             ->assertSee('Read only')
-            ->assertDontSee('1,234.56')
+            ->assertSee('1,234.56')
             ->assertDontSee('777.77')
             ->call('save')
             ->assertForbidden();

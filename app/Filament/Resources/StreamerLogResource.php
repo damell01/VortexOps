@@ -105,7 +105,7 @@ class StreamerLogResource extends Resource
      */
     /**
      * A show supervisor (not an admin) looking at another streamer's report:
-     * they may read it, but not change it or see its product cost or pay.
+     * they may read it (product cost included) but not change it or see pay.
      */
     public static function supervisorViewingOthers(?StreamerLogEntry $record): bool
     {
@@ -207,7 +207,6 @@ class StreamerLogResource extends Resource
                         ->helperText('Auto-filled from show data — update if you need to correct it')
                         ->extraAttributes(['data-validation' => json_encode(['min' => 0, 'minMessage' => 'Revenue must be at least 0'])]),
                     TextInput::make('product_cost')
-                        ->hidden(fn (?StreamerLogEntry $record) => static::supervisorViewingOthers($record))
                         ->label('Product Cost Total')
                         ->numeric()
                         ->prefix('$')
@@ -295,7 +294,7 @@ class StreamerLogResource extends Resource
                     ->state(fn (StreamerLogEntry $record) => $record->gross_revenue ?? $record->show?->gross_revenue)
                     ->money('USD')->alignEnd(),
                 TextColumn::make('product_cost')->label('Product cost')
-                    ->state(fn (StreamerLogEntry $record) => static::supervisorViewingOthers($record) ? null : $record->product_cost)
+                    ->state(fn (StreamerLogEntry $record) => $record->product_cost)
                     ->money('USD')->alignEnd(),
                 TextColumn::make('estimated_pay_display')->label('Est. pay')
                     ->state(function (StreamerLogEntry $record) {

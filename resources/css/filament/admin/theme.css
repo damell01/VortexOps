@@ -2088,3 +2088,18 @@ body:has(.fi-modal.fi-modal-open) :is(.fi-topbar-ctn,.vx-tabbar):not(:has(.fi-mo
 .relative > :is(svg, :has(> svg))[class~="absolute"]:is([class*="right-"], [class*="end-"]) ~ :is(input, select) {
   padding-right: 2.25rem !important;
 }
+
+/* Screen-reader-only text must never take up layout space. Broad layout rules
+   (e.g. flex children at full width) were stretching it to 1440px+, making
+   All Inventory scroll sideways. Focusable skip links still reveal on focus. */
+.sr-only:not(:focus):not(:focus-within) {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}

@@ -246,7 +246,11 @@ body.vx-pallet-view-screen [data-vx-pallet-action="scan"] button {
         if (!input) return null;
         let node = input;
         for (let i = 0; node && node !== document.body && i < 12; i++, node = node.parentElement) {
-            if (node.querySelector?.('[role="listbox"]')) return node;
+            // Never pin a table header or filter panel: a closed select inside
+            // one used to float the whole Filters panel over the page.
+            if (node.matches?.('.fi-ta-header-ctn, .fi-ta-filters, .fi-ta-filters-above-content-ctn, .fi-ta-header-toolbar')) return null;
+            const list = node.querySelector?.('[role="listbox"]');
+            if (list) return isVisible(list) ? node : null;
         }
         return null;
     };

@@ -323,6 +323,31 @@ class ShowSupervisorRoleTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/class="vx-mega-trigger[^"]*" href="[^"]*streamer-directory"/', $html);
     }
 
+    public function test_clicking_a_streamer_opens_their_schedule_and_history_without_pay(): void
+    {
+        $upcoming = Show::create([
+            'whatnot_channel_id' => $this->otherShow->whatnot_channel_id, 'title' => 'TYLER FRIDAY NIGHT RIPS',
+            'show_date' => \App\Support\BusinessTime::local()->addDays(3)->toDateString(),
+        ]);
+        $upcoming->streamers()->attach($this->other->id);
+
+        Livewire::test(\App\Filament\Pages\StreamerDirectory::class)
+            ->set('status', 'all')
+            ->call('openStreamer', $this->other->id)
+            ->assertOk()
+            ->assertSee('Upcoming (')
+            ->assertSee('TYLER FRIDAY NIGHT RIPS')
+            ->assertSee('Previous shows')
+            ->assertSee('TYLER SUNDAY BREAKS')
+            ->assertSee('$5,000.00')   // gross
+            ->assertSee('$4,100.00')   // net
+            ->assertSee('$1,234.56')   // product cost from the report
+            ->assertDontSee('777.77')  // pay
+            ->assertDontSee('Profit Share')
+            ->call('closeStreamer')
+            ->assertDontSee('Upcoming (');
+    }
+
     public function test_a_plain_streamer_gets_none_of_the_supervisor_screens(): void
     {
         $this->actingAs($this->other->user->fresh()->assignRole('streamer'));

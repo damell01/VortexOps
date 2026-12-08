@@ -21,6 +21,7 @@ class NavIcons
         'Stream Review' => 'heroicon-o-user-group',
         'Whatnot Sheet Check' => 'heroicon-o-table-cells',
         'Show Report Inbox' => 'heroicon-o-inbox-arrow-down',
+        'Streamer Directory' => 'heroicon-o-identification',
         // Inventory
         'Overview' => 'heroicon-o-squares-2x2',
         'All Inventory' => 'heroicon-o-cube',

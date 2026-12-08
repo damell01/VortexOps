@@ -42,7 +42,6 @@ class LedgerChargebacksInPayRunTest extends TestCase
         $this->actingAs($this->owner);
         Setting::set('enabled_admin_modules', json_encode(['streams', 'payouts', 'reporting']));
         \App\Support\AdminModules::flushMemo();
-        Setting::set('payroll_ledger_charges_since', now()->subMonth()->toDateString());
         $this->estill = Business::where('short_name', 'Estill')->firstOrFail();
         $this->vcx = Business::where('short_name', 'VCX')->firstOrFail();
         $this->channel = WhatnotChannel::create(['name' => 'VortexBreaks', 'status' => 'active']);
@@ -84,7 +83,7 @@ class LedgerChargebacksInPayRunTest extends TestCase
         $this->ledger(-12.50, $ed);
         $this->ledger(-7.50, $ed, 'refunds');
         $this->ledger(-99, $ed, 'shipping', 'pending');       // not approved: stays out
-        $this->ledger(-5, $ed, 'shipping', 'approved', now()->subMonths(3)->toDateTimeString()); // before the start date
+        $this->ledger(-5, $ed, 'shipping', 'approved', now()->subMonths(3)->toDateTimeString()); // outside this run's pay period
 
         $this->charges->sync($run);
 
@@ -96,6 +95,22 @@ class LedgerChargebacksInPayRunTest extends TestCase
         // A second sync adds nothing twice.
         $this->charges->sync($run);
         $this->assertSame(2, PayRunLedgerCharge::where('weekly_payout_batch_id', $run->id)->count());
+    }
+
+    public function test_a_draft_for_an_old_week_picks_up_that_weeks_charges(): void
+    {
+        $ed = $this->member('Estill Ed', $this->estill);
+        $old = $this->ledger(-5, $ed, 'shipping', 'approved', now()->subMonths(3)->toDateTimeString());
+        $this->ledger(-12.50, $ed); // this week: not in the old run
+
+        $run = WeeklyPayoutBatch::create(['business_id' => $ed->business_id, 'week_start' => now()->subMonths(3)->subDays(3)->toDateString(),
+            'week_end' => now()->subMonths(3)->addDays(3)->toDateString(), 'status' => 'draft']);
+        Payout::create(['streamer_id' => $ed->id, 'weekly_payout_batch_id' => $run->id, 'payout_type' => 'shift_share',
+            'calculated_payout' => 50, 'gross_show_revenue' => 0, 'owner_fee_deducted' => 0, 'tips_included' => 0, 'status' => 'draft']);
+
+        $this->charges->sync($run);
+
+        $this->assertSame([$old], PayRunLedgerCharge::where('weekly_payout_batch_id', $run->id)->pluck('whatnot_ledger_entry_id')->all());
     }
 
     public function test_a_pay_run_type_decides_whether_its_runs_take_chargebacks(): void
@@ -117,11 +132,7 @@ class LedgerChargebacksInPayRunTest extends TestCase
         \Livewire\Livewire::test(\App\Filament\Pages\PaymentStructures::class)
             ->assertSee('Take ledger chargebacks')
             ->assertSet('run_types.0.ledger_charges', true)
-            ->assertSee('Ledger chargebacks start date')
-            ->set('ledger_charges_since', '2026-10-01')
-            ->call('save')
-            ->assertHasNoErrors();
-        $this->assertSame('2026-10-01', PayRunLedgerChargeService::since());
+            ->assertDontSee('Ledger chargebacks start date');
     }
 
     public function test_vcx_chargebacks_come_off_the_channel_not_the_streamer(): void

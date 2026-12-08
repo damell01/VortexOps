@@ -15,8 +15,9 @@ use Illuminate\Validation\ValidationException;
  * Ledger chargebacks in pay runs.
  *
  * An Estill Distribution streamer's approved ledger charges (shipping
- * charges, refunds, adjustments — see LedgerChargeReport) flow into their
- * draft pay run on their own, one row per ledger line. On the draft each can
+ * charges, refunds, adjustments — see LedgerChargeReport) dated inside a
+ * draft pay run's period flow into it on their own, one row per ledger line,
+ * along with any an earlier run moved to the next run. On the draft each can
  * be edited or removed (waived, kept as a note) with a reason. Finalizing
  * withholds them, oldest first, but never more than the person's pay for the
  * run: a charge that does not fit is marked "next run" and the next draft
@@ -26,12 +27,6 @@ class PayRunLedgerChargeService
 {
     /** Run kinds that carry charges: not tips-only or one-off Other Payment runs. */
     private const KINDS = [null, 'wages', 'share'];
-
-    /** Ledger lines older than this never come into pay (history before the feature). */
-    public static function since(): string
-    {
-        return (string) (Setting::get('payroll_ledger_charges_since') ?: '2026-12-01');
-    }
 
     /**
      * A run of a saved type follows that type's "Take ledger chargebacks"
@@ -71,8 +66,12 @@ class PayRunLedgerChargeService
             ->join('ledger_attributions as a', fn ($j) => $j->on('a.whatnot_ledger_entry_id', '=', 'le.id')->where('a.status', '=', 'approved'))
             ->whereIn('a.category', LedgerChargeReport::CATEGORIES)
             ->whereIn('a.streamer_id', $streamerIds)
-            ->where('le.created_date', '>=', Carbon::parse(self::since())->startOfDay())
-            ->where('le.created_date', '<', Carbon::parse($run->week_end)->startOfDay()->addDay())
+            // This run's own pay period, plus anything an earlier run could not fit.
+            ->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('le.created_date', '>=', Carbon::parse($run->week_start)->startOfDay())
+                    ->where('le.created_date', '<', Carbon::parse($run->week_end)->startOfDay()->addDay()))
+                ->orWhereIn('le.id', PayRunLedgerCharge::query()->where('status', 'carried')
+                    ->where('weekly_payout_batch_id', '!=', $run->id)->select('whatnot_ledger_entry_id')))
             ->whereNotIn('le.id', $handledElsewhere)
             ->get(['le.id', 'le.amount', 'a.streamer_id', 'a.show_id', 'a.category'])
             ->keyBy('id');

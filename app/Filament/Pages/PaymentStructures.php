@@ -44,9 +44,6 @@ class PaymentStructures extends Page
     public bool $show_archived = false;
     public int $payroll_week_start_day = 1;
 
-    /** Ledger charges dated before this never come into pay (PayRunLedgerChargeService::since). */
-    public string $ledger_charges_since = '';
-
     /** The business whose rates are being edited (the Business picker), or null for the shared rates. */
     public ?int $business_id = null;
 
@@ -92,7 +89,6 @@ class PaymentStructures extends Page
         $this->payroll_auto_recalculate_drafts = Setting::getBool('payroll_auto_recalculate_drafts', true);
         $this->payroll_include_zero_activity = Setting::getBool('payroll_include_zero_activity', false);
         $this->payroll_week_start_day = PaySchedule::startDay();
-        $this->ledger_charges_since = \App\Services\PayRunLedgerChargeService::since();
         $this->run_types = \App\Models\PayRunType::orderBy('id')->get()->map(fn ($type) => [
             'id' => $type->id, 'name' => $type->name, 'kind' => $type->kind ?? '', 'active' => $type->active,
             'schedule_enabled' => $type->schedule_enabled, 'frequency' => $type->frequency,
@@ -212,7 +208,6 @@ class PaymentStructures extends Page
             'streamer.custom_payout_formula' => ['nullable', 'string', 'max:1000', new \App\Rules\ValidPayoutFormula],
             'streamer.hourly_rate' => 'nullable|numeric|min:0',
             'payroll_week_start_day' => 'required|integer|in:' . implode(',', array_keys(PaySchedule::dayOptions())),
-            'ledger_charges_since' => 'required|date_format:Y-m-d',
             'run_types' => 'array|max:50',
             'run_types.*.id' => 'nullable|integer|exists:pay_run_types,id',
             'run_types.*.name' => 'required|string|max:100|regex:/\\S/',
@@ -249,7 +244,6 @@ class PaymentStructures extends Page
         Setting::set('payroll_auto_recalculate_drafts', $this->payroll_auto_recalculate_drafts ? '1' : '0');
         Setting::set('payroll_include_zero_activity', $this->payroll_include_zero_activity ? '1' : '0');
         Setting::set(PaySchedule::SETTING, (string) $this->payroll_week_start_day);
-        Setting::set('payroll_ledger_charges_since', $this->ledger_charges_since);
         \Illuminate\Support\Facades\DB::transaction(function () {
             foreach ($this->run_types as $row) {
                 $type = filled($row['id'] ?? null) ? \App\Models\PayRunType::findOrFail($row['id']) : new \App\Models\PayRunType;

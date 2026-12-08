@@ -440,13 +440,8 @@
     </section>
 
     <details class="vx-card p-5">
-        <summary class="cursor-pointer text-lg font-bold">Draft calculation options &amp; chargebacks</summary>
-        <div class="mt-4 grid gap-3 md:grid-cols-2"><label class="rounded-lg border p-4 text-sm"><input class="mr-2" type="checkbox" wire:model="payroll_auto_recalculate_drafts">Recalculate drafts during opted-in scheduled setup</label><label class="rounded-lg border p-4 text-sm"><input class="mr-2" type="checkbox" wire:model="payroll_include_zero_activity">Include no-activity members</label>
-            <label class="rounded-lg border p-4 text-sm md:col-span-2"><span class="font-semibold">Ledger chargebacks start date</span>
-                <input type="date" wire:model="ledger_charges_since" class="mt-2 block w-full max-w-xs rounded-lg border-[var(--vx-border)] dark:bg-gray-800">
-                <span class="mt-1 block text-xs text-gray-500">Approved charges dated on or after this come into draft pay runs. Earlier ones stay on the Ledger Charges report only. Finalized runs are never changed.</span>
-                @error('ledger_charges_since')<span class="block text-xs text-danger-600">{{ $message }}</span>@enderror
-            </label></div>
+        <summary class="cursor-pointer text-lg font-bold">Draft calculation options</summary>
+        <div class="mt-4 grid gap-3 md:grid-cols-2"><label class="rounded-lg border p-4 text-sm"><input class="mr-2" type="checkbox" wire:model="payroll_auto_recalculate_drafts">Recalculate drafts during opted-in scheduled setup</label><label class="rounded-lg border p-4 text-sm"><input class="mr-2" type="checkbox" wire:model="payroll_include_zero_activity">Include no-activity members</label></div>
     </details>
 
     <div class="vx-rates-save"><span>Save rate and type changes before creating a pay run.</span><button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save" class="rounded-[10px] bg-primary-600 px-6 py-3 text-sm font-bold text-white"><span wire:loading.remove wire:target="save">Save changes</span><span wire:loading wire:target="save">Saving…</span></button></div>

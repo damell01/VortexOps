@@ -98,14 +98,9 @@ class CreateWeeklyPayoutBatch extends CreateRecord
             ]),
             ]),
             \Filament\Schemas\Components\Wizard\Step::make('Dates')->icon('heroicon-o-calendar-days')->description('The period it covers')->schema([
-            Section::make('Choose the dates')->description('Use any start and end dates, or your saved type’s optional schedule.')->columnSpanFull()->columns(['default' => 1, 'md' => 2])->schema([
-                \Filament\Forms\Components\Radio::make('dates_mode')
-                    ->label('Dates')
-                    ->options(function (\Filament\Schemas\Components\Utilities\Get $get) {
-                        $type = \App\Models\PayRunType::find($get('pay_run_type_id'));
-                        return $type?->schedule_enabled ? ['custom' => 'Custom dates', 'schedule' => 'Use type schedule'] : ['custom' => 'Custom dates'];
-                    })
-                    ->default('custom')->inline()->live()->columnSpanFull(),
+            Section::make('Choose the dates')->description('The first and last day this pay run covers.')->columnSpanFull()->columns(['default' => 1, 'md' => 2])->schema([
+                // Always custom dates: the "Use type schedule" choice was taken off this screen.
+                \Filament\Forms\Components\Hidden::make('dates_mode')->default('custom'),
                 DatePicker::make('week_start')
                     ->label(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('dates_mode') === 'schedule' ? 'Any day in the scheduled period' : 'Start date')
                     ->required()->default(fn () => self::presetDate('week_start')),

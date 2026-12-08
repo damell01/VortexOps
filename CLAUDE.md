@@ -201,6 +201,8 @@ fallback, which Cloudflare generally blocks.
 
 Tips: a business with `tips_monthly` takes tips off the main line onto a `show_tips` line that only a `tips` pay run pays (`PayRunSchedules::scopeToKind`). `App\Support\BusinessTransfer` gives each run's separate-account transfer: product cost + (Whatnot net − payouts on the run).
 
+Ledger chargebacks: an Estill streamer's approved ledger charges (shipping, refunds, adjustments — `LedgerChargeReport`) flow into their draft pay run as `PayRunLedgerCharge` rows (`PayRunLedgerChargeService::sync`, on draft build and when the run is opened; lines before the `payroll_ledger_charges_since` setting are ignored). On the draft each can be edited or removed (waived, kept with its note) with a reason; finalizing withholds them after loans, oldest first, never past the person's pay — what doesn't fit is marked `carried` and the next draft picks it up. A pay run type's `ledger_charges` switch (on by default, off for tips/one-off) decides whether its runs carry them. Streamers see each line's status on My Charges. Every pay change and action on a run shows in its History card (`ViewWeeklyPayoutBatch::history()`, from the activity log).
+
 Channel routing: streamer's `channel_routing_rules` JSON array `[{channel, bank_label}]` — case-insensitive match against show's channel name → populates `routing_bank_label` on payout.
 
 ---

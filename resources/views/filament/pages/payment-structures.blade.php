@@ -197,7 +197,7 @@
                         @endif
                         <button type="button" class="text-xs font-semibold text-danger-600" wire:loading.attr="disabled" wire:target="deleteRunType" x-data x-on:click="if (await window.vxConfirm(@js('Delete this pay run type? Existing pay runs are preserved.'))) $wire.deleteRunType({{ $index }})">Delete</button>
                     </div>
-                    <p class="mb-3 text-xs text-gray-500">{{ match ($type['kind'] ?? '') { 'wages' => 'Hourly & wages', 'share' => 'Profit share', 'tips' => 'Tips', default => 'All pay at once' } }} · {{ $type['schedule_enabled'] ? (\App\Support\PayRunSchedules::FREQUENCIES[$type['frequency']] ?? 'Scheduled dates') : 'Manual dates' }}</p>
+                    <p class="mb-3 text-xs text-gray-500">{{ match ($type['kind'] ?? '') { 'wages' => 'Hourly & wages', 'share' => 'Profit share', 'tips' => 'Tips', default => 'All pay at once' } }} · {{ $type['schedule_enabled'] ? (\App\Support\PayRunSchedules::FREQUENCIES[$type['frequency']] ?? 'Scheduled dates') : 'Manual dates' }}{{ ($type['ledger_charges'] ?? true) ? ' · Chargebacks' : '' }}</p>
                     <details @if(!($type['id'] ?? null)) open @endif><summary class="cursor-pointer text-xs font-semibold text-primary-600">Edit type settings</summary><div class="mt-3">
                     <label class="block"><span class="text-xs font-semibold">Type name</span>
                         <input wire:model="run_types.{{ $index }}.name" maxlength="100" placeholder="e.g. Monthly profit share" class="mt-1 w-full rounded-lg border-[var(--vx-border)] dark:bg-gray-800">
@@ -209,6 +209,7 @@
                         </select>
                     </label>
                     <label class="mt-3 flex items-center gap-2"><input type="checkbox" wire:model="run_types.{{ $index }}.active"> Available for new runs</label>
+                    <label class="mt-3 flex items-start gap-2"><input type="checkbox" class="mt-1" wire:model="run_types.{{ $index }}.ledger_charges"> <span>Take ledger chargebacks<span class="block text-xs text-gray-500">Estill streamers' approved shipping charges, refunds and adjustments come off pay on these runs. Never more than the week's pay.</span></span></label>
                     <label class="mt-3 flex items-center gap-2"><input type="checkbox" wire:model.live="run_types.{{ $index }}.schedule_enabled"> Use a schedule to suggest dates</label>
                     @if($type['schedule_enabled'])
                         <label class="mt-3 block"><span class="text-xs font-semibold">Frequency</span>

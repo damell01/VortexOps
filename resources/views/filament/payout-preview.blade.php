@@ -4,7 +4,7 @@
 @endphp
 <style>
 .vx-pp{display:grid;gap:14px}
-.vx-pp-total{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px;border:1px solid rgb(229 231 235);border-radius:14px;background:rgb(249 250 251)}
+.vx-pp-total{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;padding:12px;border:1px solid rgb(229 231 235);border-radius:14px;background:rgb(249 250 251)}
 .vx-pp-total small,.vx-pp-card small{display:block;font-size:.6875rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:rgb(107 114 128)}
 .vx-pp-total b{display:block;margin-top:2px;font-size:1.05rem;font-variant-numeric:tabular-nums}
 .vx-pp-total .is-net b{font-size:1.25rem;color:var(--primary-600,#4f46e5)}
@@ -23,13 +23,14 @@
 <div class="vx-pp">
     <p class="text-sm text-gray-500 dark:text-gray-400">
         What each team member will receive if you finalize this pay run now, after loan
-        repayments. Nothing is saved — this is a preview.
+        repayments and ledger chargebacks. Nothing is saved — this is a preview.
     </p>
 
     @if (! empty($p['rows']))
         <section class="vx-pp-total" aria-label="Payout preview totals">
             <div><small>Gross ({{ count($p['rows']) }})</small><b>{{ $money($p['gross']) }}</b></div>
             <div><small>Loan repayment</small><b>{{ $p['loan'] > 0 ? '−' . $money($p['loan']) : '—' }}</b></div>
+            @if(($p['ledger'] ?? 0) > 0)<div><small>Chargebacks</small><b>−{{ $money($p['ledger']) }}</b></div>@endif
             <div class="is-net"><small>Net pay</small><b>{{ $money($p['net']) }}</b></div>
         </section>
     @endif
@@ -41,6 +42,7 @@
                 <div><small>Net pay</small><div class="vx-pp-net">{{ $money($row['net']) }}</div></div>
                 <div class="vx-pp-row"><span>Gross</span><span>{{ $money($row['gross']) }}</span></div>
                 <div class="vx-pp-row"><span>Loan</span><span class="{{ $row['loan'] > 0 ? 'warn' : '' }}">{{ $row['loan'] > 0 ? '−' . $money($row['loan']) : '—' }}</span></div>
+                @if(($row['ledger'] ?? 0) > 0)<div class="vx-pp-row"><span>Chargebacks</span><span class="warn">−{{ $money($row['ledger']) }}</span></div>@endif
             </article>
         @empty
             <p class="vxw-empty">No payouts in this batch yet.</p>

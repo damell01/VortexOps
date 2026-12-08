@@ -93,6 +93,7 @@ class PaymentStructures extends Page
             'id' => $type->id, 'name' => $type->name, 'kind' => $type->kind ?? '', 'active' => $type->active,
             'schedule_enabled' => $type->schedule_enabled, 'frequency' => $type->frequency,
             'anchor' => $type->anchor?->toDateString(), 'auto_create' => $type->auto_create,
+            'ledger_charges' => (bool) ($type->ledger_charges ?? true),
         ])->all();
     }
 
@@ -151,7 +152,7 @@ class PaymentStructures extends Page
     {
         abort_unless(static::canAccess(), 403);
         $this->run_types[] = ['id' => null, 'name' => '', 'kind' => 'wages', 'active' => true,
-            'schedule_enabled' => false, 'frequency' => 'weekly', 'anchor' => null, 'auto_create' => false];
+            'schedule_enabled' => false, 'frequency' => 'weekly', 'anchor' => null, 'auto_create' => false, 'ledger_charges' => true];
     }
 
     private function structureState(string $type, array $fallback): array { return array_merge($fallback, PaymentStructure::defaults($type, $this->business_id)); }
@@ -251,6 +252,7 @@ class PaymentStructures extends Page
                     'active' => $row['active'], 'schedule_enabled' => $row['schedule_enabled'],
                     'frequency' => $row['frequency'], 'anchor' => $row['anchor'] ?: null,
                     'auto_create' => $row['schedule_enabled'] && $row['active'] && $row['auto_create'],
+                    'ledger_charges' => (bool) ($row['ledger_charges'] ?? true),
                 ])->save();
             }
         });

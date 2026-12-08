@@ -262,6 +262,8 @@ class PayRunAutomationService
                 $this->syncClockedTime($batch, $start, $end, $businessId);
             }
 
+            app(PayRunLedgerChargeService::class)->sync($batch);
+
             $batch->recalculateTotal();
 
             foreach ($this->readiness->problems($batch) as $problem) {

@@ -1,0 +1,220 @@
+<?php
+
+namespace Tests\Feature\Payroll;
+
+use App\Filament\Resources\WeeklyPayoutBatchResource\Pages\ViewWeeklyPayoutBatch;
+use App\Livewire\LedgerCharges;
+use App\Models\Business;
+use App\Models\PayRunLedgerCharge;
+use App\Models\Payout;
+use App\Models\Setting;
+use App\Models\Show;
+use App\Models\Streamer;
+use App\Models\User;
+use App\Models\WeeklyPayoutBatch;
+use App\Models\WhatnotChannel;
+use App\Services\PayoutService;
+use App\Services\PayRunLedgerChargeService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/**
+ * Estill streamers' approved ledger chargebacks flow into their draft pay
+ * run, can be edited or removed there, never take pay below zero (the rest
+ * moves to the next run), and are withheld at finalization.
+ */
+class LedgerChargebacksInPayRunTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+    private Business $estill;
+    private Business $vcx;
+    private WhatnotChannel $channel;
+    private PayRunLedgerChargeService $charges;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->owner = User::factory()->create(['email' => 'dbellcreations@gmail.com']);
+        $this->actingAs($this->owner);
+        Setting::set('enabled_admin_modules', json_encode(['streams', 'payouts', 'reporting']));
+        \App\Support\AdminModules::flushMemo();
+        Setting::set('payroll_ledger_charges_since', now()->subMonth()->toDateString());
+        $this->estill = Business::where('short_name', 'Estill')->firstOrFail();
+        $this->vcx = Business::where('short_name', 'VCX')->firstOrFail();
+        $this->channel = WhatnotChannel::create(['name' => 'VortexBreaks', 'status' => 'active']);
+        $this->charges = app(PayRunLedgerChargeService::class);
+    }
+
+    private function member(string $name, Business $business): Streamer
+    {
+        return Streamer::create(['name' => $name, 'member_type' => 'streamer', 'streamer_type' => 'in_house', 'status' => 'active',
+            'business_id' => $business->id, 'compensation_override_fields' => [], 'payout_type' => 'shift_share', 'payout_percentage' => 10]);
+    }
+
+    private function runWithPay(Streamer $streamer, float $pay): WeeklyPayoutBatch
+    {
+        $run = WeeklyPayoutBatch::create(['business_id' => $streamer->business_id, 'week_start' => now()->subDays(6)->toDateString(),
+            'week_end' => now()->toDateString(), 'status' => 'draft']);
+        Payout::create(['streamer_id' => $streamer->id, 'weekly_payout_batch_id' => $run->id, 'payout_type' => 'shift_share',
+            'calculated_payout' => $pay, 'gross_show_revenue' => 0, 'owner_fee_deducted' => 0, 'tips_included' => 0, 'status' => 'draft']);
+
+        return $run;
+    }
+
+    private function ledger(float $amount, ?Streamer $streamer, string $category = 'shipping', string $status = 'approved', ?string $when = null): int
+    {
+        $id = DB::table('whatnot_ledger_entries')->insertGetId(['whatnot_channel_id' => $this->channel->id, 'created_date' => $when ?? now()->subHour(),
+            'amount' => $amount, 'transaction_type' => 'Shipping charge', 'whatnot_order_id' => '555'.random_int(1000, 9999), 'message' => 'Label',
+            'status' => 'Completed', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ledger_attributions')->insert(['whatnot_ledger_entry_id' => $id, 'category' => $category, 'target' => 'streamer',
+            'streamer_id' => $streamer?->id, 'business_id' => $streamer?->business_id, 'status' => $status,
+            'reason' => 'test', 'created_at' => now(), 'updated_at' => now()]);
+
+        return $id;
+    }
+
+    public function test_approved_charges_flow_into_the_draft_and_come_off_net_pay(): void
+    {
+        $ed = $this->member('Estill Ed', $this->estill);
+        $run = $this->runWithPay($ed, 100);
+        $this->ledger(-12.50, $ed);
+        $this->ledger(-7.50, $ed, 'refunds');
+        $this->ledger(-99, $ed, 'shipping', 'pending');       // not approved: stays out
+        $this->ledger(-5, $ed, 'shipping', 'approved', now()->subMonths(3)->toDateTimeString()); // before the start date
+
+        $this->charges->sync($run);
+
+        $this->assertSame(2, PayRunLedgerCharge::where('weekly_payout_batch_id', $run->id)->count());
+        $preview = app(PayoutService::class)->previewFinalization($run);
+        $this->assertEqualsWithDelta(20, $preview['ledger'], 0.001);
+        $this->assertEqualsWithDelta(80, $preview['net'], 0.001);
+
+        // A second sync adds nothing twice.
+        $this->charges->sync($run);
+        $this->assertSame(2, PayRunLedgerCharge::where('weekly_payout_batch_id', $run->id)->count());
+    }
+
+    public function test_a_pay_run_type_decides_whether_its_runs_take_chargebacks(): void
+    {
+        $ed = $this->member('Estill Ed', $this->estill);
+        $type = \App\Models\PayRunType::create(['name' => 'Estill weekly', 'kind' => 'share', 'active' => true, 'ledger_charges' => false]);
+        $run = $this->runWithPay($ed, 100);
+        $run->update(['pay_run_type_id' => $type->id]);
+        $this->ledger(-10, $ed);
+
+        $this->charges->sync($run);
+        $this->assertSame(0, PayRunLedgerCharge::count());
+
+        $type->update(['ledger_charges' => true]);
+        $this->charges->sync($run->fresh());
+        $this->assertSame(1, PayRunLedgerCharge::count());
+
+        // The switch lives on Payment Structures with the other type settings.
+        \Livewire\Livewire::test(\App\Filament\Pages\PaymentStructures::class)
+            ->assertSee('Take ledger chargebacks')
+            ->assertSet('run_types.0.ledger_charges', true);
+    }
+
+    public function test_people_outside_estill_are_never_charged(): void
+    {
+        $nat = $this->member('Natbat', $this->vcx);
+        $run = $this->runWithPay($nat, 100);
+        $this->ledger(-12.50, $nat);
+
+        $this->charges->sync($run);
+
+        $this->assertSame(0, PayRunLedgerCharge::count());
+    }
+
+    public function test_charges_never_take_pay_below_zero_and_the_rest_moves_to_the_next_run(): void
+    {
+        $ed = $this->member('Estill Ed', $this->estill);
+        $run = $this->runWithPay($ed, 30);
+        $first = $this->ledger(-20, $ed, 'shipping', 'approved', now()->subHours(3)->toDateTimeString());
+        $second = $this->ledger(-25, $ed, 'shipping', 'approved', now()->subHours(2)->toDateTimeString());
+        $this->charges->sync($run);
+
+        $preview = app(PayoutService::class)->previewFinalization($run);
+        $this->assertEqualsWithDelta(20, $preview['ledger'], 0.001);
+        $this->assertEqualsWithDelta(10, $preview['net'], 0.001);
+
+        app(PayoutService::class)->finalizeBatch($run, force: true);
+
+        $this->assertSame('deducted', PayRunLedgerCharge::where('whatnot_ledger_entry_id', $first)->value('status'));
+        $this->assertSame('carried', PayRunLedgerCharge::where('whatnot_ledger_entry_id', $second)->value('status'));
+        $payout = $run->payouts()->first();
+        $this->assertEqualsWithDelta(10, (float) $payout->calculated_payout, 0.001);
+        $this->assertEqualsWithDelta(20, (float) $payout->ledger_charges_deducted, 0.001);
+
+        // The next run picks up the one that did not fit — and not the one already taken.
+        $next = WeeklyPayoutBatch::create(['business_id' => $this->estill->id, 'week_start' => now()->addDay()->toDateString(),
+            'week_end' => now()->addDays(7)->toDateString(), 'status' => 'draft']);
+        Payout::create(['streamer_id' => $ed->id, 'weekly_payout_batch_id' => $next->id, 'payout_type' => 'shift_share',
+            'calculated_payout' => 100, 'gross_show_revenue' => 0, 'owner_fee_deducted' => 0, 'tips_included' => 0, 'status' => 'draft']);
+        $this->charges->sync($next);
+        $this->assertSame([$second], PayRunLedgerCharge::where('weekly_payout_batch_id', $next->id)->pluck('whatnot_ledger_entry_id')->all());
+    }
+
+    public function test_a_charge_can_be_edited_or_removed_on_the_draft_and_is_kept_with_its_note(): void
+    {
+        $ed = $this->member('Estill Ed', $this->estill);
+        $run = $this->runWithPay($ed, 100);
+        $edit = $this->ledger(-40, $ed);
+        $waive = $this->ledger(-15, $ed);
+        $this->charges->sync($run);
+        $editRow = PayRunLedgerCharge::where('whatnot_ledger_entry_id', $edit)->firstOrFail();
+        $waiveRow = PayRunLedgerCharge::where('whatnot_ledger_entry_id', $waive)->firstOrFail();
+
+        Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])
+            ->assertSee('Chargebacks −$55.00')
+            ->callAction('editLedgerCharge', ['amount' => 25, 'reason' => 'Split with the house'], ['charge_id' => $editRow->id])
+            ->assertHasNoActionErrors()
+            ->callAction('removeLedgerCharge', ['reason' => 'Whatnot refunded it'], ['charge_id' => $waiveRow->id])
+            ->assertHasNoActionErrors()
+            ->assertSee('Chargebacks −$25.00')
+            ->assertSee('Whatnot refunded it');
+
+        $this->assertSame('removed', $waiveRow->fresh()->status);
+        $this->assertEqualsWithDelta(25, (float) $editRow->fresh()->amount, 0.001);
+        $this->assertTrue(\Spatie\Activitylog\Models\Activity::where('description', 'Ledger chargeback removed')->exists());
+
+        // The run keeps a history of what changed, by whom and why.
+        $page = Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()]);
+        $titles = collect($page->instance()->history())->pluck('title');
+        $this->assertContains('Ledger chargeback edited', $titles);
+        $this->assertContains('Ledger chargeback removed', $titles);
+        $page->assertSee('Split with the house');
+
+        // Removed stays removed: a later sync does not bring it back.
+        $this->charges->sync($run);
+        $this->assertSame('removed', $waiveRow->fresh()->status);
+
+        // ...until someone puts it back.
+        Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])->call('restoreLedgerCharge', $waiveRow->id)->assertHasNoErrors();
+        $this->assertSame('pending', $waiveRow->fresh()->status);
+        Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])
+            ->callAction('removeLedgerCharge', ['reason' => 'Whatnot refunded it'], ['charge_id' => $waiveRow->id]);
+
+        app(PayoutService::class)->finalizeBatch($run, force: true);
+        $this->assertEqualsWithDelta(75, (float) $run->payouts()->first()->calculated_payout, 0.001);
+        $this->assertContains('Pay changed: $100.00 → $75.00', collect(Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])->instance()->history())->pluck('title'));
+    }
+
+    public function test_the_streamer_sees_where_each_charge_stands_on_their_own_page(): void
+    {
+        $user = User::factory()->create();
+        $ed = $this->member('Estill Ed', $this->estill);
+        $ed->update(['user_id' => $user->id]);
+        $run = $this->runWithPay($ed, 100);
+        $this->ledger(-12.50, $ed);
+        $this->charges->sync($run);
+
+        $this->actingAs($user);
+        Livewire::test(LedgerCharges::class, ['lockedStreamerId' => $ed->id])
+            ->assertSee('On pay run');
+    }
+}

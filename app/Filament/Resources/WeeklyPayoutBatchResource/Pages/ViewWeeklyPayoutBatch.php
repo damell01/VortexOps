@@ -29,6 +29,20 @@ class ViewWeeklyPayoutBatch extends ViewRecord
     public string $peopleSearch = '';
     public const PEOPLE_PER_PAGE = 8;
 
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+
+        // Charges approved since the draft was built show up when it is opened.
+        if ($this->record->status === 'draft') {
+            try {
+                app(\App\Services\PayRunLedgerChargeService::class)->sync($this->record);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+    }
+
     public function updatedPeopleSearch(): void
     {
         $this->peoplePage = 1;
@@ -174,10 +188,125 @@ class ViewWeeklyPayoutBatch extends ViewRecord
             $this->record->week_start->toDateString(), $this->record->week_end->toDateString());
     }
 
+    /**
+     * The pay run's history, newest first: what was done to it (finalized,
+     * exported, chargebacks edited, inputs edited, overrides) and every change
+     * to a pay amount on it, with who did it.
+     *
+     * @return list<array{when: \Illuminate\Support\Carbon, who: ?string, title: string, detail: ?string, tone: string}>
+     */
+    public function history(int $limit = 80): array
+    {
+        $run = $this->record;
+        $payoutIds = $run->payouts()->pluck('id');
+        $payoutType = (new \App\Models\Payout)->getMorphClass();
+        $runType = $run->getMorphClass();
+
+        $activities = \Spatie\Activitylog\Models\Activity::query()
+            ->with('causer')
+            ->where(function ($q) use ($run, $payoutIds, $payoutType, $runType) {
+                $q->where(fn ($q) => $q->where('subject_type', $runType)->where('subject_id', $run->id))
+                    ->orWhere(fn ($q) => $q->where('subject_type', $payoutType)->whereIn('subject_id', $payoutIds));
+            })
+            ->latest('id')->limit($limit * 3)->get();
+
+        $payouts = $run->payouts()->with(['streamer:id,name', 'show:id,title'])->get()->keyBy('id');
+        $money = fn ($v) => '$'.number_format((float) $v, 2);
+        $rows = [];
+
+        foreach ($activities as $activity) {
+            $props = $activity->properties?->toArray() ?? [];
+            $payout = $activity->subject_type === $payoutType ? $payouts->get($activity->subject_id) : null;
+            $who = $payout ? trim(($payout->streamer?->name ?? 'Someone').($payout->show ? ' · '.$payout->show->title : '')) : null;
+            $row = null;
+
+            if ($activity->description === 'updated' || $activity->event === 'updated') {
+                $new = $props['attributes'] ?? [];
+                $old = $props['old'] ?? [];
+                if ($payout && array_key_exists('calculated_payout', $new)) {
+                    $row = ['title' => 'Pay changed: '.$money($old['calculated_payout'] ?? 0).' → '.$money($new['calculated_payout']), 'detail' => $who, 'tone' => 'info'];
+                } elseif (! $payout && array_key_exists('status', $new)) {
+                    $label = \App\Models\WeeklyPayoutBatch::statusLabels()[$new['status']] ?? ucfirst((string) $new['status']);
+                    $row = ['title' => 'Status: '.$label, 'detail' => null, 'tone' => 'ok'];
+                }
+            } elseif ($activity->description === 'created') {
+                $row = $payout
+                    ? ['title' => 'Pay line added: '.$money($props['attributes']['calculated_payout'] ?? $payout->calculated_payout), 'detail' => $who, 'tone' => 'muted']
+                    : ['title' => 'Pay run created', 'detail' => null, 'tone' => 'muted'];
+            } else {
+                $detail = collect([
+                    $who,
+                    isset($props['previous_amount'], $props['override_amount']) ? $money($props['previous_amount']).' → '.$money($props['override_amount']) : null,
+                    isset($props['before']['amount'], $props['after']['amount']) && $props['before']['amount'] != $props['after']['amount'] ? $money($props['before']['amount']).' → '.$money($props['after']['amount']) : null,
+                    $props['reason'] ?? null,
+                ])->filter()->implode(' · ');
+                $row = ['title' => $activity->description, 'detail' => $detail ?: null, 'tone' => str_contains(strtolower($activity->description), 'remov') ? 'warn' : 'accent'];
+            }
+
+            if ($row === null) continue;
+            $rows[] = $row + ['when' => $activity->created_at, 'who' => $activity->causer?->name];
+            if (count($rows) >= $limit) break;
+        }
+
+        return $rows;
+    }
+
     public function canManageLoanDeductions(): bool
     {
         return $this->record->status === 'draft' && (auth()->user()?->isAdmin() ?? false)
             && WeeklyPayoutBatchResource::canEdit($this->record);
+    }
+
+    /** Ledger chargebacks on a draft run can be changed by whoever can manage its loans. */
+    public function canManageLedgerCharges(): bool
+    {
+        return $this->canManageLoanDeductions();
+    }
+
+    private function ledgerCharge(array $arguments): \App\Models\PayRunLedgerCharge
+    {
+        abort_unless($this->canManageLedgerCharges(), 403);
+
+        return \App\Models\PayRunLedgerCharge::query()->where('weekly_payout_batch_id', $this->record->id)
+            ->findOrFail((int) ($arguments['charge_id'] ?? 0));
+    }
+
+    public function editLedgerChargeAction(): Action
+    {
+        return Action::make('editLedgerCharge')->label('Edit chargeback')->icon('heroicon-o-pencil-square')
+            ->visible(fn () => $this->canManageLedgerCharges())
+            ->modalHeading('Edit ledger chargeback')->modalWidth('md')
+            ->modalDescription('Changes the amount taken from this pay run only. The Whatnot ledger itself is not changed. A negative amount gives money back.')
+            ->fillForm(fn (array $arguments) => ['amount' => (float) $this->ledgerCharge($arguments)->amount, 'reason' => ''])
+            ->schema([
+                TextInput::make('amount')->label('Amount to take')->numeric()->required()->prefix('$')->step(0.01),
+                Textarea::make('reason')->label('Reason')->required()->maxLength(500)->rows(2),
+            ])
+            ->modalSubmitActionLabel('Save')
+            ->action(function (array $data, array $arguments): void {
+                app(\App\Services\PayRunLedgerChargeService::class)->edit($this->ledgerCharge($arguments), $data['amount'], (string) $data['reason']);
+                Notification::make()->title('Chargeback updated')->success()->send();
+            });
+    }
+
+    public function removeLedgerChargeAction(): Action
+    {
+        return Action::make('removeLedgerCharge')->label('Remove chargeback')->icon('heroicon-o-x-mark')->color('danger')
+            ->visible(fn () => $this->canManageLedgerCharges())
+            ->modalHeading('Remove this chargeback')->modalWidth('md')
+            ->modalDescription('It will not be taken from pay, now or on a later run. It stays listed on this run and in Ledger Charges as removed, with your note.')
+            ->schema([Textarea::make('reason')->label('Note')->required()->maxLength(500)->rows(2)->placeholder('e.g. Whatnot refunded the shipping; not the streamer\'s fault')])
+            ->modalSubmitActionLabel('Remove')
+            ->action(function (array $data, array $arguments): void {
+                app(\App\Services\PayRunLedgerChargeService::class)->remove($this->ledgerCharge($arguments), (string) $data['reason']);
+                Notification::make()->title('Chargeback removed')->body('Kept on the run as a note.')->success()->send();
+            });
+    }
+
+    public function restoreLedgerCharge(int $chargeId): void
+    {
+        app(\App\Services\PayRunLedgerChargeService::class)->restore($this->ledgerCharge(['charge_id' => $chargeId]));
+        Notification::make()->title('Chargeback restored')->success()->send();
     }
 
     public function loanDeductionsAction(): Action

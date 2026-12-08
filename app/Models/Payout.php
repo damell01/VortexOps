@@ -23,7 +23,7 @@ class Payout extends Model
                 $financialFields = [
                     'streamer_id', 'show_id', 'payout_type', 'gross_show_revenue',
                     'product_cost', 'hours_worked', 'shipments_count', 'burden_amount',
-                    'net_revenue_basis', 'owner_fee_deducted', 'loan_repayment_deducted',
+                    'net_revenue_basis', 'owner_fee_deducted', 'loan_repayment_deducted', 'ledger_charges_deducted',
                     'tips_included', 'pwe_count', 'label_count', 'burden_rate_applied',
                     'calculated_payout', 'compensation_snapshot', 'calculation_version',
                 ];
@@ -85,7 +85,7 @@ class Payout extends Model
         'burden_amount',
         'net_revenue_basis',
         'owner_fee_deducted',
-        'loan_repayment_deducted',
+        'loan_repayment_deducted', 'ledger_charges_deducted',
         'tips_included',
         'pwe_count',
         'label_count',
@@ -108,6 +108,7 @@ class Payout extends Model
         'net_revenue_basis' => 'decimal:2',
         'owner_fee_deducted' => 'decimal:2',
         'loan_repayment_deducted' => 'decimal:2',
+        'ledger_charges_deducted' => 'decimal:2',
         'tips_included' => 'decimal:2',
         'burden_rate_applied' => 'decimal:4',
         'calculated_payout' => 'decimal:2',

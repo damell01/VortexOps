@@ -927,21 +927,29 @@ class PayoutService
             }
         }
 
-        $rows = [];
-        $gross = $loan = $net = 0.0;
+        // Ledger chargebacks come off what is left after loans, never past zero.
+        $charges = app(PayRunLedgerChargeService::class);
+        $ledgerPlan = $charges->appliesTo($batch) ? $charges->plan($charges->rows($batch),
+            array_map(fn ($row) => max(0, round($row['gross'] - $row['loan'], 2)), $byStreamer)) : [];
 
-        foreach ($byStreamer as $row) {
-            $rowNet = max(0, round($row['gross'] - $row['loan'], 2));
+        $rows = [];
+        $gross = $loan = $ledger = $net = 0.0;
+
+        foreach ($byStreamer as $sid => $row) {
+            $rowLedger = (float) ($ledgerPlan[$sid]['total'] ?? 0);
+            $rowNet = max(0, round($row['gross'] - $row['loan'] - $rowLedger, 2));
             $rows[] = [
                 'streamer_id' => $row['streamer_id'],
                 'streamer' => $row['streamer'],
                 'gross'    => round($row['gross'], 2),
                 'loan'     => $row['loan'],
+                'ledger'   => $rowLedger,
                 'net'      => $rowNet,
             ];
-            $gross += $row['gross'];
-            $loan  += $row['loan'];
-            $net   += $rowNet;
+            $gross  += $row['gross'];
+            $loan   += $row['loan'];
+            $ledger += $rowLedger;
+            $net    += $rowNet;
         }
 
         usort($rows, fn ($a, $b) => strcmp($a['streamer'], $b['streamer']));
@@ -950,6 +958,8 @@ class PayoutService
             'rows'  => $rows,
             'gross' => round($gross, 2),
             'loan'  => round($loan, 2),
+            'ledger' => round($ledger, 2),
+            'ledger_plan' => $ledgerPlan,
             'net'   => round($net, 2),
         ];
     }
@@ -1106,6 +1116,7 @@ class PayoutService
             }
 
             $this->applyLoanRepayments($locked);
+            app(PayRunLedgerChargeService::class)->apply($locked);
 
             $batch->recalculateTotal();
             $batch->update([

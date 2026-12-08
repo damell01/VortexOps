@@ -222,8 +222,10 @@ class ViewWeeklyPayoutBatch extends ViewRecord
     {
         return Action::make('runChargebacks')->label('Ledger chargebacks')->icon('heroicon-o-receipt-refund')
             ->modalHeading('Ledger chargebacks on this pay run')
+            // Edit / Remove open on top of this list, which stays open behind them.
+            ->registerModalActions([$this->editLedgerChargeAction(), $this->removeLedgerChargeAction()])
             ->modalDescription(fn () => $this->record->status === 'draft'
-                ? 'Approved charges dated '.$this->record->week_start?->format('M j').' – '.$this->record->week_end?->format('M j').', plus any carried from an earlier run. Edit or remove them on each person\'s card.'
+                ? 'Approved charges dated '.$this->record->week_start?->format('M j').' – '.$this->record->week_end?->format('M j').', plus any carried from an earlier run. Edit, remove or restore any of them here.'
                 : 'What this run withheld for ledger chargebacks.')
             ->modalWidth('5xl')->modalSubmitAction(false)->modalCancelActionLabel('Close')
             ->modalContent(function (array $arguments) {
@@ -233,8 +235,9 @@ class ViewWeeklyPayoutBatch extends ViewRecord
                 $plan = $run->status === 'draft' ? (app(\App\Services\PayoutService::class)->previewFinalization($run)['ledger_plan'] ?? []) : [];
                 $carriedIds = collect($plan)->pluck('carried')->flatten()->all();
                 $labels = \App\Services\LedgerChargeReport::LABELS;
+                $canManage = $this->canManageLedgerCharges();
 
-                $lines = $rows->map(function ($row) use ($carriedIds, $labels) {
+                $lines = $rows->map(function ($row) use ($carriedIds, $labels, $canManage) {
                     $entry = $row->ledgerEntry;
                     [$status, $tone] = match (true) {
                         $row->status === 'removed' => ['Removed', null],
@@ -260,6 +263,7 @@ class ViewWeeklyPayoutBatch extends ViewRecord
                         'status' => $status,
                         'tone' => $tone,
                         'off' => $row->status === 'removed',
+                        'can' => $canManage && in_array($row->status, ['pending', 'removed'], true),
                     ];
                 })->values()->all();
 

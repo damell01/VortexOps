@@ -27,6 +27,11 @@
 .vx-ccb-row.is-off{border-left-color:#9ca3af;opacity:.7}.vx-ccb-row.is-off .vx-ccb-amt{text-decoration:line-through;color:rgb(107 114 128)}
 .vx-ccb-status[data-tone=warn]{background:#fffbeb;color:#92400e}.vx-ccb-status[data-tone=ok]{background:#ecfdf5;color:#047857}.vx-ccb-status[data-tone=bad]{background:#fef2f2;color:#b91c1c}
 .dark .vx-ccb-status[data-tone=warn]{background:rgba(245,158,11,.15);color:#fcd34d}.dark .vx-ccb-status[data-tone=ok]{background:rgba(16,185,129,.15);color:#6ee7b7}.dark .vx-ccb-status[data-tone=bad]{background:rgba(239,68,68,.15);color:#fca5a5}
+.vx-ccb-acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.vx-ccb-act{min-height:30px;padding:0 12px;border:1px solid rgb(209 213 219);border-radius:8px;background:#fff;font-size:.75rem;font-weight:600;color:rgb(55 65 81)}
+.vx-ccb-act:hover{border-color:var(--primary-400,#818cf8)}
+.vx-ccb-act.is-danger{color:#b91c1c;border-color:#fecaca}
+.dark .vx-ccb-act{background:rgb(31 41 55);border-color:rgb(75 85 99);color:rgb(229 231 235)}.dark .vx-ccb-act.is-danger{color:#fca5a5;border-color:rgba(239,68,68,.4)}
 .vx-ccb-empty{padding:24px;text-align:center;font-size:.875rem;color:rgb(107 114 128)}
 .dark .vx-ccb-chip,.dark .vx-ccb-search,.dark .vx-ccb-row{background:rgb(17 24 39);border-color:rgb(55 65 81);color:rgb(229 231 235)}
 .dark .vx-ccb-chip.is-on{background:var(--primary-600,#4f46e5);color:#fff}
@@ -35,7 +40,7 @@
 .dark .vx-ccb-amt{color:#f87171}.dark .vx-ccb-row.is-credit .vx-ccb-amt{color:#6ee7b7}
 </style>
 
-<div class="vx-ccb" x-data="{
+<div class="vx-ccb" wire:key="ccb-{{ md5(json_encode($lines)) }}" x-data="{
         channel: @js($start), q: '',
         lines: @js($lines),
         get shown() {
@@ -72,6 +77,17 @@
                         <span class="vx-ccb-tag" x-text="l.category"></span>
                         <span class="vx-ccb-tag vx-ccb-status" x-show="l.status" x-text="l.status" :data-tone="l.tone"></span>
                         <span x-text="[day(l.date), l.group === l.channel ? l.streamer : l.channel, l.type, l.message, l.order ? 'Order ' + l.order : null].filter(Boolean).join(' · ')"></span>
+                    </div>
+                    <div class="vx-ccb-acts" x-show="l.can">
+                        <template x-if="! l.off">
+                            <span style="display:contents">
+                                <button type="button" class="vx-ccb-act" x-on:click="$wire.mountAction('editLedgerCharge', { charge_id: l.id })">Edit</button>
+                                <button type="button" class="vx-ccb-act is-danger" x-on:click="$wire.mountAction('removeLedgerCharge', { charge_id: l.id })">Remove</button>
+                            </span>
+                        </template>
+                        <template x-if="l.off">
+                            <button type="button" class="vx-ccb-act" x-on:click="$wire.restoreLedgerCharge(l.id)">Restore</button>
+                        </template>
                     </div>
                 </article>
             </template>

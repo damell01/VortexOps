@@ -101,6 +101,14 @@ class LedgerChargebacksInPayRunTest extends TestCase
         $this->assertStringContainsString('Estill Ed', $modal);
         $this->assertStringContainsString('Will deduct', $modal);
 
+        // ...and a charge can be removed right from that list, which stays open.
+        $first = PayRunLedgerCharge::where('weekly_payout_batch_id', $run->id)->orderBy('id')->first();
+        $page->mountAction('removeLedgerCharge', ['charge_id' => $first->id])
+            ->set('mountedActions.1.data.reason', 'Waived from the list')->callMountedAction()->assertHasNoErrors();
+        $this->assertSame('removed', $first->fresh()->status);
+        $this->assertSame('runChargebacks', $page->get('mountedActions')[0]['name'] ?? null);
+        $first->update(['status' => 'pending', 'edited' => false, 'reason' => null]);
+
         // A second sync adds nothing twice.
         $this->charges->sync($run);
         $this->assertSame(2, PayRunLedgerCharge::where('weekly_payout_batch_id', $run->id)->count());

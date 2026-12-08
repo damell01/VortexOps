@@ -231,7 +231,7 @@ class InventoryItemResource extends Resource
         if (\App\Support\InventoryVisibility::isReadOnlyStreamer()) return false;
         if (\App\Support\StockGate::isFulfillmentOnly(auth()->user())) return false;
         $user = auth()->user();
-        return (bool) ($user?->isAdmin() || $user?->isOwner());
+        return (bool) ($user?->isAdmin() || $user?->isOwner() || $user?->isShowSupervisor());
     }
 
     public static function canAccess(): bool
@@ -257,14 +257,28 @@ class InventoryItemResource extends Resource
 
     public static function canCreate(): bool
     {
+        if (static::supervisorEditing()) return static::canAccess();
         if (\App\Support\InventoryVisibility::isReadOnlyStreamer()) return false;
         if (\App\Support\StockGate::isFulfillmentOnly(auth()->user())) return false;
         $user = auth()->user();
         return ($user?->isAdmin() ?? false) || ($user?->isOwner() ?? false);
     }
 
+    /**
+     * A show supervisor (not an admin) manages products like an admin: creates
+     * them and edits every field, average cost included. Stock counts and
+     * moves are not theirs (StockGate), and deleting stays with admins.
+     */
+    public static function supervisorEditing(): bool
+    {
+        $user = auth()->user();
+
+        return (bool) ($user?->isShowSupervisor() && ! $user->isAdmin() && ! $user->isOwner());
+    }
+
     public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool
     {
+        if (static::supervisorEditing()) return static::canAccess();
         if (\App\Support\InventoryVisibility::isReadOnlyStreamer()) return false;
         if (\App\Support\StockGate::isFulfillmentOnly(auth()->user())) return false;
         // Inventory maintenance is admin-only. Streamers may view stock and

@@ -3,7 +3,9 @@
         $entries = $this->entries;
         $user = auth()->user();
         $seesTeam = ($user?->isOwner() || $user?->isAdmin()) ?? false;
-        $team = $seesTeam && $tab === 'team' ? $this->teamHours : [];
+        // A show supervisor reads every streamer's hours, but no admin tiles or edits.
+        $viewsTeam = $seesTeam || (bool) $user?->isShowSupervisor();
+        $team = $viewsTeam && $tab === 'team' ? $this->teamHours : [];
         $tz = $this->userTimezone();
         $periodOptions = ['this_week' => 'This week', 'last_week' => 'Last week', 'this_month' => 'This month', 'custom' => 'Custom range'];
         $fmt = fn (?int $m) => $m === null ? '—' : intdiv($m, 60) . 'h ' . str_pad((string) ($m % 60), 2, '0', STR_PAD_LEFT) . 'm';
@@ -56,7 +58,7 @@
             <div class="vxw-card-head" style="flex-wrap:wrap;gap:12px">
                 <div class="vxw-chips" role="group" aria-label="Timekeeping views">
                     <button type="button" aria-pressed="{{ $tab === 'history' ? 'true' : 'false' }}" wire:click="setTab('history')" wire:loading.attr="disabled" wire:target="setTab" @class(['vxw-chip', 'is-active' => $tab === 'history'])>{{ $seesTeam ? 'All entries' : 'My history' }} <span class="vxw-chip-count">{{ number_format($this->entryTotal) }}</span></button>
-                    @if ($seesTeam)
+                    @if ($viewsTeam)
                         <button type="button" aria-pressed="{{ $tab === 'team' ? 'true' : 'false' }}" wire:click="setTab('team')" wire:loading.attr="disabled" wire:target="setTab" @class(['vxw-chip', 'is-active' => $tab === 'team'])>Team hours</button>
                     @endif
                 </div>
@@ -99,16 +101,16 @@
                         <table class="w-full text-sm" style="min-width:860px">
                             <thead>
                                 <tr class="text-left text-[11px] font-bold uppercase tracking-wide" style="color:var(--vxw-muted)">
-                                    @if ($seesTeam)<th class="px-4 py-2.5">Person</th>@endif
+                                    @if ($viewsTeam)<th class="px-4 py-2.5">Person</th>@endif
                                     <th class="px-4 py-2.5">Date</th><th class="px-4 py-2.5">Clock in</th><th class="px-4 py-2.5">Clock out</th><th class="px-4 py-2.5 text-right">Duration</th>
                                     <th class="px-4 py-2.5">Show or reason</th><th class="px-4 py-2.5">Status</th><th class="px-4 py-2.5 text-right"></th>
                                 </tr>
                             </thead>
                             {{-- One line per person; their clocked time and show reports open underneath. --}}
                             @foreach ($entries as $person)
-                            <tbody x-data="{ open: {{ ! $seesTeam || $entries->count() === 1 ? 'true' : 'false' }} }" wire:key="person-{{ $person['key'] }}" data-vx-person>
+                            <tbody x-data="{ open: {{ ! $viewsTeam || $entries->count() === 1 ? 'true' : 'false' }} }" wire:key="person-{{ $person['key'] }}" data-vx-person>
                                 <tr class="cursor-pointer" style="border-top:1px solid var(--vxw-border);background:var(--vxw-sunken)" @click="open = ! open">
-                                    <td class="px-4 py-3 font-semibold" colspan="{{ $seesTeam ? 4 : 3 }}">
+                                    <td class="px-4 py-3 font-semibold" colspan="{{ $viewsTeam ? 4 : 3 }}">
                                         <span class="inline-flex items-center gap-2">
                                             <x-filament::icon icon="heroicon-m-chevron-right" class="h-4 w-4 transition-transform" x-bind:style="open ? 'transform:rotate(90deg)' : ''" />
                                             {{ $person['name'] }}
@@ -130,7 +132,7 @@
                                         {{-- Hours written on a show report: shown alongside clocked time, edited on the report. --}}
                                         @php $rm = (int) round((float) $r->hours_streamed * 60); @endphp
                                         <tr wire:key="rep-{{ $r->id }}" style="border-top:1px solid var(--vxw-border)" data-vx-report-hours x-show="open" x-cloak>
-                                            @if ($seesTeam)<td class="px-4 py-3"></td>@endif
+                                            @if ($viewsTeam)<td class="px-4 py-3"></td>@endif
                                             <td class="px-4 py-3 whitespace-nowrap">{{ $r->vxWorkedAt->format('D, M j') }}</td>
                                             <td class="px-4 py-3 whitespace-nowrap tabular-nums vxw-meta" colspan="2">From the show report</td>
                                             <td class="px-4 py-3 text-right font-semibold tabular-nums">{{ $fmt($rm) }}</td>
@@ -139,14 +141,14 @@
                                             </td>
                                             <td class="px-4 py-3"><span class="vxw-pill">Show report</span></td>
                                             <td class="px-4 py-3 text-right whitespace-nowrap">
-                                                @if ($seesTeam)<a class="vxw-btn vxw-btn--sm" href="{{ \App\Filament\Resources\StreamerLogResource::getUrl('edit', ['record' => $r->id]) }}" wire:navigate>Open report</a>@endif
+                                                @if ($viewsTeam)<a class="vxw-btn vxw-btn--sm" href="{{ \App\Filament\Resources\StreamerLogResource::getUrl('edit', ['record' => $r->id]) }}" wire:navigate>Open report</a>@endif
                                             </td>
                                         </tr>
                                         @continue
                                     @endif
                                     @php $e = $row['clock']; $mins = $e->duration_minutes; @endphp
                                     <tr wire:key="te-{{ $e->id }}" style="border-top:1px solid var(--vxw-border)" x-show="open" x-cloak>
-                                        @if ($seesTeam)<td class="px-4 py-3"></td>@endif
+                                        @if ($viewsTeam)<td class="px-4 py-3"></td>@endif
                                         <td class="px-4 py-3 whitespace-nowrap">{{ $e->clocked_in_at->copy()->setTimezone($tz)->format('D, M j') }}</td>
                                         <td class="px-4 py-3 whitespace-nowrap tabular-nums">{{ $this->formatTimeInUserTz($e->clocked_in_at) }}</td>
                                         <td class="px-4 py-3 whitespace-nowrap tabular-nums">

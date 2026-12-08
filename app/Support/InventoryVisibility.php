@@ -66,7 +66,13 @@ class InventoryVisibility
         $key = $user->id . ':' . ($user->streamer?->id ?? 'none');
         $memo = request()->attributes->get('vx.inventory.visibility', []);
         if (array_key_exists($key, $memo)) return $memo[$key];
-        if ($user->isAdmin() && ! self::isReadOnlyStreamer($user)) {
+        if ($user->isShowSupervisor() && ! $user->isAdmin()) {
+            // The shared warehouses they run, plus their own shelf.
+            $ids = array_values(array_unique(array_merge(
+                InventoryLocation::query()->whereNull('streamer_id')->pluck('id')->map(fn ($id) => (int) $id)->all(),
+                static::ownLocationIds($user),
+            )));
+        } elseif ($user->isAdmin() && ! self::isReadOnlyStreamer($user)) {
             $ids = self::adminVisibleLocationIds($user);
         } else {
             $own = static::ownLocationIds($user);
@@ -77,11 +83,15 @@ class InventoryVisibility
         return $ids;
     }
 
-    /** A streamer stays read-only even when another role also grants admin access. */
+    /**
+     * A streamer stays read-only even when another role also grants admin
+     * access — except a Streamer Supervisor, whom the owner trusts to run
+     * products and stock (StockGate::runsWarehouseStock).
+     */
     public static function isReadOnlyStreamer(?User $user = null): bool
     {
         $user ??= auth()->user();
-        return $user !== null && ! $user->isOwner()
+        return $user !== null && ! $user->isOwner() && ! $user->isShowSupervisor()
             && ($user->hasRole('streamer') || ($user->streamer?->isStreamer() ?? false));
     }
 

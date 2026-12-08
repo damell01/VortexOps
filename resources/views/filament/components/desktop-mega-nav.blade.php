@@ -36,6 +36,8 @@ if($assistantOnly){
    \App\Filament\Resources\ShowResource\Pages\ReviewShowStreamers::canAccess() ? ['Stream Review',\App\Filament\Resources\ShowResource::getUrl('stream-review')] : null,
    \App\Filament\Pages\WhatnotSheetCheck::canAccess() ? ['Whatnot Sheet Check',\App\Filament\Pages\WhatnotSheetCheck::getUrl(panel:'admin')] : null,
    \App\Filament\Resources\StreamerLogResource::canAccess() ? ['Show Report Inbox',\App\Filament\Resources\StreamerLogResource::getUrl('index')] : null,
+   \App\Filament\Pages\Communications::canAccess() ? ['Announcements',\App\Filament\Pages\Communications::getUrl(['tab' => 'announcements'], panel:'admin')] : null,
+   \App\Filament\Pages\StreamerDirectory::canAccess() ? ['Streamer Directory',\App\Filament\Pages\StreamerDirectory::getUrl(panel:'admin')] : null,
   ]) : []),
   \App\Filament\Pages\ShowLeaderboard::canAccess() ? ['Show Leaderboard',\App\Filament\Pages\ShowLeaderboard::getUrl(panel:'admin')] : null,
   \App\Filament\Pages\EndOfStreamForm::canAccess() ? ['Log a Show',\App\Filament\Pages\EndOfStreamForm::getUrl(panel:'admin')] : null,

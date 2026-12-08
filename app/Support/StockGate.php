@@ -50,6 +50,15 @@ class StockGate
         return static::runsSharedLocations($user);
     }
 
+    /**
+     * A Streamer Supervisor runs the warehouse: Main and the other shared
+     * locations, plus their own shelf — never another streamer's shelf.
+     */
+    public static function runsWarehouseStock(?User $user): bool
+    {
+        return $user !== null && $user->isShowSupervisor();
+    }
+
     public static function isFulfillmentOnly(?User $user): bool
     {
         return $user !== null && ! $user->isOwner() && $user->isFulfillmentAdmin()
@@ -59,7 +68,7 @@ class StockGate
     /** Admins, the owner, or staff with no streamer profile who are not assistants. */
     private static function runsSharedLocations(User $user): bool
     {
-        if ($user->isOwner()) {
+        if ($user->isOwner() || static::runsWarehouseStock($user)) {
             return true;
         }
 

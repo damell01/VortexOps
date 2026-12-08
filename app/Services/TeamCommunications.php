@@ -23,7 +23,26 @@ class TeamCommunications
     {
         return config('chatify-preview.available', false)
             && $user !== null
-            && ($user->isOwner() || (! $user->isStreamerAssistant() && $user->hasAnyRole(['super_admin', 'admin'])));
+            && ($user->isOwner() || (! $user->isStreamerAssistant() && $user->hasAnyRole(['super_admin', 'admin']))
+                || $user->isShowSupervisor());
+    }
+
+    /**
+     * A show supervisor (not an admin) uses Communications for the streamers
+     * only: announcements go to streamers, and they manage only their own.
+     */
+    public static function streamersOnly(?User $user): bool
+    {
+        return $user !== null && $user->isShowSupervisor() && ! $user->isOwner() && ! $user->hasAnyRole(['super_admin', 'admin']);
+    }
+
+    /** Refuse a supervisor's change to an announcement someone else made. */
+    private function authorizeAnnouncement(User $user, int $id): void
+    {
+        $this->authorize($user);
+        if (self::streamersOnly($user)) {
+            abort_unless(TeamAnnouncement::whereKey($id)->where('created_by', $user->id)->exists(), 403);
+        }
     }
     /**
      * During the production pilot, only accounts that can actually open
@@ -155,6 +174,17 @@ class TeamCommunications
         ])->validate();
         $data['role_ids'] = $data['audience'] === 'roles' ? array_map('intval', $data['role_ids']) : [];
         $data['user_ids'] = $data['audience'] === 'users' ? array_map('intval', $data['user_ids']) : [];
+        if (self::streamersOnly($user)) {
+            // Streamers only: "everyone" becomes the streamer role, and any
+            // other role or non-streamer picked is dropped.
+            $streamerRole = \Spatie\Permission\Models\Role::findOrCreate('streamer', 'web')->id;
+            if ($data['audience'] !== 'users') {
+                $data['audience'] = 'roles';
+                $data['role_ids'] = [$streamerRole];
+            }
+            $data['user_ids'] = $data['user_ids'] ? User::role('streamer')->whereIn('id', $data['user_ids'])->pluck('id')->all() : [];
+            if ($id) abort_unless(TeamAnnouncement::whereKey($id)->where('created_by', $user->id)->exists(), 403);
+        }
         if ($data['audience'] !== 'all' && ! $data[$data['audience'] === 'roles' ? 'role_ids' : 'user_ids']) {
             throw ValidationException::withMessages(['audience' => 'Choose at least one recipient or role.']);
         }
@@ -176,7 +206,7 @@ class TeamCommunications
 
     public function publishPreview(User $user, int $id): void
     {
-        $this->authorize($user);
+        $this->authorizeAnnouncement($user, $id);
         DB::transaction(function () use ($id) {
             $record = TeamAnnouncement::where('is_preview', true)->lockForUpdate()->findOrFail($id);
             if ($record->status === 'archived' || $record->ends_at->lte(now())) throw ValidationException::withMessages(['announcement' => 'Choose an end time in the future before activating this preview.']);
@@ -187,7 +217,7 @@ class TeamCommunications
 
     public function publishAnnouncement(User $user, int $id): void
     {
-        $this->authorize($user);
+        $this->authorizeAnnouncement($user, $id);
         DB::transaction(function () use ($id) {
             $record = TeamAnnouncement::lockForUpdate()->findOrFail($id);
             if (! $record->is_preview) {
@@ -222,7 +252,7 @@ class TeamCommunications
 
     public function pauseAnnouncement(User $user, int $id): void
     {
-        $this->authorize($user);
+        $this->authorizeAnnouncement($user, $id);
         DB::transaction(function () use ($id) {
             $record = TeamAnnouncement::lockForUpdate()->findOrFail($id);
             if ($record->status !== 'published') {
@@ -234,7 +264,7 @@ class TeamCommunications
 
     public function resumeAnnouncement(User $user, int $id): void
     {
-        $this->authorize($user);
+        $this->authorizeAnnouncement($user, $id);
         DB::transaction(function () use ($id) {
             $record = TeamAnnouncement::lockForUpdate()->findOrFail($id);
             if ($record->status !== 'paused' || $record->ends_at->lte(now())) {
@@ -259,14 +289,14 @@ class TeamCommunications
 
     public function archive(User $user, int $id): void
     {
-        $this->authorize($user);
+        $this->authorizeAnnouncement($user, $id);
         TeamAnnouncement::where(fn ($query) => $query->where('is_preview', true)->orWhereNotNull('published_at'))
             ->findOrFail($id)->update(['status' => 'archived']);
     }
 
     public function deleteAnnouncement(User $user, int $id): void
     {
-        $this->authorize($user);
+        $this->authorizeAnnouncement($user, $id);
         TeamAnnouncement::where(fn ($query) => $query->where('is_preview', true)->orWhereNotNull('published_at'))
             ->findOrFail($id)->delete();
         session()->forget('communications.dismissed.'.$id);

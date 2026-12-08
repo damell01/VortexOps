@@ -113,13 +113,16 @@ class Communications extends Page
     {
         $this->actor();
         $this->announcementId = null;
-        $this->announcement = ['title' => '', 'body' => '', 'tone' => 'info', 'audience' => 'all', 'role_ids' => [], 'user_ids' => [], 'show_banner' => true, 'in_app_requested' => true, 'dismissible' => true, 'email_requested' => true, 'push_requested' => false,
+        $streamersOnly = TeamCommunications::streamersOnly(auth()->user());
+        $this->announcement = ['title' => '', 'body' => '', 'tone' => 'info', 'audience' => $streamersOnly ? 'roles' : 'all',
+            'role_ids' => $streamersOnly ? [\Spatie\Permission\Models\Role::findOrCreate('streamer', 'web')->id] : [], 'user_ids' => [], 'show_banner' => true, 'in_app_requested' => true, 'dismissible' => true, 'email_requested' => true, 'push_requested' => false,
             'starts_at' => BusinessTime::local()->format('Y-m-d\TH:i'), 'ends_at' => BusinessTime::local()->addDay()->format('Y-m-d\TH:i')];
         $this->resetValidation();
     }
     public function viewAcknowledgments(int $id): void
     {
         $this->actor();
+        abort_if(TeamCommunications::streamersOnly(auth()->user()) && ! TeamAnnouncement::whereKey($id)->where('created_by', auth()->id())->exists(), 403);
         TeamAnnouncement::findOrFail($id);
         $this->acknowledgmentAnnouncementId = $id;
         $this->acknowledgmentFilter = 'all';
@@ -143,6 +146,7 @@ class Communications extends Page
     public function editAnnouncement(int $id): void
     {
         $this->actor();
+        abort_if(TeamCommunications::streamersOnly(auth()->user()) && ! TeamAnnouncement::whereKey($id)->where('created_by', auth()->id())->exists(), 403);
         $record = TeamAnnouncement::where(fn ($q) => $q->where('is_preview', true)->orWhereNotNull('published_at'))->findOrFail($id);
         $this->announcementId = $record->id;
         $this->announcement = $record->only(['title', 'body', 'tone', 'audience', 'role_ids', 'user_ids', 'show_banner', 'in_app_requested', 'dismissible', 'email_requested', 'push_requested']);
@@ -295,6 +299,7 @@ class Communications extends Page
         if ($showAnnouncements) {
             $announcementSearch = mb_substr(trim($this->announcementSearch), 0, 100);
             $announcements = TeamAnnouncement::where(fn ($query) => $query->where('is_preview', true)->orWhereNotNull('published_at'))
+                ->when(TeamCommunications::streamersOnly($actor), fn ($q) => $q->where('created_by', $actor->id))
                 ->when($announcementSearch !== '', fn ($q) => $q->where(fn ($s) => $s
                     ->where('title', 'like', '%'.addcslashes($announcementSearch, '%_\\').'%')
                     ->orWhere('body', 'like', '%'.addcslashes($announcementSearch, '%_\\').'%')))
@@ -334,7 +339,7 @@ class Communications extends Page
         $people = collect();
         if ($needsPeople) {
             $search = mb_substr(trim($this->peopleSearch), 0, 100);
-            $people = ($showAnnouncements ? User::select('id', 'name') : TeamCommunications::previewRecipients(User::select('id', 'name')))
+            $people = ($showAnnouncements ? User::select('id', 'name')->when(TeamCommunications::streamersOnly($actor), fn ($q) => $q->role('streamer')) : TeamCommunications::previewRecipients(User::select('id', 'name')))
                 ->when($search !== '', fn ($q) => $q->where('name', 'like', '%'.addcslashes($search, '%_\\').'%'))
                 ->orderBy('name')->limit(60)->get();
             $chosenIds = array_slice(array_unique(array_merge($this->members, [$this->directMember], $this->announcement['user_ids'] ?? [])), 0, 500);
@@ -343,6 +348,6 @@ class Communications extends Page
         }
 
         return compact('threads', 'selected', 'messages', 'announcements', 'audienceCounts', 'deliveryCounts', 'acknowledgmentCounts', 'ackRecord', 'ackPeople', 'people', 'unreadTotal')
-            + ['roles' => $showAnnouncements ? Role::where('guard_name', 'web')->orderBy('name')->get(['id', 'name']) : collect()];
+            + ['roles' => $showAnnouncements ? Role::where('guard_name', 'web')->when(TeamCommunications::streamersOnly($actor), fn ($q) => $q->where('name', 'streamer'))->orderBy('name')->get(['id', 'name']) : collect()];
     }
 }

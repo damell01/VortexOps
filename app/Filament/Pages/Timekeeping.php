@@ -98,7 +98,7 @@ class Timekeeping extends Page
 
     public function setTab(string $tab): void
     {
-        $this->tab = $tab === 'team' && $this->canSeeTeamEntries() ? 'team' : 'history';
+        $this->tab = $tab === 'team' && ($this->canSeeTeamEntries() || $this->supervisorReadsStreamers()) ? 'team' : 'history';
     }
     public int    $page = 1;
     public int    $perPage = 15;
@@ -171,6 +171,25 @@ class Timekeeping extends Page
         return ($user?->isOwner() || $user?->isAdmin()) ?? false;
     }
 
+    /** A show supervisor (not an admin) reads every streamer's hours, read-only. */
+    private function supervisorReadsStreamers(): bool
+    {
+        $user = auth()->user();
+
+        return ! $this->canSeeTeamEntries() && (bool) $user?->isShowSupervisor();
+    }
+
+    /** Whose clock entries this person may read: null for everyone. */
+    private function readableUserIds(): ?array
+    {
+        if ($this->canSeeTeamEntries()) return null;
+        if ($this->supervisorReadsStreamers()) {
+            return User::role('streamer')->pluck('id')->push(auth()->id())->unique()->values()->all();
+        }
+
+        return [auth()->id()];
+    }
+
     /** @return array{0: string, 1: string} [from, to] as date strings. */
     private function resolvedPeriod(): array
     {
@@ -202,7 +221,7 @@ class Timekeeping extends Page
         [$from, $to] = $this->resolvedPeriod();
         $clock = TimeEntry::with(['user', 'show:id,title'])
             ->whereBetween('clocked_in_at', [Carbon::parse($from)->startOfDay(), Carbon::parse($to)->endOfDay()])
-            ->when(! $this->canSeeTeamEntries(), fn ($q) => $q->where('user_id', auth()->id()))
+            ->when($this->readableUserIds() !== null, fn ($q) => $q->whereIn('user_id', $this->readableUserIds()))
             ->get();
 
         $rows = $clock->map(fn (TimeEntry $e) => ['at' => $e->clocked_in_at, 'clock' => $e, 'report' => null])
@@ -253,7 +272,7 @@ class Timekeeping extends Page
      */
     public function reportHours(string $from, string $to): \Illuminate\Support\Collection
     {
-        $own = $this->canSeeTeamEntries() ? null : (auth()->user()?->streamer()->value('id') ?? 0);
+        $own = ($this->canSeeTeamEntries() || $this->supervisorReadsStreamers()) ? null : (auth()->user()?->streamer()->value('id') ?? 0);
 
         return \App\Models\StreamerLogEntry::query()
             ->whereNotNull('submitted_at')
@@ -277,17 +296,19 @@ class Timekeeping extends Page
      */
     public function getTeamHoursProperty(): array
     {
-        if (! $this->canSeeTeamEntries()) {
+        if (! $this->canSeeTeamEntries() && ! $this->supervisorReadsStreamers()) {
             return [];
         }
 
         [$from, $to] = $this->resolvedPeriod();
         $people = [];
+        $ids = $this->readableUserIds();
         $row = fn (string $name) => ['name' => $name, 'minutes' => 0, 'entries' => 0, 'report_minutes' => 0, 'reports' => 0, 'total' => 0];
 
         TimeEntry::with('user')
             ->whereNotNull('clocked_out_at')
             ->whereBetween('clocked_in_at', [Carbon::parse($from)->startOfDay(), Carbon::parse($to)->endOfDay()])
+            ->when($ids !== null, fn ($q) => $q->whereIn('user_id', $ids))
             ->get(['user_id', 'clocked_in_at', 'clocked_out_at'])
             ->filter(fn ($e) => $e->user && ! $e->user->isAdmin() && ! $e->user->isOwner())
             ->each(function ($e) use (&$people, $row) {
@@ -527,8 +548,8 @@ class Timekeeping extends Page
             ->whereBetween('clocked_in_at', [Carbon::parse($from)->startOfDay(), Carbon::parse($to)->endOfDay()])
             ->orderByDesc('clocked_in_at');
 
-        if (! $this->canSeeTeamEntries()) {
-            $query->where('user_id', auth()->id());
+        if (($ids = $this->readableUserIds()) !== null) {
+            $query->whereIn('user_id', $ids);
         }
 
         $entries = $query->get();

@@ -33,4 +33,30 @@ class CacheProbeTest extends TestCase
         $lock->release();
         $this->artisan('cache:probe', ['store' => 'array', '--locks-free' => true])->assertExitCode(0);
     }
+
+    public function test_production_cache_falls_back_to_mysql_when_redis_refuses(): void
+    {
+        // Nothing listens on port 1: the same "Connection refused" Production
+        // hit when its Redis server went down.
+        config([
+            'database.redis.client' => 'predis',
+            'database.redis.down' => ['host' => '127.0.0.1', 'port' => 1, 'database' => 0, 'timeout' => 1],
+            'cache.stores.redis.connection' => 'down',
+            'cache.stores.redis.lock_connection' => 'down',
+        ]);
+
+        $cache = Cache::store('redis_failover');
+        $cache->put('settings:modules', 'inventory', 60);
+        $this->assertSame('inventory', $cache->get('settings:modules'));
+        $this->assertSame('inventory', Cache::store('database')->get('settings:modules'), 'it landed in MySQL');
+
+        $lock = $cache->lock('whatnot-sync', 10);
+        $this->assertTrue($lock->get());
+        $this->assertFalse($cache->lock('whatnot-sync', 10)->get(), 'a second run is still kept out');
+        $this->assertTrue($cache->restoreLock('whatnot-sync', $lock->owner())->isOwnedByCurrentProcess());
+        $this->assertTrue($cache->restoreLock('whatnot-sync', $lock->owner())->release(), 'released by owner from another process');
+        $this->assertTrue($cache->lock('whatnot-sync', 10)->get());
+
+        $this->artisan('cache:probe', ['store' => 'redis_failover'])->assertExitCode(0);
+    }
 }

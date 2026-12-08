@@ -80,6 +80,12 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Before anything reads the cache: production's store uses this driver.
+        \Illuminate\Support\Facades\Cache::extend('failover_locks', fn ($app, array $config) => $this->app['cache']->repository(
+            new \App\Cache\LockFailoverStore($this->app['cache'], $this->app['events'], $config['stores']),
+            ['events' => false, ...$config],
+        ));
+
         // First: the message observer below reads these flags once at boot.
         \App\Support\TeamMessagingSwitch::apply();
 

@@ -297,7 +297,7 @@ JSON arrays (notification users) are stored encoded: `json_encode([1, 2, 3])`.
 
 The cache moves from the database to Redis on its own: each bare-metal deploy
 checks for a Redis server (`REDIS_HOST`/`REDIS_PORT`, default 127.0.0.1:6379)
-and, if one answers, sets `CACHE_STORE=redis`, `REDIS_CLIENT` (phpredis if the
+and, if one answers, sets `CACHE_STORE=redis_failover` (Redis, falling back to the MySQL cache table — locks included, via `App\Cache\LockFailoverStore` — whenever Redis stops answering; a `.env` still on plain `redis` is moved to it on the next deploy), `REDIS_CLIENT` (phpredis if the
 extension is loaded, else predis) and a per-environment `CACHE_PREFIX` (Prod and
 Dev share the server), then runs `php artisan cache:probe redis --locks-free`.
 A failed probe, or a database cache lock still held by a Whatnot run, puts

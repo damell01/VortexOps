@@ -78,6 +78,7 @@ class EveryGrantedPageOpensTest extends TestCase
         \App\Filament\Pages\WhatnotApiDashboard::class => 'owner only',
         \App\Filament\Pages\WhatnotApiChanges::class => 'owner only',
         \App\Filament\Pages\OwnerTools::class => 'owner only',
+        \App\Filament\Pages\OwnerMessageAudit::class => 'owner only',
         \App\Filament\Pages\YearEndPay::class => 'owner only for now',
         \App\Filament\Pages\WhatnotSyncMonitor::class => 'owner only (Owner Tools)',
 

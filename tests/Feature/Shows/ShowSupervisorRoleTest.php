@@ -175,4 +175,27 @@ class ShowSupervisorRoleTest extends TestCase
         $this->assertTrue($target->hasRole('streamer'));
         $this->assertTrue($target->isShowSupervisor());
     }
+
+    public function test_a_supervisor_edits_product_details_but_never_cost_or_stock(): void
+    {
+        $item = \App\Models\InventoryItem::create(['name' => 'Prizm Hobby', 'sku' => 'PRZ-1', 'average_cost' => 10, 'sale_price' => 20, 'is_active' => true]);
+
+        $this->assertTrue(\App\Filament\Resources\InventoryItemResource::canEdit($item));
+        $this->assertFalse(\App\Filament\Resources\InventoryItemResource::canDelete($item));
+        $this->assertFalse(\App\Filament\Resources\InventoryItemResource::canCreate());
+
+        Livewire::test(\App\Filament\Resources\InventoryItemResource\Pages\EditInventoryItem::class, ['record' => $item->getRouteKey()])
+            ->assertOk()
+            ->assertDontSee('Margin Potential')
+            ->assertActionHidden('stock')
+            ->fillForm(['name' => 'Prizm Hobby Box', 'sku' => 'PRZ-2', 'sale_price' => 35])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $item->refresh();
+        $this->assertSame('Prizm Hobby Box', $item->name);
+        $this->assertSame('PRZ-2', $item->sku);
+        $this->assertEquals(35, (float) $item->sale_price);
+        $this->assertEquals(10, (float) $item->average_cost, 'cost is not theirs to change');
+    }
 }

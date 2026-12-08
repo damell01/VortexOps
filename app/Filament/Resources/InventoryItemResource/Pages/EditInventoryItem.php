@@ -19,6 +19,11 @@ class EditInventoryItem extends EditRecord
 
     protected function handleRecordUpdate(\Illuminate\Database\Eloquent\Model $record, array $data): \Illuminate\Database\Eloquent\Model
     {
+        if (InventoryItemResource::supervisorEditing()) {
+            // Details only: whatever else a request carries is dropped here.
+            return parent::handleRecordUpdate($record, array_intersect_key($data, array_flip(InventoryItemResource::SUPERVISOR_EDITABLE)));
+        }
+
         return \Illuminate\Support\Facades\DB::transaction(function () use ($record, $data) {
             $hasCost = array_key_exists('average_cost', $data);
             $cost = $data['average_cost'] ?? null;
@@ -55,9 +60,11 @@ class EditInventoryItem extends EditRecord
                     ->icon('heroicon-o-tag')
                     ->schema([InventoryItemResource::classificationSection(), InventoryItemResource::notesSection()]),
                 \Filament\Schemas\Components\Tabs\Tab::make('Case / Container')
+                    ->visible(fn () => ! InventoryItemResource::supervisorEditing())
                     ->icon('heroicon-o-cube')
                     ->schema([InventoryItemResource::containerSettingsSection()]),
                 \Filament\Schemas\Components\Tabs\Tab::make('Stock')
+                    ->visible(fn () => ! InventoryItemResource::supervisorEditing())
                     ->icon('heroicon-o-archive-box')
                     ->schema([InventoryItemResource::initialStockSection(), InventoryItemResource::stockByLocationSection()]),
             ])->columnSpanFull(),
@@ -86,6 +93,7 @@ class EditInventoryItem extends EditRecord
             $this->adjustAverageCostAction(),
 
             Action::make('stock')
+                ->hidden(fn () => InventoryItemResource::supervisorEditing())
                 ->label('Move / Correct Stock')
                 ->icon('heroicon-o-arrows-right-left')
                 ->color('warning')

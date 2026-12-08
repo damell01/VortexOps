@@ -517,12 +517,22 @@
                                 <p class="vxw-meta" style="margin:0;font-weight:600">{{ \App\Services\BusinessChannelNet::PAIR_LABEL }}</p>
                                 <strong style="font-size:24px;font-variant-numeric:tabular-nums">{{ $money($bizNet['pair']['net']) }}</strong>
                                 <p class="vxw-meta" style="margin:0">{{ $bizNet['pair']['shows'] }} {{ \Illuminate\Support\Str::plural('show', $bizNet['pair']['shows']) }} · Whatnot net, this run's dates</p>
+                                @if(($bizNet['pair']['chargebacks'] ?? 0) != 0)
+                                    <p class="vxw-meta" style="margin:4px 0 0">Ledger chargebacks −{{ $money($bizNet['pair']['chargebacks']) }} · <strong>{{ $money($bizNet['pair']['after_chargebacks']) }}</strong> after</p>
+                                @endif
                             </div>
                             <dl class="vxw-dl">
                                 @foreach($bizNet['channels'] as $c)
                                     <div><dt>{{ $c['channel'] }} <span class="vxw-meta">({{ $c['shows'] }} {{ \Illuminate\Support\Str::plural('show', $c['shows']) }})</span></dt><dd>{{ $money($c['net']) }}</dd></div>
+                                    @if(($c['chargebacks'] ?? 0) != 0)
+                                        <div data-vx-channel-chargebacks><dt style="padding-left:12px">− Ledger chargebacks <span class="vxw-meta">({{ $c['chargeback_entries'] }})</span></dt><dd class="text-danger-600">−{{ $money($c['chargebacks']) }}</dd></div>
+                                    @endif
                                 @endforeach
                                 <div><dt><strong>Total</strong></dt><dd><strong>{{ $money($bizNet['total']) }}</strong></dd></div>
+                                @if(($bizNet['chargebacks'] ?? 0) != 0)
+                                    <div><dt>− Ledger chargebacks (charged to the channel)</dt><dd>−{{ $money($bizNet['chargebacks']) }}</dd></div>
+                                    <div><dt><strong>Net after chargebacks</strong></dt><dd><strong>{{ $money($bizNet['total_after_chargebacks']) }}</strong></dd></div>
+                                @endif
                             </dl>
                         <?php else: ?>
                             <p class="vxw-meta">No {{ $bizNet['business'] }} shows in this period.</p>
@@ -579,6 +589,7 @@
                     <dl class="vxw-dl mt-2">
                         <div><dt>Product cost</dt><dd>{{ $signed($transfer['product_cost']) }}</dd></div>
                         <div><dt>Whatnot net earnings</dt><dd>{{ $signed($transfer['net']) }}</dd></div>
+                        @if(($transfer['chargebacks'] ?? 0) != 0)<div><dt>− Ledger chargebacks</dt><dd>{{ $signed($transfer['chargebacks']) }}</dd></div>@endif
                         <div><dt>− Pay for these shows</dt><dd>{{ $signed($transfer['payouts']) }}</dd></div>
                         <div><dt>= Business revenue</dt><dd>{{ $signed($transfer['business_revenue']) }}</dd></div>
                         <div><dt><strong>Transfer</strong></dt><dd><strong>{{ $signed($transfer['transfer']) }}</strong></dd></div>

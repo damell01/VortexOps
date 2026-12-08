@@ -10,7 +10,7 @@ use App\Models\WeeklyPayoutBatch;
  * What goes to the business's separate bank account for a pay run's shows:
  *
  *     product cost            what the stock sold on those shows cost
- *   + business revenue        Whatnot net earnings − everything paid for them
+ *   + business revenue        Whatnot net earnings − ledger chargebacks − everything paid for them
  *   = transfer
  *
  * A show's pay can be split across runs: wages weekly, profit share monthly,
@@ -41,7 +41,30 @@ class BusinessTransfer
             ->whereNotIn('payout_type', \App\Support\PayRunSchedules::TIP_TYPES)
             ->sum('calculated_payout'), 2);
 
-        return self::fromTotals($showIds->count(), $productCost, $net, $paid);
+        return self::fromTotals($showIds->count(), $productCost, $net, $paid, self::chargebacksForShows($showIds->all()));
+    }
+
+    /**
+     * Ledger chargebacks the business carries for these shows: approved
+     * shipping charges, refunds and adjustments tied to them, except an
+     * Estill streamer's, which come off that streamer's own pay instead.
+     * Positive = money the channel lost; a reversal reduces it.
+     */
+    public static function chargebacksForShows(array $showIds): float
+    {
+        if ($showIds === []) return 0.0;
+        $estill = \App\Services\LedgerChargeReport::chargedBusinessId();
+
+        $sum = (float) \Illuminate\Support\Facades\DB::table('ledger_attributions as a')
+            ->join('whatnot_ledger_entries as le', 'le.id', '=', 'a.whatnot_ledger_entry_id')
+            ->leftJoin('streamers as s', 's.id', '=', 'a.streamer_id')
+            ->where('a.status', 'approved')
+            ->whereIn('a.category', \App\Services\LedgerChargeReport::CATEGORIES)
+            ->whereIn('a.show_id', $showIds)
+            ->when($estill, fn ($q) => $q->where(fn ($q) => $q->whereNull('s.business_id')->orWhere('s.business_id', '!=', $estill)))
+            ->sum('le.amount');
+
+        return round(-$sum, 2);
     }
 
     /**
@@ -50,17 +73,19 @@ class BusinessTransfer
      *
      * @return array{shows:int,product_cost:float,net:float,payouts:float,business_revenue:float,transfer:float}
      */
-    public static function fromTotals(int $shows, float $productCost, float $net, float $payouts): array
+    public static function fromTotals(int $shows, float $productCost, float $net, float $payouts, float $chargebacks = 0.0): array
     {
         $productCost = round($productCost, 2);
         $net = round($net, 2);
         $paid = round($payouts, 2);
-        $revenue = round($net - $paid, 2);
+        $chargebacks = round($chargebacks, 2);
+        $revenue = round($net - $chargebacks - $paid, 2);
 
         return [
             'shows' => $shows,
             'product_cost' => $productCost,
             'net' => $net,
+            'chargebacks' => $chargebacks,
             'payouts' => $paid,
             'business_revenue' => $revenue,
             'transfer' => round($productCost + $revenue, 2),

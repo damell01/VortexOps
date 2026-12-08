@@ -65,13 +65,13 @@ class LedgerChargebacksInPayRunTest extends TestCase
         return $run;
     }
 
-    private function ledger(float $amount, ?Streamer $streamer, string $category = 'shipping', string $status = 'approved', ?string $when = null): int
+    private function ledger(float $amount, ?Streamer $streamer, string $category = 'shipping', string $status = 'approved', ?string $when = null, ?Show $show = null): int
     {
         $id = DB::table('whatnot_ledger_entries')->insertGetId(['whatnot_channel_id' => $this->channel->id, 'created_date' => $when ?? now()->subHour(),
             'amount' => $amount, 'transaction_type' => 'Shipping charge', 'whatnot_order_id' => '555'.random_int(1000, 9999), 'message' => 'Label',
             'status' => 'Completed', 'created_at' => now(), 'updated_at' => now()]);
-        DB::table('ledger_attributions')->insert(['whatnot_ledger_entry_id' => $id, 'category' => $category, 'target' => 'streamer',
-            'streamer_id' => $streamer?->id, 'business_id' => $streamer?->business_id, 'status' => $status,
+        DB::table('ledger_attributions')->insert(['whatnot_ledger_entry_id' => $id, 'category' => $category, 'target' => $show ? 'show' : 'streamer',
+            'show_id' => $show?->id, 'streamer_id' => $streamer?->id, 'business_id' => $streamer?->business_id, 'status' => $status,
             'reason' => 'test', 'created_at' => now(), 'updated_at' => now()]);
 
         return $id;
@@ -117,6 +117,50 @@ class LedgerChargebacksInPayRunTest extends TestCase
         \Livewire\Livewire::test(\App\Filament\Pages\PaymentStructures::class)
             ->assertSee('Take ledger chargebacks')
             ->assertSet('run_types.0.ledger_charges', true);
+    }
+
+    public function test_vcx_chargebacks_come_off_the_channel_not_the_streamer(): void
+    {
+        $nat = $this->member('Natbat', $this->vcx);
+        $show = Show::create(['whatnot_channel_id' => $this->channel->id, 'title' => 'Natbat breaks', 'show_date' => now()->toDateString(),
+            'gross_revenue' => 600, 'whatnot_net' => 500, 'tips' => 0, 'units_sold' => 5, 'show_duration' => 120, 'status' => 'reconciled', 'created_by' => $this->owner->id]);
+        $show->streamers()->attach($nat->id, ['is_primary' => true]);
+        $run = WeeklyPayoutBatch::create(['business_id' => $this->vcx->id, 'week_start' => now()->subDays(6)->toDateString(),
+            'week_end' => now()->toDateString(), 'status' => 'draft']);
+        Payout::create(['show_id' => $show->id, 'streamer_id' => $nat->id, 'weekly_payout_batch_id' => $run->id, 'payout_type' => 'shift_share',
+            'calculated_payout' => 100, 'gross_show_revenue' => 0, 'owner_fee_deducted' => 0, 'tips_included' => 0, 'status' => 'draft']);
+        $this->ledger(-15, $nat, 'shipping', 'approved', null, $show);
+        $this->ledger(-5, $nat, 'refunds', 'approved', null, $show);
+
+        $this->charges->sync($run);
+        $this->assertSame(0, PayRunLedgerCharge::count());
+        $this->assertEqualsWithDelta(100, app(PayoutService::class)->previewFinalization($run)['net'], 0.001);
+
+        $net = app(\App\Services\BusinessChannelNet::class)->between($this->vcx->id, now()->subDays(6)->toDateString(), now()->toDateString());
+        $this->assertEqualsWithDelta(20, $net['chargebacks'], 0.001);
+        $this->assertEqualsWithDelta(480, $net['total_after_chargebacks'], 0.001);
+        $this->assertEqualsWithDelta(20, $net['pair']['chargebacks'], 0.001);
+
+        $transfer = \App\Support\BusinessTransfer::forRun($run);
+        $this->assertEqualsWithDelta(20, $transfer['chargebacks'], 0.001);
+        $this->assertEqualsWithDelta(380, $transfer['business_revenue'], 0.001);
+
+        Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])
+            ->assertSee('Ledger chargebacks (charged to the channel)')->assertSee('$480.00')
+            ->assertDontSee('Chargebacks −$');
+    }
+
+    public function test_estill_chargebacks_do_not_also_come_off_the_business(): void
+    {
+        $ed = $this->member('Estill Ed', $this->estill);
+        $show = Show::create(['whatnot_channel_id' => $this->channel->id, 'title' => 'Ed breaks', 'show_date' => now()->toDateString(),
+            'gross_revenue' => 600, 'whatnot_net' => 500, 'tips' => 0, 'units_sold' => 5, 'show_duration' => 120, 'status' => 'reconciled', 'created_by' => $this->owner->id]);
+        $show->streamers()->attach($ed->id, ['is_primary' => true]);
+        $this->ledger(-15, $ed, 'shipping', 'approved', null, $show);
+
+        $this->assertEqualsWithDelta(0, \App\Support\BusinessTransfer::chargebacksForShows([$show->id]), 0.001);
+        $net = app(\App\Services\BusinessChannelNet::class)->between($this->estill->id, now()->subDays(6)->toDateString(), now()->toDateString());
+        $this->assertEqualsWithDelta(0, $net['chargebacks'], 0.001);
     }
 
     public function test_people_outside_estill_are_never_charged(): void

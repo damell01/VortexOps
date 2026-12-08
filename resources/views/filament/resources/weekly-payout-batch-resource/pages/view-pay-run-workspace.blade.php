@@ -235,7 +235,7 @@
             <div class="vxw-stat"><div class="vxw-stat-label">Total payroll</div><div class="vxw-stat-value">{{ $money($run->total_payout) }}</div></div>
             <div class="vxw-stat"><div class="vxw-stat-label">{{ $run->status === 'draft' ? 'Expected loan deductions' : 'Loan deductions' }}</div><div class="vxw-stat-value">{{ $money($loanTotal) }}</div></div>
             @if($ledgerTotal > 0 || $ledgerRowsByPerson->isNotEmpty())
-                <div class="vxw-stat"><div class="vxw-stat-label">{{ $run->status === 'draft' ? 'Expected chargebacks' : 'Chargebacks withheld' }}</div><div class="vxw-stat-value">{{ $money($ledgerTotal) }}</div></div>
+                <button type="button" class="vxw-stat" style="text-align:left;cursor:pointer" wire:click="mountAction('runChargebacks')" title="See every chargeback by streamer"><div class="vxw-stat-label">{{ $run->status === 'draft' ? 'Expected chargebacks' : 'Chargebacks withheld' }}</div><div class="vxw-stat-value">{{ $money($ledgerTotal) }}</div><div class="vxw-meta" style="font-size:.6875rem;text-decoration:underline;text-underline-offset:2px">View by streamer →</div></button>
             @endif
             <div class="vxw-stat"><div class="vxw-stat-label">{{ $run->status === 'draft' ? 'Expected net pay' : 'Net pay' }}</div><div class="vxw-stat-value">{{ $money($netTotal) }}</div></div>
             @foreach(\App\Support\PayrollRoles::ORDER as $role)
@@ -375,6 +375,7 @@
                                     'draft' => $run->status === 'draft',
                                     'canManage' => $this->canManageLedgerCharges(),
                                     'money' => $money,
+                                    'personName' => $person?->name ?? 'Unassigned',
                                 ])
                             @endif
                             <?php if ($run->status === 'draft'): ?>
@@ -525,7 +526,7 @@
                                 @foreach($bizNet['channels'] as $c)
                                     <div><dt>{{ $c['channel'] }} <span class="vxw-meta">({{ $c['shows'] }} {{ \Illuminate\Support\Str::plural('show', $c['shows']) }})</span></dt><dd>{{ $money($c['net']) }}</dd></div>
                                     @if(($c['chargebacks'] ?? 0) != 0)
-                                        <div data-vx-channel-chargebacks><dt style="padding-left:12px">− Ledger chargebacks <span class="vxw-meta">({{ $c['chargeback_entries'] }})</span></dt><dd class="text-danger-600">−{{ $money($c['chargebacks']) }}</dd></div>
+                                        <div data-vx-channel-chargebacks><dt style="padding-left:12px"><button type="button" class="vx-cb-link" wire:click="mountAction('channelChargebacks', { channel: @js($c['channel']) })">− Ledger chargebacks <span class="vxw-meta">({{ $c['chargeback_entries'] }})</span></button></dt><dd class="text-danger-600">−{{ $money($c['chargebacks']) }}</dd></div>
                                     @endif
                                 @endforeach
                                 <div><dt><strong>Total</strong></dt><dd><strong>{{ $money($bizNet['total']) }}</strong></dd></div>
@@ -534,6 +535,12 @@
                                     <div><dt><strong>Net after chargebacks</strong></dt><dd><strong>{{ $money($bizNet['total_after_chargebacks']) }}</strong></dd></div>
                                 @endif
                             </dl>
+                            @if(($bizNet['chargebacks'] ?? 0) != 0)
+                                <style>.vx-cb-link{color:inherit;text-align:left;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}.vx-cb-link:hover{color:var(--primary-600,#4f46e5)}</style>
+                                <button type="button" class="vxw-btn vxw-btn--sm mt-3" style="width:100%;justify-content:center" wire:click="mountAction('channelChargebacks')">
+                                    <x-filament::icon icon="heroicon-m-receipt-refund" style="width:16px;height:16px" /> View all {{ collect($bizNet['channels'])->sum('chargeback_entries') }} ledger chargebacks
+                                </button>
+                            @endif
                         <?php else: ?>
                             <p class="vxw-meta">No {{ $bizNet['business'] }} shows in this period.</p>
                         <?php endif; ?>

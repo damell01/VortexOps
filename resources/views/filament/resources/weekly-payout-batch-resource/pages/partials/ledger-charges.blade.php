@@ -21,7 +21,9 @@
 </style>
 <section class="vx-lc" aria-label="Ledger chargebacks">
     <div class="vx-lc-head">
-        <span>Ledger chargebacks</span>
+        <span>Ledger chargebacks
+            @isset($personName)<button type="button" class="vxw-meta" style="margin-left:6px;font-weight:500;text-decoration:underline;text-underline-offset:2px" wire:click="mountAction('runChargebacks', { streamer: @js($personName) })">View list</button>@endisset
+        </span>
         @if($draft && $carried !== [])<span class="vxw-meta" style="font-weight:500">Charges that don't fit this week's pay move to the next run.</span>@endif
     </div>
     <div class="vx-lc-grid">

@@ -189,6 +189,90 @@ class ViewWeeklyPayoutBatch extends ViewRecord
     }
 
     /**
+     * Every ledger charge behind the business card's channel chargebacks, in
+     * a popup with a channel filter. Opened with { channel: 'Vortex Cards' }
+     * to start on one channel.
+     */
+    public function channelChargebacksAction(): Action
+    {
+        return Action::make('channelChargebacks')->label('Ledger chargebacks')->icon('heroicon-o-receipt-refund')
+            ->modalHeading(fn () => ($this->businessNet()['business'] ?? 'Business').' · ledger chargebacks')
+            ->modalDescription(fn () => 'Approved charges on shows hosted '.$this->record->week_start?->format('M j').' – '.$this->record->week_end?->format('M j').'. They come off the channel, not anyone\'s pay.')
+            ->modalWidth('5xl')->modalSubmitAction(false)->modalCancelActionLabel('Close')
+            ->modalContent(function (array $arguments) {
+                $businessId = $this->record->business_id ?: \App\Services\BusinessChannelNet::vcxId();
+                $lines = app(\App\Services\BusinessChannelNet::class)->chargebackLines($businessId,
+                    $this->record->week_start->toDateString(), $this->record->week_end->toDateString());
+
+                return view('filament.resources.weekly-payout-batch-resource.pages.ledger-chargebacks-modal', [
+                    'lines' => array_map(fn ($l) => $l + ['group' => $l['channel']], $lines),
+                    'channel' => (string) ($arguments['channel'] ?? ''),
+                    'allLabel' => 'All channels',
+                    'emptyText' => 'No ledger chargebacks on this business\'s shows in this period.',
+                ]);
+            });
+    }
+
+    /**
+     * Every ledger chargeback on this run (Estill), by streamer: what each
+     * will have withheld, what moves to the next run, what was removed.
+     * Opened with { streamer: 'Name' } to start on one person.
+     */
+    public function runChargebacksAction(): Action
+    {
+        return Action::make('runChargebacks')->label('Ledger chargebacks')->icon('heroicon-o-receipt-refund')
+            ->modalHeading('Ledger chargebacks on this pay run')
+            ->modalDescription(fn () => $this->record->status === 'draft'
+                ? 'Approved charges dated '.$this->record->week_start?->format('M j').' – '.$this->record->week_end?->format('M j').', plus any carried from an earlier run. Edit or remove them on each person\'s card.'
+                : 'What this run withheld for ledger chargebacks.')
+            ->modalWidth('5xl')->modalSubmitAction(false)->modalCancelActionLabel('Close')
+            ->modalContent(function (array $arguments) {
+                $run = $this->record;
+                $rows = app(\App\Services\PayRunLedgerChargeService::class)->rows($run);
+                $rows->loadMissing(['streamer:id,name', 'show.channel:id,name']);
+                $plan = $run->status === 'draft' ? (app(\App\Services\PayoutService::class)->previewFinalization($run)['ledger_plan'] ?? []) : [];
+                $carriedIds = collect($plan)->pluck('carried')->flatten()->all();
+                $labels = \App\Services\LedgerChargeReport::LABELS;
+
+                $lines = $rows->map(function ($row) use ($carriedIds, $labels) {
+                    $entry = $row->ledgerEntry;
+                    [$status, $tone] = match (true) {
+                        $row->status === 'removed' => ['Removed', null],
+                        $row->status === 'deducted' => ['Withheld', 'ok'],
+                        $row->status === 'carried' || in_array($row->id, $carriedIds, true) => ['Next run', 'warn'],
+                        (float) $row->amount < 0 => ['Gives back', 'ok'],
+                        default => ['Will deduct', 'bad'],
+                    };
+                    $name = $row->streamer?->name ?? 'Unassigned';
+
+                    return [
+                        'id' => $row->id,
+                        'group' => $name,
+                        'streamer' => $name,
+                        'channel' => $row->show?->channel?->name,
+                        'date' => $entry?->created_date?->toDateString(),
+                        'show' => $row->show?->title ?: ($entry?->transaction_type ?: 'Ledger charge'),
+                        'category' => $labels[$row->category] ?? ucfirst((string) $row->category),
+                        'type' => $row->show ? $entry?->transaction_type : null,
+                        'message' => trim(($entry?->message ?? '').($row->reason ? ' — '.$row->reason : '')) ?: null,
+                        'order' => $entry?->whatnot_order_id,
+                        'amount' => round((float) ($row->status === 'deducted' ? $row->deducted_amount : $row->amount), 2),
+                        'status' => $status,
+                        'tone' => $tone,
+                        'off' => $row->status === 'removed',
+                    ];
+                })->values()->all();
+
+                return view('filament.resources.weekly-payout-batch-resource.pages.ledger-chargebacks-modal', [
+                    'lines' => $lines,
+                    'channel' => (string) ($arguments['streamer'] ?? ''),
+                    'allLabel' => 'Everyone',
+                    'emptyText' => 'No ledger chargebacks on this pay run.',
+                ]);
+            });
+    }
+
+    /**
      * The pay run's history, newest first: what was done to it (finalized,
      * exported, chargebacks edited, inputs edited, overrides) and every change
      * to a pay amount on it, with who did it.

@@ -92,6 +92,15 @@ class LedgerChargebacksInPayRunTest extends TestCase
         $this->assertEqualsWithDelta(20, $preview['ledger'], 0.001);
         $this->assertEqualsWithDelta(80, $preview['net'], 0.001);
 
+        // The by-streamer popup lists both, with what will happen to each.
+        $page = Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])
+            ->assertSee('View by streamer')
+            ->mountAction('runChargebacks', ['streamer' => 'Estill Ed'])->assertHasNoErrors();
+        $modal = implode('', $page->effects['partials'] ?? []);
+        $this->assertStringContainsString('Everyone', $modal);
+        $this->assertStringContainsString('Estill Ed', $modal);
+        $this->assertStringContainsString('Will deduct', $modal);
+
         // A second sync adds nothing twice.
         $this->charges->sync($run);
         $this->assertSame(2, PayRunLedgerCharge::where('weekly_payout_batch_id', $run->id)->count());
@@ -163,7 +172,21 @@ class LedgerChargebacksInPayRunTest extends TestCase
 
         Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])
             ->assertSee('Ledger chargebacks (charged to the channel)')->assertSee('$480.00')
-            ->assertDontSee('Chargebacks −$');
+            ->assertDontSee('Chargebacks −$')
+            ->assertSee('View all 2 ledger chargebacks');
+
+        // The popup lists each charge with its channel, show and host.
+        $lines = app(\App\Services\BusinessChannelNet::class)->chargebackLines($this->vcx->id, now()->subDays(6)->toDateString(), now()->toDateString());
+        $this->assertCount(2, $lines);
+        $this->assertSame(['Natbat breaks', 'Natbat'], [$lines[0]['show'], $lines[0]['streamer']]);
+        $this->assertEqualsWithDelta(20, array_sum(array_column($lines, 'amount')), 0.001);
+        $this->assertSame([], app(\App\Services\BusinessChannelNet::class)->chargebackLines($this->estill->id, now()->subDays(6)->toDateString(), now()->toDateString()));
+
+        $page = Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])
+            ->mountAction('channelChargebacks', ['channel' => $this->channel->name])->assertHasNoErrors();
+        $html = implode('', $page->effects['partials'] ?? []);
+        $this->assertStringContainsString('Natbat breaks', $html);
+        $this->assertStringContainsString('All channels', $html);
     }
 
     public function test_estill_chargebacks_do_not_also_come_off_the_business(): void

@@ -279,69 +279,18 @@ class StreamerLogResource extends Resource
             ->modifyQueryUsing(fn (Builder $query, $livewire) => static::applyInboxSort($query, $livewire->inboxSort ?? '')
                 ->with(['show.channel', 'show.streamers', 'streamer'])
                 ->withCount(['items', 'items as uncosted_items_count' => fn (Builder $q) => $q->whereNull('inventory_item_id')->whereNull('unit_cost')]))
+            // Cards, not a table: each report is a card (show, streamer, sales,
+            // product cost, pay, status and what it still needs) with its
+            // actions along the bottom. Search runs through searchUsing() as
+            // there are no searchable columns left to carry it.
+            ->contentGrid(['md' => 2, 'xl' => 3])
             ->columns([
-                TextColumn::make('show.title')
-                    ->label('Show')
-                    ->formatStateUsing(fn ($state, StreamerLogEntry $record) => $state ?: 'Report #'.$record->id)
-                    ->description(fn (StreamerLogEntry $record) => ($record->show?->channel?->name ?: 'No channel').' · '.($record->show?->show_date?->format('M j, Y') ?: 'No date'))
-                    ->wrap()
-                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->where(fn (Builder $q) => $q
-                        ->whereHas('show', fn (Builder $show) => $show->where('title', 'like', '%'.$search.'%'))
-                        ->orWhereHas('streamer', fn (Builder $streamer) => $streamer->where('name', 'like', '%'.$search.'%')))),
-                TextColumn::make('streamer.name')->label('Streamer')->placeholder('Unassigned')->toggleable(),
-                TextColumn::make('gross_revenue')->label('Sales')
-                    ->state(fn (StreamerLogEntry $record) => $record->gross_revenue ?? $record->show?->gross_revenue)
-                    ->money('USD')->alignEnd(),
-                TextColumn::make('product_cost')->label('Product cost')
-                    ->state(fn (StreamerLogEntry $record) => $record->product_cost)
-                    ->money('USD')->alignEnd(),
-                TextColumn::make('estimated_pay_display')->label('Est. pay')
-                    ->state(function (StreamerLogEntry $record) {
-                        $user = auth()->user();
-                        $staff = $user?->isAdmin() || $user?->isOwner() || $user?->isFulfillmentAdmin();
-                        $mine = $user?->streamer?->id !== null && $user->streamer->id === $record->streamer_id;
-                        return ($staff || $mine) ? (static::payFor($record)['amount'] ?? null) : null;
-                    })
-                    ->money('USD')->alignEnd(),
-                TextColumn::make('inbox_status')->label('Status')
-                    // Staff see what a report still lacks (earnings, hours, item costs)
-                    // here, instead of finding out at pay time.
-                    ->description(function (StreamerLogEntry $record): ?string {
-                        $user = auth()->user();
-                        if ($record->hasPendingRevisionRequest() && ($user?->isAdmin() || $user?->isOwner())) {
-                            return 'Reason: '.(trim((string) $record->revision_reason) ?: 'No reason provided');
-                        }
-                        if (! ($user?->isAdmin() || $user?->isOwner() || $user?->isFulfillmentAdmin()) || $record->status === 'admin_approved') {
-                            return null;
-                        }
-                        $missing = static::missingInfo($record);
-
-                        return $missing ? 'Missing: '.implode(' · ', $missing) : null;
-                    })
-                    ->tooltip(fn (StreamerLogEntry $record) =>
-                        $record->hasPendingRevisionRequest() && (auth()->user()?->isAdmin() || auth()->user()?->isOwner())
-                            ? 'Edit request: '.(trim((string) $record->revision_reason) ?: 'No reason provided')
-                            : null
-                    )
-                    ->wrap()
-
-                    ->state(fn (StreamerLogEntry $record) => match (true) {
-                        $record->hasPendingRevisionRequest() => 'Edit requested',
-                        $record->status === 'streamer_reviewed' => 'Needs review',
-                        $record->status === 'changes_requested' => 'Changes requested',
-                        $record->status === 'admin_approved' => 'Approved',
-                        default => 'In progress',
-                    })
-                    ->badge()
-                    ->color(fn (string $state) => match ($state) {
-                        'Approved' => 'success',
-                        'Edit requested' => 'danger',
-                        'Changes requested' => 'warning',
-                        'Needs review' => 'info',
-                        default => 'gray',
-                    }),
-                TextColumn::make('submitted_at')->label('Submitted')->since()->sortable()->toggleable(isToggledHiddenByDefault: true),
+                \Filament\Tables\Columns\Layout\View::make('filament.resources.streamer-log-resource.report-card'),
             ])
+            ->searchable()
+            ->searchUsing(fn (Builder $query, string $search) => $query->where(fn (Builder $q) => $q
+                ->whereHas('show', fn (Builder $show) => $show->where('title', 'like', '%'.$search.'%'))
+                ->orWhereHas('streamer', fn (Builder $streamer) => $streamer->where('name', 'like', '%'.$search.'%'))))
             ->filters([
                 SelectFilter::make('status')
                     ->options(StreamerLogEntry::statusLabels()),
@@ -701,6 +650,52 @@ class StreamerLogResource extends Resource
             ->defaultPaginationPageOption(15)
             ->deferLoading()
             ->persistFiltersInSession();
+    }
+
+    /** The report's inbox status label and badge colour. */
+    public static function inboxStatus(StreamerLogEntry $record): array
+    {
+        $label = match (true) {
+            $record->hasPendingRevisionRequest() => 'Edit requested',
+            $record->status === 'streamer_reviewed' => 'Needs review',
+            $record->status === 'changes_requested' => 'Changes requested',
+            $record->status === 'admin_approved' => 'Approved',
+            default => 'In progress',
+        };
+
+        return [$label, match ($label) {
+            'Approved' => 'success',
+            'Edit requested' => 'danger',
+            'Changes requested' => 'warning',
+            'Needs review' => 'info',
+            default => 'gray',
+        }];
+    }
+
+    /** The line under the status: an edit request's reason, or (for staff) what the report still lacks. */
+    public static function inboxNote(StreamerLogEntry $record): ?string
+    {
+        $user = auth()->user();
+        if ($record->hasPendingRevisionRequest() && ($user?->isAdmin() || $user?->isOwner())) {
+            return 'Reason: '.(trim((string) $record->revision_reason) ?: 'No reason provided');
+        }
+        if (! ($user?->isAdmin() || $user?->isOwner() || $user?->isFulfillmentAdmin()) || $record->status === 'admin_approved') {
+            return null;
+        }
+        $missing = static::missingInfo($record);
+
+        return $missing ? 'Missing: '.implode(' · ', $missing) : null;
+    }
+
+    /** Estimated pay, for staff and for the streamer whose report it is; null for anyone else. */
+    public static function inboxPay(StreamerLogEntry $record): ?float
+    {
+        $user = auth()->user();
+        $staff = $user?->isAdmin() || $user?->isOwner() || $user?->isFulfillmentAdmin();
+        $mine = $user?->streamer?->id !== null && $user->streamer->id === $record->streamer_id;
+        $amount = ($staff || $mine) ? (static::payFor($record)['amount'] ?? null) : null;
+
+        return $amount === null ? null : (float) $amount;
     }
 
     /** The inbox's Sort menu. Blank leaves the table's own default (newest first). */

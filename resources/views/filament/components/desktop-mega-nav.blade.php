@@ -5,7 +5,7 @@
 // worked out on each page, below.
 $user=auth()->user();
 [$groups,$homeUrl,$homeLabel,$navLogo,$assistantOnly,$streamerOnly,$directGroups,$ownerLinks,$fulfillmentOnly] = \Illuminate\Support\Facades\Cache::remember(
- 'nav:mega:v5:'.($user?->id ?? 0).':'.(\App\Support\ChannelContext::currentId() ?? 'all').':'.md5((string) \App\Models\Setting::get('enabled_admin_modules') . '|' . \App\Models\Setting::get('role_visible_nav') . '|' . \App\Models\Setting::get('role_hidden_nav') . '|' . \App\Models\Setting::get('role_readonly_nav')).':'.md5(json_encode($user?->getRoleNames()?->all() ?? [])).':'.(int) $user?->updated_at?->timestamp,
+ 'nav:mega:v6:'.($user?->id ?? 0).':'.(\App\Support\ChannelContext::currentId() ?? 'all').':'.md5((string) \App\Models\Setting::get('enabled_admin_modules') . '|' . \App\Models\Setting::get('role_visible_nav') . '|' . \App\Models\Setting::get('role_hidden_nav') . '|' . \App\Models\Setting::get('role_readonly_nav')).':'.md5(json_encode($user?->getRoleNames()?->all() ?? [])).':'.(int) $user?->updated_at?->timestamp,
  120,
  function () use ($user) {
  $groups=[]; $directGroups=[]; $fulfillmentOnly=false;
@@ -50,6 +50,7 @@ if($assistantOnly){
  ...(\App\Filament\Resources\ShowResource\Pages\ReviewShowStreamers::canAccess() ? [['Stream Review',\App\Filament\Resources\ShowResource::getUrl('stream-review')]] : []),
  ...(\App\Filament\Pages\WhatnotSheetCheck::canAccess() ? [['Whatnot Sheet Check',\App\Filament\Pages\WhatnotSheetCheck::getUrl(panel:'admin')]] : []),
  ['Show Report Inbox',\App\Filament\Resources\StreamerLogResource::getUrl('index')],
+ ...(\App\Filament\Pages\StreamerDirectory::canAccess() ? [['Streamer Directory',\App\Filament\Pages\StreamerDirectory::getUrl(panel:'admin')]] : []),
 ];
 // The Fulfillment Center for admins and the owner (fulfillment-only roles get it below).
 if(!$assistantOnly && !$streamerOnly && ($user?->isAdmin() || $user?->isOwner()) && \App\Support\AdminModules::isEnabled('fulfillment') && \App\Filament\Pages\FulfillmentHome::canAccess()) $groups['Fulfillment']=\App\Support\FulfillmentNav::links();
@@ -204,9 +205,9 @@ foreach ($groups as $label => $links) {
     }));
     if ($groups[$label] === []) unset($groups[$label]);
 }
-// The Streamer Directory is its own top-level link, right after Shows, for
-// whoever may open it (show supervisors and admins).
-if (! $assistantOnly && ! $fulfillmentOnly && \App\Filament\Pages\StreamerDirectory::canAccess()) {
+// A show supervisor gets the Streamer Directory as its own top-level link,
+// right after Shows; admins find it in their Shows dropdown instead.
+if ($streamerOnly && \App\Filament\Pages\StreamerDirectory::canAccess()) {
     $dirLink = ['Streamer Directory' => [['Streamer Directory', \App\Filament\Pages\StreamerDirectory::getUrl(panel: 'admin')]]];
     $at = array_search('Shows', array_keys($groups), true);
     $groups = $at === false ? $dirLink + $groups : array_slice($groups, 0, $at + 1, true) + $dirLink + array_slice($groups, $at + 1, null, true);

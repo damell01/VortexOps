@@ -136,4 +136,30 @@ class ShipmentTrackingAdminAccessTest extends TestCase
         $page->call('selectShipment', $b->id)->assertStatus(404);
         $this->get(route('fulfillment.shipment-label', ['shipment' => $b->id]))->assertNotFound();
     }
+
+    public function test_the_page_filters_by_channel_and_links_carrier_tracking(): void
+    {
+        $channelA = WhatnotChannel::create(['name' => 'Vortex Breaks', 'whatnot_username' => 'vb', 'status' => 'active']);
+        $channelB = WhatnotChannel::create(['name' => 'Vortex Cards', 'whatnot_username' => 'vc', 'status' => 'active']);
+        $a = $this->shipment('buyer_breaks', $channelA->id);
+        $b = $this->shipment('buyer_cards', $channelB->id);
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $page = Livewire::actingAs($admin)->test(ShipmentOverview::class)
+            ->assertSee('buyer_breaks')->assertSee('buyer_cards')->assertSee('All channels');
+        $this->assertEqualsCanonicalizing(['Vortex Breaks', 'Vortex Cards'], array_column($page->instance()->channelCounts(), 'name'));
+
+        $page->set('channel', (string) $channelB->id)->assertSee('buyer_cards')->assertDontSee('buyer_breaks');
+        $this->assertSame([$b->id], $page->instance()->dashboardData()['rows']->pluck('id')->all());
+        $this->assertFalse($page->instance()->recentShows()->contains('id', $a->show_id));
+
+        // Picking a show from the other channel is cleared when the channel changes.
+        $page->set('channel', 'all')->set('showId', (string) $a->show_id)->set('channel', (string) $channelB->id)->assertSet('showId', 'all');
+        $page->call('clearFilters')->assertSet('channel', 'all')->assertSee('buyer_breaks');
+
+        $this->assertStringStartsWith('https://tools.usps.com/', ShipmentOverview::trackingUrl('usps', '9400111899223197428490'));
+        $this->assertStringStartsWith('https://www.ups.com/', ShipmentOverview::trackingUrl(null, '1Z999AA10123456784'));
+        $this->assertNull(ShipmentOverview::trackingUrl('usps', 'bad value <script>'));
+    }
 }

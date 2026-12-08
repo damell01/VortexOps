@@ -14,28 +14,106 @@ class ShipmentOverview extends Page
     protected static ?string $slug = 'shipment-tracking';
     protected static bool $shouldRegisterNavigation = false;
 
+    #[\Livewire\Attributes\Url(except: '')]
     public string $search = '';
+    #[\Livewire\Attributes\Url(except: 'all')]
     public string $status = 'all';
+    #[\Livewire\Attributes\Url(except: 30)]
     public int $days = 30;
+    #[\Livewire\Attributes\Url(as: 'show', except: 'all')]
     public string $showId = 'all';
+    /** A channel picked on this page, on top of the header's channel switcher. */
+    #[\Livewire\Attributes\Url(except: 'all')]
+    public string $channel = 'all';
+    public int $limit = 150;
     public ?int $selectedShipmentId = null;
+
+    public const PAGE = 150;
 
     /**
      * Shipment history is visible before packing/report approval. The query
      * still honors the user's selected channel and date/show filters.
      */
-    private function visibleShipments(): Builder
+    private function visibleShipments(bool $withChannel = true, bool $withShow = true): Builder
     {
         $cutoff = now()->subDays(max(1, min($this->days, 365)))->toDateString();
         $query = ShipmentTrackingAccess::shipments()
-            ->whereHas('show', fn (Builder $show) => $show->where('show_date', '>=', $cutoff));
+            ->whereHas('show', fn (Builder $show) => $show->where('show_date', '>=', $cutoff)
+                ->when($withChannel && $this->channel !== 'all', fn (Builder $q) => $q->where('whatnot_channel_id', $this->channelFilterId())));
 
-        if ($this->showId !== 'all') {
+        if ($withShow && $this->showId !== 'all') {
             abort_unless(ctype_digit($this->showId), 422);
             $query->where('show_id', (int) $this->showId);
         }
 
         return $query;
+    }
+
+    private function channelFilterId(): int
+    {
+        abort_unless(ctype_digit($this->channel), 422);
+
+        return (int) $this->channel;
+    }
+
+    /** Any filter change starts the list from the top again. */
+    public function updated(string $property): void
+    {
+        if (in_array($property, ['search', 'status', 'days', 'showId', 'channel'], true)) $this->limit = self::PAGE;
+        // A show from another channel would leave an empty list.
+        if ($property === 'channel' && $this->showId !== 'all'
+            && ! $this->recentShows()->contains('id', (int) $this->showId)) $this->showId = 'all';
+    }
+
+    public function loadMore(): void
+    {
+        $this->limit = min($this->limit + self::PAGE, 1500);
+    }
+
+    public function clearFilters(): void
+    {
+        $this->search = '';
+        $this->status = 'all';
+        $this->showId = 'all';
+        $this->channel = 'all';
+        $this->days = 30;
+        $this->limit = self::PAGE;
+    }
+
+    /**
+     * Channels with shipments in the period (ignoring the page's own channel
+     * and show picks), with how many each has — the channel chips.
+     *
+     * @return list<array{id:int, name:string, count:int}>
+     */
+    public function channelCounts(): array
+    {
+        abort_unless(static::canAccess(), 403);
+        $counts = $this->visibleShipments(withChannel: false, withShow: false)
+            ->join('shows as vx_s', 'vx_s.id', '=', 'shipments.show_id')
+            ->selectRaw('vx_s.whatnot_channel_id as channel_id, COUNT(*) as total')
+            ->groupBy('vx_s.whatnot_channel_id')->pluck('total', 'channel_id');
+        $names = \App\Models\WhatnotChannel::query()->whereIn('id', $counts->keys()->filter())->pluck('name', 'id');
+
+        return $counts->map(fn ($total, $id) => ['id' => (int) $id, 'name' => (string) ($names[$id] ?? 'No channel'), 'count' => (int) $total])
+            ->sortByDesc('count')->values()->all();
+    }
+
+    /** A carrier's public tracking page for a number, when the carrier is known. */
+    public static function trackingUrl(?string $carrier, ?string $number): ?string
+    {
+        $number = trim((string) $number);
+        if ($number === '' || ! preg_match('/^[A-Za-z0-9-]{6,40}$/', $number)) return null;
+        $c = strtolower((string) $carrier);
+        $n = rawurlencode($number);
+
+        return match (true) {
+            str_contains($c, 'usps') || ($c === '' && preg_match('/^(9[1-5]\d{18,20}|\d{20,22})$/', $number)) => 'https://tools.usps.com/go/TrackConfirmAction?tLabels='.$n,
+            str_contains($c, 'ups') || ($c === '' && str_starts_with(strtoupper($number), '1Z')) => 'https://www.ups.com/track?tracknum='.$n,
+            str_contains($c, 'fedex') => 'https://www.fedex.com/fedextrack/?trknbr='.$n,
+            str_contains($c, 'dhl') => 'https://www.dhl.com/us-en/home/tracking.html?tracking-id='.$n,
+            default => null,
+        };
     }
 
     public function selectShipment(int $id): void
@@ -50,7 +128,7 @@ class ShipmentOverview extends Page
         abort_unless(static::canAccess(), 403);
 
         return $this->selectedShipmentId
-            ? $this->visibleShipments()->with('show:id,title,show_date')->find($this->selectedShipmentId)
+            ? $this->visibleShipments()->with('show:id,title,show_date,whatnot_channel_id', 'show.channel:id,name')->find($this->selectedShipmentId)
             : null;
     }
 
@@ -115,10 +193,11 @@ class ShipmentOverview extends Page
 
         return ShipmentTrackingAccess::shows()
             ->where('show_date', '>=', now()->subDays(max(1, min($this->days, 365)))->toDateString())
+            ->when($this->channel !== 'all', fn ($q) => $q->where('whatnot_channel_id', $this->channelFilterId()))
             ->whereHas('shipments')
             ->withCount('shipments')
             ->orderByDesc('show_date')
-            ->limit(60)
+            ->limit(200)
             ->get(['id', 'title', 'show_date', 'whatnot_channel_id']);
     }
 
@@ -160,12 +239,13 @@ class ShipmentOverview extends Page
             $statusesIn[$bucket][] = $row->status;
         }
         $wanted = array_key_exists($this->status, self::BUCKETS) ? ($statusesIn[$this->status] ?? []) : null;
-        $rows = (clone $base)->with('show:id,title,show_date,whatnot_channel_id')
+        $rows = (clone $base)->with('show:id,title,show_date,whatnot_channel_id', 'show.channel:id,name')
             ->when(trim($this->search) !== '', function ($query) {
                 $term = '%'.addcslashes(trim($this->search), '%_\\').'%';
                 $query->where(function ($q) use ($term) {
                     $q->where('buyer_username', 'like', $term)
                         ->orWhere('tracking_number', 'like', $term)
+                        ->orWhere('whatnot_order_id', 'like', $term)
                         ->orWhereHas('show', fn ($show) => $show->where('title', 'like', $term));
                 });
             })
@@ -173,7 +253,11 @@ class ShipmentOverview extends Page
                 $q->whereIn('status', array_values(array_filter($wanted, fn ($v) => $v !== null)) ?: ['__none__']);
                 if (in_array(null, $wanted, true)) $q->orWhereNull('status');
             }))
-            ->latest('updated_at')->limit(150)->get();
-        return compact('rows', 'totals');
+            ->latest('updated_at')->limit($this->limit + 1)->get();
+        $more = $rows->count() > $this->limit;
+        $rows = $rows->take($this->limit);
+        $all = array_sum($totals);
+
+        return compact('rows', 'totals', 'more', 'all');
     }
 }

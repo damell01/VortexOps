@@ -265,6 +265,40 @@ class ViewWeeklyPayoutBatch extends ViewRecord
                 Notification::make()->title('Pay run finalized.')->success()->send();
             });
 
+        // Finalize over open readiness warnings — a show nobody filed a report
+        // for, a profit-based line without confirmed cost, a stale line. The
+        // amounts are locked as they stand (no recalculation: that would drop
+        // the blocked shows from the run), and the reason plus every warning
+        // is written onto the pay run so the decision can be found later.
+        $finalizeAnyway = Action::make('finalize_anyway')->label('Finalize Anyway')->icon('heroicon-o-exclamation-triangle')->color('danger')
+            ->visible(fn () => $this->record->status === 'draft'
+                && ((auth()->user()?->isAdmin() ?? false) || (auth()->user()?->isOwner() ?? false))
+                && WeeklyPayoutBatchResource::canEdit($this->record)
+                && app(PayRunReadinessService::class)->problems($this->record) !== [])
+            ->requiresConfirmation()->modalHeading('Finalize with open warnings')->modalWidth('2xl')
+            ->modalDescription(fn () => "Amounts are locked exactly as they are now and every payout is approved. This cannot be undone.\n\nStill open:\n\n• "
+                . implode("\n• ", app(PayRunReadinessService::class)->problems($this->record))
+                . "\n\nProfit-based pay on a show with no confirmed product cost is paid as if the product cost nothing.")
+            ->schema([
+                Textarea::make('reason')->label('Why finalize now?')->required()->minLength(5)->maxLength(1000)->rows(3)
+                    ->placeholder('e.g. Butler confirmed no product was used on these shows'),
+            ])
+            ->modalSubmitActionLabel('Finalize Anyway')
+            ->action(function (array $data): void {
+                $user = auth()->user();
+                abort_unless($this->record->status === 'draft' && ($user?->isAdmin() || $user?->isOwner()) && WeeklyPayoutBatchResource::canEdit($this->record), 403);
+                $problems = app(PayRunReadinessService::class)->problems($this->record);
+                app(PayoutService::class)->finalizeBatch($this->record, force: true);
+                $this->record->refresh();
+                $this->record->update(['notes' => trim(($this->record->notes ? $this->record->notes."\n" : '')
+                    .'Finalized anyway by '.($user->name ?? 'an admin').' on '.now()->format('M j, Y g:i A').'. Reason: '.trim((string) $data['reason'])
+                    .($problems ? "\nOpen warnings at the time:\n• ".implode("\n• ", $problems) : ''))]);
+                activity()->performedOn($this->record)->causedBy($user)
+                    ->withProperties(['reason' => trim((string) $data['reason']), 'warnings' => $problems])
+                    ->log('Pay Run finalized with open warnings');
+                Notification::make()->title('Pay run finalized')->body(count($problems).' warning(s) recorded on the pay run with your reason.')->success()->send();
+            });
+
         $override = Action::make('override_payout')
             ->label('Custom Override')
             ->icon('heroicon-o-pencil-square')
@@ -424,7 +458,7 @@ class ViewWeeklyPayoutBatch extends ViewRecord
             Action::make('view_report')->label('View Report')->icon('heroicon-o-document-text')
                 ->url(fn () => route('financial-reports.pay-run', ['batch' => $this->record->id]))->openUrlInNewTab(),
 
-            $resolveBlockers, $finalize,
+            $resolveBlockers, $finalize, $finalizeAnyway,
             \App\Filament\Actions\OtherPaymentAction::make($this->record),
             $override, $editInputs, $markSubmitted, $markPaid, $exportAdp,
             Action::make('recalculate')->label('Recalculate')->color('gray')->icon('heroicon-o-arrow-path')->visible(fn () => $this->record->status === 'draft')->requiresConfirmation()

@@ -41,7 +41,7 @@ class StockGate
         if ($visible !== null && ! in_array((int) $location->id, $visible, true)) return false;
 
         if ($location->streamer_id !== null) {
-            if ($user->isOwner() || static::managesAllStock($user) || ($user->isAdmin() && ! InventoryVisibility::isReadOnlyStreamer($user))) {
+            if ($user->isOwner() || ($user->isAdmin() && ! InventoryVisibility::isReadOnlyStreamer($user))) {
                 return true;
             }
             return $user->streamer?->id !== null && (int) $user->streamer->id === (int) $location->streamer_id;
@@ -50,8 +50,11 @@ class StockGate
         return static::runsSharedLocations($user);
     }
 
-    /** A Streamer Supervisor runs stock everywhere — Main and every streamer shelf — like an admin. */
-    public static function managesAllStock(?User $user): bool
+    /**
+     * A Streamer Supervisor runs the warehouse: Main and the other shared
+     * locations, plus their own shelf — never another streamer's shelf.
+     */
+    public static function runsWarehouseStock(?User $user): bool
     {
         return $user !== null && $user->isShowSupervisor();
     }
@@ -65,7 +68,7 @@ class StockGate
     /** Admins, the owner, or staff with no streamer profile who are not assistants. */
     private static function runsSharedLocations(User $user): bool
     {
-        if ($user->isOwner() || static::managesAllStock($user)) {
+        if ($user->isOwner() || static::runsWarehouseStock($user)) {
             return true;
         }
 
@@ -87,7 +90,7 @@ class StockGate
 
         $own = $user->streamer?->id;
         $manager = static::runsSharedLocations($user);
-        if ($user->isOwner() || static::managesAllStock($user) || ($user->isAdmin() && ! InventoryVisibility::isReadOnlyStreamer($user))) {
+        if ($user->isOwner() || ($user->isAdmin() && ! InventoryVisibility::isReadOnlyStreamer($user))) {
             return InventoryLocation::query()->visibleTo($user)
                 ->where('status', 'active')->pluck('id')->map(fn ($id) => (int) $id)->all();
         }

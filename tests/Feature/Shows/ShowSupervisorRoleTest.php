@@ -176,7 +176,7 @@ class ShowSupervisorRoleTest extends TestCase
         $this->assertTrue($target->isShowSupervisor());
     }
 
-    public function test_a_supervisor_adds_and_moves_stock_at_main_and_streamer_shelves(): void
+    public function test_a_supervisor_runs_stock_at_the_warehouse_but_not_other_streamers_shelves(): void
     {
         $main = \App\Models\InventoryLocation::create(['name' => 'Main Storage', 'status' => 'active']);
         $shelf = \App\Models\InventoryLocation::create(['name' => 'Tyler shelf', 'status' => 'active', 'streamer_id' => $this->other->id]);
@@ -185,8 +185,9 @@ class ShowSupervisorRoleTest extends TestCase
         $this->assertFalse(\App\Support\InventoryVisibility::isReadOnlyStreamer($this->supervisor));
         $this->assertTrue(\App\Support\StockGate::canChangeAny($this->supervisor));
         $this->assertTrue(\App\Support\StockGate::canChange($this->supervisor, $main));
-        $this->assertTrue(\App\Support\StockGate::canChange($this->supervisor, $shelf));
-        $this->assertEqualsCanonicalizing([$main->id, $shelf->id], \App\Support\StockGate::changeableIds($this->supervisor));
+        $this->assertFalse(\App\Support\StockGate::canChange($this->supervisor, $shelf), "another streamer's shelf is theirs");
+        $this->assertEquals([$main->id], \App\Support\StockGate::changeableIds($this->supervisor));
+        $this->assertNotContains($shelf->id, \App\Support\InventoryVisibility::locationIdsFor($this->supervisor));
 
         // A plain streamer is still read-only.
         $plain = $this->other->user;
@@ -201,7 +202,7 @@ class ShowSupervisorRoleTest extends TestCase
         $this->assertTrue(\App\Filament\Resources\InventoryItemResource::canCreate());
         $this->assertTrue(\App\Filament\Resources\InventoryItemResource::canEdit($item));
         $this->assertTrue(\App\Services\InventoryAverageCostAdjustment::canAdjust($item));
-        $this->assertFalse(\App\Filament\Resources\InventoryItemResource::canDelete($item), 'deleting stays with admins');
+        $this->assertTrue(\App\Filament\Resources\InventoryItemResource::canDelete($item));
 
         Livewire::test(\App\Filament\Resources\InventoryItemResource\Pages\EditInventoryItem::class, ['record' => $item->getRouteKey()])
             ->assertOk()
@@ -222,6 +223,9 @@ class ShowSupervisorRoleTest extends TestCase
             ->call('create')
             ->assertHasNoFormErrors();
         $this->assertDatabaseHas('products', ['name' => 'Select Blaster', 'sku' => 'SEL-1']);
+
+        app(\App\Services\InventoryItemDeleter::class)->delete($item->fresh());
+        $this->assertSoftDeleted('products', ['id' => $item->id]);
     }
 
     public function test_a_supervisor_sends_a_submitted_report_back_but_cannot_approve_it(): void

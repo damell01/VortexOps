@@ -231,7 +231,7 @@ class InventoryItemResource extends Resource
         if (\App\Support\InventoryVisibility::isReadOnlyStreamer()) return false;
         if (\App\Support\StockGate::isFulfillmentOnly(auth()->user())) return false;
         $user = auth()->user();
-        return (bool) ($user?->isAdmin() || $user?->isOwner());
+        return (bool) ($user?->isAdmin() || $user?->isOwner() || $user?->isShowSupervisor());
     }
 
     public static function canAccess(): bool

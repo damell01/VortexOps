@@ -82,13 +82,13 @@ class InventoryItemPolicy
     public function delete(AuthUser $authUser, InventoryItem $inventoryItem): bool
     {
         if (\App\Support\InventoryVisibility::isReadOnlyStreamer($authUser)) return false;
-        return $authUser->isAdmin() || $authUser->can('Delete:InventoryItem');
+        return $authUser->isAdmin() || $authUser->isShowSupervisor() || $authUser->can('Delete:InventoryItem');
     }
 
     public function deleteAny(AuthUser $authUser): bool
     {
         if (\App\Support\InventoryVisibility::isReadOnlyStreamer($authUser)) return false;
-        return $authUser->isAdmin() || $authUser->can('DeleteAny:InventoryItem');
+        return $authUser->isAdmin() || $authUser->isShowSupervisor() || $authUser->can('DeleteAny:InventoryItem');
     }
 
     public function restore(AuthUser $authUser, InventoryItem $inventoryItem): bool

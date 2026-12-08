@@ -215,7 +215,7 @@
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <?php if ($run->status === 'draft' && count($problems)): ?>
-                        <a href="{{ $blockedUrl }}" class="vxw-btn vxw-btn--sm">Fix blocked shows</a>
+                        <button type="button" wire:click="mountAction('resolve_blockers')" wire:loading.attr="disabled" wire:target="mountAction" class="vxw-btn vxw-btn--sm"><x-filament::icon icon="heroicon-m-wrench-screwdriver" /> Fix blocked shows</button>
                     <?php elseif ($run->status === 'draft' && $payouts->isNotEmpty()): ?>
                         <button type="button" wire:click="mountAction('finalize')" wire:loading.attr="disabled" wire:target="mountAction" class="vxw-btn vxw-btn--success vxw-btn--sm"><x-filament::icon icon="heroicon-m-lock-closed" /> Finalize</button>
                     <?php elseif ($run->status === 'finalized'): ?>

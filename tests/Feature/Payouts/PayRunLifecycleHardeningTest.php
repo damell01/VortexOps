@@ -132,6 +132,69 @@ class PayRunLifecycleHardeningTest extends TestCase
         ));
     }
 
+    public function test_resolve_blockers_groups_open_items_by_show(): void
+    {
+        $streamer = $this->makeStreamer();
+        $ready = $this->makeShow('Ready Show');
+        $blocked = $this->makeShow('Blocked Show');
+        $ready->streamers()->attach($streamer->id, ['is_primary' => true]);
+        $blocked->streamers()->attach($streamer->id, ['is_primary' => true]);
+        $this->approveReport($ready, $streamer);
+
+        $batch = app(PayRunAutomationService::class)->syncWeek(now())['batch']->fresh();
+        $breakdown = app(PayRunReadinessService::class)->breakdown($batch);
+
+        $cards = collect($breakdown['shows']);
+        $this->assertSame([$blocked->id], $cards->pluck('show.id')->all());
+        $this->assertNotSame([], $cards->first()['issues']);
+        $this->assertStringNotContainsString('Blocked Show —', implode(' ', $cards->first()['issues']));
+        // Every problem lands on a card or in the pay-run list — none are lost.
+        $this->assertSame(
+            count(app(PayRunReadinessService::class)->problems($batch)),
+            $cards->sum(fn ($card) => count($card['issues'])) + count($breakdown['general']),
+        );
+    }
+
+    public function test_resolve_blockers_keeps_same_titled_shows_apart(): void
+    {
+        $streamer = $this->makeStreamer();
+        $filed = $this->makeShow('Claims w/ Brandon');
+        $unfiled = $this->makeShow('Claims w/ Brandon');
+        $filed->streamers()->attach($streamer->id, ['is_primary' => true]);
+        $unfiled->streamers()->attach($streamer->id, ['is_primary' => true]);
+        $this->approveReport($filed, $streamer);
+
+        $batch = app(PayRunAutomationService::class)->syncWeek(now())['batch']->fresh();
+        $cards = collect(app(PayRunReadinessService::class)->breakdown($batch)['shows'])->keyBy('show.id');
+
+        // The approved show does not inherit the other show's missing report.
+        $this->assertFalse($cards->has($filed->id) && collect($cards[$filed->id]['issues'])->contains(fn ($i) => str_contains($i, 'no show report')));
+        $this->assertTrue(collect($cards[$unfiled->id]['issues'])->contains(fn ($i) => str_contains($i, 'no show report')));
+    }
+
+    public function test_resolve_blockers_modal_lists_blocked_shows_as_cards_on_the_pay_run(): void
+    {
+        $owner = User::factory()->create(['email' => 'dbellcreations@gmail.com']);
+        $this->actingAs($owner);
+        $streamer = $this->makeStreamer();
+        $blocked = $this->makeShow('Blocked Show');
+        $blocked->streamers()->attach($streamer->id, ['is_primary' => true]);
+        $batch = app(PayRunAutomationService::class)->syncWeek(now())['batch'];
+
+        $page = \Livewire\Livewire::test(\App\Filament\Resources\WeeklyPayoutBatchResource\Pages\ViewWeeklyPayoutBatch::class, ['record' => $batch->id])
+            ->call('mountAction', 'resolve_blockers')
+            ->assertActionMounted('resolve_blockers');
+        // Livewire 4 sends the modal as a partial rather than replacing the page HTML.
+        $modal = implode('', $page->effects['partials'] ?? []);
+        $this->assertStringContainsString('vx-rb-card', $modal);
+        $this->assertStringContainsString('Blocked Show', $modal);
+        $this->assertStringContainsString('Recalculate show', $modal);
+
+        $page->call('recalculateBlockedShow', $blocked->id)->assertHasNoErrors();
+
+        $this->assertTrue($batch->payouts()->where('show_id', $blocked->id)->exists());
+    }
+
     private function makeShow(string $title): Show
     {
         return Show::create([

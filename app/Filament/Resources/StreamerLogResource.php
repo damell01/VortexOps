@@ -24,7 +24,6 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Actions\Action;
-use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -387,8 +386,7 @@ class StreamerLogResource extends Resource
                     }),
             ])
             ->actions([
-                ActionGroup::make([
-                // Keep workflow actions available in one predictable menu; which ones
+                // Workflow actions sit inline as small labeled buttons; which ones
                 // show depends on where the report is. The main button is last.
                 // Files a report the streamer never submitted, on their behalf —
                 // through submitReport() so it is stamped, stock posts and the
@@ -397,10 +395,10 @@ class StreamerLogResource extends Resource
                     ->label('Submit for streamer')
                     ->icon('heroicon-o-paper-airplane')
                     ->color('gray')
-                    ->iconButton()
+                    ->button()
+                    ->outlined()
                     ->size('sm')
-                    ->tooltip('Submit for streamer')
-                    ->extraAttributes(['aria-label' => 'Submit for streamer', 'class' => 'vxi-row-icon'])
+                    ->extraAttributes(['aria-label' => 'Submit for streamer', 'class' => 'vxi-row-action'])
                     ->visible(fn (StreamerLogEntry $record) => $record->status === 'pending' && ! $record->isSubmitted()
                         && (auth()->user()?->isAdmin() || auth()->user()?->isOwner()))
                     ->requiresConfirmation()
@@ -420,10 +418,10 @@ class StreamerLogResource extends Resource
                     ->label('Fulfillment checked')
                     ->icon('heroicon-o-truck')
                     ->color('info')
-                    ->iconButton()
+                    ->button()
+                    ->outlined()
                     ->size('sm')
-                    ->tooltip('Fulfillment checked')
-                    ->extraAttributes(['aria-label' => 'Fulfillment checked', 'class' => 'vxi-row-icon'])
+                    ->extraAttributes(['aria-label' => 'Fulfillment checked', 'class' => 'vxi-row-action'])
                     ->visible(fn (StreamerLogEntry $record) => $record->needsFulfillmentReview()
                         && (auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isFulfillmentAdmin()))
                     ->requiresConfirmation()
@@ -447,10 +445,10 @@ class StreamerLogResource extends Resource
                     ->label('Reopen for edits')
                     ->icon('heroicon-o-lock-open')
                     ->color('warning')
-                    ->iconButton()
+                    ->button()
+                    ->outlined()
                     ->size('sm')
-                    ->tooltip('Reopen for edits')
-                    ->extraAttributes(['aria-label' => 'Reopen for edits', 'class' => 'vxi-row-icon'])
+                    ->extraAttributes(['aria-label' => 'Reopen for edits', 'class' => 'vxi-row-action'])
                     ->visible(fn (StreamerLogEntry $record) => $record->hasPendingRevisionRequest()
                         && (auth()->user()?->isAdmin() || auth()->user()?->isOwner()))
                     ->requiresConfirmation()
@@ -474,10 +472,10 @@ class StreamerLogResource extends Resource
                     ->label('Decline request')
                     ->icon('heroicon-o-x-mark')
                     ->color('gray')
-                    ->iconButton()
+                    ->button()
+                    ->outlined()
                     ->size('sm')
-                    ->tooltip('Decline request')
-                    ->extraAttributes(['aria-label' => 'Decline request', 'class' => 'vxi-row-icon'])
+                    ->extraAttributes(['aria-label' => 'Decline request', 'class' => 'vxi-row-action'])
                     ->visible(fn (StreamerLogEntry $record) => $record->hasPendingRevisionRequest()
                         && (auth()->user()?->isAdmin() || auth()->user()?->isOwner()))
                     ->form([
@@ -502,10 +500,10 @@ class StreamerLogResource extends Resource
                     ->label('Request changes')
                     ->icon('heroicon-o-arrow-uturn-left')
                     ->color('warning')
-                    ->iconButton()
+                    ->button()
+                    ->outlined()
                     ->size('sm')
-                    ->tooltip('Request changes')
-                    ->extraAttributes(['aria-label' => 'Request changes', 'class' => 'vxi-row-icon'])
+                    ->extraAttributes(['aria-label' => 'Request changes', 'class' => 'vxi-row-action'])
                     ->visible(fn (StreamerLogEntry $record) => in_array($record->status, ['streamer_reviewed', 'admin_approved'])
                         && (auth()->user()?->isAdmin() || auth()->user()?->isOwner()))
                     ->form([
@@ -533,10 +531,10 @@ class StreamerLogResource extends Resource
                     ->label('Reset')
                     ->icon('heroicon-o-arrow-path')
                     ->color('danger')
-                    ->iconButton()
+                    ->button()
+                    ->outlined()
                     ->size('sm')
-                    ->tooltip('Reset report')
-                    ->extraAttributes(['aria-label' => 'Reset report', 'class' => 'vxi-row-icon'])
+                    ->extraAttributes(['aria-label' => 'Reset report', 'class' => 'vxi-row-action'])
                     ->visible(fn () => auth()->user()?->isAdmin() || auth()->user()?->isOwner())
                     ->requiresConfirmation()
                     ->modalIcon('heroicon-o-arrow-path')
@@ -558,10 +556,10 @@ class StreamerLogResource extends Resource
                     ->label('Approve')
                     ->icon('heroicon-o-check')
                     ->color('success')
-                    ->iconButton()
+                    ->button()
+                    ->outlined()
                     ->size('sm')
-                    ->tooltip('Approve')
-                    ->extraAttributes(['aria-label' => 'Approve', 'class' => 'vxi-row-icon'])
+                    ->extraAttributes(['aria-label' => 'Approve', 'class' => 'vxi-row-action'])
                     
                     ->visible(fn (StreamerLogEntry $record) => $record->status === 'streamer_reviewed'
                         && (auth()->user()?->isAdmin() || auth()->user()?->isOwner()))
@@ -582,11 +580,6 @@ class StreamerLogResource extends Resource
                             ->success()
                             ->send();
                     }),
-                ] )
-                    ->label('Actions')
-                    ->icon('heroicon-o-ellipsis-horizontal')
-                    ->color('gray')
-                    ->button(),
                 Action::make('open')
                     ->label(fn (StreamerLogEntry $record) => match (true) {
                         $record->hasPendingRevisionRequest() => 'View request',

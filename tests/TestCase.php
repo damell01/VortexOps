@@ -35,12 +35,6 @@ abstract class TestCase extends BaseTestCase
         // never wait on or send requests to a real AI or seller service.
         \Illuminate\Support\Facades\Http::preventStrayRequests();
 
-        // Run every test at midday business time. Tests date shows with the
-        // UTC "today" while the app reads dates in business time; between UTC
-        // midnight and business midnight those disagree by a day and date
-        // filters ("shows that have happened") drop the test's own rows.
-        $this->travelTo(\App\Support\BusinessTime::local()->setTime(12, 0)->utc());
-
         // ChannelContext memoizes per-request (a real request only ever runs
         // once, so this is invisible in production) — but PHPUnit runs many
         // test methods in the same PHP process, so a leftover memo from a

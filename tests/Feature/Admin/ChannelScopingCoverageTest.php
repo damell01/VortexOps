@@ -61,7 +61,7 @@ class ChannelScopingCoverageTest extends TestCase
     {
         return Show::create(array_merge([
             'title'              => 'Show for ' . $channel->name,
-            'show_date'          => now()->toDateString(),
+            'show_date' => \App\Support\BusinessTime::local()->toDateString(),
             'status'             => 'reconciled',
             'created_by'         => $this->creator->id,
             'whatnot_channel_id' => $channel->id,
@@ -251,12 +251,12 @@ class ChannelScopingCoverageTest extends TestCase
         \App\Models\WhatnotShowOrder::create([
             'show_id' => $showA->id, 'inventory_item_id' => $item->id,
             'whatnot_order_id' => 'A1', 'quantity' => 3, 'total_price' => 30, 'total_cost' => 9,
-            'show_date' => now()->toDateString(),
+            'show_date' => \App\Support\BusinessTime::local()->toDateString(),
         ]);
         \App\Models\WhatnotShowOrder::create([
             'show_id' => $showB->id, 'inventory_item_id' => $item->id,
             'whatnot_order_id' => 'B1', 'quantity' => 7, 'total_price' => 70, 'total_cost' => 21,
-            'show_date' => now()->toDateString(),
+            'show_date' => \App\Support\BusinessTime::local()->toDateString(),
         ]);
 
         ChannelContext::setActive($this->channelA->id);

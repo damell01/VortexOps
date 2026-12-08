@@ -202,6 +202,29 @@ class EditStreamerLogEntry extends EditRecord
                 });
         }
 
+        // A show supervisor can send someone else's submitted report back with
+        // a note. Approving stays with admins: approval is what releases pay.
+        if (StreamerLogResource::supervisorViewingOthers($this->record)) {
+            $actions[] = Action::make('supervisor_send_back')
+                ->label('Send back for changes')
+                ->icon('heroicon-o-arrow-uturn-left')
+                ->color('warning')
+                ->visible(fn () => $this->record->isSubmitted() && $this->record->approval_status !== 'approved')
+                ->form([
+                    \Filament\Forms\Components\Textarea::make('approval_notes')
+                        ->label('What needs fixing (required)')
+                        ->required()
+                        ->rows(3),
+                ])
+                ->action(function (array $data) {
+                    abort_unless(StreamerLogResource::supervisorViewingOthers($this->record)
+                        && $this->record->isSubmitted() && $this->record->approval_status !== 'approved', 403);
+                    $this->record->sendBackToStreamer($data['approval_notes']);
+                    Notification::make()->title('Report sent back')->body('The streamer can edit it and submit again.')->warning()->send();
+                    $this->refresh();
+                });
+        }
+
         return $actions;
     }
 

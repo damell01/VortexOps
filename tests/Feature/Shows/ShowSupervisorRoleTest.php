@@ -198,4 +198,76 @@ class ShowSupervisorRoleTest extends TestCase
         $this->assertEquals(35, (float) $item->sale_price);
         $this->assertEquals(10, (float) $item->average_cost, 'cost is not theirs to change');
     }
+
+    public function test_a_supervisor_sends_a_submitted_report_back_but_cannot_approve_it(): void
+    {
+        $this->otherReport->update(['submitted_at' => now(), 'approval_status' => 'pending_approval']);
+
+        Livewire::test(EditStreamerLogEntry::class, ['record' => $this->otherReport->getRouteKey()])
+            ->assertActionVisible('supervisor_send_back')
+            ->assertActionDoesNotExist('approve_report')
+            ->callAction('supervisor_send_back', ['approval_notes' => 'Two items are missing'])
+            ->assertHasNoActionErrors();
+
+        $report = $this->otherReport->fresh();
+        $this->assertSame('changes_requested', $report->status);
+        $this->assertNull($report->submitted_at);
+    }
+
+    public function test_a_supervisor_reads_streamer_hours_but_not_other_staff_and_cannot_edit(): void
+    {
+        $tylerUser = $this->other->user;
+        $tylerUser->update(['name' => 'Tyler Streamer']);
+        $tylerUser->assignRole('streamer');
+        $packer = User::factory()->create(['name' => 'Pat Packer']);
+        $mine = \App\Models\TimeEntry::create(['user_id' => $tylerUser->id, 'clocked_in_at' => now()->subMinutes(50), 'clocked_out_at' => now()->subMinutes(5), 'status' => 'pending']);
+        \App\Models\TimeEntry::create(['user_id' => $packer->id, 'clocked_in_at' => now()->subMinutes(50), 'clocked_out_at' => now()->subMinutes(5), 'status' => 'pending']);
+
+        $page = Livewire::test(\App\Filament\Pages\Timekeeping::class)
+            ->call('setTab', 'team')->assertSet('tab', 'team')
+            ->call('setTab', 'history')
+            ->assertSee('Tyler Streamer')
+            ->assertDontSee('Pat Packer');
+
+        $this->assertFalse($page->instance()->canEdit($mine));
+    }
+
+    public function test_a_supervisor_announces_to_streamers_only_and_manages_only_their_own(): void
+    {
+        config(['chatify-preview.available' => true]);
+        $service = app(\App\Services\TeamCommunications::class);
+        $this->assertTrue(\App\Services\TeamCommunications::canAccess($this->supervisor));
+
+        $record = $service->saveAnnouncement($this->supervisor, [
+            'title' => 'Sunday lineup', 'body' => 'Check your slots.', 'tone' => 'info', 'audience' => 'all',
+            'role_ids' => [], 'user_ids' => [], 'show_banner' => true, 'email_requested' => false, 'push_requested' => false,
+            'starts_at' => now()->format('Y-m-d\\TH:i'), 'ends_at' => now()->addDay()->format('Y-m-d\\TH:i'),
+        ]);
+        $this->assertSame('roles', $record->audience, '"everyone" becomes the streamers');
+        $this->assertSame([Role::findByName('streamer', 'web')->id], array_map('intval', $record->role_ids));
+
+        $adminsOwn = \App\Models\TeamAnnouncement::create(['created_by' => User::factory()->create()->id, 'is_preview' => true, 'status' => 'draft', 'title' => 'Payroll', 'body' => 'x', 'tone' => 'info', 'audience' => 'all', 'role_ids' => [], 'user_ids' => [], 'starts_at' => now(), 'ends_at' => now()->addDay()]);
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $service->deleteAnnouncement($this->supervisor, $adminsOwn->id);
+    }
+
+    public function test_the_streamer_directory_lists_the_team_without_pay(): void
+    {
+        $this->assertTrue(\App\Filament\Pages\StreamerDirectory::canAccess());
+
+        Livewire::test(\App\Filament\Pages\StreamerDirectory::class)
+            ->set('status', 'all')
+            ->assertOk()
+            ->assertSee('Tyler')
+            ->assertDontSee('Profit Share')
+            ->assertDontSee('20.00');
+    }
+
+    public function test_a_plain_streamer_gets_none_of_the_supervisor_screens(): void
+    {
+        $this->actingAs($this->other->user->fresh()->assignRole('streamer'));
+
+        $this->assertFalse(\App\Filament\Pages\StreamerDirectory::canAccess());
+        $this->assertFalse(\App\Services\TeamCommunications::canAccess(auth()->user()));
+    }
 }

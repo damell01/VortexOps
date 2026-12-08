@@ -241,6 +241,23 @@ class ViewWeeklyPayoutBatch extends ViewRecord
             });
     }
 
+    /**
+     * Recalculate one show's draft pay from the Resolve blockers modal — the
+     * fix for a "stale" line without re-running the whole pay run.
+     */
+    public function recalculateBlockedShow(int $showId): void
+    {
+        abort_unless($this->record->status === 'draft' && WeeklyPayoutBatchResource::canEdit($this->record), 403);
+        abort_unless($this->record->payouts()->where('show_id', $showId)->exists(), 404);
+
+        $show = \App\Models\Show::query()->with(['streamerLogEntry', 'streamers', 'channel'])->findOrFail($showId);
+        app(PayoutService::class)->calculateForShow($show);
+        $this->record->refresh();
+        $this->record->recalculateTotal();
+
+        Notification::make()->title('Recalculated '.$show->title)->success()->send();
+    }
+
     protected function getHeaderWidgets(): array { return []; }
     public function getWidgetData(): array { return ['record' => $this->record]; }
 
@@ -248,7 +265,13 @@ class ViewWeeklyPayoutBatch extends ViewRecord
     {
         $resolveBlockers = Action::make('resolve_blockers')->label('Resolve Blockers')->icon('heroicon-o-wrench-screwdriver')->color('warning')
             ->visible(fn () => $this->record->status === 'draft' && app(PayRunReadinessService::class)->problems($this->record) !== [])
-            ->url(fn () => PayrollOverview::getUrl(['workflow' => 'blocked']));
+            ->modalHeading('Resolve blockers')
+            ->modalDescription('Every show in this run that still has something open, with a way to fix it from here. Links open in a new tab; come back and press Recheck.')
+            ->modalWidth('7xl')->modalSubmitAction(false)->modalCancelActionLabel('Close')
+            ->modalContent(fn () => view('filament.resources.weekly-payout-batch-resource.pages.resolve-blockers', [
+                'breakdown' => app(PayRunReadinessService::class)->breakdown($this->record),
+                'blockedUrl' => PayrollOverview::getUrl(['workflow' => 'blocked']),
+            ]));
 
         $finalize = Action::make('finalize')->label('Finalize Pay Run')->icon('heroicon-o-lock-closed')->color('warning')
             ->visible(fn () => $this->record->status === 'draft' && app(PayRunReadinessService::class)->problems($this->record) === [])
@@ -476,7 +499,7 @@ class ViewWeeklyPayoutBatch extends ViewRecord
                 }),
             Action::make('validate_run')->label('Validate Readiness')->color('gray')->icon('heroicon-o-shield-check')->visible(fn () => $this->record->status === 'draft')->modalHeading('Pay Run readiness')->modalSubmitAction(false)->modalCancelActionLabel('Close')
                 ->modalDescription(function () { $p = app(PayRunReadinessService::class)->problems($this->record); return $p === [] ? 'Ready to finalize.' : "Needs attention:\n\n• " . implode("\n• ", $p); }),
-            Action::make('preview')->label('Preview Pay Run')->color('gray')->icon('heroicon-o-eye')->visible(fn () => $this->record->status === 'draft')->modalHeading('Payout preview')->modalSubmitAction(false)->modalCancelActionLabel('Close')
+            Action::make('preview')->label('Preview Pay Run')->color('gray')->icon('heroicon-o-eye')->visible(fn () => $this->record->status === 'draft')->modalHeading('Payout preview')->modalWidth('5xl')->modalSubmitAction(false)->modalCancelActionLabel('Close')
                 ->modalContent(fn () => view('filament.payout-preview', ['preview' => app(PayoutService::class)->previewFinalization($this->record)])),
             ActionGroup::make([
                 Action::make('split_by_business')->label('Split by business')->icon('heroicon-o-building-office-2')

@@ -2,39 +2,48 @@
     $p = $preview;
     $money = fn ($value) => '$' . number_format((float) $value, 2);
 @endphp
-<div class="vxw space-y-4">
+<style>
+.vx-pp{display:grid;gap:14px}
+.vx-pp-total{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px;border:1px solid rgb(229 231 235);border-radius:14px;background:rgb(249 250 251)}
+.vx-pp-total small,.vx-pp-card small{display:block;font-size:.6875rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:rgb(107 114 128)}
+.vx-pp-total b{display:block;margin-top:2px;font-size:1.05rem;font-variant-numeric:tabular-nums}
+.vx-pp-total .is-net b{font-size:1.25rem;color:var(--primary-600,#4f46e5)}
+.vx-pp-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+.vx-pp-card{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid rgb(229 231 235);border-radius:14px;background:#fff}
+.vx-pp-name{font-size:.875rem;font-weight:700;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vx-pp-net{font-size:1.2rem;font-weight:800;font-variant-numeric:tabular-nums}
+.vx-pp-row{display:flex;justify-content:space-between;gap:8px;font-size:.75rem;color:rgb(75 85 99);font-variant-numeric:tabular-nums}
+.vx-pp-row .warn{color:#b45309;font-weight:600}
+.dark .vx-pp-total{background:rgb(17 24 39);border-color:rgb(55 65 81)}
+.dark .vx-pp-card{background:rgb(17 24 39);border-color:rgb(55 65 81)}
+.dark .vx-pp-row{color:rgb(156 163 175)}
+.dark .vx-pp-row .warn{color:#fcd34d}
+@media(max-width:480px){.vx-pp-grid{grid-template-columns:1fr 1fr}.vx-pp-total b{font-size:.95rem}.vx-pp-total .is-net b{font-size:1.05rem}}
+</style>
+<div class="vx-pp">
     <p class="text-sm text-gray-500 dark:text-gray-400">
         What each team member will receive if you finalize this pay run now, after loan
         repayments. Nothing is saved — this is a preview.
     </p>
 
-    <div class="grid gap-3" aria-label="Payout preview by person">
+    @if (! empty($p['rows']))
+        <section class="vx-pp-total" aria-label="Payout preview totals">
+            <div><small>Gross ({{ count($p['rows']) }})</small><b>{{ $money($p['gross']) }}</b></div>
+            <div><small>Loan repayment</small><b>{{ $p['loan'] > 0 ? '−' . $money($p['loan']) : '—' }}</b></div>
+            <div class="is-net"><small>Net pay</small><b>{{ $money($p['net']) }}</b></div>
+        </section>
+    @endif
+
+    <div class="vx-pp-grid" aria-label="Payout preview by person">
         @forelse ($p['rows'] as $row)
-            <article class="vxw-card">
-                <div class="vxw-card-body">
-                    <h3 class="vxw-h2 break-words">{{ $row['streamer'] }}</h3>
-                    <dl class="grid grid-cols-2 gap-3 mt-3">
-                        <div><dt class="vxw-fig-label">Gross pay</dt><dd class="vxw-fig-value">{{ $money($row['gross']) }}</dd></div>
-                        <div><dt class="vxw-fig-label">Loan repayment</dt><dd class="vxw-fig-value {{ $row['loan'] > 0 ? 'vxw-tone-warn' : '' }}">{{ $row['loan'] > 0 ? '−' . $money($row['loan']) : '—' }}</dd></div>
-                        <div class="col-span-2"><dt class="vxw-fig-label">Net pay</dt><dd class="vxw-stat-value">{{ $money($row['net']) }}</dd></div>
-                    </dl>
-                </div>
+            <article class="vx-pp-card">
+                <div class="vx-pp-name" title="{{ $row['streamer'] }}">{{ $row['streamer'] }}</div>
+                <div><small>Net pay</small><div class="vx-pp-net">{{ $money($row['net']) }}</div></div>
+                <div class="vx-pp-row"><span>Gross</span><span>{{ $money($row['gross']) }}</span></div>
+                <div class="vx-pp-row"><span>Loan</span><span class="{{ $row['loan'] > 0 ? 'warn' : '' }}">{{ $row['loan'] > 0 ? '−' . $money($row['loan']) : '—' }}</span></div>
             </article>
         @empty
             <p class="vxw-empty">No payouts in this batch yet.</p>
         @endforelse
     </div>
-
-    @if (! empty($p['rows']))
-        <section class="vxw-card" aria-label="Payout preview totals">
-            <div class="vxw-card-body">
-                <h3 class="vxw-h2">Total ({{ count($p['rows']) }})</h3>
-                <dl class="vxw-dl mt-2">
-                    <div><dt>Gross pay</dt><dd>{{ $money($p['gross']) }}</dd></div>
-                    <div><dt>Loan repayment</dt><dd>{{ $p['loan'] > 0 ? '−' . $money($p['loan']) : '—' }}</dd></div>
-                    <div><dt><strong>Net pay</strong></dt><dd><strong>{{ $money($p['net']) }}</strong></dd></div>
-                </dl>
-            </div>
-        </section>
-    @endif
 </div>

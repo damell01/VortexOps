@@ -51,7 +51,7 @@ class PayRunLifecycleHardeningTest extends TestCase
         ]);
     }
 
-    public function test_automation_only_attaches_payroll_ready_shows(): void
+    public function test_draft_includes_aired_blocked_shows_with_warnings(): void
     {
         $streamer = $this->makeStreamer();
         $ready = $this->makeShow('Ready Show');
@@ -67,11 +67,27 @@ class PayRunLifecycleHardeningTest extends TestCase
         $batch = $result['batch'];
 
         $this->assertTrue($batch->payouts()->where('show_id', $ready->id)->exists());
-        $this->assertFalse($batch->payouts()->where('show_id', $blocked->id)->exists());
+        // The draft is where numbers get checked: a show that aired is
+        // calculated even while it still has warnings.
+        $this->assertTrue($batch->payouts()->where('show_id', $blocked->id)->exists());
         $this->assertTrue(collect($result['warnings'])->contains(fn (string $warning) => str_contains($warning, 'Blocked Show')));
+        $this->assertNotSame([], app(PayRunReadinessService::class)->problems($batch->fresh()));
     }
 
-    public function test_recalculation_detaches_show_that_became_blocked(): void
+    public function test_draft_leaves_out_blocked_shows_that_have_not_aired(): void
+    {
+        $streamer = $this->makeStreamer();
+        $future = $this->makeShow('Future Show');
+        $future->update(['show_date' => \App\Support\BusinessTime::local()->addDay()->toDateString()]);
+        $future->streamers()->attach($streamer->id, ['is_primary' => true]);
+
+        $result = app(PayRunAutomationService::class)->syncWeek(\App\Support\BusinessTime::local()->addDay());
+        $batch = $result['batch'];
+
+        $this->assertFalse($batch->payouts()->where('show_id', $future->id)->exists());
+    }
+
+    public function test_recalculation_keeps_show_that_became_blocked(): void
     {
         $streamer = $this->makeStreamer();
         $show = $this->makeShow('Changed Show');
@@ -89,9 +105,9 @@ class PayRunLifecycleHardeningTest extends TestCase
 
         $second = app(PayRunAutomationService::class)->syncWeek(now());
 
-        $this->assertSame(1, $second['payouts_detached']);
-        $this->assertFalse($batch->fresh()->payouts()->where('show_id', $show->id)->exists());
-        $this->assertNull($payout->fresh()->weekly_payout_batch_id);
+        $this->assertSame(0, $second['payouts_detached']);
+        $this->assertSame($batch->id, $payout->fresh()->weekly_payout_batch_id);
+        $this->assertTrue(collect($second['warnings'])->contains(fn (string $warning) => str_contains($warning, 'Changed Show')));
     }
 
     public function test_source_change_after_calculation_marks_draft_run_stale(): void

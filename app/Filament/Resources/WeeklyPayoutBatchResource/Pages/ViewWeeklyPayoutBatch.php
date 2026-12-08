@@ -466,7 +466,7 @@ class ViewWeeklyPayoutBatch extends ViewRecord
                 ->modalWidth('md')
                 ->modalIcon('heroicon-o-arrow-path')
                 ->modalSubmitActionLabel('Recalculate')
-                ->modalDescription('Re-evaluates eligible pay lines in this run’s date range. Only payroll-ready shows stay in the draft; newly blocked shows are removed until fixed. Apply any Custom Override after recalculating.')
+                ->modalDescription('Recalculates every show in this run’s date range that has already aired, including shows that still have warnings (missing reports, unconfirmed costs), so you can check the numbers. Finalize waits until the warnings are cleared, or use Finalize Anyway. Apply any Custom Override after recalculating.')
                 ->action(function () {
                     $result = app(PayRunAutomationService::class)->syncWeek($this->record->week_start, true, $this->record->business_id, $this->record->kind); $this->record->refresh();
                     $parts = [$result['shows_scanned'] . ' eligible show(s)', $result['payouts_attached'] . ' payout(s) added'];

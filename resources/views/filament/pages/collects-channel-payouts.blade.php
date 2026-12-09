@@ -1,6 +1,10 @@
 <x-filament-panels::page>
     <x-filament::section>
-        <p>Recorded show-linked payouts for Collects streamers on Breaks and Cards. Tips and payroll ledger deductions are shown separately, not added to recorded payout again. Draft amounts are provisional. Payments without a show are excluded.</p>
+        <x-filament::tabs label="Business">
+            <x-filament::tabs.item :active="$businessTab === 'collects'" wire:click="$set('businessTab', 'collects')">Collects</x-filament::tabs.item>
+            <x-filament::tabs.item :active="$businessTab === 'estill'" wire:click="$set('businessTab', 'estill')">Estill Distribution</x-filament::tabs.item>
+        </x-filament::tabs>
+        <p>Recorded show-linked payouts for {{ $businessTab === 'estill' ? 'Estill Distribution across all channels' : 'Collects on Breaks and Cards' }}. Tips and payroll ledger deductions are shown separately, not added to recorded payout again. Draft amounts are provisional. Payments without a show are excluded.</p>
         <div class="flex flex-wrap gap-4 mt-4">
             <label>From <input type="date" wire:model.live="from"></label>
             <label>Through <input type="date" wire:model.live="until"></label>

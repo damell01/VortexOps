@@ -204,7 +204,7 @@ class EditStreamerLogEntry extends EditRecord
 
         // A show supervisor can send someone else's submitted report back with
         // a note. Approving stays with admins: approval is what releases pay.
-        if (!$isAdmin && StreamerLogResource::supervisorViewingOthers($this->record)) {
+        if (StreamerLogResource::supervisorViewingOthers($this->record)) {
             $actions[] = Action::make('supervisor_send_back')
                 ->label('Send back for changes')
                 ->icon('heroicon-o-arrow-uturn-left')

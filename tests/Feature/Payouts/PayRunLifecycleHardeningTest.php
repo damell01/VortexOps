@@ -63,7 +63,7 @@ class PayRunLifecycleHardeningTest extends TestCase
         $this->approveReport($ready, $streamer);
         // Blocked Show intentionally has no End of Stream report.
 
-        $result = app(PayRunAutomationService::class)->syncWeek(now());
+        $result = app(PayRunAutomationService::class)->syncWeek(\App\Support\BusinessTime::local());
         $batch = $result['batch'];
 
         $this->assertTrue($batch->payouts()->where('show_id', $ready->id)->exists());
@@ -94,7 +94,7 @@ class PayRunLifecycleHardeningTest extends TestCase
         $show->streamers()->attach($streamer->id, ['is_primary' => true]);
         $report = $this->approveReport($show, $streamer);
 
-        $first = app(PayRunAutomationService::class)->syncWeek(now());
+        $first = app(PayRunAutomationService::class)->syncWeek(\App\Support\BusinessTime::local());
         $batch = $first['batch'];
         $payout = $batch->payouts()->where('show_id', $show->id)->firstOrFail();
 
@@ -103,7 +103,7 @@ class PayRunLifecycleHardeningTest extends TestCase
             'approval_status' => 'rejected',
         ]);
 
-        $second = app(PayRunAutomationService::class)->syncWeek(now());
+        $second = app(PayRunAutomationService::class)->syncWeek(\App\Support\BusinessTime::local());
 
         $this->assertSame(0, $second['payouts_detached']);
         $this->assertSame($batch->id, $payout->fresh()->weekly_payout_batch_id);
@@ -117,7 +117,7 @@ class PayRunLifecycleHardeningTest extends TestCase
         $show->streamers()->attach($streamer->id, ['is_primary' => true]);
         $report = $this->approveReport($show, $streamer);
 
-        $result = app(PayRunAutomationService::class)->syncWeek(now());
+        $result = app(PayRunAutomationService::class)->syncWeek(\App\Support\BusinessTime::local());
         $batch = $result['batch'];
 
         $this->assertSame([], app(PayRunReadinessService::class)->problems($batch));
@@ -141,7 +141,7 @@ class PayRunLifecycleHardeningTest extends TestCase
         $blocked->streamers()->attach($streamer->id, ['is_primary' => true]);
         $this->approveReport($ready, $streamer);
 
-        $batch = app(PayRunAutomationService::class)->syncWeek(now())['batch']->fresh();
+        $batch = app(PayRunAutomationService::class)->syncWeek(\App\Support\BusinessTime::local())['batch']->fresh();
         $breakdown = app(PayRunReadinessService::class)->breakdown($batch);
 
         $cards = collect($breakdown['shows']);
@@ -164,7 +164,7 @@ class PayRunLifecycleHardeningTest extends TestCase
         $unfiled->streamers()->attach($streamer->id, ['is_primary' => true]);
         $this->approveReport($filed, $streamer);
 
-        $batch = app(PayRunAutomationService::class)->syncWeek(now())['batch']->fresh();
+        $batch = app(PayRunAutomationService::class)->syncWeek(\App\Support\BusinessTime::local())['batch']->fresh();
         $cards = collect(app(PayRunReadinessService::class)->breakdown($batch)['shows'])->keyBy('show.id');
 
         // The approved show does not inherit the other show's missing report.
@@ -179,7 +179,7 @@ class PayRunLifecycleHardeningTest extends TestCase
         $streamer = $this->makeStreamer();
         $blocked = $this->makeShow('Blocked Show');
         $blocked->streamers()->attach($streamer->id, ['is_primary' => true]);
-        $batch = app(PayRunAutomationService::class)->syncWeek(now())['batch'];
+        $batch = app(PayRunAutomationService::class)->syncWeek(\App\Support\BusinessTime::local())['batch'];
 
         $page = \Livewire\Livewire::test(\App\Filament\Resources\WeeklyPayoutBatchResource\Pages\ViewWeeklyPayoutBatch::class, ['record' => $batch->id])
             ->call('mountAction', 'resolve_blockers')
@@ -200,7 +200,7 @@ class PayRunLifecycleHardeningTest extends TestCase
         return Show::create([
             'whatnot_channel_id' => $this->channel->id,
             'title' => $title,
-            'show_date' => now()->toDateString(),
+            'show_date' => \App\Support\BusinessTime::local()->toDateString(),
             'gross_revenue' => 500,
             'whatnot_net' => 450,
             'tips' => 0,

@@ -54,7 +54,7 @@ class ShowSupervisorRoleTest extends TestCase
 
         $this->other = Streamer::create(['whatnot_channel_id' => $channel->id, 'name' => 'Tyler', 'payout_type' => 'profit_share', 'payout_percentage' => 20, 'user_id' => User::factory()->create()->id]);
         $this->otherShow = Show::create([
-            'whatnot_channel_id' => $channel->id, 'title' => 'TYLER SUNDAY BREAKS', 'show_date' => now()->subDay()->toDateString(),
+            'whatnot_channel_id' => $channel->id, 'title' => 'TYLER SUNDAY BREAKS', 'show_date' => \App\Support\BusinessTime::local()->subDay()->toDateString(),
             'gross_revenue' => 5000, 'whatnot_net' => 4100, 'status' => 'reconciled',
         ]);
         $this->otherShow->streamers()->attach($this->other->id);

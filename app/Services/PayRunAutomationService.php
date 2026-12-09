@@ -150,8 +150,7 @@ class PayRunAutomationService
             // '2026-10-25 00:00:00', which sorts after '2026-10-25').
             $shows = Show::query()
                 ->where('is_operational', true)
-                ->where('show_date', '>=', $start->toDateString())
-                ->where('show_date', '<', $end->copy()->addDay()->toDateString())
+                ->inPayrollPeriod($start, $end)
                 ->whereNotIn('status', ['cancelled'])
                 ->with([
                     'streamers',
@@ -461,7 +460,7 @@ class PayRunAutomationService
 
             $shows = Show::query()
                 ->where('is_operational', true)
-                ->whereBetween('show_date', [$weekStart->toDateString(), $weekEnd->toDateString()])
+                ->inPayrollPeriod($weekStart, $weekEnd)
                 ->whereNotIn('status', ['cancelled'])
                 ->when($memberType, fn ($q) => $q->whereHas('streamers', fn ($m) => $memberType === 'fulfillment'
                     ? $m->where('member_type', 'fulfillment')

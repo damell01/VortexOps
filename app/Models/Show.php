@@ -283,8 +283,8 @@ class Show extends Model
         if (! $this->show_date) return null;
         $date = $this->show_date->toDateString();
         $raw = $this->getRawOriginal('start_time');
-        if (! $this->whatnot_show_id || ! is_string($raw) || ! preg_match('/^\d{2}:\d{2}:\d{2}$/', $raw)) return $date;
-        return \Illuminate\Support\Carbon::parse($date.' '.$raw, config('vortex.whatnot.timezone', 'America/Chicago'))->utc()->toDateString();
+        if (! $this->whatnot_show_id || ! is_string($raw) || ! preg_match('/(?:^| )([0-2]\d:[0-5]\d:[0-5]\d)$/', $raw, $matches)) return $date;
+        return \Illuminate\Support\Carbon::parse($date.' '.$matches[1], config('vortex.whatnot.timezone', 'America/Chicago'))->utc()->toDateString();
     }
 
     /** Only boundary days need conversion for Central-to-UTC dates. */

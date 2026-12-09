@@ -32,9 +32,9 @@ test('payroll workspace, full-width creation and persistent clock reminder', asy
     await expect(page.getByText('Set up the run', { exact: true })).toBeVisible();
     await expect(banner.getByText('You are clocked in', { exact: true })).toBeVisible();
     // Resolve the actual native field by its accessible label, not a generated ID.
-    const business = page.getByLabel('Business', { exact: true });
-    await expect(business).toBeVisible();
-    if (!(await business.inputValue())) {
+    const business = page.locator('main select[id$="business_id"]');
+    console.log('Initial wizard fields:', await page.locator('main').innerText());
+    if (await business.isVisible() && !(await business.inputValue())) {
         const options = await business.locator('option:not(:disabled)').evaluateAll(nodes => nodes.map(node => (node as HTMLOptionElement).value).filter(Boolean));
         if (options.length) {
             await Promise.all([

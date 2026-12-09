@@ -28,17 +28,20 @@ test('payroll workspace, full-width creation and persistent clock reminder', asy
     const createType = page.getByRole('link', { name: '+ Create run', exact: true }).first();
     await expect(createType).toBeVisible();
     await createType.click();
-    await expect(page.getByText('1. Set up the run', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'New Pay Run', exact: true })).toBeVisible();
+    await expect(page.getByText('Set up the run', { exact: true })).toBeVisible();
     await expect(banner.getByText('You are clocked in', { exact: true })).toBeVisible();
-    const widths = await page.getByText('1. Set up the run', { exact: true }).evaluate(el => {
-        const section = el.closest('section') || el.closest('.fi-section');
-        const form = el.closest('form');
-        return { section: section?.getBoundingClientRect().width || 0, form: form?.getBoundingClientRect().width || 0 };
-    });
-    // The redesigned desktop workspace reserves a right-hand column for the live draft summary.
-    expect(widths.section).toBeGreaterThan(widths.form * 0.55);
-    await expect(page.getByText('Pay run summary')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Create draft pay run', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page.getByText('Choose the dates', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    // Other-payment types include an additional recipient step.
+    const recipients = page.getByText('Recipients and payment amounts', { exact: true });
+    await expect(page.getByText('Add a note', { exact: true }).or(recipients).filter({ visible: true })).toBeVisible();
+    if (await recipients.isVisible()) {
+        await expect(page.getByText('Payment description', { exact: true })).toBeVisible();
+    } else {
+        await expect(page.getByRole('button', { name: 'Create draft pay run', exact: true })).toBeVisible();
+    }
     await page.screenshot({ path: `tests/Browser/screenshots/payroll-workspace/create-${testInfo.project.name}.png`, fullPage: true });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 2);
     expect(overflow).toBe(false);

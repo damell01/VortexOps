@@ -304,9 +304,14 @@
                                         <div class="vxw-empty-text">Tap <strong>Add items</strong> to pick from inventory, or scan a barcode.</div>
                                     </div>
                                 @else
-                                    <div class="grid gap-2 px-[18px] pb-4 max-sm:px-[14px]">
+                                    <div x-data="{ itemTab: 'all' }" class="grid gap-2 px-[18px] pb-4 max-sm:px-[14px]">
+                                        <div class="vxw-seg" role="group" aria-label="Filter report items">
+                                            <button type="button" x-on:click="itemTab = 'all'" x-bind:aria-pressed="itemTab === 'all'">All ({{ $summary['units'] }})</button>
+                                            <button type="button" x-on:click="itemTab = 'sold'" x-bind:aria-pressed="itemTab === 'sold'">Sold ({{ $summary['sold'] }})</button>
+                                            <button type="button" x-on:click="itemTab = 'giveaway'" x-bind:aria-pressed="itemTab === 'giveaway'">Giveaways ({{ $summary['giveaway'] }})</button>
+                                        </div>
                                         @foreach ($lines as $line)
-                                            <article wire:key="show-line-{{ $line->id }}" class="rounded-[var(--vxw-radius-sm)] border border-[var(--vxw-border)] p-3">
+                                            <article x-show="itemTab === 'all' || itemTab === @js($line->disposition ?? 'sold')" wire:key="show-line-{{ $line->id }}" class="rounded-[var(--vxw-radius-sm)] border border-[var(--vxw-border)] p-3">
                                                 <div class="flex items-start justify-between gap-3">
                                                     <div class="min-w-0">
                                                         <div class="text-[14px] font-semibold leading-snug text-[var(--vxw-text)]">{{ $line->item_name }}</div>
@@ -557,8 +562,8 @@
                     <div class="vxw-sheet-body">
                         <div class="vxw-tiles" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">
                             @forelse($this->inventory as $item)
-                                @php $stagedQty = (int) ($this->stagedQuantities[$item->id] ?? 0); @endphp
-                                <article wire:key="pick-item-{{ $item->id }}" @class(['vxw-tile', 'is-selected' => $stagedQty > 0]) style="cursor:default;padding:12px">
+                                @php $stagedQty = (int) ($this->stagedQuantities[$item->id] ?? 0); $giveawayQty = (int) ($this->stagedGiveaways[$item->id] ?? 0); @endphp
+                                <article wire:key="pick-item-{{ $item->id }}" @class(['vxw-tile', 'is-selected' => $stagedQty + $giveawayQty > 0]) style="cursor:default;padding:12px">
                                     <div>
                                         <div class="vxw-tile-title" style="font-size:13.5px">{{ $item->name }}</div>
                                         <div class="vxw-meta mt-0.5">
@@ -575,17 +580,14 @@
                                             <div class="vxw-fig-label mt-1">Avg cost</div>
                                             <div class="vxw-fig-value">{{ $item->costBasis() === null ? 'Unknown' : '$'.number_format($item->costBasis(), 2) }}</div>
                                         </div>
-                                        @if($stagedQty === 0)
-                                            <button type="button" class="vxw-btn vxw-btn--sm" wire:click="stageItem({{ $item->id }})">
-                                                <x-filament::icon icon="heroicon-m-plus" /> Add
-                                            </button>
-                                        @else
-                                            <div class="vxw-qty">
-                                                <button type="button" wire:click="stageItem({{ $item->id }}, -1)" aria-label="One fewer {{ $item->name }}">−</button>
-                                                <input type="number" min="0" inputmode="numeric" value="{{ $stagedQty }}" wire:change="setStagedQuantity({{ $item->id }}, $event.target.value)" data-vx-keypad="integer" aria-label="Quantity of {{ $item->name }}" />
-                                                <button type="button" wire:click="stageItem({{ $item->id }}, 1)" aria-label="One more {{ $item->name }}">+</button>
-                                            </div>
-                                        @endif
+                                        <div class="grid gap-2">
+                                            <label class="text-xs font-medium">Sold
+                                                <input class="vxw-input w-full" type="number" min="0" inputmode="numeric" value="{{ $stagedQty }}" wire:change="setStagedQuantity({{ $item->id }}, $event.target.value)" aria-label="Sold quantity of {{ $item->name }}" />
+                                            </label>
+                                            <label class="text-xs font-medium">Giveaway
+                                                <input class="vxw-input w-full" type="number" min="0" inputmode="numeric" value="{{ $giveawayQty }}" wire:change="setStagedGiveaway({{ $item->id }}, $event.target.value)" aria-label="Giveaway quantity of {{ $item->name }}" />
+                                            </label>
+                                        </div>
                                     </div>
                                 </article>
                             @empty

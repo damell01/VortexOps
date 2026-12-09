@@ -104,7 +104,7 @@ class StreamerLogResource extends Resource
      */
     /**
      * A show supervisor (not an admin) looking at another streamer's report:
-     * they may read it (product cost included) but not change it or see pay.
+     * used to distinguish report-level supervisor access from general financial access.
      */
     public static function supervisorViewingOthers(?StreamerLogEntry $record): bool
     {
@@ -119,12 +119,8 @@ class StreamerLogResource extends Resource
     public static function isLockedForCurrentUser(?StreamerLogEntry $record): bool
     {
         $user = auth()->user();
-        if (! $record || $user?->isAdmin() || $user?->isOwner()) {
+        if (! $record || $user?->isAdmin() || $user?->isOwner() || $user?->isShowSupervisor()) {
             return false;
-        }
-
-        if (static::supervisorViewingOthers($record)) {
-            return true;
         }
 
         // Streamers can edit until submission or within the edit window
@@ -399,7 +395,7 @@ class StreamerLogResource extends Resource
                     ->size('sm')
                     ->extraAttributes(['aria-label' => 'Reopen for edits', 'class' => 'vxi-row-action'])
                     ->visible(fn (StreamerLogEntry $record) => $record->hasPendingRevisionRequest()
-                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner()))
+                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isShowSupervisor()))
                     ->requiresConfirmation()
                     ->modalHeading('Approve this edit request')
                     ->modalDescription(fn (StreamerLogEntry $record) => trim(
@@ -426,7 +422,7 @@ class StreamerLogResource extends Resource
                     ->size('sm')
                     ->extraAttributes(['aria-label' => 'Decline request', 'class' => 'vxi-row-action'])
                     ->visible(fn (StreamerLogEntry $record) => $record->hasPendingRevisionRequest()
-                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner()))
+                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isShowSupervisor()))
                     ->form([
                         \Filament\Forms\Components\Textarea::make('reason')
                             ->label('Why not? (the streamer sees this)')
@@ -454,7 +450,7 @@ class StreamerLogResource extends Resource
                     ->size('sm')
                     ->extraAttributes(['aria-label' => 'Request changes', 'class' => 'vxi-row-action'])
                     ->visible(fn (StreamerLogEntry $record) => in_array($record->status, ['streamer_reviewed', 'admin_approved'])
-                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner()))
+                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isShowSupervisor()))
                     ->form([
                         \Filament\Forms\Components\Textarea::make('notes')
                             ->label('What needs changing?')
@@ -511,7 +507,7 @@ class StreamerLogResource extends Resource
                     ->extraAttributes(['aria-label' => 'Approve', 'class' => 'vxi-row-action'])
                     
                     ->visible(fn (StreamerLogEntry $record) => $record->status === 'streamer_reviewed'
-                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner()))
+                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isShowSupervisor()))
                     ->requiresConfirmation()
                     ->action(function (StreamerLogEntry $record): void {
                         // Through the model, not inline. The inline version set
@@ -555,7 +551,7 @@ class StreamerLogResource extends Resource
                     ->label('Approve selected')
                     ->icon('heroicon-o-check-badge')
                     ->color('success')
-                    ->visible(fn () => auth()->user()?->isAdmin() || auth()->user()?->isOwner())
+                    ->visible(fn () => auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isShowSupervisor())
                     ->requiresConfirmation()
                     ->modalHeading('Approve these log entries')
                     ->modalDescription('Only entries the streamer has submitted for review can be approved; anything else in the selection is skipped.')
@@ -607,7 +603,7 @@ class StreamerLogResource extends Resource
                     ->label('Request changes')
                     ->icon('heroicon-o-arrow-uturn-left')
                     ->color('warning')
-                    ->visible(fn () => auth()->user()?->isAdmin() || auth()->user()?->isOwner())
+                    ->visible(fn () => auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isShowSupervisor())
                     ->form([
                         \Filament\Forms\Components\Textarea::make('notes')
                             ->label('What needs changing?')
@@ -676,7 +672,7 @@ class StreamerLogResource extends Resource
     public static function inboxNote(StreamerLogEntry $record): ?string
     {
         $user = auth()->user();
-        if ($record->hasPendingRevisionRequest() && ($user?->isAdmin() || $user?->isOwner())) {
+        if ($record->hasPendingRevisionRequest() && ($user?->isAdmin() || $user?->isOwner() || $user?->isShowSupervisor())) {
             return 'Reason: '.(trim((string) $record->revision_reason) ?: 'No reason provided');
         }
         if (! ($user?->isAdmin() || $user?->isOwner() || $user?->isFulfillmentAdmin()) || $record->status === 'admin_approved') {
@@ -691,7 +687,7 @@ class StreamerLogResource extends Resource
     public static function inboxPay(StreamerLogEntry $record): ?float
     {
         $user = auth()->user();
-        $staff = $user?->isAdmin() || $user?->isOwner() || $user?->isFulfillmentAdmin();
+        $staff = $user?->isAdmin() || $user?->isOwner() || $user?->isFulfillmentAdmin() || $user?->isShowSupervisor();
         $mine = $user?->streamer?->id !== null && $user->streamer->id === $record->streamer_id;
         $amount = ($staff || $mine) ? (static::payFor($record)['amount'] ?? null) : null;
 

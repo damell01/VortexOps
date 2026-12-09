@@ -33,7 +33,14 @@ class AccountingReports extends Page
     public function rows(): \Illuminate\Support\Collection
     {
         abort_unless(static::canAccess(),403);
-        $this->validate(['from'=>'required|date_format:Y-m-d','until'=>'required|date_format:Y-m-d|after_or_equal:from','tab'=>'required|in:payroll,loans,repayments']);
+        $this->validate(['from'=>'required|date_format:Y-m-d','until'=>'required|date_format:Y-m-d|after_or_equal:from','tab'=>'required|in:payroll,loans,repayments,sales']);
+        if ($this->tab === 'sales') {
+            return DB::table('whatnot_daily_overviews as o')->join('whatnot_channels as c','c.id','=','o.whatnot_channel_id')
+                ->whereDate('o.date','>=',$this->from)->whereDate('o.date','<=',$this->until)
+                ->groupBy('c.id','c.name','o.currency')
+                ->selectRaw('c.name as Channel, o.currency as Currency, SUM(o.estimated_sales) as Sales, SUM(o.estimated_earnings) as Earnings, SUM(o.marketplace_estimated_sales) as MarketplaceSales, SUM(o.marketplace_estimated_earnings) as MarketplaceEarnings, SUM(o.orders_count) as Orders')
+                ->orderBy('c.name')->get();
+        }
         if ($this->tab === 'loans') {
             return DB::table('streamer_loans as l')->join('streamers as s','s.id','=','l.streamer_id')
                 ->leftJoin('businesses as b','b.id','=','s.business_id')

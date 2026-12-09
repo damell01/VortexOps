@@ -38,7 +38,11 @@ final class LedgerChargeReport
     {
         $business = self::chargedBusinessId();
 
-        return $streamer !== null && $business !== null && (int) $streamer->getRawOriginal('business_id') === $business;
+        return $streamer !== null && match ($streamer->ledger_charge_policy) {
+            'track' => false,
+            'deduct' => true,
+            default => $business !== null && (int) $streamer->getRawOriginal('business_id') === $business,
+        };
     }
 
     /** The approved charge lines for the period, newest first (optionally one streamer's). */

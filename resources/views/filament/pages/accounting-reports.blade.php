@@ -1,11 +1,11 @@
 <x-filament-panels::page>
     <x-filament::section>
         <x-filament::tabs label="Accounting report">
-            @foreach(['payroll'=>'Payroll','loans'=>'Loan balances','repayments'=>'Loan repayments'] as $key=>$label)
+            @foreach(['sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loan balances','repayments'=>'Loan repayments'] as $key=>$label)
                 <x-filament::tabs.item :active="$tab === $key" wire:click="$set('tab','{{ $key }}')">{{ $label }}</x-filament::tabs.item>
             @endforeach
         </x-filament::tabs>
-        <p class="mt-4">{{ $tab === 'loans' ? 'Current balances, not historical balances.' : ($tab === 'payroll' ? 'Non-draft payroll by pay-run ending date. Recorded payout includes applicable tips and deductions.' : 'Recorded loan payments by payment date.') }}</p>
+        <p class="mt-4">{{ $tab === 'sales' ? 'Imported daily Whatnot estimated sales and earnings by channel; marketplace is a subset, not additional revenue.' : ($tab === 'loans' ? 'Current balances, not historical balances.' : ($tab === 'payroll' ? 'Non-draft payroll by pay-run ending date. Recorded payout includes applicable tips and deductions.' : 'Recorded loan payments by payment date.')) }}</p>
         <div class="flex flex-wrap gap-4 mt-4">
             @if($tab !== 'loans')
                 <label>From <input type="date" wire:model.live="from"></label>

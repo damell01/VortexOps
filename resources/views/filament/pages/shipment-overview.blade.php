@@ -98,9 +98,22 @@
         .vxs-timeline b{display:block;font-size:13px;color:var(--vxs-ink)}
         .vxs-timeline small{font-size:11.5px;color:var(--vxs-muted)}
         .vxs-verify{padding:14px;border:1px solid #ddd6fe;border-radius:14px;background:var(--vxs-soft)}
-        @media(max-width:1100px){.vxs-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}.vxs-item{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 120px}.vxs-item .c-show,.vxs-item .c-go{display:none}}
-        @media(max-width:760px){.vxs-row{grid-template-columns:1fr}.vxs-seg{width:100%;overflow-x:auto}.vxs-seg button{flex:1}.vxs-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.vxs-tab strong{font-size:18px}
-            .vxs-item{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}.vxs-item .c-track{grid-column:1/-1;order:3}.vxs-facts{grid-template-columns:1fr 1fr}}
+        .vxs{min-width:0;max-width:100%}.vxs-track{flex-wrap:wrap}
+        .vxs-acts{display:flex;flex-wrap:wrap;gap:6px}
+        .vxs-mini{display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:0 10px;border-radius:8px;border:1px solid #e5e0ee;background:#fff;color:#6d28d9;font-size:12px;font-weight:750;white-space:nowrap;text-decoration:none;cursor:pointer}
+        .vxs-mini:hover{border-color:#a78bfa;background:#faf5ff}.vxs-mini svg{width:14px;height:14px}.vxs-mini-go{display:none}
+        @media(max-width:1100px){.vxs-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+            .vxs-item{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"buyer status" "show show" "track track";gap:8px 12px;padding:14px 16px}
+            .vxs-item .c-buyer{grid-area:buyer}.vxs-item .c-status{grid-area:status;text-align:right}.vxs-item .c-show{grid-area:show;padding-left:44px}.vxs-item .c-track{grid-area:track;padding-left:44px}.vxs-item .c-go{display:none}
+            .vxs-item .c-show .vxs-strong{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+            .vxs-track>div:first-child{flex:1 1 100%}.vxs-mini-go{display:inline-flex}.vxs-mini{min-height:36px;padding:0 12px;font-size:13px}}
+        @media(max-width:760px){.vxs-row{grid-template-columns:1fr}.vxs-seg{display:flex;width:100%}.vxs-seg button{flex:1;padding:0 6px}
+            .vxs-chips{flex-wrap:wrap;overflow:visible}
+            .vxs-tabs{gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}.vxs-tab{padding:8px;gap:4px;border-radius:12px}.vxs-tab span{font-size:11px;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vxs-tab span svg{width:13px;height:13px;flex:none}.vxs-tab strong{font-size:17px}
+            .vxs-filters{padding:12px}.vxs-list-head{padding:12px 14px}.vxs-item{padding:12px 14px}
+            .vxs-item .c-show,.vxs-item .c-track{padding-left:0}
+            .vxs-field,.vxs-pick-search input,.vxs input[type=search]{font-size:16px!important}
+            .vxs-drawer-head,.vxs-drawer-body{padding-left:16px;padding-right:16px}}
         .dark .vxs{--vxs-line:#3b3448;--vxs-soft:#231d30;--vxs-ink:#f5f3ff;--vxs-muted:#a8a3b8;color:#e5e7eb}
         .vxs-pick{position:relative}.vxs-pick-btn{display:flex;align-items:center;gap:8px;text-align:left;cursor:pointer}.vxs-pick-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vxs-pick-caret{width:16px;height:16px;color:#94a3b8;flex:none}
         .vxs-pick-panel{position:absolute;z-index:40;left:0;top:calc(100% + 6px);width:max(100%,380px);max-width:calc(100vw - 32px);background:#fff;border:1px solid #dcd7e7;border-radius:12px;box-shadow:0 12px 32px rgba(15,23,42,.16);overflow:hidden}
@@ -110,7 +123,7 @@
         .vxs-pick-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.vxs-pick-title{font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.vxs-pick-meta{font-size:12px;color:#64748b}
         .vxs-pick-count{flex:none;font-size:12px;font-weight:600;color:#475569;background:#f1f5f9;border-radius:999px;padding:2px 8px}.vxs-pick-all{border-bottom:1px solid #eee9f4;border-radius:8px 8px 0 0;margin-bottom:4px}.vxs-pick-empty{padding:16px;text-align:center;font-size:13px;color:#64748b}
         .dark .vxs-pick-panel{background:#1c1727;border-color:#3b3448}.dark .vxs-pick-search,.dark .vxs-pick-all{border-color:#3b3448}.dark .vxs-pick-search input{border-color:#3b3448}.dark .vxs-pick-opt[data-hi=true]{background:#2a2338}.dark .vxs-pick-opt[aria-selected=true]{background:#33284a}.dark .vxs-pick-opt[aria-selected=true] .vxs-pick-title{color:#c4b5fd}.dark .vxs-pick-count{background:#2a2338;color:#cbd5e1}.dark .vxs-pick-meta{color:#94a3b8}
-        .dark .vxs-panel,.dark .vxs-tab,.dark .vxs-chip,.dark .vxs-field,.dark .vxs-btn,.dark .vxs-icon-btn,.dark .vxs-drawer,.dark .vxs-facts div{background:#1c1727;border-color:#3b3448;color:#e5e7eb}
+        .dark .vxs-panel,.dark .vxs-tab,.dark .vxs-chip,.dark .vxs-field,.dark .vxs-btn,.dark .vxs-icon-btn,.dark .vxs-mini,.dark .vxs-drawer,.dark .vxs-facts div{background:#1c1727;border-color:#3b3448;color:#e5e7eb}
         .dark .vxs-chip[aria-pressed=true],.dark .vxs-btn-primary{background:var(--vxs-accent);color:#fff}
         .dark .vxs-seg{background:#15111e;border-color:#3b3448}.dark .vxs-seg button[aria-pressed=true]{background:#2a2338}
         .dark .vxs-showbar{background:#211a30;border-color:#3b3448}.dark .vxs-item.is-open{background:#271f37}
@@ -142,7 +155,7 @@
                     <p class="vxs-label">Search</p>
                     <div class="vxs-search">
                         <x-filament::icon icon="heroicon-m-magnifying-glass" />
-                        <input class="vxs-field" type="search" wire:model.live.debounce.400ms="search" placeholder="Buyer, tracking number, order or show…" aria-label="Search shipments">
+                        <input class="vxs-field" type="search" wire:model.live.debounce.400ms="search" placeholder="Buyer, tracking #, order or show" aria-label="Search shipments">
                     </div>
                 </div>
                 <div>
@@ -260,7 +273,7 @@
                         $buyer = $shipment->buyer_username ?: 'Unknown buyer';
                     @endphp
                     <div role="listitem" wire:key="shipment-{{ $shipment->id }}" @class(['vxs-item', 'is-open' => $selectedShipment?->id === $shipment->id]) wire:click="selectShipment({{ $shipment->id }})">
-                        <div class="vxs-buyer">
+                        <div class="vxs-buyer c-buyer">
                             <span class="vxs-avatar" aria-hidden="true">{{ mb_substr($buyer, 0, 1) }}</span>
                             <div style="min-width:0">
                                 <span class="vxs-strong">{{ $buyer }}</span>
@@ -277,17 +290,22 @@
                                     <code title="{{ $shipment->tracking_number }}">{{ $shipment->tracking_number }}</code>
                                     <span class="vxs-small">{{ strtoupper($shipment->carrier ?: 'Carrier pending') }} · <span @class(['vxs-label-pill', 'ok' => $hasLabel, 'no' => ! $hasLabel])>{{ $hasLabel ? 'Label PDF ✓' : 'No label PDF' }}</span></span>
                                 </div>
-                                <button type="button" class="vxs-icon-btn" x-on:click="copy(@js($shipment->tracking_number), {{ $shipment->id }})" :title="copied === {{ $shipment->id }} ? 'Copied' : 'Copy tracking number'" aria-label="Copy tracking number">
-                                    <x-filament::icon icon="heroicon-m-clipboard-document" x-show="copied !== {{ $shipment->id }}" /><x-filament::icon icon="heroicon-m-check" x-show="copied === {{ $shipment->id }}" x-cloak />
-                                </button>
-                                @if($trackUrl)
-                                    <a class="vxs-icon-btn" href="{{ $trackUrl }}" target="_blank" rel="noopener noreferrer" title="Track on the carrier's site" aria-label="Track on the carrier's site"><x-filament::icon icon="heroicon-m-arrow-top-right-on-square" /></a>
-                                @endif
+                                <div class="vxs-acts">
+                                    <button type="button" class="vxs-mini" x-on:click="copy(@js($shipment->tracking_number), {{ $shipment->id }})" title="Copy tracking number">
+                                        <x-filament::icon icon="heroicon-m-clipboard-document" x-show="copied !== {{ $shipment->id }}" /><x-filament::icon icon="heroicon-m-check" x-show="copied === {{ $shipment->id }}" x-cloak />
+                                        <span x-text="copied === {{ $shipment->id }} ? 'Copied' : 'Copy'">Copy</span>
+                                    </button>
+                                    @if($trackUrl)
+                                        <a class="vxs-mini" href="{{ $trackUrl }}" target="_blank" rel="noopener noreferrer" title="Track on the carrier's site"><x-filament::icon icon="heroicon-m-arrow-top-right-on-square" /> Track</a>
+                                    @endif
+                                    <button type="button" class="vxs-mini vxs-mini-go" wire:click="selectShipment({{ $shipment->id }})"><x-filament::icon icon="heroicon-m-chevron-right" /> Details</button>
+                                </div>
                             @else
                                 <span class="vxs-small">Awaiting tracking · <span @class(['vxs-label-pill', 'ok' => $hasLabel, 'no' => ! $hasLabel])>{{ $hasLabel ? 'Label PDF ✓' : 'No label PDF' }}</span></span>
+                                <div class="vxs-acts"><button type="button" class="vxs-mini vxs-mini-go" wire:click="selectShipment({{ $shipment->id }})"><x-filament::icon icon="heroicon-m-chevron-right" /> Details</button></div>
                             @endif
                         </div>
-                        <div>
+                        <div class="c-status">
                             <span class="vxs-status t-{{ $bucket }}"><i></i>{{ $bucket === 'failed' ? 'Problem' : $buckets[$bucket] }}</span>
                             <span class="vxs-small" style="margin-top:3px" title="{{ $shipment->updated_at?->format('M j, Y g:i A') }}">Updated {{ $shipment->updated_at?->diffForHumans(short: true) }}</span>
                         </div>
@@ -329,7 +347,7 @@
                         <h2 style="margin-top:8px">{{ $selectedShipment->buyer_username ?: 'Unknown buyer' }}</h2>
                         <span class="vxs-small" style="white-space:normal">{{ $selectedShipment->show?->title }} · {{ $selectedShipment->show?->show_date?->format('M j, Y') }}{{ $selectedShipment->show?->channel ? ' · '.$selectedShipment->show->channel->name : '' }}</span>
                     </div>
-                    <button type="button" class="vxs-icon-btn" style="width:34px;height:34px" wire:click="$set('selectedShipmentId', null)" aria-label="Close"><x-filament::icon icon="heroicon-m-x-mark" /></button>
+                    <button type="button" class="vxs-mini" style="min-height:34px" wire:click="$set('selectedShipmentId', null)"><x-filament::icon icon="heroicon-m-x-mark" /> Close</button>
                 </div>
                 <div class="vxs-drawer-body">
                     <dl class="vxs-facts">
@@ -337,7 +355,7 @@
                             <span style="font-family:ui-monospace,monospace">{{ $selectedShipment->tracking_number ?: 'Not available yet' }}</span>
                             @if($selectedShipment->tracking_number)
                                 <span style="display:flex;gap:6px">
-                                    <button type="button" class="vxs-icon-btn" x-on:click="copy(@js($selectedShipment->tracking_number), 'd')" aria-label="Copy tracking number"><x-filament::icon icon="heroicon-m-clipboard-document" x-show="copied !== 'd'" /><x-filament::icon icon="heroicon-m-check" x-show="copied === 'd'" x-cloak /></button>
+                                    <button type="button" class="vxs-mini" x-on:click="copy(@js($selectedShipment->tracking_number), 'd')"><x-filament::icon icon="heroicon-m-clipboard-document" x-show="copied !== 'd'" /><x-filament::icon icon="heroicon-m-check" x-show="copied === 'd'" x-cloak /> <span x-text="copied === 'd' ? 'Copied' : 'Copy'">Copy</span></button>
                                     @if($sTrackUrl)<a class="vxs-btn" style="min-height:28px" href="{{ $sTrackUrl }}" target="_blank" rel="noopener noreferrer">Track <x-filament::icon icon="heroicon-m-arrow-top-right-on-square" /></a>@endif
                                 </span>
                             @endif

@@ -71,7 +71,8 @@
                         ? (bool) ($participant->pivot->is_primary ?? false)
                         : $participants->first()?->id === $shareStreamer->id);
                     $sharePending = $shareRevenue === null
-                        || $lines->contains(fn ($line) => $line->inventory_item_id === null && $line->unit_cost === null)
+                        || ($lines->isEmpty() && ! $reportSubmitted)
+                        || $lines->contains(fn ($line) => $line->unit_cost === null)
                         || (\App\Support\ProfitShareFormula::ratePerHour() !== null && $this->hoursStreamed === '')
                         ;
                     if (!$sharePending) {
@@ -134,7 +135,7 @@
                     @endforeach
                     @if ($shareEligible)
                         <div class="vxw-stat vx-eos-share" aria-live="polite" aria-atomic="true" title="{{ $sharePending ? 'Fill in hours, shipments and item costs to see your estimate.' : 'Updates as you fill out this report. Subject to admin review.' }}">
-                            <div class="vxw-stat-label">Your est. share</div>
+                            <div class="vxw-stat-label">Est. profit share</div>
                             <div class="vxw-stat-value" style="font-size:17px">{{ $sharePending ? 'Pending' : '$' . number_format($shareEstimate, 2) }}</div>
                         </div>
                     @endif

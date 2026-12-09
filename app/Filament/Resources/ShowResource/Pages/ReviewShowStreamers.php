@@ -78,6 +78,7 @@ class ReviewShowStreamers extends ListRecords
     {
         return Select::make('streamer_ids')->label('Correct streamer(s)')->multiple()->searchable()
             ->options(fn () => $this->streamerOptions())->required()->minItems(1)
+            ->extraFieldWrapperAttributes(['style' => 'min-height: min(23rem, 55dvh);'])
             ->helperText('Choose every host who actually streamed. The first selected profile is the primary streamer. Inactive profiles remain available for historical shows.');
     }
 
@@ -168,7 +169,7 @@ class ReviewShowStreamers extends ListRecords
                     }),
                 Action::make('assign_streamers')->label('Choose streamer')->icon('heroicon-o-user-plus')->color('gray')->button()
                     ->visible(fn () => static::canAssign())
-                    ->modalHeading('Assign this show')->modalDescription(fn (Show $record) => $record->title)
+                    ->modalWidth('lg')->modalHeading('Assign this show')->modalDescription(fn (Show $record) => $record->title)
                     ->modalSubmitActionLabel('Save assignment')
                     ->schema([$this->assignmentField()->default(fn (Show $record) => ($s=$this->host($record)['suggestion']) ? [$s['id']] : [])])
                     ->action(fn (Show $record,array $data) => $this->notifyAssignment($this->assignUnassigned([$record->id],$data['streamer_ids']))),
@@ -177,7 +178,7 @@ class ReviewShowStreamers extends ListRecords
             ])
             ->bulkActions([
                 BulkAction::make('assign_streamers')->label('Assign selected shows')->icon('heroicon-o-user-plus')
-                    ->visible(fn () => static::canAssign())->modalHeading('Assign selected shows')
+                    ->visible(fn () => static::canAssign())->modalWidth('lg')->modalHeading('Assign selected shows')
                     ->modalDescription('Choose the correct host(s) for every selected show. Shows assigned by another person while you were reviewing will be skipped.')
                     ->modalSubmitActionLabel('Save assignments')->schema([$this->assignmentField()])
                     ->action(fn (Collection $records,array $data) => $this->notifyAssignment($this->assignUnassigned($records->modelKeys(),$data['streamer_ids'])))

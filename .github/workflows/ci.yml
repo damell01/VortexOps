@@ -81,7 +81,7 @@ jobs:
           DB_DATABASE: ':memory:'
 
   test-mysql:
-    name: Fresh schema migrations (MySQL 8.4)
+    name: Schema and Shipment Tracking smoke (MySQL 8.4)
     permissions:
       contents: read
     # Informational schema smoke only; the in-memory SQLite suite stays the gate.
@@ -132,7 +132,7 @@ jobs:
       - name: Generate app key
         run: php artisan key:generate
 
-      - name: Verify migrations against the empty MySQL service
+      - name: Verify migrations and shipment queries against the empty MySQL service
         shell: bash
         run: |
           set -euo pipefail
@@ -191,6 +191,53 @@ jobs:
           }
 
           printf("MySQL %s: verified %d repository migrations on a fresh schema.\n", $server->server_version, count($expected));
+
+          // Exercise the application's shipment queries on synthetic records only.
+          $db->beginTransaction();
+          try {
+              $admin = App\Models\User::factory()->create();
+              $admin->assignRole(Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+              $app['auth']->guard('web')->setUser($admin);
+              App\Support\ChannelContext::setActive(null);
+
+              $shipment = static function (string $name, string $buyer): array {
+                  $channel = App\Models\WhatnotChannel::create([
+                      'name' => $name, 'whatnot_username' => strtolower($name), 'status' => 'active',
+                  ]);
+                  $show = App\Models\Show::create([
+                      'title' => 'Synthetic shipment fixture', 'show_date' => today()->subDay()->toDateString(),
+                      'status' => 'reconciled', 'is_operational' => true, 'whatnot_channel_id' => $channel->id,
+                  ]);
+                  $shipment = App\Models\Shipment::withoutEvents(fn () => App\Models\Shipment::create([
+                      'show_id' => $show->id, 'buyer_username' => $buyer, 'status' => 'in_transit',
+                  ]));
+
+                  return [$channel, $shipment];
+              };
+
+              [$channel, $match] = $shipment('SmokeNorth', 'ci-north-buyer');
+              [, $other] = $shipment('SmokeSouth', 'ci-south-buyer');
+              $page = new App\Filament\Pages\ShipmentOverview();
+              $page->status = 'in_transit';
+              $page->search = 'ci-north';
+              $search = $page->dashboardData();
+              if ($search['all'] !== 2 || $search['rows']->modelKeys() !== [$match->id]) {
+                  throw new RuntimeException('Shipment search or status aggregation failed on MySQL.');
+              }
+
+              $page->search = '';
+              $page->channel = (string) $channel->id;
+              $filtered = $page->dashboardData();
+              $page->selectShipment($match->id);
+              if ($filtered['all'] !== 1 || $filtered['rows']->modelKeys() !== [$match->id]
+                  || $page->selectedShipment()?->id !== $match->id) {
+                  throw new RuntimeException('Shipment channel filter or detail lookup failed on MySQL.');
+              }
+
+              echo "MySQL shipment smoke: search, status counts, channel filter and details passed.\n";
+          } finally {
+              $db->rollBack();
+          }
           PHP
         env:
           APP_ENV: testing

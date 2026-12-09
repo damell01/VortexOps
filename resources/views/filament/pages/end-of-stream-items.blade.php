@@ -304,9 +304,14 @@
                                         <div class="vxw-empty-text">Tap <strong>Add items</strong> to pick from inventory, or scan a barcode.</div>
                                     </div>
                                 @else
-                                    <div class="grid gap-2 px-[18px] pb-4 max-sm:px-[14px]">
+                                    <div x-data="{ itemTab: 'all' }" class="grid gap-2 px-[18px] pb-4 max-sm:px-[14px]">
+                                        <div class="vxw-seg" role="group" aria-label="Filter report items">
+                                            <button type="button" x-on:click="itemTab = 'all'" x-bind:aria-pressed="itemTab === 'all'">All ({{ $summary['units'] }})</button>
+                                            <button type="button" x-on:click="itemTab = 'sold'" x-bind:aria-pressed="itemTab === 'sold'">Sold ({{ $summary['sold'] }})</button>
+                                            <button type="button" x-on:click="itemTab = 'giveaway'" x-bind:aria-pressed="itemTab === 'giveaway'">Giveaways ({{ $summary['giveaway'] }})</button>
+                                        </div>
                                         @foreach ($lines as $line)
-                                            <article wire:key="show-line-{{ $line->id }}" class="rounded-[var(--vxw-radius-sm)] border border-[var(--vxw-border)] p-3">
+                                            <article x-show="itemTab === 'all' || itemTab === @js($line->disposition ?? 'sold')" wire:key="show-line-{{ $line->id }}" class="rounded-[var(--vxw-radius-sm)] border border-[var(--vxw-border)] p-3">
                                                 <div class="flex items-start justify-between gap-3">
                                                     <div class="min-w-0">
                                                         <div class="text-[14px] font-semibold leading-snug text-[var(--vxw-text)]">{{ $line->item_name }}</div>

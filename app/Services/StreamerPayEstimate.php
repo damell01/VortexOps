@@ -44,14 +44,14 @@ final class StreamerPayEstimate
             $pay = $this->payouts->payForShow($show, $streamer);
             // Existing pay runs remain authoritative. Do not present an unsubmitted
             // cost-dependent show as wages just because Whatnot earnings arrived.
-            if (in_array($streamer->payout_type, ['profit_share', 'hybrid', 'shift_share'], true)
+            if (! in_array($streamer->payout_type, ['hourly', 'flat_rate', 'package'], true)
                 && ! in_array($pay['state'] ?? null, ['draft', 'final', 'paid'], true)) {
                 $report = $show->streamerLogEntry;
                 if (! $report || ! $report->isSubmitted() || $report->status === 'changes_requested') {
                     $pay = ['amount' => null, 'state' => 'waiting_report', 'notes' => 'Complete and submit the show report before pay can be estimated.'];
                 } elseif ($report->items->contains(fn ($item) => $item->unit_cost === null)) {
                     $pay = ['amount' => null, 'state' => 'waiting_costs', 'notes' => 'Product costs must be resolved before pay can be estimated.'];
-                } elseif (\App\Support\ProfitShareFormula::earningsForShow($show) === null) {
+                } elseif (in_array($streamer->payout_type, ['profit_share', 'hybrid', 'shift_share', 'custom_formula', 'sales_split'], true) && \App\Support\ProfitShareFormula::earningsForShow($show) === null) {
                     $pay = null;
                 }
             }

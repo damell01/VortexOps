@@ -71,7 +71,7 @@ class PayRunReadinessService
                 continue;
             }
 
-            if ($show->show_date?->lt($batch->week_start) || $show->show_date?->gt($batch->week_end)) {
+            if ($show->payrollDate() < $batch->week_start->toDateString() || $show->payrollDate() > $batch->week_end->toDateString()) {
                 $problems[] = [(int) $show->id, $show->title . ' — show date is outside this Pay Run period.'];
             }
 

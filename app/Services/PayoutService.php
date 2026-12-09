@@ -821,7 +821,7 @@ class PayoutService
 
             Payout::whereNull('weekly_payout_batch_id')
                 ->where('status', 'draft')
-                ->whereHas('show', fn ($q) => $q->whereBetween('show_date', [$start, $end]))
+                ->whereHas('show', fn ($q) => $q->inPayrollPeriod($start, $end))
                 ->when($businessId !== null, fn ($q) => $q->whereHas('streamer', fn ($s) => $s->where('business_id', $businessId)))
                 ->update(['weekly_payout_batch_id' => $batch->id]);
 
@@ -858,7 +858,7 @@ class PayoutService
                 $attached = Payout::where('streamer_id', $streamerId)
                     ->whereNull('weekly_payout_batch_id')
                     ->where('status', 'draft')
-                    ->whereHas('show', fn ($q) => $q->whereBetween('show_date', [$start, $end]))
+                    ->whereHas('show', fn ($q) => $q->inPayrollPeriod($start, $end))
                     ->update(['weekly_payout_batch_id' => $batch->id]);
 
                 if ($attached === 0) {

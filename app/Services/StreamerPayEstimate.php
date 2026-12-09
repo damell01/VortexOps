@@ -32,7 +32,7 @@ final class StreamerPayEstimate
 
         $shows = Show::query()
             ->whereHas('streamers', fn ($q) => $q->where('streamers.id', $streamer->id))
-            ->whereBetween('show_date', [$start->toDateString(), $end->toDateString().' 23:59:59'])
+            ->inPayrollPeriod($start, $end)
             ->whereDate('show_date', '<=', $today->toDateString())
             ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'cancelled'))
             ->with(['streamers', 'channel:id,name', 'streamerLogEntry.items'])

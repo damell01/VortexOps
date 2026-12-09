@@ -35,13 +35,26 @@ final class StreamerPayEstimate
             ->whereBetween('show_date', [$start->toDateString(), $end->toDateString().' 23:59:59'])
             ->whereDate('show_date', '<=', $today->toDateString())
             ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'cancelled'))
-            ->with(['streamers', 'channel:id,name', 'streamerLogEntry'])
+            ->with(['streamers', 'channel:id,name', 'streamerLogEntry.items'])
             ->orderBy('show_date')->orderBy('start_time')
             ->get();
 
         $rows = [];
         foreach ($shows as $show) {
             $pay = $this->payouts->payForShow($show, $streamer);
+            // Existing pay runs remain authoritative. Do not present an unsubmitted
+            // cost-dependent show as wages just because Whatnot earnings arrived.
+            if (in_array($streamer->payout_type, ['profit_share', 'hybrid', 'shift_share'], true)
+                && ! in_array($pay['state'] ?? null, ['draft', 'final', 'paid'], true)) {
+                $report = $show->streamerLogEntry;
+                if (! $report || ! $report->isSubmitted() || $report->status === 'changes_requested') {
+                    $pay = ['amount' => null, 'state' => 'waiting_report', 'notes' => 'Complete and submit the show report before pay can be estimated.'];
+                } elseif ($report->items->contains(fn ($item) => $item->unit_cost === null)) {
+                    $pay = ['amount' => null, 'state' => 'waiting_costs', 'notes' => 'Product costs must be resolved before pay can be estimated.'];
+                } elseif (\App\Support\ProfitShareFormula::earningsForShow($show) === null) {
+                    $pay = null;
+                }
+            }
             $rows[] = [
                 'id' => $show->id,
                 'title' => $show->title ?: 'Show #'.$show->id,
@@ -65,6 +78,8 @@ final class StreamerPayEstimate
             'confirmed' => $sum(['draft', 'final']),
             'paid' => $sum(['paid']),
             'waiting' => collect($rows)->where('state', 'waiting')->count(),
+            'waiting_report' => collect($rows)->where('state', 'waiting_report')->count(),
+            'waiting_costs' => collect($rows)->where('state', 'waiting_costs')->count(),
             'shows' => count($rows),
         ];
     }

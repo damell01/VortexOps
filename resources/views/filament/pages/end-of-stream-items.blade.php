@@ -71,7 +71,8 @@
                         ? (bool) ($participant->pivot->is_primary ?? false)
                         : $participants->first()?->id === $shareStreamer->id);
                     $sharePending = $shareRevenue === null
-                        || $lines->contains(fn ($line) => $line->inventory_item_id === null && $line->unit_cost === null)
+                        || ($lines->isEmpty() && ! $reportSubmitted)
+                        || $lines->contains(fn ($line) => $line->unit_cost === null)
                         || (\App\Support\ProfitShareFormula::ratePerHour() !== null && $this->hoursStreamed === '')
                         ;
                     if (!$sharePending) {
@@ -134,7 +135,7 @@
                     @endforeach
                     @if ($shareEligible)
                         <div class="vxw-stat vx-eos-share" aria-live="polite" aria-atomic="true" title="{{ $sharePending ? 'Fill in hours, shipments and item costs to see your estimate.' : 'Updates as you fill out this report. Subject to admin review.' }}">
-                            <div class="vxw-stat-label">Your est. share</div>
+                            <div class="vxw-stat-label">Est. profit share</div>
                             <div class="vxw-stat-value" style="font-size:17px">{{ $sharePending ? 'Pending' : '$' . number_format($shareEstimate, 2) }}</div>
                         </div>
                     @endif
@@ -412,21 +413,29 @@
                                 @endif
                             </div>
                         </section>
-                        @if ($shareEligible && ($shareWorking || ! $sharePrimary))
-                            <details class="vxw-card vx-eos-share-detail">
-                                <summary class="vxw-card-head" style="cursor:pointer"><h3 class="vxw-h2">How your share is worked out</h3></summary>
-                                <div class="vxw-card-body" style="padding-top:0">
+                        @if ($shareEligible)
+                            <section class="vxw-card vx-eos-share-detail">
+                                <div class="vxw-card-head"><h3 class="vxw-h2">How your estimated share is calculated</h3></div>
+                                <div class="vxw-card-body">
                                     @if ($shareWorking)
                                         <dl class="vxw-dl">
-                                            <div><dt>Earnings</dt><dd>${{ number_format($shareWorking['gross_revenue'], 2) }}</dd></div>
-                                            <div><dt>Item costs</dt><dd>− ${{ number_format($shareWorking['product_cost'], 2) }}</dd></div>
-                                            <div class="is-total"><dt>Profit used for share</dt><dd>${{ number_format($shareWorking['net_revenue'], 2) }}</dd></div>
-                                            <div><dt>× your profit share percentage</dt><dd></dd></div>
+                                            <div><dt>Whatnot earnings</dt><dd>${{ number_format($shareWorking['gross_revenue'], 2) }}</dd></div>
+                                            <div><dt>Product costs (excluding giveaways)</dt><dd>− ${{ number_format($shareWorking['product_cost'] - $summary['giveawayCost'], 2) }}</dd></div>
+                                            <div><dt>Giveaway costs</dt><dd>− ${{ number_format($summary['giveawayCost'], 2) }}</dd></div>
+                                            @if ($shareWorking['burden'] > 0)
+                                                <div><dt>Operating costs</dt><dd>− ${{ number_format($shareWorking['burden'], 2) }}</dd></div>
+                                            @endif
+                                            <div><dt>Profit eligible for share</dt><dd>${{ number_format($shareWorking['net_revenue'], 2) }}</dd></div>
+                                            <div><dt>Profit share percentage</dt><dd>{{ number_format($shareWorking['percentage'], 2) }}%</dd></div>
+                                            <div class="is-total"><dt>Estimated profit share</dt><dd>${{ number_format($shareEstimate, 2) }}</dd></div>
                                         </dl>
+                                    @else
+                                        <p class="vxw-meta">Waiting for earnings or report details before an estimate can be calculated.</p>
                                     @endif
                                     @if (! $sharePrimary)<p class="vxw-meta">This show's profit share goes to the primary streamer. Collaboration splits are handled separately.</p>@endif
+                                    <p class="vxw-meta mt-2">This is the live profit-share estimate, not total pay or a finalized pay-run amount.</p>
                                 </div>
-                            </details>
+                            </section>
                         @endif
                             <section class="vxw-card">
                                 <div class="vxw-card-head">
@@ -486,6 +495,13 @@
                                     </div>
                                 </div>
                             </section>
+                        <div class="vxw-desktop-only grid gap-2">
+                            @if($reportSubmitted)
+                                <button type="button" class="vxw-btn vxw-btn--primary w-full justify-center" disabled>Report submitted</button>
+                            @else
+                                <button type="button" class="vxw-btn vxw-btn--primary w-full justify-center" style="min-height:46px" wire:click="submit" wire:confirm="Submit this show report?" wire:loading.attr="disabled" wire:target="submit">Submit show report</button>
+                            @endif
+                        </div>
                     </aside>
                 </div>
 

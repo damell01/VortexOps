@@ -32,7 +32,7 @@ test('payroll workspace, full-width creation and persistent clock reminder', asy
     await expect(page.getByText('Set up the run', { exact: true })).toBeVisible();
     await expect(banner.getByText('You are clocked in', { exact: true })).toBeVisible();
     // Business-scoped payroll requires an explicit business before advancing.
-    const business = page.getByLabel('Business', { exact: true });
+    const business = page.locator('select[id="data.business_id"]');
     if (await business.isVisible() && !(await business.inputValue())) {
         const options = await business.locator('option').evaluateAll(nodes => nodes.map(node => (node as HTMLOptionElement).value).filter(Boolean));
         expect(options.length).toBeGreaterThan(0);

@@ -14,8 +14,11 @@ class CollectsChannelPayouts extends Page
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-banknotes';
     protected static string|\UnitEnum|null $navigationGroup = 'Payroll';
     protected static ?int $navigationSort = 12;
+    #[\Livewire\Attributes\Url]
     public string $businessTab = 'collects';
+    #[\Livewire\Attributes\Url]
     public string $from = '';
+    #[\Livewire\Attributes\Url]
     public string $until = '';
 
     public static function canAccess(): bool
@@ -28,8 +31,8 @@ class CollectsChannelPayouts extends Page
     {
         abort_unless(static::canAccess(), 403);
         [$from,$until] = \App\Support\PaySchedule::periodFor(now());
-        $this->from = $from->toDateString();
-        $this->until = $until->toDateString();
+        $this->from = $this->from ?: $from->toDateString();
+        $this->until = $this->until ?: $until->toDateString();
     }
 
     public function getView(): string { return 'filament.pages.collects-channel-payouts'; }
@@ -40,14 +43,7 @@ class CollectsChannelPayouts extends Page
         abort_unless(static::canAccess(),403);
         $this->validate(['from'=>'required|date_format:Y-m-d','until'=>'required|date_format:Y-m-d|after_or_equal:from']);
         $business = $this->businessTab === 'estill' ? \App\Services\LedgerChargeReport::chargedBusinessId() : BusinessChannelNet::vcxId();
-        if (! $business) return collect();
-        return Payout::query()->whereHas('streamer', fn ($q) => $q->where('business_id',$business)->where('member_type','streamer'))
-            ->whereHas('show', fn ($q) => $q->inPayrollPeriod($this->from,$this->until)->where('status','!=','cancelled'))
-            ->with(['show.channel','streamer'])->get()
-            ->filter(fn ($p) => $this->businessTab === 'estill' || in_array(preg_replace('/[^a-z]/','',strtolower($p->show?->channel?->name ?? '')),['vortexbreaks','vortexcards'],true))
-            ->groupBy(fn ($p) => $p->streamer_id.':'.$p->show->whatnot_channel_id.':'.$p->status)
-            ->map(fn ($rows) => ['streamer'=>$rows->first()->streamer->name,'channel'=>$rows->first()->show->channel->name,'status'=>$rows->first()->status,
-                'shows'=>$rows->pluck('show_id')->unique()->count(),'tips'=>$rows->sum('tips_included'),'deductions'=>$rows->sum('ledger_charges_deducted'),'payout'=>$rows->sum('calculated_payout')])->values();
+        return app(\App\Services\ChannelPayoutReport::class)->rows($business, $this->from, $this->until, $this->businessTab !== 'estill');
     }
 
     public function export(): \Symfony\Component\HttpFoundation\StreamedResponse

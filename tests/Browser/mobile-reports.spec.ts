@@ -41,7 +41,7 @@ for (const width of [320, 390, 430, 768, 1440]) {
             const clippedValues = await page.locator('.vx-kpi-value, .vx-an-kpi-value, .vx-metric-value').evaluateAll((elements) => elements.filter((el) => el.getBoundingClientRect().width && el.scrollWidth > el.clientWidth + 2).map((el) => el.textContent));
             expect(clippedValues, `${path} KPI values at ${width}`).toEqual([]);
             if (path === 'inventory-items' && width < 1024) {
-                await expect(page.getByRole('button', { name: 'Table', exact: true })).toBeHidden();
+                await expect(page.getByRole('button', { name: 'Table', exact: true })).toBeVisible();
                 await expect(page.locator('.vx-catalog-view')).toBeVisible();
                 if (width < 640) {
                     const columns = await page.locator('.vx-catalog-grid').evaluate((el) => getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length);
@@ -80,15 +80,17 @@ for (const width of [320, 390, 430, 768, 1440]) {
     });
 }
 
-test('desktop table selection recovers cards when resized to mobile', async ({ page }, testInfo) => {
+test('inventory table remains selectable when resized to mobile', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/admin/inventory-items');
     await page.getByRole('button', { name: 'Table', exact: true }).click();
     await expect(page.locator('.vx-inventory-items-panel')).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('.vx-inventory-items-panel')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Table', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Cards', exact: true }).click();
     await expect(page.locator('.vx-inventory-items-panel')).toBeHidden();
     await expect(page.locator('.vx-catalog-view')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Table', exact: true })).toBeHidden();
 });
 
 test('phone resource tables start with a compact page', async ({ page }) => {

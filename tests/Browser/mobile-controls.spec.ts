@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 test('shared mobile controls preserve bindings, keyboard access and list pages', async ({ page }) => {
     await page.setViewportSize({width:390,height:844});
-    await page.setContent('<main class="fi-main"><label>Location<select id="location"><option value="">All Locations</option><option value="1">Warehouse</option><option value="2">Brandon</option><option value="3">Shelf 3</option><option value="4">Shelf 4</option><option value="5">Shelf 5</option><option value="6">Shelf 6</option><option value="7">Shelf 7</option><option value="8">Shelf 8</option><option value="9">Shelf 9</option><option value="10">Shelf 10</option></select></label><div data-vx-mobile-page>'+Array.from({length:12},(_,i)=>'<article>Item '+i+'</article>').join('')+'</div></main>');
+    await page.setContent('<main class="fi-main"><label>Location<select id="location"><option value="">All Locations</option><option value="1">Warehouse</option><option value="2">Brandon</option><option value="3">Shelf 3</option><option value="4">Shelf 4</option><option value="5">Shelf 5</option><option value="6">Shelf 6</option><option value="7">Shelf 7</option><option value="8">Shelf 8</option><option value="9">Shelf 9</option><option value="10">Shelf 10</option><option value="11">Shelf 11</option><option value="12">Shelf 12</option></select></label><div data-vx-mobile-page>'+Array.from({length:12},(_,i)=>'<article>Item '+i+'</article>').join('')+'</div></main>');
     await page.addStyleTag({content:fs.readFileSync('resources/css/mobile-controls.css','utf8')});
     await page.evaluate(() => { (window as any).changes=0; document.querySelector('select')!.addEventListener('change',()=>{(window as any).changes++;}); });
     await page.addScriptTag({content:fs.readFileSync('resources/js/mobile-controls.js','utf8').replace(/^import .*;\n/,'')});
@@ -27,4 +27,31 @@ test('shared mobile controls preserve bindings, keyboard access and list pages',
     await expect(page.locator('article:visible')).toHaveCount(12);
     await expect(page.locator('#location')).toBeVisible();
     await expect(page.locator('.vx-picker-trigger')).toBeHidden();
+});
+
+test('short single-choice lists use an anchored keyboard picker', async ({ page }) => {
+    await page.setViewportSize({width:390,height:844});
+    await page.setContent('<main class="fi-main"><label>Location<select id="location"><option value="">All Locations</option><option value="1">Warehouse</option><option value="2">Brandon</option></select></label></main>');
+    await page.addStyleTag({content:fs.readFileSync('resources/css/mobile-controls.css','utf8')});
+    await page.evaluate(() => { (window as any).changes=0; document.querySelector('select')!.addEventListener('change',()=>{(window as any).changes++;}); });
+    await page.addScriptTag({content:fs.readFileSync('resources/js/mobile-controls.js','utf8').replace(/^import .*;\n/,'')});
+    const trigger = page.getByRole('button',{name:'Location: All Locations',exact:true});
+    await trigger.click();
+    const picker = page.getByRole('group',{name:'Location',exact:true});
+    await expect(picker).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('searchbox')).toHaveCount(0);
+    const current = picker.getByRole('button',{name:'All Locations',exact:true});
+    await expect(current).toBeFocused();
+    await current.press('ArrowDown');
+    const warehouse = picker.getByRole('button',{name:'Warehouse',exact:true});
+    await expect(warehouse).toBeFocused();
+    await warehouse.press('Enter');
+    await expect(page.locator('#location')).toHaveValue('1');
+    expect(await page.evaluate(()=>(window as any).changes)).toBe(1);
+    const updated = page.getByRole('button',{name:'Location: Warehouse',exact:true});
+    await updated.click();
+    await warehouse.press('Escape');
+    await expect(picker).toHaveCount(0);
+    await expect(updated).toBeFocused();
 });

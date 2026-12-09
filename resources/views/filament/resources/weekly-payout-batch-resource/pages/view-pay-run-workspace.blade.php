@@ -497,6 +497,31 @@
         </section>
 
         <aside class="vxw-aside">
+            @if(\App\Filament\Pages\CollectsChannelPayouts::canAccess() && $this->record->business_id)
+                @php
+                    $channelRun = $this->record;
+                    $isCollects = (int) $channelRun->business_id === \App\Services\BusinessChannelNet::vcxId();
+                    $isEstill = (int) $channelRun->business_id === \App\Services\LedgerChargeReport::chargedBusinessId();
+                    $channelRows = ($isCollects || $isEstill) ? app(\App\Services\ChannelPayoutReport::class)->rows((int) $channelRun->business_id, $channelRun->week_start->toDateString(), $channelRun->week_end->toDateString(), $isCollects, $channelRun->id) : collect();
+                @endphp
+                @if($isCollects || $isEstill)
+                    <section class="vxw-card">
+                        <div class="vxw-card-head"><h3 class="vxw-h2">Channel payouts · this run</h3></div>
+                        <div class="vxw-card-body">
+                            <dl class="vxw-dl">
+                                @foreach($channelRows->groupBy('channel') as $channel => $rows)
+                                    <div><dt>{{ $channel }}</dt><dd>{{ $money($rows->sum('payout')) }}</dd></div>
+                                @endforeach
+                                <div><dt>Tips included</dt><dd>{{ $money($channelRows->sum('tips')) }}</dd></div>
+                                <div><dt>Payroll ledger deductions</dt><dd>{{ $money($channelRows->sum('deductions')) }}</dd></div>
+                                <div><dt><strong>Recorded payout total</strong></dt><dd><strong>{{ $money($channelRows->sum('payout')) }}</strong></dd></div>
+                            </dl>
+                            <p class="vxw-meta">Show-linked payouts on this run only. Tips and deductions are already reflected in recorded pay. Channel-level corrections are shown separately in Whatnot net.</p>
+                            <a class="vxw-btn vxw-btn--sm" href="{{ \App\Filament\Pages\CollectsChannelPayouts::getUrl(['businessTab'=>$isCollects?'collects':'estill','from'=>$channelRun->week_start->toDateString(),'until'=>$channelRun->week_end->toDateString()]) }}">View channel payouts for period</a>
+                        </div>
+                    </section>
+                @endif
+            @endif
             @php
                 // Read-only approved tip attribution; never changes this pay run or distributes unmatched tips.
                 // Only the people on this run: tips of streamers it doesn't pay stay off it.

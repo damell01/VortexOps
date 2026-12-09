@@ -7,6 +7,9 @@ use Livewire\Attributes\Computed;
 
 class UnchargedLedgers extends Page
 {
+    use \App\Filament\Concerns\HasAdminNavVisibility;
+    protected static string|\UnitEnum|null $navigationGroup = 'Payroll';
+    protected static ?int $navigationSort = 13;
     protected static ?string $title = 'Uncharged ledgers';
     protected static ?string $slug = 'uncharged-ledgers';
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-receipt-refund';
@@ -17,7 +20,8 @@ class UnchargedLedgers extends Page
 
     public static function canAccess(): bool
     {
-        return (bool) auth()->user()?->isAdmin() && \App\Filament\Resources\WhatnotLedgerResource::canAccess();
+        return (bool) auth()->user()?->isAdmin() && \App\Filament\Resources\WhatnotLedgerResource::canAccess()
+            && ! \App\Support\NavVisibility::isHiddenForUser(static::class, auth()->user());
     }
 
     public function mount(): void

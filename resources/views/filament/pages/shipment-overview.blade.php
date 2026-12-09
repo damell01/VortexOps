@@ -102,6 +102,14 @@
         @media(max-width:760px){.vxs-row{grid-template-columns:1fr}.vxs-seg{width:100%;overflow-x:auto}.vxs-seg button{flex:1}.vxs-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.vxs-tab strong{font-size:18px}
             .vxs-item{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}.vxs-item .c-track{grid-column:1/-1;order:3}.vxs-facts{grid-template-columns:1fr 1fr}}
         .dark .vxs{--vxs-line:#3b3448;--vxs-soft:#231d30;--vxs-ink:#f5f3ff;--vxs-muted:#a8a3b8;color:#e5e7eb}
+        .vxs-pick{position:relative}.vxs-pick-btn{display:flex;align-items:center;gap:8px;text-align:left;cursor:pointer}.vxs-pick-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vxs-pick-caret{width:16px;height:16px;color:#94a3b8;flex:none}
+        .vxs-pick-panel{position:absolute;z-index:40;left:0;top:calc(100% + 6px);width:max(100%,380px);max-width:calc(100vw - 32px);background:#fff;border:1px solid #dcd7e7;border-radius:12px;box-shadow:0 12px 32px rgba(15,23,42,.16);overflow:hidden}
+        .vxs-pick-search{position:relative;padding:8px;border-bottom:1px solid #eee9f4}.vxs-pick-search svg{position:absolute;z-index:1;pointer-events:none;left:20px;top:50%;width:16px;height:16px;transform:translateY(-50%);color:#94a3b8}.vxs-pick-search input{width:100%;height:36px;border:1px solid #dcd7e7;border-radius:8px;padding:0 10px 0 34px!important;font-size:13px;background:transparent;color:inherit}@media(max-width:640px){.vxs-pick-panel{width:100%;max-width:none}}
+        .vxs-pick-list{max-height:340px;overflow-y:auto;padding:4px}.vxs-pick-opt{display:flex;width:100%;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;text-align:left;background:none;border:0;cursor:pointer;color:inherit}
+        .vxs-pick-opt[data-hi=true]{background:#f5f3ff}.vxs-pick-opt[aria-selected=true]{background:#ede9fe}.vxs-pick-opt[aria-selected=true] .vxs-pick-title{color:#6d28d9}
+        .vxs-pick-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.vxs-pick-title{font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.vxs-pick-meta{font-size:12px;color:#64748b}
+        .vxs-pick-count{flex:none;font-size:12px;font-weight:600;color:#475569;background:#f1f5f9;border-radius:999px;padding:2px 8px}.vxs-pick-all{border-bottom:1px solid #eee9f4;border-radius:8px 8px 0 0;margin-bottom:4px}.vxs-pick-empty{padding:16px;text-align:center;font-size:13px;color:#64748b}
+        .dark .vxs-pick-panel{background:#1c1727;border-color:#3b3448}.dark .vxs-pick-search,.dark .vxs-pick-all{border-color:#3b3448}.dark .vxs-pick-search input{border-color:#3b3448}.dark .vxs-pick-opt[data-hi=true]{background:#2a2338}.dark .vxs-pick-opt[aria-selected=true]{background:#33284a}.dark .vxs-pick-opt[aria-selected=true] .vxs-pick-title{color:#c4b5fd}.dark .vxs-pick-count{background:#2a2338;color:#cbd5e1}.dark .vxs-pick-meta{color:#94a3b8}
         .dark .vxs-panel,.dark .vxs-tab,.dark .vxs-chip,.dark .vxs-field,.dark .vxs-btn,.dark .vxs-icon-btn,.dark .vxs-drawer,.dark .vxs-facts div{background:#1c1727;border-color:#3b3448;color:#e5e7eb}
         .dark .vxs-chip[aria-pressed=true],.dark .vxs-btn-primary{background:var(--vxs-accent);color:#fff}
         .dark .vxs-seg{background:#15111e;border-color:#3b3448}.dark .vxs-seg button[aria-pressed=true]{background:#2a2338}
@@ -139,12 +147,55 @@
                 </div>
                 <div>
                     <p class="vxs-label">Show</p>
-                    <select class="vxs-field" wire:model.live="showId" aria-label="Show">
-                        <option value="all">All shows ({{ $recentShows->count() }})</option>
-                        @foreach($recentShows as $recent)
-                            <option value="{{ $recent->id }}">{{ $recent->show_date?->format('M j') }} · {{ \Illuminate\Support\Str::limit($recent->title, 60) }} ({{ number_format($recent->shipments_count) }})</option>
-                        @endforeach
-                    </select>
+                    @php
+                        $channelNames = collect($channels)->pluck('name', 'id');
+                        $showOptions = $recentShows->map(fn ($r) => [
+                            'id' => (string) $r->id,
+                            'date' => $r->show_date?->format('D, M j') ?? '',
+                            'title' => $r->title ?: 'Untitled show',
+                            'channel' => $this->channel === 'all' ? ($channelNames[$r->whatnot_channel_id] ?? '') : '',
+                            'count' => (int) $r->shipments_count,
+                        ])->values();
+                    @endphp
+                    <div class="vxs-pick" data-native-select wire:key="show-pick-{{ md5($showOptions->toJson()) }}"
+                        x-data="{
+                            open: false, q: '', hi: 0,
+                            shows: @js($showOptions),
+                            get current() { return this.shows.find(s => s.id === String($wire.showId)) },
+                            get list() { const q = this.q.trim().toLowerCase(); return q ? this.shows.filter(s => (s.title + ' ' + s.date + ' ' + s.channel).toLowerCase().includes(q)) : this.shows },
+                            toggle() { this.open = !this.open; if (this.open) { this.q = ''; this.hi = 0; this.$nextTick(() => this.$refs.q.focus()) } },
+                            pick(id) { this.open = false; $wire.set('showId', id) },
+                            move(d) { const n = this.list.length; if (!n) return; this.hi = (this.hi + d + n) % n; this.$nextTick(() => this.$refs.opts.querySelector('[data-hi=true]')?.scrollIntoView({ block: 'nearest' })) },
+                        }"
+                        @click.outside="open = false" @keydown.escape.stop="open = false">
+                        <button type="button" class="vxs-field vxs-pick-btn" @click="toggle()" :aria-expanded="open" aria-haspopup="listbox" aria-label="Show">
+                            <span class="vxs-pick-val" x-text="current ? current.date + ' · ' + current.title : 'All shows ({{ $recentShows->count() }})'">All shows ({{ $recentShows->count() }})</span>
+                            <x-filament::icon icon="heroicon-m-chevron-up-down" class="vxs-pick-caret" />
+                        </button>
+                        <div class="vxs-pick-panel" x-show="open" x-transition.opacity.duration.100ms x-cloak role="listbox">
+                            <div class="vxs-pick-search">
+                                <x-filament::icon icon="heroicon-m-magnifying-glass" />
+                                <input x-ref="q" type="search" x-model="q" @input="hi = 0" placeholder="Search shows…" aria-label="Search shows"
+                                    @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)" @keydown.enter.prevent="list[hi] && pick(list[hi].id)">
+                            </div>
+                            <div class="vxs-pick-list" x-ref="opts">
+                                <button type="button" class="vxs-pick-opt vxs-pick-all" x-show="!q" @click="pick('all')" :aria-selected="!current">
+                                    <span class="vxs-pick-main"><span class="vxs-pick-title">All shows</span><span class="vxs-pick-meta">Every show in this date range</span></span>
+                                    <span class="vxs-pick-count">{{ number_format($recentShows->sum('shipments_count')) }}</span>
+                                </button>
+                                <template x-for="(s, i) in list" :key="s.id">
+                                    <button type="button" class="vxs-pick-opt" @click="pick(s.id)" @mouseenter="hi = i" :data-hi="hi === i" :aria-selected="current && current.id === s.id">
+                                        <span class="vxs-pick-main">
+                                            <span class="vxs-pick-title" x-text="s.title"></span>
+                                            <span class="vxs-pick-meta"><span x-text="s.date"></span><template x-if="s.channel"><span x-text="' · ' + s.channel"></span></template></span>
+                                        </span>
+                                        <span class="vxs-pick-count" x-text="s.count.toLocaleString()"></span>
+                                    </button>
+                                </template>
+                                <p class="vxs-pick-empty" x-show="list.length === 0">No shows match “<span x-text="q"></span>”.</p>
+                            </div>
+                        </div>
+                    </div>
                 </div>
                 <div>
                     <p class="vxs-label">Shows from</p>

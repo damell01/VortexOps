@@ -788,7 +788,11 @@ class StreamerLogResource extends Resource
             ->whereDate('show_date', '<=', \App\Support\BusinessTime::local()->toDateString()));
 
         if ($from = static::reportStartDate()) {
-            $query->whereHas('show', fn (Builder $q) => $q->whereDate('show_date', '>=', $from));
+            // The cutoff controls required reports, not visibility of reports actually filed.
+            $query->where(fn (Builder $q) => $q
+                ->whereHas('show', fn (Builder $show) => $show->whereDate('show_date', '>=', $from))
+                ->orWhereNotNull('submitted_at')
+                ->orWhereIn('status', ['streamer_reviewed', 'admin_approved', 'changes_requested']));
         }
 
         $user = auth()->user();

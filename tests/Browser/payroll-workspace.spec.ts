@@ -31,11 +31,13 @@ test('payroll workspace, full-width creation and persistent clock reminder', asy
     await expect(page.getByRole('heading', { name: 'New Pay Run', exact: true })).toBeVisible();
     await expect(page.getByText('Set up the run', { exact: true })).toBeVisible();
     await expect(banner.getByText('You are clocked in', { exact: true })).toBeVisible();
-    // Resolve the actual native field by its accessible label, not a generated ID.
+    // Select the required business on both desktop and mobile.
     const business = page.locator('main select[id$="business_id"]');
     console.log('Initial wizard fields:', await page.locator('main').innerText());
-    if (await business.isVisible() && !(await business.inputValue())) {
+    await expect(business).toBeVisible();
+    if (!(await business.inputValue())) {
         const options = await business.locator('option:not(:disabled)').evaluateAll(nodes => nodes.map(node => (node as HTMLOptionElement).value).filter(Boolean));
+        expect(options.length).toBeGreaterThan(0);
         if (options.length) {
             await Promise.all([
                 page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/livewire') && response.ok()),
@@ -43,6 +45,7 @@ test('payroll workspace, full-width creation and persistent clock reminder', asy
             ]);
         }
     }
+    await expect(business).not.toHaveValue('');
     const next = page.getByRole('button', { name: 'Next', exact: true });
     await next.click();
     try {

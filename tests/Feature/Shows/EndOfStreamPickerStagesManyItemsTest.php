@@ -214,4 +214,22 @@ class EndOfStreamPickerStagesManyItemsTest extends TestCase
         $this->assertSame(0, StreamerLogEntry::firstWhere('show_id', $this->show->id)->items()->count());
     }
 
+    public function test_one_product_can_be_added_as_sold_and_giveaway_in_one_action(): void
+    {
+        $item = $this->item('Box', 'EOS-SPLIT', 20.00, 30.00);
+        $page = $this->page()
+            ->call('setStagedQuantity', $item->id, 10)
+            ->call('setStagedGiveaway', $item->id, 5)
+            ->assertOk();
+        $this->assertSame(['items' => 1, 'units' => 15, 'cost' => 300.0], $page->instance()->stagedSummary);
+        $page->call('addStagedItems')->assertOk();
+        $entry = StreamerLogEntry::firstWhere('show_id', $this->show->id);
+        $lines = $entry->items()->get()->keyBy('disposition');
+        $this->assertCount(2, $lines);
+        $this->assertSame(10, $lines['sold']->quantity);
+        $this->assertSame(5, $lines['giveaway']->quantity);
+        $this->assertEqualsWithDelta(300, (float) $entry->product_cost, 0.01);
+        $this->assertSame([], $page->instance()->stagedGiveaways);
+    }
+
 }

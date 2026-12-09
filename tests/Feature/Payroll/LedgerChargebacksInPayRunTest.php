@@ -314,6 +314,9 @@ class LedgerChargebacksInPayRunTest extends TestCase
         $report = app(\App\Services\LedgerChargeReport::class);
         $entries = $report->query($run->week_start->toDateString(), $run->week_end->toDateString(), $host->id)->pluck('le.id')->map(fn ($id) => (int) $id)->all();
         $this->assertSame([$line], $entries);
+        $reported = $report->lines($run->week_start->toDateString(), $run->week_end->toDateString(), $host->id, null, 1, 10)->sole();
+        $this->assertNull($reported->pay_status);
+        $this->assertNull($reported->pay_run_id);
         $this->assertEqualsWithDelta(100, app(PayoutService::class)->previewFinalization($run)['net'], 0.001);
     }
 

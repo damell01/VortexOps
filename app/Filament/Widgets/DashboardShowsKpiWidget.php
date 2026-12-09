@@ -20,11 +20,12 @@ class DashboardShowsKpiWidget extends BaseWidget
     protected function getStats(): array
     {
         $channel = ChannelContext::currentId() ?? 'all';
+        $local = now()->timezone(auth()->user()?->timezone ?: config('app.timezone'));
 
         [$value, $items, $units, $monthGross, $monthNet, $monthHours, $valueTrend, $salesTrend] = Cache::remember(
-            "widget:dashboard_business_kpi:v4:{$channel}",
+            "widget:dashboard_business_kpi:v5:{$channel}:{$local->toDateString()}",
             120,
-            function () {
+            function () use ($local) {
                 // Aggregate stock in SQL rather than hydrating every active product
                 // and its stock rows for six small dashboard KPI cards.
                 $inventory = Product::query()
@@ -49,7 +50,8 @@ class DashboardShowsKpiWidget extends BaseWidget
 
                 $monthShows = Show::query()
                     ->inChannelContext()
-                    ->whereBetween('show_date', [now()->startOfMonth(), now()->endOfMonth()]);
+                    ->whereNotIn('status', ['cancelled'])
+                    ->whereBetween('show_date', [$local->copy()->startOfMonth()->toDateString(), $local->copy()->endOfDay()->toDateTimeString()]);
 
                 $monthTotals = $monthShows->selectRaw('COALESCE(SUM(gross_revenue), 0) as gross, COALESCE(SUM(COALESCE(completed_earnings, whatnot_net, 0)), 0) as net, COALESCE(SUM(show_duration), 0) as minutes')->first();
                 $monthGross = (float) $monthTotals->gross;

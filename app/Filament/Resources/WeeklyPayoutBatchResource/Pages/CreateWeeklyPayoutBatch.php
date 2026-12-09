@@ -48,6 +48,7 @@ class CreateWeeklyPayoutBatch extends CreateRecord
             ]),
             Section::make('Set up the run')->description('Choose the business and what to pay. This creates a draft for review.')->columnSpanFull()->columns(['default' => 1, 'md' => 2])->schema([
                 \Filament\Forms\Components\Select::make('business_id')
+                                ->extraFieldWrapperAttributes(['data-native-select' => 'true'])
                     ->native(true)
                     ->label('Business')
                     ->options(fn () => \App\Support\BusinessContext::available()->pluck('name', 'id')->all())

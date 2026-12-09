@@ -75,6 +75,7 @@ final class WhatnotApiOrderApplier
         }
 
         $items = $this->snapshotItems($channelId, $snapshotId);
+        $marketplace = app(MarketplaceOrderImporter::class)->import($channelId, $snapshotId, $dryRun);
         $counts = [
             'received' => count($items), 'created' => 0, 'updated' => 0, 'unchanged' => 0,
             'invalid' => 0, 'no_show_id' => 0, 'show_not_found' => 0, 'show_ambiguous' => 0,
@@ -106,6 +107,7 @@ final class WhatnotApiOrderApplier
             $byShow[$order['whatnot_show_id']][] = $order;
         }
 
+        $counts['marketplace'] = $marketplace;
         $skippedShows = [];
         $run = function () use ($channelId, $byShow, $dryRun, &$counts, &$skippedShows) {
             foreach ($byShow as $whatnotShowId => $orders) {
@@ -271,7 +273,13 @@ final class WhatnotApiOrderApplier
             ->whereHas('show', fn ($q) => $q->where('whatnot_channel_id', $channelId))
             ->first();
         if (! $row) {
-            return 'no_row';
+            $market = DB::table('marketplace_orders')->where('whatnot_channel_id', $channelId)->where('whatnot_order_id', $orderId)->first();
+            if (! $market) return 'no_row';
+            $titles = collect($items)->filter(fn ($item) => is_array($item))->map(fn ($item) => data_get($item, 'purchased_item.title'))->filter(fn ($title) => is_string($title) && trim($title) !== '')->unique()->values();
+            if ($titles->isEmpty()) return 'no_items';
+            if (filled($market->item_name)) return 'unchanged';
+            if (! $dryRun) DB::table('marketplace_orders')->where('id', $market->id)->whereNull('item_name')->update(['item_name'=>mb_substr($titles->implode(' + '),0,255),'updated_at'=>now()]);
+            return 'filled';
         }
 
         $titles = [];

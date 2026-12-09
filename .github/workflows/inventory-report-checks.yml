@@ -41,7 +41,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: bcmath,exif,gd,intl,pcntl,pdo,pdo_mysql,zip
+          extensions: bcmath,exif,gd,intl,pcntl,pdo,pdo_mysql,pdo_sqlite,sqlite3,zip
           coverage: none
       - uses: actions/cache@v4
         with:
@@ -51,17 +51,27 @@ jobs:
       - run: composer install --no-interaction --prefer-dist --no-progress --optimize-autoloader
       - run: cp .env.example .env
       - run: php artisan key:generate
-      - name: Inventory reporting integration tests
-        run: php artisan test tests/Feature/Inventory/InventoryReportOperationsTest.php
-      - name: Existing inventory report render test
-        run: php artisan test tests/Feature/Inventory/EveryInventoryPageRendersTest.php --filter='test_the_page_opens.*(InventoryReport|InventoryAge|InventoryAnalytics|InventoryValueDashboard|InventoryVelocityAnalytics|ListInventoryItems)'
-      - name: Business report render regression
-        run: php artisan test tests/Feature/Reports/ReportPagesRenderTest.php
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - run: npm run build
+      # The Laravel harness deliberately refuses MySQL. Keep its database
+      # override scoped here so the actual browser uses the disposable server.
+      - name: Inventory and business report feature tests (isolated SQLite)
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ':memory:'
+          DB_URL: ''
+          CACHE_STORE: array
+          SESSION_DRIVER: array
+          MAIL_MAILER: array
+          QUEUE_CONNECTION: sync
+        run: |
+          php artisan test tests/Feature/Inventory/InventoryReportOperationsTest.php
+          php artisan test tests/Feature/Inventory/EveryInventoryPageRendersTest.php --filter='test_the_page_opens.*(InventoryReport|InventoryAge|InventoryAnalytics|InventoryValueDashboard|InventoryVelocityAnalytics|ListInventoryItems)'
+          php artisan test tests/Feature/Reports/ReportPagesRenderTest.php
       - run: npx playwright install --with-deps chromium webkit
       - name: Prepare mobile UI fixtures
         shell: bash
@@ -77,7 +87,6 @@ jobs:
           cat /tmp/mobile-seed.log
           if [ "$SEED_STATUS" -ne 0 ] && ! grep -q 'This Pay Run overlaps Pay Run #1' /tmp/mobile-seed.log; then exit "$SEED_STATUS"; fi
           php artisan tinker --execute="\App\Models\Setting::set('enabled_admin_modules', json_encode(array_keys(\App\Support\AdminModules::definitions())));"
-          npm run build
       - name: Mobile and desktop browser checks
         shell: bash
         run: |

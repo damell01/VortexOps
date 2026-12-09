@@ -34,7 +34,6 @@ class PayRunLedgerChargeService
      */
     public function appliesTo(WeeklyPayoutBatch $run): bool
     {
-        if (LedgerChargeReport::chargedBusinessId() === null) return false;
         if ($run->pay_run_type_id && ($type = \App\Models\PayRunType::find($run->pay_run_type_id))) {
             return (bool) $type->ledger_charges;
         }
@@ -52,7 +51,7 @@ class PayRunLedgerChargeService
         if ($run->status !== 'draft' || ! $this->appliesTo($run)) return;
 
         $business = LedgerChargeReport::chargedBusinessId();
-        $streamerIds = $run->payouts()->whereHas('streamer', fn ($q) => $q->where('business_id', $business))
+        $streamerIds = $run->payouts()->whereHas('streamer', fn ($q) => $q->where(fn ($policy) => $policy->where('ledger_charge_policy', 'deduct')->orWhere(fn ($default) => $default->where('ledger_charge_policy', 'default')->where('business_id', $business ?? -1))))
             ->distinct()->pluck('streamer_id')->all();
 
         $handledElsewhere = PayRunLedgerCharge::query()
@@ -127,7 +126,9 @@ class PayRunLedgerChargeService
     public function plan(Collection $rows, array $available): array
     {
         $plan = [];
+        $profiles = \App\Models\Streamer::whereIn('id', $rows->pluck('streamer_id')->unique())->get()->keyBy('id');
         foreach ($rows->where('status', 'pending')->groupBy('streamer_id') as $streamerId => $mine) {
+            if (! LedgerChargeReport::isCharged($profiles->get($streamerId))) continue;
             $left = max(0.0, (float) ($available[$streamerId] ?? 0));
             $total = 0.0;
             $applied = $carried = [];

@@ -24,8 +24,8 @@ use Tests\TestCase;
 
 /**
  * The Streamer Supervisor: a streamer who can also see, create and edit every
- * show and work the Shows menu, without seeing anyone's pay, rates, product
- * cost or the business's profit.
+ * show and work the Shows menu, including report cost and estimated pay,
+ * without access to company-wide profitability.
  */
 class ShowSupervisorRoleTest extends TestCase
 {
@@ -107,7 +107,7 @@ class ShowSupervisorRoleTest extends TestCase
             ->assertDontSee('Profit & Loss');
     }
 
-    public function test_the_report_inbox_lists_every_report_with_cost_but_not_pay(): void
+    public function test_the_report_inbox_lists_every_report_with_cost_and_estimated_pay(): void
     {
         $this->assertTrue(StreamerLogResource::getEloquentQuery()->whereKey($this->otherReport->id)->exists());
         $this->assertTrue(StreamerLogResource::shouldRegisterNavigation());
@@ -117,21 +117,20 @@ class ShowSupervisorRoleTest extends TestCase
             ->loadTable()
             ->assertCanSeeTableRecords([$this->otherReport])
             ->assertSee('1,234.56')
-            ->assertDontSee('777.77');
+            ->assertSee('777.77');
     }
 
-    public function test_another_streamers_report_is_read_only_shows_cost_but_not_pay(): void
+    public function test_another_streamers_report_is_editable_with_cost_and_estimated_pay(): void
     {
         $this->assertTrue(StreamerLogResource::supervisorViewingOthers($this->otherReport));
-        $this->assertTrue(StreamerLogResource::isLockedForCurrentUser($this->otherReport));
+        $this->assertFalse(StreamerLogResource::isLockedForCurrentUser($this->otherReport));
 
         Livewire::test(EditStreamerLogEntry::class, ['record' => $this->otherReport->getRouteKey()])
             ->assertOk()
-            ->assertSee('Read only')
             ->assertSee('1,234.56')
-            ->assertDontSee('777.77')
+            ->assertSee('Estimated Pay')
             ->call('save')
-            ->assertForbidden();
+            ->assertHasNoFormErrors();
     }
 
     public function test_whatnot_sheet_check_opens_but_deleting_shows_does_not(): void
@@ -228,13 +227,13 @@ class ShowSupervisorRoleTest extends TestCase
         $this->assertSoftDeleted('products', ['id' => $item->id]);
     }
 
-    public function test_a_supervisor_sends_a_submitted_report_back_but_cannot_approve_it(): void
+    public function test_a_supervisor_can_send_a_submitted_report_back_or_approve_it(): void
     {
         $this->otherReport->update(['submitted_at' => now(), 'approval_status' => 'pending_approval']);
 
         Livewire::test(EditStreamerLogEntry::class, ['record' => $this->otherReport->getRouteKey()])
             ->assertActionVisible('supervisor_send_back')
-            ->assertActionDoesNotExist('approve_report')
+            ->assertActionVisible('approve_report')
             ->callAction('supervisor_send_back', ['approval_notes' => 'Two items are missing'])
             ->assertHasNoActionErrors();
 

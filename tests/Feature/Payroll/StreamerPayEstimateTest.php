@@ -67,6 +67,24 @@ class StreamerPayEstimateTest extends TestCase
         $this->assertSame('paid', $e['rows'][0]['state']);
     }
 
+    public function test_unreported_profit_share_show_is_not_counted_as_estimated_pay(): void
+    {
+        $this->streamer->update(['payout_type' => 'profit_share', 'payout_percentage' => 100]);
+        $show = $this->show('Unreported show', now()->toDateString());
+        $e = app(StreamerPayEstimate::class)->forPeriod($this->streamer->fresh());
+
+        $this->assertSame(0.0, $e['total']);
+        $this->assertSame(1, $e['waiting_report']);
+        $this->assertNull($e['rows'][0]['amount']);
+        $this->assertSame('waiting_report', $e['rows'][0]['state']);
+
+        Payout::create(['show_id' => $show->id, 'streamer_id' => $this->streamer->id,
+            'payout_type' => 'profit_share', 'calculated_payout' => 75, 'status' => 'draft']);
+        $e = app(StreamerPayEstimate::class)->forPeriod($this->streamer->fresh());
+        $this->assertSame(75.0, $e['total']);
+        $this->assertSame('draft', $e['rows'][0]['state']);
+    }
+
     public function test_the_streamer_sees_it_on_their_dashboard_and_can_step_back(): void
     {
         Role::findOrCreate('streamer', 'web');

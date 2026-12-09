@@ -22,21 +22,25 @@ class ReportInboxTest extends TestCase
         return $user;
     }
 
-    public function test_counts_and_clickable_filters_use_show_reporting_start_date(): void
+    public function test_counts_and_clickable_filters_include_historical_filed_reports_but_not_old_drafts(): void
     {
         $this->owner();
         Setting::set('show_reports_required_from', '2026-10-01');
         $streamer = Streamer::create(['name'=>'Inbox reader','status'=>'active','payout_type'=>'flat_rate']);
         $old = Show::create(['title'=>'Legacy show','show_date'=>'2026-09-30']);
+        $oldDraft = Show::create(['title'=>'Legacy draft show','show_date'=>'2026-09-29']);
         $current = Show::create(['title'=>'Current show','show_date'=>'2026-10-01']);
-        StreamerLogEntry::create(['show_id'=>$old->id,'streamer_id'=>$streamer->id,'status'=>'streamer_reviewed','submitted_at'=>now(),'revision_requested_at'=>now()]);
+        $draft = StreamerLogEntry::create(['show_id'=>$oldDraft->id,'streamer_id'=>$streamer->id,'status'=>'pending']);
+        $historical = StreamerLogEntry::create(['show_id'=>$old->id,'streamer_id'=>$streamer->id,'status'=>'streamer_reviewed','submitted_at'=>now(),'revision_requested_at'=>now()]);
         $report = StreamerLogEntry::create(['show_id'=>$current->id,'streamer_id'=>$streamer->id,'status'=>'admin_approved','approval_status'=>'approved','locked_at'=>now(),'submitted_at'=>now(),'revision_requested_at'=>now(),'revision_reason'=>'Correct giveaway quantity']);
         $line = StreamerLogItem::create(['streamer_log_entry_id'=>$report->id,'item_name'=>'Posted item','quantity'=>2,'deducted_quantity'=>2,'disposition'=>'sold','unit_cost'=>5]);
-        $this->assertSame([$report->id], StreamerLogResource::getEloquentQuery()->pluck('id')->all());
+        $visible = StreamerLogResource::getEloquentQuery()->pluck('id')->all();
+        $this->assertEqualsCanonicalizing([$historical->id, $report->id], $visible);
+        $this->assertNotContains($draft->id, $visible);
         $page = new ListStreamerLogEntries;
         $stats = $page->getStats();
-        $this->assertSame(1, $stats['submissions']['count']);
-        $this->assertSame(1, $stats['edit_requested']['count']);
+        $this->assertSame(2, $stats['submissions']['count']);
+        $this->assertSame(2, $stats['edit_requested']['count']);
         try {
         Livewire::test(ListStreamerLogEntries::class)->assertOk()->assertSee('Requests to reopen')->assertSee('Correct giveaway quantity')
             ->call('selectInboxStatus','edit_requested')->assertSet('activeTab','edit_requested')->assertOk();

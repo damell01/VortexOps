@@ -1,6 +1,7 @@
 <?php
 namespace App\Filament\Pages;
 
+use App\Support\NavVisibility;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
@@ -20,7 +21,13 @@ class MarketplaceReconciliation extends Page
     public static function canAccess(): bool
     {
         $user = auth()->user();
-        return $user && $user->isAdmin() && $user->canSeeBusinessFinancials();
+        return $user && $user->isAdmin() && $user->canSeeBusinessFinancials()
+            && ! NavVisibility::isHiddenForUser(static::class, $user);
+    }
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return static::canAccess();
     }
 
     public function mount(): void { abort_unless(static::canAccess(),403); }

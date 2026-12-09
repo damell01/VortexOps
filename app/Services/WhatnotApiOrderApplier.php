@@ -107,7 +107,11 @@ final class WhatnotApiOrderApplier
             $byShow[$order['whatnot_show_id']][] = $order;
         }
 
-        $counts['marketplace'] = $marketplace;
+        // Existing sync/CLI consumers require scalar, additive counters.
+        $counts['marketplace_received'] = $marketplace['marketplace'];
+        $counts['marketplace_invalid'] = $marketplace['invalid'];
+        $counts['marketplace_show_conflict'] = $marketplace['show_conflict'];
+        $counts['marketplace_eligible'] = $marketplace['eligible'];
         $skippedShows = [];
         $run = function () use ($channelId, $byShow, $dryRun, &$counts, &$skippedShows) {
             foreach ($byShow as $whatnotShowId => $orders) {

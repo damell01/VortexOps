@@ -309,7 +309,7 @@
                             <span class="vxs-status t-{{ $bucket }}"><i></i>{{ $bucket === 'failed' ? 'Problem' : $buckets[$bucket] }}</span>
                             <span class="vxs-small" style="margin-top:3px" title="{{ $shipment->updated_at?->format('M j, Y g:i A') }}">Updated {{ $shipment->updated_at?->diffForHumans(short: true) }}</span>
                         </div>
-                        <div class="c-go" style="text-align:right"><span class="vxs-btn" style="min-height:32px">View</span></div>
+                        <div class="c-go" style="text-align:right"><button type="button" class="vxs-btn" style="min-height:32px" wire:click.stop="selectShipment({{ $shipment->id }})">View</button></div>
                     </div>
                 @empty
                     <div class="vxs-empty">

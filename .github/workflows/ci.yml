@@ -81,10 +81,10 @@ jobs:
           DB_DATABASE: ':memory:'
 
   test-mysql:
-    name: PHPUnit (MySQL 8.4)
-    # Informational only: tests/TestCase.php refuses to run anywhere but
-    # in-memory SQLite, so this job cannot pass and must not hold up deploys.
-    # The SQLite job above is the gate.
+    name: Fresh schema migrations (MySQL 8.4)
+    permissions:
+      contents: read
+    # Informational schema smoke only; the in-memory SQLite suite stays the gate.
     continue-on-error: true
     timeout-minutes: 25
     runs-on: ubuntu-24.04
@@ -126,37 +126,83 @@ jobs:
       - name: Install PHP dependencies
         run: composer install --no-interaction --prefer-dist --no-progress --optimize-autoloader
 
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-
-      - name: Install frontend dependencies
-        run: npm ci
-
-      - name: Build frontend
-        run: npm run build
-
-      - name: PHP syntax check
-        shell: bash
-        run: |
-          set -euo pipefail
-          find app bootstrap config database routes tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
-
       - name: Copy .env
         run: cp .env.example .env
 
       - name: Generate app key
         run: php artisan key:generate
 
-      - name: Run tests
-        run: php artisan test
+      - name: Verify migrations against the empty MySQL service
+        shell: bash
+        run: |
+          set -euo pipefail
+          php <<'PHP'
+          <?php
+
+          if (getenv('GITHUB_ACTIONS') !== 'true'
+              || getenv('APP_ENV') !== 'testing'
+              || getenv('DB_CONNECTION') !== 'mysql'
+              || getenv('DB_HOST') !== '127.0.0.1'
+              || getenv('DB_PORT') !== '3306'
+              || getenv('DB_DATABASE') !== 'vortexops_test'
+              || getenv('DB_USERNAME') !== 'vortexops'
+              || getenv('DB_URL') !== ''
+              || getenv('DB_SOCKET') !== ''
+              || is_file(__DIR__.'/bootstrap/cache/config.php')) {
+              throw new RuntimeException('Refusing to migrate outside the MySQL CI service.');
+          }
+
+          require __DIR__.'/vendor/autoload.php';
+          $app = require __DIR__.'/bootstrap/app.php';
+          $kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
+          $kernel->bootstrap();
+
+          if (! $app->environment('testing') || config('database.default') !== 'mysql') {
+              throw new RuntimeException('Expected Laravel testing mode with MySQL.');
+          }
+
+          $db = $app['db']->connection();
+          $cfg = $db->getConfig();
+          if ($cfg['driver'] !== 'mysql' || $cfg['host'] !== '127.0.0.1'
+              || (int) $cfg['port'] !== 3306 || $cfg['database'] !== 'vortexops_test'
+              || $cfg['username'] !== 'vortexops' || ! empty($cfg['url'])
+              || ! empty($cfg['unix_socket']) || isset($cfg['read']) || isset($cfg['write'])) {
+              throw new RuntimeException('Laravel resolved a database other than the MySQL CI service.');
+          }
+
+          $server = $db->selectOne('SELECT DATABASE() AS db, VERSION() AS server_version, CURRENT_USER() AS service_account');
+          $tables = $db->selectOne('SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE()');
+          if ($server->db !== 'vortexops_test' || ! str_starts_with($server->server_version, '8.4.')
+              || ! str_starts_with($server->service_account, 'vortexops@') || (int) $tables->n !== 0) {
+              throw new RuntimeException('Expected an empty MySQL 8.4 schema owned by the CI service account.');
+          }
+
+          Illuminate\Support\Facades\Http::preventStrayRequests();
+          $status = $kernel->call('migrate', ['--no-interaction' => true], new Symfony\Component\Console\Output\ConsoleOutput());
+          if ($status !== 0) {
+              exit($status);
+          }
+
+          $migrator = $app['migrator'];
+          $expected = array_keys($migrator->getMigrationFiles(database_path('migrations')));
+          $applied = $migrator->getRepository()->getRan();
+          if ($expected === [] || array_diff($expected, $applied) !== []) {
+              throw new RuntimeException('The MySQL migration ledger is missing repository migrations.');
+          }
+
+          printf("MySQL %s: verified %d repository migrations on a fresh schema.\n", $server->server_version, count($expected));
+          PHP
         env:
           APP_ENV: testing
+          CACHE_STORE: array
+          SESSION_DRIVER: array
+          MAIL_MAILER: array
+          QUEUE_CONNECTION: sync
           DB_CONNECTION: mysql
           DB_HOST: 127.0.0.1
           DB_PORT: 3306
           DB_DATABASE: vortexops_test
           DB_USERNAME: vortexops
           DB_PASSWORD: secret
+          DB_URL: ""
+          DB_SOCKET: ""

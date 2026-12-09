@@ -3,15 +3,15 @@
     $record = $this->record;
     $show = $record->show;
     $items = $record->items()->with(['inventoryItem','location'])->get();
-    $isAdmin = (bool) (auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isShowSupervisor());
+    $isAdmin = (bool) auth()->user()?->isAdmin();
     $locked = \App\Filament\Resources\StreamerLogResource::isLockedForCurrentUser($record);
     // A show supervisor reading someone else's report sees no costs.
-    $readOnlyOther = false;
+    $readOnlyOther = \App\Filament\Resources\StreamerLogResource::supervisorViewingOthers($record);
     $viewer = auth()->user();
-    $canSeePay = $viewer && ($viewer->isAdmin() || $viewer->isOwner() || $viewer->isFulfillmentAdmin() || $viewer->isShowSupervisor() || ($viewer->streamer?->id !== null && $viewer->streamer->id === $record->streamer_id));
+    $canSeePay = $viewer && ($viewer->isAdmin() || $viewer->isOwner() || $viewer->isFulfillmentAdmin() || ($viewer->streamer?->id !== null && $viewer->streamer->id === $record->streamer_id));
     $estimatedPay = $canSeePay ? \App\Filament\Resources\StreamerLogResource::payFor($record) : null;
     $payState = $estimatedPay['state'] ?? null;
-    $payLabel = 'Estimated Pay';
+    $payLabel = match ($payState) { 'paid' => 'Paid amount', 'final' => 'Finalized pay', 'draft' => 'Draft pay', default => 'Estimated pay' };
     $payHint = match ($payState) { 'paid' => 'Recorded as paid in payroll', 'final' => 'Finalized in payroll', 'draft' => 'Saved in a draft pay run; subject to change', default => 'Estimate only · final amount determined in pay run' };
 @endphp
 <div class="mx-auto w-full max-w-6xl space-y-5" data-vx-page="report-review" x-data="{ tab: 'report' }">

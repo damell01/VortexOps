@@ -56,7 +56,7 @@ final class LedgerChargeReport
             ->leftJoin('shows as sh', 'sh.id', '=', 'a.show_id')
             ->leftJoin('whatnot_channels as c', 'c.id', '=', 'le.whatnot_channel_id')
             ->whereIn('a.category', $category && in_array($category, self::CATEGORIES, true) ? [$category] : self::CATEGORIES)
-            ->where('s.business_id', $business)
+            ->where(fn ($q) => $q->where('s.business_id', $business)->orWhereIn('s.ledger_charge_policy', ['track', 'deduct']))
             ->where('le.created_date', '>=', Carbon::parse($from)->startOfDay())
             ->where('le.created_date', '<', Carbon::parse($until)->startOfDay()->addDay())
             ->when($streamerId, fn ($q) => $q->where('a.streamer_id', $streamerId));

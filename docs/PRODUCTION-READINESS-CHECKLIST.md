@@ -56,3 +56,12 @@ Reviewed the supplied workbook's `TotalsProfit Report` worksheet, including the 
 The December summary references row 48, while the December detail totals are on row 322. The December profit section also leaves some expense subtotals blank. Use the dated detail and verified application sources to reconcile before publishing annual totals. Keep expense coverage visible when confirmed records are missing.
 
 The workbook's only explicit Butler reference is a July fulfillment entry. It does not substantiate the November 24–30 post-fee estimate.
+
+## Verification follow-up
+
+- Reviewed the current Production heads of #579–#583 and the Inventory Audit, Inventory Report, Handbook screenshots, and Accounting MySQL failures.
+- Inventory Audit now selects locations through the available control, verifies the resulting value, and waits for the required receipt cost field before increasing stock.
+- Mobile inventory continues to offer table and card views. Browser expectations cover the selected table across a resize and the return to cards.
+- Handbook browser tests open the Search tab and check the current streamer guide heading and contents control.
+- Assembled all five candidate branches in an isolated worktree. Resolved overlapping browser tests, ledger history handling, and the role-grant test list. Local integration testing is in progress.
+- No Production merge or deployment was performed during this verification step.

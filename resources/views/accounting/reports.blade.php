@@ -80,7 +80,9 @@
                     <input type="date" name="until" value="{{ $filters['until'] }}" required>
                 </label>
                 <button type="submit">Apply filters</button>
-                <button class="secondary" type="submit" formaction="{{ route('accounting.reports.download', ['report'=>$report]) }}">Download CSV</button>
+                <button class="secondary" type="submit" formaction="{{ route('accounting.reports.download', ['report'=>$report]) }}" name="format" value="csv">Download CSV</button>
+                <button class="secondary" type="submit" name="format" value="xlsx" formaction="{{ route('accounting.reports.download', ['report'=>$report]) }}">Download Excel</button>
+                <button class="secondary" type="submit" name="format" value="pdf" formaction="{{ route('accounting.reports.download', ['report'=>$report]) }}">Download PDF</button>
             </form>
 
             @if($report === 'profit')

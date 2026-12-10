@@ -25,12 +25,16 @@ final class AccountingProfitReport
             ->join('shows as sh','sh.id','=','p.show_id')
             ->whereDate('sh.show_date','>=',$from)->whereDate('sh.show_date','<=',$until)
             ->where('sh.is_operational',true)->where('sh.status','!=','cancelled')
-            ->whereExists(fn ($q)=>$q->from('payouts as bp')->join('weekly_payout_batches as bb','bb.id','=','bp.weekly_payout_batch_id')->whereColumn('bp.show_id','p.show_id')->where('bb.business_id',$businessId))
+            
             ->get(['p.*','b.business_id as run_business','b.status as run_status'])->groupBy('show_id');
-        $shows = \App\Models\Show::query()->whereIn('id',$payouts->keys())
+        $shows = \App\Models\Show::query()->whereDate('show_date','>=',$from)->whereDate('show_date','<=',$until)
+            ->whereDate('show_date','<=',now('America/Chicago')->toDateString())
+            ->where('is_operational',true)->where('status','!=','cancelled')
+            ->where(fn ($q)=>$q->whereIn('id',$payouts->filter(fn ($group)=>$group->contains(fn ($p)=>(int)$p->run_business === $businessId))->keys())
+                ->orWhereHas('streamers',fn ($s)=>$s->where('business_id',$businessId)))
             ->with(['streamers','streamerLogEntry','latestDeductionRequest.lines'])->get();
         $lines = $shows->map(function ($show) use ($payouts,$businessId) {
-            $all = $payouts->get($show->id);
+            $all = $payouts->get($show->id,collect());
             $primary = $show->streamers->firstWhere('pivot.is_primary',true) ?? $show->streamers->first();
             $main = $all->filter(fn ($p)=>!in_array($p->payout_type,['show_hours','show_tips','other_payment'],true));
             $primaryLines = $main->where('streamer_id',$primary?->id);
@@ -38,7 +42,7 @@ final class AccountingProfitReport
             // Do not assign the full revenue to multiple businesses.
             if (!$primary) return null;
             if ($snapshot && $snapshot->run_business !== null && (int)$snapshot->run_business !== $businessId) return null;
-            if (!$snapshot && (int)$primary->business_id !== $businessId) return null;
+            if ((!$snapshot || $snapshot->run_business === null) && (int)$primary->business_id !== $businessId) return null;
             $closed = ['finalized','submitted_to_adp','paid'];
             $direct = $main->filter(fn ($p)=>in_array($p->payout_type,['profit_share','hybrid','shift_share','sales_split','custom_formula'],true));
             $complete = $snapshot !== null && $main->isNotEmpty() && !$main->contains(fn ($p)=>!in_array($p->run_status,$closed,true) || $p->calculated_payout === null || (int)$p->run_business !== $businessId)

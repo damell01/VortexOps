@@ -21,7 +21,7 @@ class Payout extends Model
             $batchLocked = $payout->exists && $batchId && WeeklyPayoutBatch::whereKey($batchId)->where('status', '!=', 'draft')->exists();
             if ($payout->exists && ($batchLocked || !in_array($payout->getOriginal('status'), ['draft', 'pending'], true))) {
                 $financialFields = [
-                    'streamer_id', 'show_id', 'payout_type', 'gross_show_revenue',
+                    'marketplace_order_id', 'marketplace_component', 'streamer_id', 'show_id', 'payout_type', 'gross_show_revenue',
                     'product_cost', 'hours_worked', 'shipments_count', 'burden_amount',
                     'net_revenue_basis', 'owner_fee_deducted', 'loan_repayment_deducted', 'ledger_charges_deducted',
                     'tips_included', 'pwe_count', 'label_count', 'burden_rate_applied',

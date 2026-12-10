@@ -11,7 +11,7 @@ final class AccountingProfitReport
     public const COLUMNS = [
         'month'=>'Month','streamer'=>'Streamer','gross'=>'Gross revenue after Whatnot fees',
         'cost'=>'Product cost','basis'=>'Net revenue after burden','hours'=>'Hours streamed',
-        'business'=>'Business revenue after recorded share','burden'=>'Burden collected',
+        'business'=>'Business revenue after recorded direct compensation','burden'=>'Burden collected',
         'sales_hour'=>'Sales per hour','profit_hour'=>'Profit per hour before share','margin'=>'Margin before share (%)',
         'lines'=>'Recorded lines','missing'=>'Incomplete lines',
     ];
@@ -24,11 +24,14 @@ final class AccountingProfitReport
             ->join('shows as sh','sh.id','=','p.show_id')
             ->where('b.business_id',$businessId)
             ->whereIn('b.status',['finalized','submitted_to_adp','paid'])
-            ->where('p.payout_type','profit_share')
+            ->whereIn('p.payout_type',['profit_share','hybrid'])
             ->whereDate('sh.show_date','>=',$from)->whereDate('sh.show_date','<=',$until)
-            ->get(['p.streamer_id','s.name','sh.show_date','p.gross_show_revenue','p.product_cost','p.net_revenue_basis','p.hours_worked','p.burden_amount','p.calculated_payout','p.tips_included','p.loan_repayment_deducted','p.ledger_charges_deducted']);
+            ->get(['p.streamer_id','p.show_id','p.payout_type','s.name','sh.show_date','p.gross_show_revenue','p.product_cost','p.net_revenue_basis','p.hours_worked','p.burden_amount','p.calculated_payout','p.tips_included','p.loan_repayment_deducted','p.ledger_charges_deducted']);
         $detail = $lines->groupBy(fn ($p) => substr($p->show_date,0,7).':'.$p->streamer_id)
             ->map(function ($group) {
+                // Hybrid main lines include hourly compensation; treat the entire main
+                // line as direct compensation, not as a second salary expense.
+                // Separate show_hours and show_tips lines remain outside this report.
                 $valid = $group->filter(fn ($p) => $p->gross_show_revenue !== null && $p->calculated_payout !== null && $p->net_revenue_basis !== null && $p->product_cost !== null && $p->burden_amount !== null && $p->hours_worked !== null);
                 $gross = (float) $valid->sum('gross_show_revenue');
                 $hours = (float) $valid->sum('hours_worked');

@@ -8,6 +8,13 @@ final class AccountingBusinessProfit
     public function monthly(int $businessId,string $from,string $until,Collection $rows): Collection
     {
         $expenses = DB::table('accounting_monthly_expenses')->where('business_id',$businessId)->whereBetween('month',[substr($from,0,7).'-01',substr($until,0,7).'-01'])->get()->keyBy(fn($r)=>substr($r->month,0,7));
+        // Finalized wages are exposed separately until the owner reconciles manual salary entries.
+        // Date convention matches the accounting payroll report (pay period end).
+        $payroll = DB::table('payouts as p')->join('weekly_payout_batches as b','b.id','=','p.weekly_payout_batch_id')
+            ->where('b.business_id',$businessId)->whereIn('b.status',['finalized','submitted_to_adp','paid'])
+            ->whereDate('b.week_end','>=',$from)->whereDate('b.week_end','<=',$until)
+            ->get(['b.week_end','p.payout_type','p.calculated_payout','p.loan_repayment_deducted','p.ledger_charges_deducted','p.tips_included'])
+            ->groupBy(fn ($p)=>substr($p->week_end,0,7));
         $result = collect();
         $cursor = Carbon::parse($from)->startOfMonth();
         $end = Carbon::parse($until);
@@ -17,20 +24,24 @@ final class AccountingBusinessProfit
             $expense = $expenses->get($month);
             $fullMonth = $from <= $cursor->toDateString() && $until >= $cursor->copy()->endOfMonth()->toDateString();
             $ready = $fullMonth && $expense && $subtotal && $subtotal->business !== null && $subtotal->burden !== null;
+            $pay = $payroll->get($month,collect());
+            $payComplete = !$pay->contains(fn ($p)=>$p->calculated_payout === null);
+            $recordedCompensation = $payComplete ? round($pay->sum(fn ($p)=>(float)$p->calculated_payout+(float)$p->loan_repayment_deducted+(float)$p->ledger_charges_deducted),2) : null;
             $balance = $ready ? round($subtotal->burden - $expense->covered_salaries - $expense->covered_expenses,2) : null;
             $result->push((object)['month'=>$month,'business_revenue'=>$subtotal?->business,'burden'=>$subtotal?->burden,
                 'covered_salaries'=>$fullMonth ? $expense?->covered_salaries : null,'covered_expenses'=>$fullMonth ? $expense?->covered_expenses : null,
                 'other_salaries'=>$fullMonth ? $expense?->other_salaries : null,'other_expenses'=>$fullMonth ? $expense?->other_expenses : null,
                 'burden_balance'=>$balance,'profit'=>$ready ? round($subtotal->business+$balance-$expense->other_salaries-$expense->other_expenses,2) : null,
-                'status'=>!$fullMonth ? 'Partial month' : (!$expense ? 'Expenses missing' : (!$ready ? 'Share data missing' : 'Profit-share scope only'))]);
+                'recorded_compensation'=>$recordedCompensation,'status'=>!$fullMonth ? 'Partial month' : (!$expense ? 'Expenses missing' : (!$ready ? 'Share data missing' : 'Profit-share scope only'))]);
             $cursor->addMonth();
         }
         foreach ($result->groupBy(fn ($r) => substr($r->month,0,4)) as $year => $months) {
             $complete = $months->every(fn ($r) => $r->profit !== null);
             $total = ['month'=>$year.' selected-period total'];
-            foreach (['business_revenue','burden','covered_salaries','covered_expenses','other_salaries','other_expenses','burden_balance','profit'] as $key) {
+            foreach (['business_revenue','burden','covered_salaries','covered_expenses','other_salaries','other_expenses','burden_balance','profit','recorded_compensation'] as $key) {
                 $total[$key] = $complete ? round($months->sum($key),2) : null;
             }
+            $total['recorded_compensation'] = $months->contains(fn ($m)=>$m->recorded_compensation === null) ? null : round($months->sum('recorded_compensation'),2);
             $total['status'] = $complete ? 'Profit-share scope only' : 'Incomplete selected period';
             $result->push((object) $total);
         }

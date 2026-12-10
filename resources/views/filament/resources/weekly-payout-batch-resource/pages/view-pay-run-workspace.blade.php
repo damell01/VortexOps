@@ -505,6 +505,34 @@
                 $approvedTipNet = $streamerTips->sum('net');
                 $importedTipNet = array_sum(array_column($tipChannels, 'net'));
             @endphp
+            @php
+                $vcxId = \App\Services\BusinessChannelNet::vcxId();
+                $vcxRows = $vcxId && (int) $run->business_id === $vcxId
+                    ? collect(app(\App\Services\CrossChannelPayoutReport::class)->forCollects($run->week_start->toDateString(), $run->week_end->toDateString(), $run->status))->where('run_id', $run->id)
+                    : collect();
+                $pairRows = $vcxRows->filter(fn ($row) => \App\Services\BusinessChannelNet::isPairChannel($row['channel']));
+            @endphp
+            @if($vcxId && (int) $run->business_id === $vcxId && auth()->user()?->canSeeBusinessFinancials())
+                <section class="vxw-card" data-vx-collects-payouts>
+                    <div class="vxw-card-head">
+                        <h3 class="vxw-h2">Collects payouts · Breaks + Cards</h3>
+                        <span class="vxw-pill vxw-pill--accent">{{ $money($pairRows->sum('recorded_payout')) }}</span>
+                    </div>
+                    <div class="vxw-card-body">
+                        <dl class="vxw-dl">
+                            @foreach($vcxRows->groupBy('channel') as $channel => $rows)
+                                <div><dt><strong>{{ $channel }}</strong></dt><dd><strong>{{ $money($rows->sum('recorded_payout')) }}</strong></dd></div>
+                                <div><dt>Tips included in payout</dt><dd>{{ $money($rows->sum('included_tips')) }}</dd></div>
+                                <div><dt>Recorded payroll ledger deductions</dt><dd>{{ $money($rows->sum('recorded_ledger_deductions')) }}</dd></div>
+                            @endforeach
+                            <div><dt><strong>Breaks + Cards payout total</strong></dt><dd><strong>{{ $money($pairRows->sum('recorded_payout')) }}</strong></dd></div>
+                            <div><dt>Included tips</dt><dd>{{ $money($pairRows->sum('included_tips')) }}</dd></div>
+                            <div><dt>Recorded payroll ledger deductions</dt><dd>{{ $money($pairRows->sum('recorded_ledger_deductions')) }}</dd></div>
+                        </dl>
+                        <p class="vxw-meta mt-2">{{ $run->status === 'draft' ? 'Draft recorded payouts, before finalization deductions.' : 'Recorded payouts on this pay run.' }} Tips already included are not added again. Business-absorbed ledger corrections are shown in the channel net summary below, not deducted again from streamer pay. Other channels and unallocated payouts are excluded from the Breaks + Cards total.</p>
+                    </div>
+                </section>
+            @endif
             @php $bizNet = $this->businessNet(); @endphp
             <?php if ($bizNet['business']): ?>
                 <section class="vxw-card" data-vx-business-net>

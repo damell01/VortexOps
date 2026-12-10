@@ -33,7 +33,7 @@
         </form>
     </header>
     <main>
-        <nav aria-label="Accounting reports" style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem"><a href="{{ route('accounting.reports', ['report'=>'sales']) }}">Sales</a><a href="{{ route('accounting.reports', ['report'=>'payroll']) }}">Payroll</a><a href="{{ route('accounting.loans') }}">Loans</a></nav>
+        <nav aria-label="Accounting reports" style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem"><a href="{{ route('accounting.reports', ['report'=>'sales']) }}">Sales</a><a href="{{ route('accounting.reports', ['report'=>'payroll']) }}">Payroll</a><a href="{{ route('accounting.loans') }}">Loans</a><a href="{{ route('accounting.reports', ['report'=>'profit']) }}">Totals / Profit</a></nav>
         <h1>Loan report</h1>
         <p>Balances and business assignments are current. The dates filter recorded payments only.</p>
 

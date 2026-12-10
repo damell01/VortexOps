@@ -14,7 +14,7 @@ class AccountingReportController extends Controller
     private function respond(Request $request, string $report, bool $download)
     {
         abort_unless($request->user()->isAccounting(), 403);
-        abort_unless(in_array($report, ['sales', 'payroll'], true), 404);
+        abort_unless(in_array($report, ['sales', 'payroll', 'profit'], true), 404);
         $businesses = $request->user()->accountingBusinesses()->orderBy('name')->pluck('name', 'businesses.id');
         $today = now('America/Chicago');
         $filters = validator($request->query() + [
@@ -26,7 +26,7 @@ class AccountingReportController extends Controller
             'from' => ['required', 'date_format:Y-m-d'],
             'until' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
         ])->validate();
-        $businessId = (int) $filters['business'];
+        $businessId = (int) ($filters['business'] ?? 0);
         abort_if($businessId && !$businesses->has($businessId), 403);
         $rows = collect();
         if ($report === 'sales') {
@@ -38,6 +38,11 @@ class AccountingReportController extends Controller
                     ->whereExists(fn ($q) => $q->from('show_streamer as ss')->join('streamers as s','s.id','=','ss.streamer_id')->whereColumn('ss.show_id','sh.id')->where('ss.is_primary',true)->where('s.business_id',$businessId))
                     ->orderBy('sh.show_date')->orderBy('sh.id')
                     ->get(['sh.show_date as date','c.name as channel','sh.title','sh.status','sh.gross_revenue as gross','sh.whatnot_fees as fees','sh.whatnot_net as net','sh.completed_earnings as settled','sh.tips']);
+            }
+        } elseif ($report === 'profit') {
+            $columns = \App\Services\AccountingProfitReport::COLUMNS;
+            if ($businessId) {
+                $rows = app(\App\Services\AccountingProfitReport::class)->between($businessId, $filters['from'], $filters['until']);
             }
         } else {
             $columns = ['run'=>'Pay run','from'=>'Period start','until'=>'Period end','status'=>'Run status','streamer'=>'Streamer','channel'=>'Channel','type'=>'Compensation type','tips'=>'Included tips','loan'=>'Loan deductions','ledger'=>'Ledger deductions','net'=>'Recorded net payout'];

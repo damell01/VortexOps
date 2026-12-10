@@ -33,9 +33,13 @@
         </form>
     </header>
     <main>
-        <nav aria-label="Accounting reports" style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem"><a href="{{ route('accounting.reports', ['report'=>'sales']) }}">Sales</a><a href="{{ route('accounting.reports', ['report'=>'payroll']) }}">Payroll</a><a href="{{ route('accounting.loans') }}">Loans</a></nav>
-        <h1>{{ ucfirst($report) }} report</h1>
+        <nav aria-label="Accounting reports" style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem"><a href="{{ route('accounting.reports', ['report'=>'sales']) }}">Sales</a><a href="{{ route('accounting.reports', ['report'=>'payroll']) }}">Payroll</a><a href="{{ route('accounting.loans') }}">Loans</a><a href="{{ route('accounting.reports', ['report'=>'profit']) }}">Totals / Profit</a></nav>
+        <h1>{{ $report === 'profit' ? 'Totals / Profit' : ucfirst($report) }} report</h1>
+        @if($report === 'profit')
+        <p>Monthly streamer totals from finalized profit-share payout snapshots, by show date. Business revenue excludes tips and adds back loan and ledger deductions to recover recorded compensation before those deductions. Operating expenses and salary allocations are not yet available; overall business profit is not calculated. Mixed compensation types are excluded.</p>
+        @else
         <p>{{ $report === 'sales' ? 'Livestream sales by show date and current primary host business. Estimated and completed earnings are separate; Marketplace sales are not included.' : 'Finalized payroll lines by pay period end date and recorded run business. Tips are already included where applicable; do not add them again.' }}</p>
+        @endif
 
         @if ($errors->any())
             <ul class="errors" role="alert">

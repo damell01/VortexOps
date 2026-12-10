@@ -11,11 +11,21 @@
                 @foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach
                 <x-filament::button type="submit">Save assignment</x-filament::button>
             </form>
+            @if(auth()->user()->isOwner())
+                <form wire:submit="saveAccounting" class="space-y-4">
+                    <p>For the currently saved assignment, enter verified product cost, direct compensation excluding tips and payroll deductions, and burden. Use explicit zero if none applies. These are reporting inputs only; they do not issue payroll or adjust stock. Do not duplicate amounts already recorded elsewhere.</p>
+                    <label class="block">Product cost <input type="number" min="0" step=".01" wire:model="productCost" required></label>
+                    <label class="block">Direct compensation <input type="number" min="0" step=".01" wire:model="compensation" required></label>
+                    <label class="block">Burden <input type="number" min="0" step=".01" wire:model="burden" required></label>
+                    <label class="block">Accounting source / reason <textarea wire:model="reason" required maxlength="1000"></textarea></label>
+                    <x-filament::button type="submit">Save accounting inputs</x-filament::button>
+                </form>
+            @endif
         </x-filament::section>
     @endif
     <x-filament::section>
         @php($earnings = app(\App\Services\MarketplaceEarnings::class)->forOrders($this->orders))
-        <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr>@foreach(['Order','Date','Channel','Item','Subtotal','Ledger net','Tips','Corrections included','Reconciliation','Status','Streamer','Action'] as $heading)<th scope="col" class="p-3 text-left">{{ $heading }}</th>@endforeach</tr></thead><tbody>
+        <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr>@foreach(['Order','Date','Channel','Item','Subtotal','Ledger net','Tips','Corrections included','Reconciliation','Status','Streamer','Accounting inputs','Action'] as $heading)<th scope="col" class="p-3 text-left">{{ $heading }}</th>@endforeach</tr></thead><tbody>
             @forelse($this->orders as $order)
                 <tr class="border-t">
                     <td class="p-3">{{ $order->whatnot_order_id }}</td>
@@ -35,10 +45,11 @@
                     </td>
                     <td>{{ $order->status }}</td>
                     <td>{{ $order->streamer ?? 'Unassigned' }}</td>
+                    <td>{{ $order->accounting_product_cost === null || $order->accounting_compensation === null || $order->accounting_burden === null ? 'Missing' : 'Recorded' }}</td>
                     <td><x-filament::button size="sm" wire:click="selectOrder({{ $order->id }})">Assign</x-filament::button></td>
                 </tr>
             @empty
-                <tr><td colspan="12" class="p-3">No matching orders.</td></tr>
+                <tr><td colspan="13" class="p-3">No matching orders.</td></tr>
             @endforelse
         </tbody></table></div>
         {{ $this->orders->links() }}

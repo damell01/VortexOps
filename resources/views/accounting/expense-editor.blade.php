@@ -85,9 +85,21 @@
         @forelse($expenseEditor['recurring'] as $schedule)
             <tr><td>{{ $schedule->description }}</td><td>{{ $expenseCategories[$schedule->category] ?? $schedule->category }}</td><td class="amount">{{ '$'.number_format($schedule->amount,2) }}</td><td>{{ $schedule->starts_on }}</td><td>{{ $schedule->ends_before ?? 'Ongoing' }}</td><td>
             @if($schedule->ends_before===null && $schedule->starts_on <= $expenseMonth.'-01')
-                <form method="post" action="{{ route('accounting.expenses.recurring') }}">@csrf<input type="hidden" name="business_id" value="{{ $businessId }}"><input type="hidden" name="month" value="{{ $expenseMonth }}"><input type="hidden" name="schedule_id" value="{{ $schedule->id }}"><button class="secondary" type="submit" :disabled="busy">Stop from {{ $expenseMonth }}</button></form>
+                <div class="recurring-actions">
+                    <form method="post" action="{{ route('accounting.expenses.recurring') }}">@csrf<input type="hidden" name="business_id" value="{{ $businessId }}"><input type="hidden" name="month" value="{{ $expenseMonth }}"><input type="hidden" name="schedule_id" value="{{ $schedule->id }}"><input type="hidden" name="action" value="stop"><button class="secondary" type="submit" :disabled="busy">Stop</button></form>
+                    <details><summary>Edit</summary>
+                    <form method="post" action="{{ route('accounting.expenses.recurring') }}">@csrf
+                        <input type="hidden" name="business_id" value="{{ $businessId }}"><input type="hidden" name="month" value="{{ $expenseMonth }}"><input type="hidden" name="schedule_id" value="{{ $schedule->id }}"><input type="hidden" name="action" value="edit">
+                        <label>Name<input name="description" value="{{ $schedule->description }}" required maxlength="250"></label>
+                        <label>Category<select name="category">@foreach($expenseCategories as $key=>$label)<option value="{{ $key }}" @selected($key===$schedule->category)>{{ $label }}</option>@endforeach</select></label>
+                        <label>Monthly amount<input name="amount" type="number" step=".01" min="0" max="99999999999.99" value="{{ $schedule->amount }}" required></label>
+                        <button type="submit" :disabled="busy">Save from {{ $expenseMonth }}</button>
+                    </form></details>
+                </div>
+            @elseif($schedule->ends_before!==null && $schedule->ends_before <= $expenseMonth.'-01' && !$expenseEditor['recurring']->contains(fn($other)=>$other->id>$schedule->id && $other->description===$schedule->description && $other->category===$schedule->category))
+                <form method="post" action="{{ route('accounting.expenses.recurring') }}">@csrf<input type="hidden" name="business_id" value="{{ $businessId }}"><input type="hidden" name="month" value="{{ $expenseMonth }}"><input type="hidden" name="schedule_id" value="{{ $schedule->id }}"><input type="hidden" name="action" value="restart"><button class="secondary" type="submit" :disabled="busy">Restart</button></form>
             @else
-                <span>{{ $schedule->ends_before ? 'Stopped' : 'Scheduled' }}</span>
+                <span>{{ $schedule->ends_before ? 'Historical' : 'Scheduled' }}</span>
             @endif
             </td></tr>
         @empty

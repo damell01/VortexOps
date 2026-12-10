@@ -27,15 +27,16 @@ final class CrossChannelPayoutReport
             ->join('shows as sh', 'sh.id', '=', 'p.show_id')
             ->leftJoin('weekly_payout_batches as b', 'b.id', '=', 'p.weekly_payout_batch_id')
             ->whereIn('p.show_id', $showIds)
-            ->where('p.status', 'paid')
+            ->whereIn('p.status', ['paid', 'approved', 'draft'])
             ->where('s.member_type', 'streamer')
             ->where(fn ($q) => $q->where('b.business_id', $businessId)
                 ->orWhere(fn ($fallback) => $fallback->whereNull('b.business_id')->where('s.business_id', $businessId)))
             ->groupBy('s.id', 's.name', 'sh.whatnot_channel_id')
             ->get([DB::raw('s.id as streamer_id'), DB::raw('s.name as streamer'), DB::raw('sh.whatnot_channel_id as channel_id'),
-                DB::raw('SUM(p.calculated_payout) as net_paid'),
-                DB::raw('SUM(p.tips_included) as tips_in_paid_lines'),
-                DB::raw('SUM(p.ledger_charges_deducted) as deductions_in_paid_lines')]);
+                DB::raw("SUM(CASE WHEN p.status = 'paid' THEN p.calculated_payout ELSE 0 END) as net_paid"),
+                DB::raw("SUM(CASE WHEN p.status = 'paid' THEN p.tips_included ELSE 0 END) as tips_in_paid_lines"),
+                DB::raw("SUM(CASE WHEN p.status = 'paid' THEN p.ledger_charges_deducted ELSE 0 END) as deductions_in_paid_lines"),
+                DB::raw("SUM(CASE WHEN p.status <> 'paid' THEN p.tips_included ELSE 0 END) as tips_in_unpaid_lines")]);
 
         // Do not infer a streamer from the show roster or allocate an amount
         // to a business that the approved attribution explicitly contradicts.
@@ -57,6 +58,7 @@ final class CrossChannelPayoutReport
 
         $empty = [
             'net_paid_cents' => 0, 'tips_in_paid_lines_cents' => 0, 'deductions_in_paid_lines_cents' => 0,
+            'tips_in_unpaid_lines_cents' => 0,
             'approved_ledger_tips_cents' => 0, 'approved_ledger_corrections_cents' => 0,
         ];
         $rows = [];
@@ -67,7 +69,7 @@ final class CrossChannelPayoutReport
         $cents = fn ($value) => (int) round((float) $value * 100);
         foreach ($payouts as $line) {
             $rows[$key($line)] = $new($line);
-            foreach (['net_paid', 'tips_in_paid_lines', 'deductions_in_paid_lines'] as $field) {
+            foreach (['net_paid', 'tips_in_paid_lines', 'deductions_in_paid_lines', 'tips_in_unpaid_lines'] as $field) {
                 $rows[$key($line)][$field.'_cents'] = $cents($line->{$field});
             }
         }

@@ -56,8 +56,8 @@ class ReportCrossChannelPayouts extends Command
         $format = fn ($row) => array_map($money, array_values(array_intersect_key($row, $result['totals'])));
         $table = array_map(fn ($row) => [$channelNames[$row['channel_id']], $row['streamer'], ...$format($row)], $result['rows']);
         $this->info($business->name.' · show payroll dates '.$from.' to '.$until);
-        $this->line('Recorded paid lines only. Tips and deductions already reflected in net paid; approved ledger columns are separate.');
-        $this->table(['Channel', 'Streamer', 'Net paid', 'Tips on paid lines', 'Deductions on paid lines', 'Approved ledger tips', 'Approved ledger corrections'], [
+        $this->line('Recorded paid lines only for net pay. Tips and deductions on paid lines are already reflected. Unpaid tips and approved show-linked ledger amounts are separate.');
+        $this->table(['Channel', 'Streamer', 'Net paid', 'Tips on paid lines', 'Deductions on paid lines', 'Tips on unpaid lines', 'Approved ledger tips', 'Approved ledger corrections'], [
             ...$table, ['Selected channels', 'Total', ...$format($result['totals'])],
         ]);
 

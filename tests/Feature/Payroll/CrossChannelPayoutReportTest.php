@@ -86,7 +86,7 @@ class CrossChannelPayoutReportTest extends TestCase
         $this->assertSame([700, 0], array_column($result['rows'], 'approved_ledger_tips_cents'));
         $this->assertSame([
             'net_paid_cents' => 16925, 'tips_in_paid_lines_cents' => 1425, 'deductions_in_paid_lines_cents' => 250,
-            'approved_ledger_tips_cents' => 700, 'approved_ledger_corrections_cents' => -175,
+            'tips_in_unpaid_lines_cents' => 1500, 'approved_ledger_tips_cents' => 700, 'approved_ledger_corrections_cents' => -175,
         ], $result['totals']);
         $this->artisan('report:cross-channel-payouts', [
             'business' => (string) $collects->id, 'from' => '2026-11-24', 'until' => '2026-11-30', '--channel' => $channelIds,

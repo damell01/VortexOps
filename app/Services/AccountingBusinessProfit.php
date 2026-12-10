@@ -8,6 +8,9 @@ final class AccountingBusinessProfit
     public function monthly(int $businessId,string $from,string $until,Collection $rows): Collection
     {
         $expenses = DB::table('accounting_monthly_expenses')->where('business_id',$businessId)->whereBetween('month',[substr($from,0,7).'-01',substr($until,0,7).'-01'])->get()->keyBy(fn($r)=>substr($r->month,0,7));
+        $recurring = DB::table('accounting_recurring_expenses')->where('business_id',$businessId)
+            ->where('starts_on','<=',substr($until,0,7).'-01')
+            ->where(fn($q)=>$q->whereNull('ends_before')->orWhere('ends_before','>',substr($from,0,7).'-01'))->get();
         // Finalized wages are exposed separately until the owner reconciles manual salary entries.
         // Date convention matches the accounting payroll report (pay period end).
         $payroll = DB::table('payouts as p')->join('weekly_payout_batches as b','b.id','=','p.weekly_payout_batch_id')
@@ -22,6 +25,15 @@ final class AccountingBusinessProfit
             $month = $cursor->format('Y-m');
             $subtotal = $rows->firstWhere('month',$month.' subtotal');
             $expense = $expenses->get($month);
+            if ($expense) {
+                $expense = clone $expense;
+                foreach ($recurring as $schedule) {
+                    if ($schedule->starts_on <= $month.'-01' && ($schedule->ends_before === null || $schedule->ends_before > $month.'-01')) {
+                        $category = $schedule->category;
+                        if (in_array($category,['covered_salaries','other_salaries','covered_expenses','other_expenses'],true)) $expense->$category = (float)$expense->$category + (float)$schedule->amount;
+                    }
+                }
+            }
             $fullMonth = $from <= $cursor->toDateString() && $until >= $cursor->copy()->endOfMonth()->toDateString();
             $ready = $fullMonth && $expense && $subtotal && $subtotal->business !== null && $subtotal->burden !== null;
             $allPay = $payroll->get($month,collect());

@@ -235,27 +235,7 @@
                                     @endphp
                                     <span class="vxlc-pill vxlc-pill--{{ $payTone }}" style="margin-top:4px">{{ $payLabel }}</span>
                                     @if(in_array($reportStatus, ['deducted', 'pending', 'carried'], true) && $line->pay_amount !== null && abs($line->pay_amount + (float) $line->amount) > 0.004)
-                                        <span class="vxlc-sub">{{ ['deducted' => 'Applied', 'pending' => 'Draft amount', 'carried' => 'Carried amount'][$reportStatus] }} {{ '
-                                    @if($line->pay_note)<span class="vxlc-sub" title="{{ $line->pay_note }}">{{ \Illuminate\Support\Str::limit($line->pay_note, 60) }}</span>@endif
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-            @if($pages > 1)
-                <div class="vxlc-pager">
-                    <button type="button" wire:click="setPage({{ $page - 1 }})" @disabled($page <= 1) aria-label="Previous page">‹</button>
-                    <span class="vxlc-sub" style="margin:0">Page {{ $page }} of {{ $pages }}</span>
-                    <button type="button" wire:click="setPage({{ $page + 1 }})" @disabled($page >= $pages) aria-label="Next page">›</button>
-                </div>
-            @endif
-        @else
-            <p class="vxlc-empty">{{ $mine ? 'No charges on your shows in this period.' : 'No charge lines for these filters.' }}</p>
-        @endif
-    </section>
-</div>
-.number_format(abs($line->pay_amount), 2) }}</span>
+                                        <span class="vxlc-sub">{{ ['deducted' => 'Applied', 'pending' => 'Draft amount', 'carried' => 'Carried amount'][$reportStatus] }} {{ '$'.number_format(abs($line->pay_amount), 2) }}</span>
                                     @endif
                                     @if($line->pay_note)<span class="vxlc-sub" title="{{ $line->pay_note }}">{{ \Illuminate\Support\Str::limit($line->pay_note, 60) }}</span>@endif
                                 </td>

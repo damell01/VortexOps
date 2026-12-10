@@ -1,0 +1,180 @@
+name: Marketplace MySQL smoke
+
+on:
+  pull_request:
+    branches: [Production]
+    paths:
+      - '.github/workflows/marketplace-mysql-smoke.yml'
+      - 'app/Services/Marketplace*.php'
+      - 'app/Services/WhatnotApiOrderApplier.php'
+      - 'database/migrations/*marketplace*'
+
+jobs:
+  marketplace-mysql:
+    name: Marketplace schema and ledger query (MySQL 8.4)
+    permissions:
+      contents: read
+    timeout-minutes: 25
+    runs-on: ubuntu-24.04
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: vortexops_test
+          MYSQL_USER: vortexops
+          MYSQL_PASSWORD: secret
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath,exif,gd,intl,pcntl,pdo,pdo_mysql,zip
+          coverage: none
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress --optimize-autoloader
+
+      - name: Copy .env
+        run: cp .env.example .env
+
+      - name: Generate app key
+        run: php artisan key:generate
+
+      - name: Verify Marketplace migrations and ledger query against the empty MySQL service
+        shell: bash
+        run: |
+          set -euo pipefail
+          php <<'PHP'
+          <?php
+
+          if (getenv('GITHUB_ACTIONS') !== 'true'
+              || getenv('APP_ENV') !== 'testing'
+              || getenv('DB_CONNECTION') !== 'mysql'
+              || getenv('DB_HOST') !== '127.0.0.1'
+              || getenv('DB_PORT') !== '3306'
+              || getenv('DB_DATABASE') !== 'vortexops_test'
+              || getenv('DB_USERNAME') !== 'vortexops'
+              || getenv('DB_URL') !== ''
+              || getenv('DB_SOCKET') !== ''
+              || is_file(__DIR__.'/bootstrap/cache/config.php')) {
+              throw new RuntimeException('Refusing to migrate outside the MySQL CI service.');
+          }
+
+          require __DIR__.'/vendor/autoload.php';
+          $app = require __DIR__.'/bootstrap/app.php';
+          $kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
+          $kernel->bootstrap();
+
+          if (! $app->environment('testing') || config('database.default') !== 'mysql') {
+              throw new RuntimeException('Expected Laravel testing mode with MySQL.');
+          }
+
+          $db = $app['db']->connection();
+          $cfg = $db->getConfig();
+          if ($cfg['driver'] !== 'mysql' || $cfg['host'] !== '127.0.0.1'
+              || (int) $cfg['port'] !== 3306 || $cfg['database'] !== 'vortexops_test'
+              || $cfg['username'] !== 'vortexops' || ! empty($cfg['url'])
+              || ! empty($cfg['unix_socket']) || isset($cfg['read']) || isset($cfg['write'])) {
+              throw new RuntimeException('Laravel resolved a database other than the MySQL CI service.');
+          }
+
+          $server = $db->selectOne('SELECT DATABASE() AS db, VERSION() AS server_version, CURRENT_USER() AS service_account');
+          $tables = $db->selectOne('SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE()');
+          if ($server->db !== 'vortexops_test' || ! str_starts_with($server->server_version, '8.4.')
+              || ! str_starts_with($server->service_account, 'vortexops@') || (int) $tables->n !== 0) {
+              throw new RuntimeException('Expected an empty MySQL 8.4 schema owned by the CI service account.');
+          }
+
+          Illuminate\Support\Facades\Http::preventStrayRequests();
+          $status = $kernel->call('migrate', ['--no-interaction' => true], new Symfony\Component\Console\Output\ConsoleOutput());
+          if ($status !== 0) {
+              exit($status);
+          }
+
+          $migrator = $app['migrator'];
+          $expected = array_keys($migrator->getMigrationFiles(database_path('migrations')));
+          $applied = $migrator->getRepository()->getRan();
+          if ($expected === [] || array_diff($expected, $applied) !== []) {
+              throw new RuntimeException('The MySQL migration ledger is missing repository migrations.');
+          }
+
+          printf("MySQL %s: verified %d repository migrations on a fresh schema.\n", $server->server_version, count($expected));
+
+          $db->beginTransaction();
+          try {
+              $channel = App\Models\WhatnotChannel::create(['name' => 'Marketplace CI', 'status' => 'active']);
+              $otherChannel = App\Models\WhatnotChannel::create(['name' => 'Other channel CI', 'status' => 'active']);
+              $orderId = 'MYSQL-MARKETPLACE-FIXTURE';
+              $key = ['whatnot_channel_id' => $channel->id, 'whatnot_order_id' => $orderId];
+              $values = $key + ['snapshot_id' => 1, 'subtotal' => '100.00', 'created_at' => now(), 'updated_at' => now()];
+              $db->table('marketplace_orders')->insertOrIgnore($values);
+              $db->table('marketplace_orders')->insertOrIgnore($values);
+              $orderQuery = $db->table('marketplace_orders')->where($key);
+              if ($orderQuery->count() !== 1 || $orderQuery->first()->streamer_id !== null) {
+                  throw new RuntimeException('Marketplace order uniqueness or initial attribution differs on MySQL.');
+              }
+              foreach ([
+                  [$channel->id, 'Sales', '100.00', now()],
+                  [$channel->id, 'Commission fee', '-12.00', now()],
+                  [$channel->id, 'Tips', '5.00', now()],
+                  [$channel->id, 'Refund', '-7.00', now()],
+                  [$channel->id, 'Sales', '60.00', null],
+                  [$otherChannel->id, 'Sales', '40.00', now()],
+              ] as [$channelId, $type, $amount, $completed]) {
+                  App\Models\WhatnotLedgerEntry::create([
+                      'whatnot_channel_id' => $channelId,
+                      'whatnot_order_id' => $orderId,
+                      'transaction_type' => $type,
+                      'amount' => $amount,
+                      'completed_date' => $completed,
+                  ]);
+              }
+              $order = $orderQuery->first();
+              $before = $db->table('payouts')->count();
+              $service = $app->make(App\Services\MarketplaceEarnings::class);
+              $matched = $service->forOrders([$order])[$order->id];
+              if (abs($matched['net'] - 81) > 0.001 || abs($matched['tips'] - 5) > 0.001
+                  || abs($matched['corrections'] + 7) > 0.001 || $db->table('payouts')->count() !== $before) {
+                  throw new RuntimeException('Marketplace totals, scope or lack of payroll writes did not match.');
+              }
+              echo "MySQL Marketplace smoke: order uniqueness, same-channel completed ledger, signed totals and no payroll writes passed.\n";
+          } finally {
+              $db->rollBack();
+          }
+          PHP
+        env:
+          APP_ENV: testing
+          CACHE_STORE: array
+          SESSION_DRIVER: array
+          MAIL_MAILER: array
+          QUEUE_CONNECTION: sync
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: vortexops_test
+          DB_USERNAME: vortexops
+          DB_PASSWORD: secret
+          DB_URL: ""
+          DB_SOCKET: ""

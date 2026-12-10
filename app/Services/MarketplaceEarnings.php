@@ -1,0 +1,87 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\WhatnotLedgerEntry;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\LazyCollection;
+
+final class MarketplaceEarnings
+{
+    public const BLOCKED_STATES = ['Show conflict', 'Ledger attribution conflict', 'Not a sale'];
+
+    public function forOrders(iterable $orders): array
+    {
+        $result = [];
+        foreach (LazyCollection::make(fn () => yield from $orders)->chunk(100) as $batch) {
+            // Keep the same conservative cross-channel show-order exclusion as snapshot replay.
+            $showConflicts = DB::table('whatnot_show_orders')
+                ->whereIn('whatnot_order_id', $batch->pluck('whatnot_order_id')->all())
+                ->distinct()->pluck('whatnot_order_id')->map(fn ($id) => strtolower($id))->flip();
+
+            foreach ($batch->collect()->groupBy('whatnot_channel_id') as $channelId => $channelOrders) {
+                $entries = WhatnotLedgerEntry::query()
+                    ->leftJoin('ledger_attributions as attribution', function ($join) {
+                        $join->on('attribution.whatnot_ledger_entry_id', '=', 'whatnot_ledger_entries.id')
+                            ->whereIn('attribution.status', ['approved', 'pending'])
+                            ->whereIn('attribution.target', ['show', 'streamer', 'house']);
+                    })
+                    ->where('whatnot_channel_id', $channelId)
+                    ->whereIn('whatnot_order_id', $channelOrders->pluck('whatnot_order_id'))
+                    ->whereNotNull('completed_date')
+                    ->get(['whatnot_ledger_entries.*', 'attribution.id as existing_attribution_id'])
+                    ->groupBy('whatnot_order_id');
+
+                foreach ($channelOrders as $order) {
+                    $result[$order->id] = $this->summarize(
+                        $order,
+                        $showConflicts->has(strtolower($order->whatnot_order_id)),
+                        $entries->get($order->whatnot_order_id, collect()),
+                    );
+                }
+            }
+        }
+
+        return $result;
+    }
+
+    private function summarize(object $order, bool $showConflict, iterable $entries): array
+    {
+        $empty = ['net' => null, 'tips' => null, 'corrections' => null, 'state' => 'Waiting for ledger'];
+        if ($showConflict) {
+            return array_replace($empty, ['state' => 'Show conflict']);
+        }
+        if (in_array(strtolower(trim($order->status ?? '')), ['cancelled', 'canceled', 'failed'], true)) {
+            return array_replace($empty, ['state' => 'Not a sale']);
+        }
+
+        $categories = app(LedgerAttributionService::class);
+        $matched = false;
+        $net = $tips = $corrections = 0;
+        foreach ($entries as $entry) {
+            if ($entry->existing_attribution_id !== null) {
+                return array_replace($empty, ['state' => 'Ledger attribution conflict']);
+            }
+            $category = $categories->suggestedCategory($entry);
+            if (! in_array($category, ['sales', 'fees', 'tips', 'shipping', 'refunds', 'correction'], true)) {
+                continue;
+            }
+
+            $matched = true;
+            $cents = (int) round((float) $entry->amount * 100);
+            if ($category === 'tips') {
+                $tips += $cents;
+
+                continue;
+            }
+            $net += $cents;
+            if (in_array($category, ['shipping', 'refunds', 'correction'], true)) {
+                $corrections += $cents;
+            }
+        }
+
+        return $matched
+            ? ['net' => $net / 100, 'tips' => $tips / 100, 'corrections' => $corrections / 100, 'state' => 'Ledger matched — provisional']
+            : $empty;
+    }
+}

@@ -40,11 +40,25 @@
                 <label>Through
                     <input type="date" name="until" value="{{ $filters['until'] }}" required>
                 </label>
+                @if($report==='profit')
+                    <label>Compare to<select name="compare"><option value="none" @selected(($filters['compare']??'none')==='none')>No comparison</option><option value="previous" @selected(($filters['compare']??'none')==='previous')>Previous period</option></select></label>
+                @endif
                 <button type="submit">Apply filters</button>
-                <button class="secondary" type="submit" formaction="{{ route('accounting.reports.download', ['report'=>$report]) }}" name="format" value="csv">Download CSV</button>
-                <button class="secondary" type="submit" name="format" value="xlsx" formaction="{{ route('accounting.reports.download', ['report'=>$report]) }}">Download Excel</button>
-                <button class="secondary" type="submit" name="format" value="pdf" formaction="{{ route('accounting.reports.download', ['report'=>$report]) }}">Download PDF</button>
+                <details class="export-menu"><summary>Export <span aria-hidden="true">⌄</span></summary><div class="export-options">
+                    @foreach(['csv'=>'Download CSV','xlsx'=>'Download Excel','pdf'=>'Download PDF'] as $format=>$label)
+                        <button class="secondary" type="submit" formaction="{{ route('accounting.reports.download',['report'=>$report]) }}" name="format" value="{{ $format }}">{{ $label }}</button>
+                    @endforeach
+                </div></details>
             </form>
+            @if($report==='profit')
+                <div class="quick-filters" aria-label="Quick date ranges">
+                    @php($today = now('America/Chicago'))
+                    @foreach(['This month'=>[$today->copy()->startOfMonth()->toDateString(),$today->toDateString()],'Last month'=>[$today->copy()->subMonthNoOverflow()->startOfMonth()->toDateString(),$today->copy()->subMonthNoOverflow()->endOfMonth()->toDateString()],'This year'=>[$today->copy()->startOfYear()->toDateString(),$today->toDateString()]] as $label=>$range)
+                        <a href="{{ request()->fullUrlWithQuery(['business'=>$businessId,'from'=>$range[0],'until'=>$range[1]]) }}">{{ $label }}</a>
+                    @endforeach
+                    @if($comparison)<span>Compared with {{ $comparison['from'] }} – {{ $comparison['until'] }}</span>@endif
+                </div>
+            @endif
 
             @if($report === 'profit')
                 <nav class="report-switch" aria-label="Report presentation">
@@ -63,6 +77,9 @@
                 @endphp
                 <section class="workbook-panel"><div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-calendar-days" class="h-5 w-5" /></span><div><h2>Monthly Totals</h2><small>Revenue and streamer performance</small></div></div>
                 <p class="report-note">Gross Rev is after Whatnot fees. Net Rev is after burden, before profit share. Profit Per Hour and Net Profit Margin use Net Rev, as in the workbook formulas.</p>
+                @if(request('view','dashboard')!=='table')
+                    @include('accounting.monthly-chart',['chartKind'=>'revenue'])
+                @endif
                 <div class="table" role="region" aria-label="Monthly revenue totals" tabindex="0"><table><thead><tr><th scope="col">Month</th>@foreach($workbookColumns as $label)<th scope="col">{{ $label }}</th>@endforeach</tr></thead><tbody>
                 @foreach($businessProfit as $item)
                     @php($revenue = $monthlyRevenue->get(preg_match('/^\d{4}-\d{2}$/',$item->month) ? $item->month.' subtotal' : $item->month))
@@ -76,6 +93,9 @@
                 </tbody></table></div>
                 </section><section class="workbook-panel"><div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-arrow-trending-up" class="h-5 w-5" /></span><div><h2>Profit / Loss</h2><small>Monthly salaries, expenses and profitability</small></div></div>
                 <p>Final profit is available once the month, payroll and expenses are complete.</p>
+                @if(request('view','dashboard')!=='table')
+                    @include('accounting.monthly-chart',['chartKind'=>'profit'])
+                @endif
                 <div class="table" role="region" aria-label="Monthly expense reconciliation" tabindex="0"><table><thead><tr>
                 @foreach(['Month','Bus Rev','Burden Rate','Salaries Included','Other Salaries','Expenses Included','Other Expenses','Burden Rate Balance','Profit/Loss','Payroll Before Deductions','Status'] as $heading)<th scope="col">{{ $heading }}</th>@endforeach
                 </tr></thead><tbody>@foreach($businessProfit as $item)<tr @class(['subtotal'=>str_contains($item->month,'total')])><th scope="row">{{ preg_match('/^\d{4}-\d{2}$/',$item->month) ? \Illuminate\Support\Carbon::parse($item->month.'-01')->format('M Y') : str_replace('selected-period total','Total',$item->month) }} @if(preg_match('/^\d{4}-\d{2}$/', $item->month)) @php($monthFrom = max($filters['from'], $item->month.'-01')) @php($monthUntil = min($filters['until'], \Illuminate\Support\Carbon::parse($item->month.'-01')->endOfMonth()->toDateString())) <div style="font-size:.8rem"><a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>'sales','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Sales detail</a> · <a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>'payroll','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Payroll detail</a></div> @endif</th>

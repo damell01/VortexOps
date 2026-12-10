@@ -7,6 +7,7 @@ use App\Models\Streamer;
 use App\Models\StreamerLoan;
 use App\Models\User;
 use App\Models\WeeklyPayoutBatch;
+use App\Services\AccountingLoanReport;
 use App\Services\PayoutService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -196,7 +197,16 @@ class LoanRepaymentMatchesWhatWasWithheldTest extends TestCase
         $this->assertEquals(1000, $first->fresh()->remaining_balance);
         $this->assertEquals(875, $second->fresh()->remaining_balance);
         $this->assertEquals(775, $payout->fresh()->calculated_payout);
-        $this->assertEquals(125, $second->payments()->sole()->amount);
+        $payment = $second->payments()->sole();
+        $this->assertEquals(125, $payment->amount);
+
+        $date = $payment->payment_date->toDateString();
+        $row = app(AccountingLoanReport::class)->between($date, $date, streamerId: $streamer->id)
+            ->firstWhere('loan_id', $second->id);
+
+        $this->assertSame(0.0, $row['period_manual_payments']);
+        $this->assertSame(125.0, $row['period_payroll_payments']);
+        $this->assertSame(0.0, $row['period_other_payments']);
     }
 
     public function test_blank_override_restores_automatic_schedule(): void

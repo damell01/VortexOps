@@ -51,6 +51,26 @@ for (const width of [320, 390, 430, 768, 1440]) {
                 }
                 const custom = page.getByRole('button', { name: 'Open navigation', exact: true });
                 if (await custom.count()) {
+                    const drawerSignals = await page.evaluateHandle(() => {
+                        const signals: Array<Record<string, string | boolean | number>> = [];
+                        const collect = (event: Event) => {
+                            if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
+                            const target = event.target instanceof Element ? event.target : null;
+                            signals.push({
+                                type: event.type,
+                                trusted: event.isTrusted,
+                                source: target?.closest('.vx-mobile-menu-backdrop') ? 'backdrop'
+                                    : target?.closest('#vx-mobile-navigation') ? 'drawer'
+                                        : event.target === document ? 'document' : 'outside',
+                                at: performance.now(),
+                            });
+                            if (signals.length > 40) signals.shift();
+                        };
+                        for (const name of ['keydown', 'click', 'focusin', 'livewire:navigate', 'livewire:navigating', 'vx-open-mobile-menu']) {
+                            window.addEventListener(name, collect, { capture: true });
+                        }
+                        return signals;
+                    });
                     await custom.click();
                     const menu = page.getByRole('dialog', { name: 'Main navigation' });
                     await expect(menu).toBeVisible();
@@ -74,8 +94,16 @@ for (const width of [320, 390, 430, 768, 1440]) {
                     const close = menu.getByRole('button', { name: 'Close navigation', exact: true });
                     await expect(close).toBeVisible();
                     await page.screenshot({ path: `tests/Browser/output/mobile-menu-${testInfo.project.name}-${width}.png` });
-                    await close.click();
-                    await expect(menu, 'Close button dismisses the reopened drawer').toBeHidden();
+                    try {
+                        await close.click();
+                        await expect(menu, 'Close button dismisses the reopened drawer').toBeHidden();
+                    } catch (error) {
+                        await testInfo.attach('mobile-drawer-event-order', {
+                            body: JSON.stringify(await drawerSignals.jsonValue(), null, 2),
+                            contentType: 'application/json',
+                        });
+                        throw error;
+                    }
                 } else {
                     await page.locator('.fi-topbar-open-sidebar-btn').click();
                     await expect(page.locator('.fi-sidebar')).toBeVisible();

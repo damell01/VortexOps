@@ -339,6 +339,11 @@ class UserResource extends Resource
                         ->live()
                         ->dehydrated(false),
 
+                    Select::make('ledger_charge_policy')
+                        ->label('Ledger chargeback policy')
+                        ->options(['default' => 'Use business default', 'deduct' => 'Track and deduct', 'track' => 'Track only — do not deduct'])
+                        ->default('default')->required()->dehydrated(false)
+                        ->visible(fn (Get $get): bool => static::payMemberType($get) === 'streamer'),
                     Select::make(UserPayFields::MODEL)
                         ->label('How they\'re paid')
                         ->options(['profit_share' => 'Profit share (+ hourly if in-house)', 'sales_split' => 'Sales split (the business keeps a %)', 'shift_share' => 'Hourly + shipments + profit share'])

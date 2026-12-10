@@ -13,7 +13,7 @@ class AccountingReportController extends Controller
 
     private function respond(Request $request, string $report, bool $download)
     {
-        abort_unless($request->user()->isAccounting() || $request->user()->isOwner(), 403);
+        abort_unless($request->user()->isAccounting() || $request->user()->canSeeBusinessFinancials(), 403);
         abort_unless(in_array($report, ['sales', 'payroll', 'profit'], true), 404);
         $businesses = $request->user()->isAccounting()
             ? $request->user()->accountingBusinesses()->orderBy('name')->pluck('name', 'businesses.id')

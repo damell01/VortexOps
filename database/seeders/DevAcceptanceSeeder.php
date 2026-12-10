@@ -35,9 +35,19 @@ class DevAcceptanceSeeder extends Seeder
             $collects = $member('collects', 'track', $business);
             $breaks = WhatnotChannel::create(['name' => $marker.' Breaks', 'status' => 'active']);
             $cards = WhatnotChannel::create(['name' => $marker.' Cards', 'status' => 'active']);
-            $date = now()->subDay();
-            $start = $date->copy()->subDays(6)->toDateString();
-            $end = $date->toDateString();
+            // Find a complete unused week for both businesses, including legacy all-business runs.
+            $date = now()->startOfWeek()->subDay();
+            for ($attempt = 0; $attempt < 520; $attempt++, $date->subWeek()) {
+                $start = $date->copy()->subDays(6)->toDateString();
+                $end = $date->toDateString();
+                if (! WeeklyPayoutBatch::overlapping($start, $end, businessId: $fixtureBusiness->id)
+                    && ! WeeklyPayoutBatch::overlapping($start, $end, businessId: $business->id)) {
+                    break;
+                }
+            }
+            if ($attempt === 520) {
+                throw new \RuntimeException('No unused acceptance payroll week found in the last ten years.');
+            }
             $run = WeeklyPayoutBatch::create(['business_id' => $fixtureBusiness->id, 'week_start' => $start,
                 'week_end' => $end, 'status' => 'draft', 'notes' => $marker]);
             Payout::create(['streamer_id' => $deduct->id, 'weekly_payout_batch_id' => $run->id,

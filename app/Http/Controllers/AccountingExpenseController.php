@@ -21,11 +21,18 @@ class AccountingExpenseController extends Controller
             'other_expenses'=>'required_unless:mode,items|nullable|numeric|decimal:0,2|min:0|max:99999999999.99',
             'notes'=>'required|string|max:2000',
             'mode'=>'nullable|in:totals,items',
+            'payroll_selection'=>'nullable|array',
+            'payroll_selection.*'=>'in:external,covered_salaries,other_salaries',
             'items'=>'nullable|array|max:200',
             'items.*.category'=>'required_with:items|in:covered_salaries,covered_expenses,other_salaries,other_expenses',
             'items.*.description'=>'required_with:items|string|max:250',
             'items.*.amount'=>'required_with:items|numeric|decimal:0,2|min:0|max:999999999.99',
         ]);
+        $selection = $data['payroll_selection'] ?? [];
+        // Only clearly wage-like lines may be added to the existing share-scope report.
+        $allowed = ['show_hours','hourly','pwe_labels','package','flat_rate'];
+        $selection = array_intersect_key($selection,array_flip($allowed));
+        $data['payroll_selection'] = $selection ? json_encode($selection,JSON_THROW_ON_ERROR) : null;
         $mode = $data['mode'] ?? 'totals';
         $items = $data['items'] ?? [];
         unset($data['mode'],$data['items']);

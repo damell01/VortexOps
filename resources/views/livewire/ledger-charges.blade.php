@@ -80,7 +80,7 @@
                     @if($mine)
                         What Whatnot charged back on your shows: shipping charges, refunds and adjustments. A minus is a charge; a plus is money given back.
                     @else
-                        Charges carried by Estill Distribution streamers (the only team charged for them): shipping charges, refunds and adjustments from approved ledger matches. A minus is a charge; a plus is money given back.
+                        Approved ledger matches for streamers with chargeback tracking. A minus is a charge; a plus is money given back.
                     @endif
                 </p>
                 <button type="button" class="vxw-btn vxw-btn--sm" wire:click="export"><x-filament::icon icon="heroicon-m-arrow-down-tray" /> Export CSV</button>
@@ -111,8 +111,15 @@
                         @foreach($labels as $key => $label)<option value="{{ $key }}">{{ $label }}</option>@endforeach
                     </select>
                 </label>
+                <label class="vxlc-field">
+                    <span>Pay status</span>
+                    <span class="vxlc-sub"><input type="checkbox" wire:model.live="unchargedOnly"> Uncharged only</span>
+                </label>
             </div>
         </div>
+        @if($unchargedOnly)
+            <p class="vxlc-sub">Only entries not previously applied to pay. Includes track-only, pending, carried and removed entries.</p>
+        @endif
         <div class="vxlc-stats">
             <div class="vxlc-stat is-total"><span>Total · {{ $from->format('M j') }} – {{ $until->format('M j, Y') }}</span><b class="vxlc-amt {{ $sum['totals']['total'] < 0 ? 'is-neg' : '' }}">{{ $signed($sum['totals']['total']) }}</b></div>
             @foreach($labels as $key => $label)
@@ -214,8 +221,11 @@
                                 </td>
                                 <td data-label="Amount" class="num"><span class="vxlc-amt {{ (float) $line->amount < 0 ? 'is-neg' : 'is-pos' }}">{{ $signed($line->amount) }}</span>
                                     @php
-                                        $payLabel = match ($line->pay_status) {
-                                            'deducted' => 'Taken from pay '.$line->pay_period,
+                                        $reportStatus = $line->ledger_charge_policy === 'track' && ! in_array($line->pay_status, ['deducted', 'removed'], true)
+                                            ? 'track' : $line->pay_status;
+                                        $payLabel = match ($reportStatus) {
+                                            'deducted' => ((float) $line->pay_amount < 0 ? 'Credited on pay ' : 'Taken from pay ').$line->pay_period,
+                                            'track' => 'Track only',
                                             'pending' => 'On pay run '.$line->pay_period,
                                             'removed' => 'Removed — not charged',
                                             'carried' => 'Moved to next pay run',
@@ -224,7 +234,9 @@
                                         $payTone = ['deducted' => 'refund', 'pending' => 'adjust', 'removed' => 'muted', 'carried' => 'adjust'][$line->pay_status] ?? 'muted';
                                     @endphp
                                     <span class="vxlc-pill vxlc-pill--{{ $payTone }}" style="margin-top:4px">{{ $payLabel }}</span>
-                                    @if($line->pay_status && $line->pay_amount !== null && abs($line->pay_amount + (float) $line->amount) > 0.004 && $line->pay_status !== 'removed')<span class="vxlc-sub">Charged {{ '$'.number_format(abs($line->pay_amount), 2) }}</span>@endif
+                                    @if(in_array($reportStatus, ['deducted', 'pending', 'carried'], true) && $line->pay_amount !== null && abs($line->pay_amount + (float) $line->amount) > 0.004)
+                                        <span class="vxlc-sub">{{ ['deducted' => 'Applied', 'pending' => 'Draft amount', 'carried' => 'Carried amount'][$reportStatus] }} {{ '$'.number_format(abs($line->pay_amount), 2) }}</span>
+                                    @endif
                                     @if($line->pay_note)<span class="vxlc-sub" title="{{ $line->pay_note }}">{{ \Illuminate\Support\Str::limit($line->pay_note, 60) }}</span>@endif
                                 </td>
                             </tr>

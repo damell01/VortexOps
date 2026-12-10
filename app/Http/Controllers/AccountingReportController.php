@@ -119,6 +119,13 @@ class AccountingReportController extends Controller
                 'ledger' => round($group->sum('ledger'), 2),
             ])->values();
         }
+        $expenseEditor = null;
+        if (!$download && $report === 'profit' && $businessId && $request->user()->isOwner() && !$request->user()->isAccounting()) {
+            $editMonth = $request->query('expense_month');
+            if (is_string($editMonth) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D',$editMonth)) {
+                $expenseEditor = ['month'=>$editMonth,'record'=>DB::table('accounting_monthly_expenses')->where('business_id',$businessId)->where('month',$editMonth.'-01')->first()];
+            }
+        }
         $headers = ['Cache-Control'=>'private, no-store'];
         if ($download) {
             abort_unless($businessId && $businesses->has($businessId),403);
@@ -184,6 +191,6 @@ class AccountingReportController extends Controller
                 fclose($out);
             },'accounting-'.$report.'.csv',$headers + ['Content-Type'=>'text/csv; charset=UTF-8']);
         }
-        return response()->view('accounting.reports',compact('report','businesses','businessId','filters','columns','rows','summary','businessProfit','comparison'),200,$headers);
+        return response()->view('accounting.reports',compact('report','businesses','businessId','filters','columns','rows','summary','businessProfit','comparison','expenseEditor'),200,$headers);
     }
 }

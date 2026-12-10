@@ -1,50 +1,147 @@
 <?php
+
 namespace App\Filament\Pages;
 
+use App\Models\WeeklyPayoutBatch;
+use App\Services\BusinessChannelNet;
 use App\Services\CrossChannelPayoutReport;
+use App\Support\AdminModules;
 use App\Support\BusinessTime;
 use Filament\Pages\Page;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CrossChannelPayouts extends Page
 {
-    protected static ?string $title = 'Cross-channel payouts';
+    protected static ?string $title = 'Collects cross-channel payouts';
+
     protected static ?string $slug = 'cross-channel-payouts';
+
     protected static string|\UnitEnum|null $navigationGroup = 'Payroll';
+
+    protected string $view = 'filament.pages.cross-channel-payouts';
+
     public string $from = '';
+
     public string $until = '';
-    public string $business = '';
-    public string $channel = '';
-    public string $status = 'finalized';
+
+    public string $channelScope = 'pair';
+
+    public string $status = 'closed';
+
     public static function canAccess(): bool
     {
-        return (bool) auth()->user()?->isOwner();
+        return AdminModules::isEnabled('payouts') && (bool) auth()->user()?->isOwner();
     }
+
     public function mount(): void
     {
         abort_unless(static::canAccess(), 403);
-        $this->from = BusinessTime::local()->startOfMonth()->toDateString();
-        $this->until = BusinessTime::local()->toDateString();
+
+        $today = BusinessTime::local();
+        $this->from = $today->copy()->subDays(30)->toDateString();
+        $this->until = $today->toDateString();
     }
-    public function getView(): string { return 'filament.pages.cross-channel-payouts'; }
+
+    public function statuses(): array
+    {
+        return ['closed' => 'Finalized, submitted and paid'] + WeeklyPayoutBatch::statusLabels();
+    }
+
+    private function filters(): array
+    {
+        return [
+            'from' => $this->from,
+            'until' => $this->until,
+            'channelScope' => $this->channelScope,
+            'status' => $this->status,
+        ];
+    }
+
+    private function rules(): array
+    {
+        return [
+            'from' => ['required', 'date_format:Y-m-d'],
+            'until' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'channelScope' => ['required', Rule::in(['pair', 'all'])],
+            'status' => ['required', Rule::in(array_keys($this->statuses()))],
+        ];
+    }
+
     #[Computed]
-    public function rows(): \Illuminate\Support\Collection
+    public function rows(): Collection
     {
         abort_unless(static::canAccess(), 403);
-        $this->validate(['from'=>'required|date_format:Y-m-d','until'=>'required|date_format:Y-m-d|after_or_equal:from','business'=>'nullable|integer','channel'=>'nullable|string','status'=>'required|in:all,draft,finalized,submitted_to_adp,paid']);
-        return collect(app(CrossChannelPayoutReport::class)->between($this->from, $this->until, $this->business === '' ? null : (int) $this->business))
-            ->filter(fn ($r) => ($this->status === 'all' || $r['run_status'] === $this->status)
-                && ($this->channel === '' || ($this->channel === 'unallocated' ? $r['channel_id'] === null : (string) $r['channel_id'] === $this->channel)));
+
+        $validator = Validator::make($this->filters(), $this->rules());
+        if ($validator->fails()) {
+            $this->setErrorBag($validator->errors());
+
+            return collect();
+        }
+
+        $this->resetValidation();
+
+        return collect(app(CrossChannelPayoutReport::class)->forCollects(
+            $this->from, $this->until, $this->status,
+        ));
     }
-    public function export(): \Symfony\Component\HttpFoundation\StreamedResponse
+
+    #[Computed]
+    public function earnings(): Collection
+    {
+        return $this->rows
+            ->filter(fn ($row) => $this->channelScope === 'all' || BusinessChannelNet::isPairChannel($row['channel']))
+            ->map(fn ($row) => array_replace($row, [
+                'payout_before_withholding' => round($row['recorded_payout'] + $row['recorded_loan_deductions'] + $row['recorded_ledger_deductions'], 2),
+            ]));
+    }
+
+    #[Computed]
+    public function withholding(): Collection
+    {
+        return $this->rows->groupBy(fn ($row) => $row['run_id'].':'.$row['streamer_id'])
+            ->map(fn (Collection $lines) => array_replace($lines->first(), [
+                'recorded_loan_deductions' => round($lines->sum('recorded_loan_deductions'), 2),
+                'recorded_ledger_deductions' => round($lines->sum('recorded_ledger_deductions'), 2),
+            ]))
+            ->filter(fn ($row) => $row['recorded_loan_deductions'] != 0 || $row['recorded_ledger_deductions'] != 0);
+    }
+
+    public function export(): StreamedResponse
     {
         abort_unless(static::canAccess(), 403);
-        $rows = $this->rows;
+        $this->validate($this->rules());
+        $rows = $this->earnings->map(fn ($row) => array_replace($row, [
+            'recorded_loan_deductions' => null, 'recorded_ledger_deductions' => null,
+        ]))->concat($this->withholding->map(fn ($row) => array_replace($row, [
+            'channel_id' => null, 'channel' => 'Unallocated', 'payout_type' => 'Run withholding',
+            'payout_before_withholding' => null, 'included_tips' => null, 'lines' => null,
+        ])));
+
         return response()->streamDownload(function () use ($rows) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Run','Business ID','Run status','Streamer ID','Streamer','Channel ID','Channel','Type','Recorded payout','Included tips','Loan deductions','Ledger deductions','Lines']);
-            foreach ($rows as $row) fputcsv($out, array_map(fn ($v) => is_string($v) && preg_match('/^[=+@\\-\\t\\r\\n]/', $v) ? "'".$v : $v, $row));
+            $columns = [
+                'run_id' => 'Pay run', 'business_id' => 'Run business ID',
+                'week_start' => 'From', 'week_end' => 'Through', 'run_status' => 'Run status',
+                'streamer_id' => 'Streamer ID', 'streamer' => 'Streamer',
+                'channel_id' => 'Channel ID', 'channel' => 'Originating channel', 'payout_type' => 'Type',
+                'payout_before_withholding' => 'Payout before loan and ledger withholding', 'included_tips' => 'Included tips',
+                'recorded_loan_deductions' => 'Loan deductions', 'recorded_ledger_deductions' => 'Ledger deductions', 'lines' => 'Lines',
+            ];
+            fputcsv($out, array_values($columns), escape: '');
+            foreach ($rows as $row) {
+                $cells = [];
+                foreach (array_keys($columns) as $key) {
+                    $value = $row[$key];
+                    $cells[] = is_string($value) && preg_match('/^(?:\s*[=+@-]|[\t\r\n])/', $value) ? "'".$value : $value;
+                }
+                fputcsv($out, $cells, escape: '');
+            }
             fclose($out);
-        }, 'cross-channel-payouts.csv', ['Content-Type'=>'text/csv']);
+        }, 'collects-cross-channel-payouts.csv', ['Content-Type' => 'text/csv']);
     }
 }

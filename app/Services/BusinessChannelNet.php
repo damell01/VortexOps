@@ -135,12 +135,17 @@ final class BusinessChannelNet
      */
     public static function pair(array $channels): array
     {
-        $rows = array_filter($channels, fn ($c) => in_array(preg_replace('/[^a-z]/', '', strtolower($c['channel'])), ['vortexbreaks', 'vortexcards'], true));
+        $rows = array_filter($channels, fn ($c) => self::isPairChannel($c['channel']));
 
         $chargebacks = round(array_sum(array_map(fn ($c) => (float) ($c['chargebacks'] ?? 0), $rows)), 2);
 
         return ['net' => round(array_sum(array_column($rows, 'net')), 2), 'shows' => (int) array_sum(array_column($rows, 'shows')),
             'chargebacks' => $chargebacks, 'after_chargebacks' => round(array_sum(array_column($rows, 'net')) - $chargebacks, 2)];
+    }
+
+    public static function isPairChannel(string $name): bool
+    {
+        return in_array(preg_replace('/[^a-z]/', '', strtolower($name)), ['vortexbreaks', 'vortexcards'], true);
     }
 
     /** The business named VCX (Vortex Collects), whose streamers' net payroll checks against. */

@@ -132,6 +132,59 @@ class PayrollChecksTest extends TestCase
         $this->assertSame(['finalized'], collect($report->between($from, $until, $this->vcx->id))->pluck('run_status')->unique()->values()->all());
     }
 
+    public function test_collects_report_reconciles_monthly_tips_and_run_level_withholding(): void
+    {
+        $host = $this->member('Collects Host', $this->vcx);
+        $other = $this->member('Other Payroll Host', $this->estill);
+        $shop = WhatnotChannel::create(['name' => 'Vortex Shop', 'status' => 'active']);
+        $from = '2026-11-01';
+        $until = '2026-11-30';
+        $show = $this->show($host, $shop, 400, $until);
+        $run = WeeklyPayoutBatch::create(['business_id' => $this->vcx->id, 'week_start' => $from, 'week_end' => $until, 'kind' => 'share', 'status' => 'draft']);
+        $tips = WeeklyPayoutBatch::create(['business_id' => $this->vcx->id, 'week_start' => $from, 'week_end' => $until, 'kind' => 'tips', 'status' => 'draft']);
+        $draft = WeeklyPayoutBatch::create(['business_id' => $this->vcx->id, 'week_start' => $from, 'week_end' => $until, 'kind' => 'wages', 'status' => 'draft']);
+        $otherRun = WeeklyPayoutBatch::create(['business_id' => $this->estill->id, 'week_start' => $from, 'week_end' => $until, 'status' => 'draft']);
+        foreach ([
+            [$run, $host, $this->breaks->id, 'profit_share', 85, 0, 5, 10],
+            [$run, $host, $shop->id, 'profit_share', 30, 0, 0, 0],
+            [$run, $host, null, 'other_payment', 20, 0, 0, 0],
+            [$tips, $host, $this->cards->id, 'show_tips', 25, 25, 0, 0],
+            [$draft, $host, $this->cards->id, 'hourly', 777, 0, 0, 0],
+            [$otherRun, $other, $this->breaks->id, 'profit_share', 999, 0, 0, 0],
+        ] as [$batch, $streamer, $channelId, $type, $pay, $tip, $loan, $ledger]) {
+            Payout::create([
+                'show_id' => $channelId === $this->breaks->id ? $show->id : null,
+                'streamer_id' => $streamer->id, 'weekly_payout_batch_id' => $batch->id,
+                'whatnot_channel_id' => $channelId, 'payout_type' => $type, 'calculated_payout' => $pay,
+                'tips_included' => $tip, 'loan_repayment_deducted' => $loan, 'ledger_charges_deducted' => $ledger,
+                'status' => 'draft',
+            ]);
+        }
+        foreach ([[$run, 'paid'], [$tips, 'submitted_to_adp'], [$otherRun, 'finalized']] as [$batch, $status]) {
+            $batch->recalculateTotal();
+            $batch->update(['status' => $status]);
+        }
+
+        $page = Livewire::test(\App\Filament\Pages\CrossChannelPayouts::class)
+            ->set('from', $from)->set('until', $until)
+            ->assertSee('VortexBreaks · $100.00')->assertSee('Vortex Cards · $25.00')
+            ->assertSee('Run-level withholding')->assertSee('$10.00')
+            ->assertDontSee('Vortex Shop')->assertDontSee('Other Payroll Host')->assertDontSee('$777.00')
+            ->call('export')->assertFileDownloaded('collects-cross-channel-payouts.csv')
+            ->set('channelScope', 'all')->assertSee('Recorded net payout · $135.00')->assertSee('Unallocated');
+        $this->assertEquals($run->total_payout + $tips->total_payout, $page->instance()->rows()->sum('recorded_payout'));
+        $page->set('status', 'draft')->assertSee('$777.00')->assertDontSee('Run-level withholding')
+            ->set('until', '2026-10-31')->call('export')->assertHasErrors('until');
+    }
+
+    public function test_collects_report_rechecks_owner_access_on_export(): void
+    {
+        $page = Livewire::test(\App\Filament\Pages\CrossChannelPayouts::class);
+        $this->actingAs(User::factory()->create());
+
+        $page->call('export')->assertForbidden();
+    }
+
     public function test_a_pay_run_only_shows_tips_for_its_own_people_and_all_pay_includes_tip_lines(): void
     {
         $nat = $this->member('Natbat', $this->vcx);

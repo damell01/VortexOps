@@ -25,6 +25,15 @@ final class AccountingBusinessProfit
                 'status'=>!$fullMonth ? 'Partial month' : (!$expense ? 'Expenses missing' : (!$ready ? 'Share data missing' : 'Profit-share scope only'))]);
             $cursor->addMonth();
         }
+        foreach ($result->groupBy(fn ($r) => substr($r->month,0,4)) as $year => $months) {
+            $complete = $months->every(fn ($r) => $r->profit !== null);
+            $total = ['month'=>$year.' selected-period total'];
+            foreach (['business_revenue','burden','covered_salaries','covered_expenses','other_salaries','other_expenses','burden_balance','profit'] as $key) {
+                $total[$key] = $complete ? round($months->sum($key),2) : null;
+            }
+            $total['status'] = $complete ? 'Profit-share scope only' : 'Incomplete selected period';
+            $result->push((object) $total);
+        }
         return $result;
     }
 }

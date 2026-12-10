@@ -69,7 +69,7 @@ class AccountingReportController extends Controller
         $headers = ['Cache-Control'=>'private, no-store'];
         if ($download) {
             abort_unless($businessId && $businesses->has($businessId),403);
-            return response()->streamDownload(function () use ($rows,$columns) {
+            return response()->streamDownload(function () use ($rows,$columns,$businessProfit,$summary) {
                 $out = fopen('php://output','w');
                 fputcsv($out,array_values($columns),escape:'');
                 foreach ($rows as $row) {
@@ -77,6 +77,20 @@ class AccountingReportController extends Controller
                         $v = $row->$key;
                         return is_string($v) && !is_numeric($v) && preg_match('/^(?:\\s*[=+@-]|[\\t\\r\\n])/u',$v) ? "'".$v : $v;
                     },array_keys($columns)),escape:'');
+                }
+                if ($summary->isNotEmpty()) {
+                    fputcsv($out, [], escape:'');
+                    fputcsv($out, ['Compensation type','Net pay','Included tips','Loan deductions','Ledger deductions'], escape:'');
+                    foreach ($summary as $item) {
+                        fputcsv($out, array_values($item), escape:'');
+                    }
+                }
+                if ($businessProfit->isNotEmpty()) {
+                    fputcsv($out, [], escape:'');
+                    fputcsv($out, ['Month','Business revenue','Burden','Covered salaries','Covered expenses','Other salaries','Other expenses','Burden balance','Profit (share scope)','Status'], escape:'');
+                    foreach ($businessProfit as $item) {
+                        fputcsv($out, array_values((array) $item), escape:'');
+                    }
                 }
                 fclose($out);
             },'accounting-'.$report.'.csv',$headers + ['Content-Type'=>'text/csv; charset=UTF-8']);

@@ -3,9 +3,26 @@
 @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
 @foreach($errors->all() as $error)<p role="alert">{{ $error }}</p>@endforeach
 <form method="post" action="{{ route('accounting.expenses.store') }}">@csrf
+<label>Entry method <select name="mode" id="entry-mode"><option value="totals">Monthly totals</option><option value="items" @selected(old('mode')==='items')>Itemized expenses and salaries</option></select></label>
 <label>Business <select name="business_id" required>@foreach($businesses as $id=>$name)<option value="{{ $id }}" @selected(old('business_id') == $id)>{{ $name }}</option>@endforeach</select></label>
 <label>Month <input type="month" name="month" required value="{{ old('month',now()->format('Y-m')) }}"></label>
+<fieldset id="monthly-totals"><legend>Monthly totals</legend>
 @foreach(['covered_salaries'=>'Burden-covered salaries','covered_expenses'=>'Burden-covered expenses','other_salaries'=>'Other salaries','other_expenses'=>'Other expenses'] as $key=>$label)
 <label>{{ $label }} <input name="{{ $key }}" type="number" step=".01" min="0" required value="{{ old($key) }}"></label>@endforeach
+</fieldset>
+<fieldset id="expense-items" hidden><legend>Itemized expenses</legend><p>Enter external expenses only. Do not duplicate recorded profit-share payments. Empty itemization confirms zero expenses.</p>
+<div id="item-list"></div><button type="button" id="add-item">Add expense or salary</button>
+<template id="item-template"><div style="border:1px solid #ccc;padding:.75rem;margin:.5rem 0"><label>Category <select data-field="category"><option value="covered_salaries">Burden-covered salary</option><option value="covered_expenses">Burden-covered expense</option><option value="other_salaries">Other salary</option><option value="other_expenses">Other expense</option></select></label><label>Description <input data-field="description" maxlength="250" required></label><label>Amount <input data-field="amount" type="number" step=".01" min="0" max="999999999.99" required></label><button type="button" data-remove>Remove item</button></div></template>
+</fieldset>
 <label>Source / revision reason <textarea name="notes" required maxlength="2000">{{ old('notes') }}</textarea></label><button>Save monthly totals</button></form>
-<h2>Recorded months</h2><div class="table"><table><thead><tr><th>Business</th><th>Month</th><th>Covered salaries</th><th>Covered expenses</th><th>Other salaries</th><th>Other expenses</th><th>Notes</th></tr></thead><tbody>@foreach($rows as $row)<tr><td>{{ $businesses[$row->business_id] ?? 'Unknown' }}</td><td>{{ $row->month }}</td>@foreach(['covered_salaries','covered_expenses','other_salaries','other_expenses','notes'] as $key)<td>{{ $row->$key }}</td>@endforeach</tr>@endforeach</tbody></table></div></body></html>
+<h2>Recorded months</h2><div class="table"><table><thead><tr><th>Business</th><th>Month</th><th>Covered salaries</th><th>Covered expenses</th><th>Other salaries</th><th>Other expenses</th><th>Notes</th><th>Itemization</th></tr></thead><tbody>@foreach($rows as $row)<tr><td>{{ $businesses[$row->business_id] ?? 'Unknown' }}</td><td>{{ $row->month }}</td>@foreach(['covered_salaries','covered_expenses','other_salaries','other_expenses','notes'] as $key)<td>{{ $row->$key }}</td>@endforeach<td>@if($row->items!==null)<details><summary>View items</summary>@foreach(json_decode($row->items,true) ?? [] as $item)<p>{{ $item['description'] }} · {{ str($item['category'])->headline() }} · {{ number_format($item['amount'],2) }}</p>@endforeach</details>@else Monthly totals @endif</td></tr>@endforeach</tbody></table></div><script>
+const mode=document.getElementById('entry-mode'), totals=document.getElementById('monthly-totals'), items=document.getElementById('expense-items'), list=document.getElementById('item-list');
+let index=0;
+function sync(){const itemMode=mode.value==='items';totals.hidden=itemMode;totals.disabled=itemMode;items.hidden=!itemMode;items.disabled=!itemMode;}
+function addItem(data={}){const fragment=document.getElementById('item-template').content.cloneNode(true);const row=fragment.firstElementChild;row.querySelectorAll('[data-field]').forEach(input=>{const field=input.dataset.field;input.name='items['+index+']['+field+']';if(data[field]!==undefined)input.value=data[field];});index++;row.querySelector('[data-remove]').addEventListener('click',()=>row.remove());list.appendChild(fragment);}
+document.getElementById('add-item').addEventListener('click',()=>addItem());mode.addEventListener('change',sync);
+@foreach(old('items',[]) as $item)
+addItem(@js($item));
+@endforeach
+sync();
+</script></body></html>

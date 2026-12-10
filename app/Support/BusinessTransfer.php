@@ -53,7 +53,6 @@ class BusinessTransfer
     public static function chargebacksForShows(array $showIds): float
     {
         if ($showIds === []) return 0.0;
-        $estill = \App\Services\LedgerChargeReport::chargedBusinessId();
 
         $sum = (float) \Illuminate\Support\Facades\DB::table('ledger_attributions as a')
             ->join('whatnot_ledger_entries as le', 'le.id', '=', 'a.whatnot_ledger_entry_id')
@@ -61,7 +60,9 @@ class BusinessTransfer
             ->where('a.status', 'approved')
             ->whereIn('a.category', \App\Services\LedgerChargeReport::CATEGORIES)
             ->whereIn('a.show_id', $showIds)
-            ->when($estill, fn ($q) => $q->where(fn ($q) => $q->whereNull('s.business_id')->orWhere('s.business_id', '!=', $estill)))
+            ->where(fn ($q) => $q->where('s.ledger_charge_policy', 'track')
+                ->orWhere(fn ($q) => $q->where(fn ($q) => $q->whereNull('s.ledger_charge_policy')->orWhereNotIn('s.ledger_charge_policy', ['track', 'deduct']))
+                    ->where(fn ($q) => $q->whereNull('s.business_id')->orWhere('s.business_id', '!=', \App\Services\LedgerChargeReport::chargedBusinessId() ?? -1))))
             ->sum('le.amount');
 
         return round(-$sum, 2);

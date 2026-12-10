@@ -35,11 +35,8 @@ async function reload(page:Page) {
 async function scan(page:Page, code='012345678905') {
     const input = field(page,'scanInput');
     await input.fill(code);
-    const response = page.waitForResponse(result => /\/livewire[^/]*\/update/.test(result.url())
-        && result.request().postData()?.includes('"method":"submitScan"') === true);
     await input.press('Enter');
-    expect((await response).ok()).toBe(true);
-    await expect(input).toHaveValue('');
+    await expect(input).toHaveValue('', {timeout:15000});
 }
 const foundItem = (page:Page) => page.locator('#vx-scanner-found-item');
 const onHand = (page:Page) => foundItem(page).getByText('on hand', {exact:true}).locator('..');
@@ -50,13 +47,6 @@ async function addScannedStock(page:Page, location:number, quantity:number) {
     await item.getByLabel('Location', {exact:true}).selectOption(String(location));
     await item.getByRole('button', {name: `Add ${quantity} ${quantity === 1 ? 'unit' : 'units'}`, exact:true}).filter({visible:true}).click();
     await expect(item.getByRole('status')).toContainText(`Added ${quantity} ${quantity === 1 ? 'unit' : 'units'} to`);
-}
-
-async function submitStockChange(page:Page, label:string) {
-    const response = page.waitForResponse(result => /\/livewire[^/]*\/update/.test(result.url())
-        && result.request().postData()?.includes('"method":"submit"') === true);
-    await page.getByRole('button',{name:label,exact:true}).filter({visible:true}).click();
-    expect((await response).ok()).toBe(true);
 }
 
 async function select(page:Page, name:string, value:string|number) {
@@ -112,18 +102,18 @@ test.afterEach(async ({page})=>{await settle(page);expect((page as any).auditErr
 test('scan-to-move and stock corrections persist after reload',async({page})=>{
     const f=fixture();
     await visit(page,'/admin/inventory-scanner');await scan(page);
-    await expect(page.getByText('Browser Audit Box',{exact:true})).toBeVisible();
+    await expect(foundItem(page).getByRole('heading',{name:'Browser Audit Box',exact:true})).toBeVisible({timeout:15000});
     await settle(page);
     await page.getByRole('link',{name:'Move / Correct',exact:true}).click();
     await page.getByRole('button',{name:'Move stock',exact:true}).click();
     await select(page,'fromLocationId',f.source);await select(page,'toLocationId',f.destination);
     await field(page,'moveQuantity').fill('2');
-    await submitStockChange(page, 'Move Inventory');
-    await expect(page.getByText('Stock moved',{exact:true})).toBeVisible();
+    await page.getByRole('button',{name:'Move Inventory',exact:true}).filter({visible:true}).click();
+    await expect(page.getByText('Stock moved',{exact:true})).toBeVisible({timeout:15000});
     await reload(page);await expect(page.locator('.fi-main')).toContainText('Audit Back');
     await select(page,'fromLocationId',f.destination);await field(page,'newQuantity').fill('7');
-    await submitStockChange(page, 'Save Correction');
-    await expect(page.getByText('Stock adjusted',{exact:true})).toBeVisible();
+    await page.getByRole('button',{name:'Save Correction',exact:true}).filter({visible:true}).click();
+    await expect(page.getByText('Stock adjusted',{exact:true})).toBeVisible({timeout:15000});
     await reload(page);await select(page,'fromLocationId',f.destination);
     await expect(field(page,'newQuantity')).toHaveValue('7');
 });

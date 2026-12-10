@@ -47,7 +47,7 @@ class StorageRetentionTest extends TestCase
         $newestGross = $seen('gross', 250);
         $onlyViews = $seen('views', 300);
 
-        DB::table('cache')->insert([['key' => 'gone', 'value' => 'x', 'expiration' => now()->subHour()->getTimestamp()], ['key' => 'live', 'value' => 'x', 'expiration' => now()->addHour()->getTimestamp()]]);
+        DB::table('cache')->insert([['key' => 'retention-fixture-gone', 'value' => 'x', 'expiration' => now()->subHour()->getTimestamp()], ['key' => 'retention-fixture-live', 'value' => 'x', 'expiration' => now()->addHour()->getTimestamp()]]);
 
         // A dry run removes nothing.
         $this->artisan('storage:trim')->assertSuccessful();
@@ -69,7 +69,9 @@ class StorageRetentionTest extends TestCase
         $this->assertEqualsCanonicalizing([$newestGross, $onlyViews], $values, 'the newest reading of each field is kept for the next comparison');
         $this->assertNotContains($superseded, $values);
 
-        $this->assertSame(['live'], DB::table('cache')->pluck('key')->all());
+        // Ignore unrelated application cache entries populated during boot.
+        $cacheKeys = DB::table('cache')->whereIn('key', ['retention-fixture-gone', 'retention-fixture-live'])->pluck('key')->all();
+        $this->assertSame(['retention-fixture-live'], $cacheKeys);
     }
 
     public function test_saved_whatnot_responses_keep_only_the_newest_few_and_the_last_two_hours(): void

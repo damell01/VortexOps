@@ -69,14 +69,18 @@ class AccountingReportController extends Controller
                 $rows = app(\App\Services\AccountingProfitReport::class)->between($businessId, $filters['from'], $filters['until']);
             }
         } else {
-            $columns = ['run'=>'Pay run','from'=>'Period start','until'=>'Period end','status'=>'Run status','streamer'=>'Streamer','channel'=>'Channel','type'=>'Compensation type','tips'=>'Included tips','loan'=>'Loan deductions','ledger'=>'Ledger deductions','net'=>'Recorded net payout'];
+            $columns = ['run'=>'Pay run','from'=>'Period start','until'=>'Period end','status'=>'Run status','streamer'=>'Streamer','channel'=>'Channel','type'=>'Compensation type','line'=>'Payout ID','compensation'=>'Recorded pay before loan/ledger deductions','tips'=>'Included tips','loan'=>'Loan deductions','ledger'=>'Ledger deductions','net'=>'Recorded net payout'];
             if ($businessId) {
                 $rows = DB::table('payouts as p')->join('weekly_payout_batches as b','b.id','=','p.weekly_payout_batch_id')->join('streamers as s','s.id','=','p.streamer_id')
                     ->leftJoin('shows as sh','sh.id','=','p.show_id')->leftJoin('whatnot_channels as c','c.id','=',DB::raw('COALESCE(p.whatnot_channel_id, sh.whatnot_channel_id)'))
                     ->where('b.business_id',$businessId)->whereIn('b.status',['finalized','submitted_to_adp','paid'])
                     ->whereDate('b.week_end','>=',$filters['from'])->whereDate('b.week_end','<=',$filters['until'])
                     ->orderBy('b.week_end')->orderBy('p.id')
-                    ->get(['b.id as run','b.week_start as from','b.week_end as until','b.status','s.name as streamer','c.name as channel','p.payout_type as type','p.tips_included as tips','p.loan_repayment_deducted as loan','p.ledger_charges_deducted as ledger','p.calculated_payout as net']);
+                    ->get(['b.id as run','b.week_start as from','b.week_end as until','b.status','s.name as streamer','c.name as channel','p.payout_type as type','p.id as line','p.tips_included as tips','p.loan_repayment_deducted as loan','p.ledger_charges_deducted as ledger','p.calculated_payout as net'])
+                    ->map(function ($row) {
+                        $row->compensation = $row->net === null ? null : round((float) $row->net + (float) $row->loan + (float) $row->ledger, 2);
+                        return $row;
+                    });
             }
         }
         $businessProfit = $report === 'profit' && $businessId ? app(\App\Services\AccountingBusinessProfit::class)->monthly($businessId,$filters['from'],$filters['until'],$rows) : collect();
@@ -85,6 +89,7 @@ class AccountingReportController extends Controller
             $summary = $rows->groupBy('type')->map(fn ($group, $type) => [
                 'type' => $type,
                 'net' => round($group->sum('net'), 2),
+                'compensation' => $group->contains(fn ($row) => $row->compensation === null) ? null : round($group->sum('compensation'),2),
                 'tips' => round($group->sum('tips'), 2),
                 'loan' => round($group->sum('loan'), 2),
                 'ledger' => round($group->sum('ledger'), 2),
@@ -97,7 +102,7 @@ class AccountingReportController extends Controller
             if ($format !== 'csv') {
                 $sections = [['title'=>ucfirst($report).' report','headings'=>array_values($columns),'rows'=>$rows->map(fn ($row) => array_map(fn ($key) => $row->$key ?? null, array_keys($columns)))->all()]];
                 if ($summary->isNotEmpty()) {
-                    $sections[] = ['title'=>'Payroll summary','headings'=>['Compensation type','Net pay','Included tips','Loan deductions','Ledger deductions'],'rows'=>$summary->map(fn ($row)=>array_values($row))->all()];
+                    $sections[] = ['title'=>'Payroll summary','headings'=>['Compensation type','Net pay','Pay before loan/ledger deductions','Included tips','Loan deductions','Ledger deductions'],'rows'=>$summary->map(fn ($row)=>array_values($row))->all()];
                 }
                 if ($businessProfit->isNotEmpty()) {
                     $sections[] = ['title'=>'Monthly reconciliation (profit-share scope)','headings'=>['Month','Business revenue','Burden','Covered salaries','Covered expenses','Other salaries','Other expenses','Burden balance','Profit','Status'],'rows'=>$businessProfit->map(fn ($row)=>array_values((array) $row))->all()];
@@ -139,7 +144,7 @@ class AccountingReportController extends Controller
                 }
                 if ($summary->isNotEmpty()) {
                     fputcsv($out, [], escape:'');
-                    fputcsv($out, ['Compensation type','Net pay','Included tips','Loan deductions','Ledger deductions'], escape:'');
+                    fputcsv($out, ['Compensation type','Net pay','Pay before loan/ledger deductions','Included tips','Loan deductions','Ledger deductions'], escape:'');
                     foreach ($summary as $item) {
                         fputcsv($out, array_values($item), escape:'');
                     }

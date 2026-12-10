@@ -92,6 +92,7 @@ final class WhatnotApiSync
         }
 
         $needsItems = [];
+        $marketplaceNeedsItems = [];
         if ($only === null || in_array('orders', $only, true)) {
         $log('Starting orders for channel '.$channelId.'…');
         // 1. Orders, newest first, until older than the window.
@@ -102,11 +103,12 @@ final class WhatnotApiSync
         $startCursor = ($livePriority || $dryRun) ? null : Cache::get($cursorKey);
         if (! is_string($startCursor)) $startCursor = null;
         try {
-            $paging = $this->client->eachPage($connection, 'orders', function (array $page) use ($channelId, $dryRun, $since, &$orderCounts, &$needsItems) {
+            $paging = $this->client->eachPage($connection, 'orders', function (array $page) use ($channelId, $dryRun, $since, &$orderCounts, &$needsItems, &$marketplaceNeedsItems) {
                 $snapshot = $this->snapshots->store($channelId, 'orders', $page);
                 $result = $this->orders->apply($channelId, $snapshot['id'], $dryRun);
                 foreach ($result['counts'] as $k => $n) $orderCounts[$k] = ($orderCounts[$k] ?? 0) + $n;
                 array_push($needsItems, ...$result['needs_items']);
+                array_push($marketplaceNeedsItems, ...$result['marketplace_needs_items']);
 
                 return ! $this->pageIsOlderThan($page['data'], 'created_at', $since);
             }, maxPages: $livePriority ? 5 : ($orderCatchup ? 20 : 50), startCursor: $startCursor, allowIncomplete: true);
@@ -130,7 +132,9 @@ final class WhatnotApiSync
         $log('Starting items for channel '.$channelId.'…');
         // 2. Line items for orders still missing an item name.
         $items = ['filled' => 0, 'unchanged' => 0, 'no_row' => 0, 'no_items' => 0, 'failed' => 0];
-        foreach (array_slice(array_values(array_unique($needsItems)), 0, self::MAX_ITEM_LOOKUPS) as $orderId) {
+        // Keep existing live-show item lookups first and share their existing cap.
+        $queuedItemIds = array_values(array_unique([...$needsItems, ...$marketplaceNeedsItems]));
+        foreach (array_slice($queuedItemIds, 0, self::MAX_ITEM_LOOKUPS) as $orderId) {
             try {
                 $response = $this->client->call($connection, 'order_items', (string) $orderId, ['limit' => WhatnotSellerApiClient::MAX_PAGE_SIZE]);
                 if (! $response->successful()) { $items['failed']++; continue; }
@@ -139,7 +143,7 @@ final class WhatnotApiSync
                 $items['failed']++;
             }
         }
-        $summary['order_items'] = $items + ['waiting' => max(0, count(array_unique($needsItems)) - self::MAX_ITEM_LOOKUPS)];
+        $summary['order_items'] = $items + ['waiting' => max(0, count($queuedItemIds) - self::MAX_ITEM_LOOKUPS)];
         if ($items['failed'] > 0) $summary['errors'][] = 'order items: '.$items['failed'].' lookups failed';
         if ($summary['order_items']['waiting'] > 0) $summary['errors'][] = 'order items: '.$summary['order_items']['waiting'].' lookups deferred to another sync';
         $log('Order items: '.json_encode($summary['order_items']));

@@ -36,6 +36,9 @@ class MarketplaceReconciliation extends Page
     public ?int $streamerId = null;
 
     public string $reason = '';
+    public ?string $productCost = null;
+    public ?string $compensation = null;
+    public ?string $burden = null;
 
     public static function canAccess(): bool
     {
@@ -111,6 +114,29 @@ class MarketplaceReconciliation extends Page
         $this->streamerId = $order->streamer_id;
         $this->assignmentRevision = $revision;
         $this->reason = '';
+        $this->productCost = $order->accounting_product_cost;
+        $this->compensation = $order->accounting_compensation;
+        $this->burden = $order->accounting_burden;
+    }
+
+    public function saveAccounting(): void
+    {
+        abort_unless(static::canAccess() && auth()->user()->isOwner(),403);
+        $this->validate(['productCost'=>'required|numeric|decimal:0,2|min:0|max:99999999999.99','compensation'=>'required|numeric|decimal:0,2|min:0|max:99999999999.99','burden'=>'required|numeric|decimal:0,2|min:0|max:99999999999.99','reason'=>'required|string|max:1000']);
+        DB::transaction(function () {
+            $order = $this->scopedOrders()->where('o.id',$this->orderId)->lockForUpdate()->first();
+            abort_unless($order,404);
+            $business = Streamer::whereKey($order->streamer_id)->value('business_id');
+            $earnings = app(MarketplaceEarnings::class)->forOrders([$order])[$order->id];
+            if (!$business || $this->revision($order->id) !== $this->assignmentRevision || $earnings['net'] === null) {
+                throw ValidationException::withMessages(['orderId'=>'Assigned order, matching revision and ledger earnings required.']);
+            }
+            $data = ['accounting_product_cost'=>$this->productCost,'accounting_compensation'=>$this->compensation,'accounting_burden'=>$this->burden,'accounting_streamer_id'=>$order->streamer_id,'accounting_business_id'=>$business];
+            DB::table('marketplace_orders')->where('id',$order->id)->update($data+['updated_at'=>now()]);
+            activity('accounting')->causedBy(auth()->user())->withProperties(['order_id'=>$order->id,'before'=>array_intersect_key((array)$order,$data),'after'=>$data,'reason'=>$this->reason])->log('Marketplace accounting updated');
+        });
+        unset($this->orders);
+        Notification::make()->title('Marketplace accounting saved')->success()->send();
     }
 
     public function assign(): void
@@ -149,6 +175,7 @@ class MarketplaceReconciliation extends Page
                 'assigned_by' => auth()->id(),
                 'assigned_at' => now(),
                 'assignment_note' => $this->reason,
+                'accounting_product_cost'=>null,'accounting_compensation'=>null,'accounting_burden'=>null,'accounting_streamer_id'=>null,'accounting_business_id'=>null,
                 'updated_at' => now(),
             ]);
         });

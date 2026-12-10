@@ -7,7 +7,32 @@
 
 .vx-accounting .export-menu{position:relative;align-self:end}.vx-accounting .export-menu summary{list-style:none;cursor:pointer;background:#7024ba;color:#fff;padding:.55rem .85rem;border-radius:.5rem;font-size:.8rem;font-weight:600;white-space:nowrap}.vx-accounting .export-menu summary::-webkit-details-marker{display:none}.vx-accounting .export-menu summary span{margin-left:.5rem}.vx-accounting .export-options{position:absolute;right:0;top:calc(100% + .35rem);min-width:10rem;padding:.35rem;z-index:10;background:var(--report-panel);border:1px solid var(--report-border);border-radius:.6rem;box-shadow:0 6px 20px #0002}.vx-accounting .export-options button{display:block;width:100%;text-align:left;border:0}.vx-accounting .export-options button:hover{background:var(--report-tint)}.vx-accounting .quick-filters{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;margin:.5rem 0}.vx-accounting .quick-filters a{padding:.35rem .65rem;border:1px solid var(--report-border);border-radius:.5rem;text-decoration:none;font-size:.75rem}.vx-accounting .quick-filters span{font-size:.75rem;color:var(--report-muted);margin-left:auto}.vx-accounting .monthly-chart{margin:.5rem 0 1rem;padding:.5rem;border:1px solid var(--report-border);border-radius:.75rem;min-width:0}.vx-accounting .chart-scroll{overflow:auto}.vx-accounting .chart-scroll svg{display:block;margin:auto}.vx-accounting .chart-legend{display:flex;justify-content:center;gap:1rem;font-size:.75rem;color:var(--report-muted);margin:.35rem 0}.vx-accounting .chart-legend span{display:flex;align-items:center;gap:.35rem}.vx-accounting .chart-legend i{width:.65rem;height:.65rem;border-radius:50%;background:#ad83e5}.vx-accounting .chart-legend .legend-line{background:#7932be}.vx-accounting .chart-legend .legend-profit{background:#16a34a}.vx-accounting .comparison-value{display:block;font-variant-numeric:tabular-nums}
 
-.vx-accounting .business-switch{display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0}.vx-accounting .business-switch a{border:1px solid var(--report-border);border-radius:.5rem;padding:.45rem .8rem;text-decoration:none;font-weight:600;font-size:.8rem;background:var(--report-panel)}.vx-accounting .business-switch a[aria-current=true]{background:#6941b5;color:white;border-color:#6941b5}.vx-accounting .workbook-split{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}.vx-accounting .workbook-split>*{min-width:0}.vx-accounting .workbook-split .monthly-chart{margin:0}.vx-accounting .workbook-split .chart-scroll svg{min-width:0!important}.vx-accounting .filters .export-menu{margin-left:auto}.vx-accounting .report-intro{margin:.25rem 0 .5rem}.vx-accounting .workbook-panel .table{overflow:auto}@media(min-width:1450px){.vx-accounting .workbook-split.with-chart{grid-template-columns:minmax(250px,1fr) minmax(0,3fr)}}@media(max-width:600px){.vx-accounting .filters .export-menu{margin-left:0}}
+.vx-accounting .business-switch{display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0}.vx-accounting .business-switch a{border:1px solid var(--report-border);border-radius:.5rem;padding:.45rem .8rem;text-decoration:none;font-weight:600;font-size:.8rem;background:var(--report-panel)}.vx-accounting .business-switch a[aria-current=true]{background:#6941b5;color:white;border-color:#6941b5}.vx-accounting .workbook-split{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}.vx-accounting .workbook-split>*{min-width:0}.vx-accounting .workbook-split .monthly-chart{margin:0}.vx-accounting .workbook-split .chart-scroll svg{min-width:0!important}.vx-accounting .filters .export-menu{margin-left:auto}.vx-accounting .report-intro{margin:.25rem 0 .5rem}.vx-accounting .workbook-panel .table{overflow:auto}@media(max-width:600px){.vx-accounting .filters .export-menu{margin-left:0}}
+
+/* Financial tables: keep intrinsic widths inside their own scroll region. */
+.vx-accounting .workbook-split,.vx-accounting .workbook-split.with-chart{display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem;min-width:0;max-width:100%}
+.vx-accounting .workbook-panel,.vx-accounting .report-grid,.vx-accounting .chart-panel{min-width:0;max-width:100%;box-sizing:border-box}
+.vx-accounting .table{display:block;position:relative;width:100%;max-width:100%;min-width:0;overflow:auto!important;contain:inline-size;box-sizing:border-box;border:1px solid var(--report-border);border-radius:.65rem;scrollbar-width:thin;scrollbar-color:#a48ac9 transparent}
+.vx-accounting .table table{display:table;width:100%!important;min-width:100%;border-collapse:separate;border-spacing:0;table-layout:auto}
+.vx-accounting .table th,.vx-accounting .table td{padding:.75rem .65rem;vertical-align:middle;border-bottom:1px solid var(--report-border);font-size:.8rem;line-height:1.35}
+.vx-accounting .table thead th{white-space:normal;overflow-wrap:normal;min-width:4rem;text-align:right;font-size:.75rem;font-weight:650;position:sticky;top:0;z-index:2;background:#42206b;color:#fff}
+.vx-accounting .table tbody td{white-space:nowrap;font-variant-numeric:tabular-nums}
+.vx-accounting .table tbody th{white-space:normal;text-align:left;font-weight:600}
+.vx-accounting .table thead th:first-child{text-align:left;min-width:7rem}
+.vx-accounting .workbook-panel .table thead th:first-child,.vx-accounting .workbook-panel .table tbody th:first-child{position:sticky;left:0;z-index:1}
+.vx-accounting .workbook-panel .table thead th:first-child{z-index:3}
+.vx-accounting .workbook-panel .table tbody th:first-child{background:var(--report-panel);box-shadow:1px 0 0 var(--report-border)}
+.vx-accounting .workbook-panel .table tbody tr:nth-child(even) th:first-child,.vx-accounting .table tbody tr.subtotal th:first-child{background:var(--report-tint)}
+.vx-accounting .table tbody tr.subtotal td,.vx-accounting .table tbody tr.subtotal th{background:var(--report-tint);font-weight:700;border-top:1px solid var(--report-border)}
+.vx-accounting .table tbody tr:last-child>*{border-bottom:0}
+.vx-accounting .table tbody tr:not(.subtotal):hover{background:var(--report-tint)}
+.vx-accounting .table .report-status{white-space:normal;min-width:6rem;text-align:center;line-height:1.35;border-radius:.5rem}
+.vx-accounting .table .amount,.vx-accounting .table .numeric-heading{text-align:right}
+.vx-accounting .table .text-heading{text-align:left}
+.vx-accounting .workbook-panel .monthly-chart{max-width:100%}
+.vx-accounting .workbook-panel .monthly-chart .chart-scroll svg{min-width:360px!important;max-height:210px}
+.vx-accounting .table:focus-visible{outline:2px solid #9361d4;outline-offset:3px}
+.vx-accounting .streamer-detail{margin-top:1rem}
 </style>
 <div class="vx-accounting">@include('accounting.report-content',['nativeAccounting'=>true])</div>
 </x-filament-panels::page>

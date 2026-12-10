@@ -28,7 +28,7 @@
         <div class="chart-scroll">
         <svg viewBox="0 0 {{ $width }} 172" role="img" aria-label="{{ $chartKind==='revenue'?'Monthly gross and net revenue':'Monthly profit and loss' }}. Exact amounts are in the table below." style="width:100%;min-width:{{ min($width,620) }}px;max-height:230px">
             @foreach(range(0,4) as $tick)
-                @php($axisValue = $high-$span*$tick/4)
+                @php $axisValue = $high-$span*$tick/4; @endphp
                 <line x1="54" x2="{{ $width-12 }}" y1="{{ $y($axisValue) }}" y2="{{ $y($axisValue) }}" stroke="currentColor" opacity=".12"/>
                 <text x="49" y="{{ $y($axisValue)+3 }}" text-anchor="end" font-size="9" fill="currentColor">{{ $formatAxis($axisValue) }}</text>
             @endforeach

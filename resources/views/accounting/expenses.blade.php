@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Monthly expenses · VortexOps</title><style>body{font:16px/1.5 system-ui;max-width:70rem;margin:2rem auto;padding:1rem}label{display:block;margin:1rem 0}input,select,textarea,button{font:inherit;padding:.5rem}table{border-collapse:collapse}td,th{padding:.5rem;border:1px solid #ccc}.table{overflow:auto}</style></head><body>
+<h1>Monthly operating expenses</h1><p>Enter complete monthly totals, including explicit zeros. Do not enter profit-share payments again. Saving replaces the selected business and month's totals and records an audit event.</p>
+@if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+@foreach($errors->all() as $error)<p role="alert">{{ $error }}</p>@endforeach
+<form method="post" action="{{ route('accounting.expenses.store') }}">@csrf
+<label>Business <select name="business_id" required>@foreach($businesses as $id=>$name)<option value="{{ $id }}" @selected(old('business_id') == $id)>{{ $name }}</option>@endforeach</select></label>
+<label>Month <input type="month" name="month" required value="{{ old('month',now()->format('Y-m')) }}"></label>
+@foreach(['covered_salaries'=>'Burden-covered salaries','covered_expenses'=>'Burden-covered expenses','other_salaries'=>'Other salaries','other_expenses'=>'Other expenses'] as $key=>$label)
+<label>{{ $label }} <input name="{{ $key }}" type="number" step=".01" min="0" required value="{{ old($key) }}"></label>@endforeach
+<label>Source / revision reason <textarea name="notes" required maxlength="2000">{{ old('notes') }}</textarea></label><button>Save monthly totals</button></form>
+<h2>Recorded months</h2><div class="table"><table><thead><tr><th>Business</th><th>Month</th><th>Covered salaries</th><th>Covered expenses</th><th>Other salaries</th><th>Other expenses</th><th>Notes</th></tr></thead><tbody>@foreach($rows as $row)<tr><td>{{ $businesses[$row->business_id] ?? 'Unknown' }}</td><td>{{ $row->month }}</td>@foreach(['covered_salaries','covered_expenses','other_salaries','other_expenses','notes'] as $key)<td>{{ $row->$key }}</td>@endforeach</tr>@endforeach</tbody></table></div></body></html>

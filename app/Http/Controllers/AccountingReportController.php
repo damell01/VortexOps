@@ -55,6 +55,7 @@ class AccountingReportController extends Controller
                     ->get(['b.id as run','b.week_start as from','b.week_end as until','b.status','s.name as streamer','c.name as channel','p.payout_type as type','p.tips_included as tips','p.loan_repayment_deducted as loan','p.ledger_charges_deducted as ledger','p.calculated_payout as net']);
             }
         }
+        $businessProfit = $report === 'profit' && $businessId ? app(\App\Services\AccountingBusinessProfit::class)->monthly($businessId,$filters['from'],$filters['until'],$rows) : collect();
         $summary = collect();
         if ($report === 'payroll') {
             $summary = $rows->groupBy('type')->map(fn ($group, $type) => [
@@ -80,6 +81,6 @@ class AccountingReportController extends Controller
                 fclose($out);
             },'accounting-'.$report.'.csv',$headers + ['Content-Type'=>'text/csv; charset=UTF-8']);
         }
-        return response()->view('accounting.reports',compact('report','businesses','businessId','filters','columns','rows','summary'),200,$headers);
+        return response()->view('accounting.reports',compact('report','businesses','businessId','filters','columns','rows','summary','businessProfit'),200,$headers);
     }
 }

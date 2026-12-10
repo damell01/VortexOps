@@ -36,7 +36,7 @@
         <nav aria-label="Accounting reports" style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem"><a href="{{ route('accounting.reports', ['report'=>'sales']) }}">Sales</a><a href="{{ route('accounting.reports', ['report'=>'payroll']) }}">Payroll</a><a href="{{ route('accounting.loans') }}">Loans</a><a href="{{ route('accounting.reports', ['report'=>'profit']) }}">Totals / Profit</a></nav>
         <h1>{{ $report === 'profit' ? 'Totals / Profit' : ucfirst($report) }} report</h1>
         @if($report === 'profit')
-        <p>Monthly streamer totals from finalized profit-share payout snapshots, by show date. Business revenue excludes tips and adds back loan and ledger deductions to recover recorded compensation before those deductions. Operating expenses and salary allocations are not yet available; overall business profit is not calculated. Mixed compensation types are excluded.</p>
+        <p>Monthly streamer totals from finalized profit-share payout snapshots, by show date. Business revenue excludes tips and adds back loan and ledger deductions to recover recorded compensation before those deductions. Monthly expense reconciliation is shown below when complete inputs exist. It covers profit-share activity only, not a complete company P&L. Mixed compensation types are excluded.</p>
         @else
         <p>{{ $report === 'sales' ? 'Livestream sales by show date and current primary host business. Estimated and completed earnings are separate; Marketplace sales are not included.' : 'Finalized payroll lines by pay period end date and recorded run business. Tips are already included where applicable; do not add them again.' }}</p>
         @endif
@@ -70,6 +70,14 @@
                 <button class="secondary" type="submit" formaction="{{ route('accounting.reports.download', ['report'=>$report]) }}">Download CSV</button>
             </form>
 
+            @if($businessProfit->isNotEmpty())
+                <h2>Monthly burden and operating expense reconciliation</h2>
+                <p>Partial months and missing inputs do not produce a profit figure. Results cover recorded profit-share activity only.</p>
+                <div class="table" role="region" aria-label="Monthly expense reconciliation" tabindex="0"><table><thead><tr>
+                @foreach(['Month','Business revenue','Burden','Covered salaries','Covered expenses','Other salaries','Other expenses','Burden balance','Profit (share scope)','Status'] as $heading)<th scope="col">{{ $heading }}</th>@endforeach
+                </tr></thead><tbody>@foreach($businessProfit as $item)<tr><th scope="row">{{ $item->month }}</th>
+                @foreach(['business_revenue','burden','covered_salaries','covered_expenses','other_salaries','other_expenses','burden_balance','profit'] as $key)<td class="amount">{{ $item->$key === null ? '—' : number_format($item->$key,2) }}</td>@endforeach<td>{{ $item->status }}</td></tr>@endforeach</tbody></table></div>
+            @endif
             @if($summary->isNotEmpty())
                 <h2>Payroll by compensation type</h2>
                 <p>Tips are included in recorded net pay where applicable, not additional payments.</p>

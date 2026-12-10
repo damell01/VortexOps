@@ -25,6 +25,8 @@ Route::get('/', function () {
 });
 
 Route::middleware(['auth', 'auth.session'])->prefix('accounting')->name('accounting.')->group(function () {
+    Route::get('manage-expenses', [\App\Http\Controllers\AccountingExpenseController::class, 'show'])->name('expenses.manage');
+    Route::post('manage-expenses', [\App\Http\Controllers\AccountingExpenseController::class, 'store'])->name('expenses.store');
     Route::get('reports/{report}', [\App\Http\Controllers\AccountingReportController::class, 'show'])->whereIn('report', ['sales', 'payroll', 'profit'])->name('reports');
     Route::get('exports/{report}', [\App\Http\Controllers\AccountingReportController::class, 'download'])->whereIn('report', ['sales', 'payroll', 'profit'])->name('reports.download');
     Route::get('loans', [\App\Http\Controllers\AccountingLoanReportController::class, 'show'])->name('loans');

@@ -19,7 +19,7 @@
         .table { overflow: auto; background: white; border: 1px solid #dcd6e6; border-radius: .5rem; }
         table { border-collapse: collapse; width: 100%; }
         th, td { padding: .65rem .75rem; border-bottom: 1px solid #e9e4f0; text-align: left; }
-        thead { background: #eee8f8; }
+        thead { background: #eee8f8; } th { white-space: normal; } tbody tr:hover { background:#faf8ff; } .subtotal { background:#eee8f8;font-weight:600; } .report-switch a[aria-current=page] { background:#5924a8;color:white;border-radius:.5rem;padding:.4rem .8rem;text-decoration:none; } .report-switch {align-items:center;flex-wrap:wrap;}
         .amount { text-align: right; font-variant-numeric: tabular-nums; }
         .errors { color: #8b1930; }
         .dashboard { margin: 1.5rem 0; }
@@ -48,7 +48,7 @@
         <nav aria-label="Accounting reports" style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem"><a href="{{ route('accounting.reports', ['report'=>'sales']) }}">Sales</a><a href="{{ route('accounting.reports', ['report'=>'payroll']) }}">Payroll</a>@if(auth()->user()->isAccounting())<a href="{{ route('accounting.loans') }}">Loans</a>@endif @if(auth()->user()->isOwner() && !auth()->user()->isAccounting())<a href="{{ route('accounting.expenses.manage') }}">Manage expenses</a><a href="{{ url('/admin') }}">Admin dashboard</a>@endif<a href="{{ route('accounting.reports', ['report'=>'profit']) }}">Totals / Profit</a></nav>
         <h1>{{ $report === 'profit' ? 'Totals / Profit' : ucfirst($report) }} report</h1>
         @if($report === 'profit')
-        <p>Monthly streamer totals from finalized profit-share and hybrid payout snapshots, by show date. Business revenue excludes tips and adds back loan and ledger deductions to recover recorded compensation before those deductions. Monthly expense reconciliation is shown below when complete inputs exist. It covers profit-share and hybrid activity, not a complete company P&L. Other compensation types remain outside these profitability totals.</p>
+        <p>Workbook-style monthly totals by show date, including recorded direct compensation and eligible marketplace activity. Salaries and operating expenses are reconciled below. Missing inputs or pending payroll prevent a completed profit figure.</p>
         @else
         <p>{{ $report === 'sales' ? 'Livestream sales by show date and current primary host business. Estimated and completed earnings are separate; Assigned Marketplace orders are listed separately as provisional, based on current streamer business. Conflicting or unmatched ledger earnings remain blank. Marketplace refunds are already included in corrections and net; do not subtract them again. Livestream refunds show approved ledger attributions by show date for reference only; they are not subtracted from recorded earnings.' : 'Finalized payroll lines by pay period end date and recorded run business. Tips are already included where applicable; do not add them again.' }}</p>
         @endif
@@ -97,9 +97,9 @@
             @endif
             @if($businessProfit->isNotEmpty())
                 <h2>Monthly burden and operating expense reconciliation</h2>
-                <p>Partial months and missing inputs do not produce a profit figure. Results cover recorded profit-share and hybrid activity only.</p>
+                <p>Partial months, pending payroll and missing inputs do not produce a completed profit figure.</p>
                 <div class="table" role="region" aria-label="Monthly expense reconciliation" tabindex="0"><table><thead><tr>
-                @foreach(['Month','Business revenue','Burden','Covered salaries','Covered expenses','Other salaries','Other expenses','Burden balance','Profit (share scope)','Recorded payroll before deductions','Status'] as $heading)<th scope="col">{{ $heading }}</th>@endforeach
+                @foreach(['Month','Business revenue','Burden','Covered salaries','Covered expenses','Other salaries','Other expenses','Burden balance','Profit','Recorded payroll before deductions','Status'] as $heading)<th scope="col">{{ $heading }}</th>@endforeach
                 </tr></thead><tbody>@foreach($businessProfit as $item)<tr><th scope="row">{{ $item->month }} @if(preg_match('/^\d{4}-\d{2}$/', $item->month)) @php($monthFrom = max($filters['from'], $item->month.'-01')) @php($monthUntil = min($filters['until'], \Illuminate\Support\Carbon::parse($item->month.'-01')->endOfMonth()->toDateString())) <div style="font-size:.8rem"><a href="{{ route('accounting.reports', ['report'=>'sales','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Sales detail</a> · <a href="{{ route('accounting.reports', ['report'=>'payroll','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Payroll detail</a></div> @endif</th>
                 @foreach(['business_revenue','burden','covered_salaries','covered_expenses','other_salaries','other_expenses','burden_balance','profit','recorded_compensation'] as $key)<td class="amount">{{ $item->$key === null ? '—' : number_format($item->$key,2) }}</td>@endforeach<td>{{ $item->status }}</td></tr>@endforeach</tbody></table></div>
             @endif
@@ -128,9 +128,9 @@
                         </tr></thead>
                         <tbody>
                             @foreach ($rows as $row)
-                                <tr>
+                                <tr @class(['subtotal' => $report === 'profit' && $row->streamer === 'Total'])>
                                     @foreach ($columns as $key => $heading)
-                                        <td @class(['amount' => $loop->index >= 5])>{{ $row->$key ?? '—' }}</td>
+                                        <td @class(['amount' => $loop->index >= 5])>{{ $row->$key === null ? '—' : (in_array($key,['gross','fees','net','settled','tips','corrections','refunds','cost','basis','hours','business','burden','sales_hour','profit_hour','margin','compensation','loan','ledger'],true) && is_numeric($row->$key) ? number_format($row->$key,2) : $row->$key) }}</td>
                                     @endforeach
                                 </tr>
                             @endforeach

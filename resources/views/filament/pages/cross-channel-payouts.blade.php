@@ -5,6 +5,11 @@
         $statuses = $this->statuses();
     @endphp
     <x-filament::section>
+        <div class="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Business filter">
+            @foreach ($this->businesses() as $id => $name)
+                <x-filament::button type="button" wire:key="payout-business-{{ $id }}" wire:click="selectBusiness({{ $id }})" :color="$businessId === $id ? 'primary' : 'gray'" :aria-pressed="$businessId === $id ? 'true' : 'false'">{{ $name }}</x-filament::button>
+            @endforeach
+        </div>
         <div class="flex flex-wrap items-end gap-4">
             <label class="block">From
                 <x-filament::input.wrapper><x-filament::input type="date" wire:model.live="from" /></x-filament::input.wrapper>
@@ -46,6 +51,13 @@
                 (tips included ${{ number_format($earnings->sum('included_tips'), 2) }})
             </p>
         @endif
+        @if ($channelScope === 'all' && $earnings->isNotEmpty())
+            <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                @foreach (['Before withholding'=>$earnings->sum('payout_before_withholding'),'Tips included'=>$earnings->sum('included_tips'),'Recorded net payout'=>$earnings->sum('recorded_payout')] as $label=>$amount)
+                    <div class="rounded-xl border border-gray-200 p-4 dark:border-gray-700"><p class="text-sm">{{ $label }}</p><p class="text-xl font-semibold">${{ number_format($amount,2) }}</p></div>
+                @endforeach
+            </div>
+        @endif
         @foreach ($earnings->groupBy('run_status') as $status => $lines)
             <div class="mb-4">
                 <h3 class="font-semibold">{{ $statuses[$status] ?? $status }} total before withholding · ${{ number_format($lines->sum('payout_before_withholding'), 2) }}</h3>
@@ -58,7 +70,7 @@
             </div>
         @endforeach
         <div class="overflow-x-auto">
-            <table aria-label="Collects payout lines" class="w-full text-sm">
+            <table aria-label="Business payout lines" class="w-full text-sm">
                 <thead><tr>
                     @foreach (['Pay run', 'Status', 'Streamer', 'Channel', 'Type', 'Before withholding', 'Included tips'] as $heading)
                         <th scope="col" class="p-2 text-left">{{ $heading }}</th>
@@ -85,7 +97,7 @@
 
     @if ($withholding->isNotEmpty())
         <x-filament::section heading="Run-level withholding">
-            <p class="mb-4 text-sm">Recorded payroll deductions across all channels for the selected runs. Channel-only ledger corrections are tracked in the VCX Whatnot net view.</p>
+            <p class="mb-4 text-sm">Recorded payroll deductions across all channels for the selected runs. Channel-only ledger corrections are tracked separately in the applicable pay run.</p>
             <div class="overflow-x-auto">
                 <table aria-label="Run-level withholding" class="w-full text-sm">
                     <thead><tr>

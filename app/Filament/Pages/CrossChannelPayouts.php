@@ -32,6 +32,11 @@ class CrossChannelPayouts extends Page
 
     public string $status = 'closed';
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return static::canAccess();
+    }
+
     public static function canAccess(): bool
     {
         return AdminModules::isEnabled('payouts') && (bool) auth()->user()?->isOwner();

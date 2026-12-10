@@ -25,7 +25,7 @@
         && ! collect($groups['Shows'] ?? [])->contains(fn ($link) => $link[0] === 'Stream Review')) {
         $groups['Shows'][] = ['Stream Review', \App\Filament\Resources\ShowResource::getUrl('stream-review')];
     }
-    // Hide the Fulfillment navigation section for now without changing route permissions.\n    if (! ($fulfillmentOnly ?? false)) {\n        unset($groups['Fulfillment']);\n    }\n    if ($user?->canSeeBusinessFinancials() && !$user?->isAccounting()) {
+    // Hide the Fulfillment navigation section for now without changing route permissions.\n    if (! ($fulfillmentOnly ?? false)) {\n        unset($groups['Fulfillment']);\n    }\n    if ($user?->isAdmin() && $user?->canSeeBusinessFinancials() && !$user?->isAccounting()) {
         $financialLinks = ['Totals / Profit Report'=>route('accounting.reports',['report'=>'profit'])];
         if ($user->isOwner()) $financialLinks['Monthly Operating Expenses'] = route('accounting.expenses.manage');
         foreach ($financialLinks as $label=>$url) {

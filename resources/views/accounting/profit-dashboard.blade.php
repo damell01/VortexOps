@@ -7,13 +7,13 @@
 @endphp
 <section class="dashboard" aria-label="Profit dashboard">
     <h2>Financial overview</h2>
-    <p>Recorded show and eligible marketplace activity. Missing data is not treated as zero; operating profit requires complete payroll and monthly expense inputs.</p>
+    <p>Revenue and profitability for the selected period. Incomplete figures are shown as a dash.</p>
     <div class="kpis">
-        @foreach(['Gross revenue'=>$complete?$months->sum('gross'):null,'Business revenue'=>$complete?$months->sum('business'):null,'Burden collected'=>$complete?$months->sum('burden'):null,'Profit after expenses'=>$profitComplete?$periods->sum('profit'):null] as $label=>$value)
+        @foreach(['Gross Rev'=>$complete?$months->sum('gross'):null,'Bus Rev'=>$complete?$months->sum('business'):null,'Burden Rate'=>$complete?$months->sum('burden'):null,'Profit/Loss'=>$profitComplete?$periods->sum('profit'):null] as $label=>$value)
             <div class="kpi"><span>{{ $label }}</span><strong>{{ $money($value) }}</strong></div>
         @endforeach
     </div>
-    @foreach(['gross'=>'Revenue after Whatnot fees','business'=>'Business revenue after direct compensation','profit'=>'Profit after monthly expenses'] as $metric=>$label)
+    @foreach(['gross'=>'Revenue after Whatnot fees','business'=>'Business revenue after compensation','profit'=>'Monthly Profit/Loss'] as $metric=>$label)
         @php
             $values = $periods->map(fn($r)=>['month'=>$r->month,'value'=>$metric==='profit'?$r->profit:($months->get($r->month)?->$metric)]);
             $scale = max(1,$values->max(fn($r)=>abs($r['value']??0)));
@@ -34,7 +34,7 @@
         </section>
     @endforeach
     @php
-        $expenseKeys = ['covered_salaries'=>'Covered salaries','covered_expenses'=>'Covered expenses','other_salaries'=>'Other salaries','other_expenses'=>'Other expenses'];
+        $expenseKeys = ['covered_salaries'=>'Salaries Included','covered_expenses'=>'Expenses Included','other_salaries'=>'Other Salaries','other_expenses'=>'Other Expenses'];
         $expenseComplete = $periods->isNotEmpty() && $periods->every(fn($r)=>collect(array_keys($expenseKeys))->every(fn($k)=>$r->$k!==null));
         $expenseTotals = collect($expenseKeys)->map(fn($label,$key)=>$expenseComplete?$periods->sum($key):null);
         $expenseScale = max(1,$expenseTotals->sum());

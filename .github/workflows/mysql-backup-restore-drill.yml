@@ -1,0 +1,84 @@
+name: MySQL backup restore drill
+
+on:
+  pull_request:
+    branches: [Production]
+    paths:
+      - '.github/workflows/mysql-backup-restore-drill.yml'
+      - 'scripts/ci/mysql-backup-restore-drill.php'
+      - 'app/Console/Commands/BackupDatabase.php'
+      - 'app/Console/Commands/VerifyDatabaseBackup.php'
+      - 'database/migrations/**'
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      backup-source:
+        image: mysql:8.4
+        ports: ['3306:3306']
+        env:
+          MYSQL_ROOT_PASSWORD: fixture-root
+          MYSQL_DATABASE: vortex_backup_source_ci
+          MYSQL_USER: restore_fixture
+          MYSQL_PASSWORD: fixture-only
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s --health-timeout=4s --health-retries=20
+      restore-target:
+        image: mysql:8.4
+        ports: ['3307:3306']
+        env:
+          MYSQL_ROOT_PASSWORD: fixture-root
+          MYSQL_DATABASE: vortex_restore_target_ci
+          MYSQL_USER: restore_fixture
+          MYSQL_PASSWORD: fixture-only
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s --health-timeout=4s --health-retries=20
+    env:
+      APP_ENV: testing
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      MAIL_MAILER: array
+      QUEUE_CONNECTION: sync
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_DATABASE: vortex_backup_source_ci
+      DB_USERNAME: restore_fixture
+      DB_PASSWORD: fixture-only
+      DB_URL: ''
+      DB_SOCKET: ''
+      BACKUP_MIRROR_PATH: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath,exif,gd,intl,pcntl,pdo,pdo_mysql,zip
+          coverage: none
+      - uses: actions/cache@v4
+        with:
+          path: vendor
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+      - name: Install dependencies
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          if ! command -v mysql || ! command -v mysqldump; then
+            sudo apt-get update
+            sudo apt-get install -y mysql-client
+          fi
+          mysql --version
+          mysqldump --version
+      - name: Run the synthetic source-to-target drill
+        run: |
+          export APP_KEY="base64:$(php -r 'echo base64_encode(random_bytes(32));')"
+          php scripts/ci/mysql-backup-restore-drill.php

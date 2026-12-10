@@ -23,10 +23,10 @@ for (const width of [320, 390, 430, 768, 1440]) {
         test.setTimeout(240000);
         await page.setViewportSize({ width, height: 900 });
         for (const path of pages) {
-            const response = await page.goto(`/admin/${path}`);
+            const response = await page.goto(`/admin/${path}`, { waitUntil: 'domcontentloaded' });
             expect(response?.status(), path).toBe(200);
-            await page.waitForLoadState('networkidle');
             await expect(page.locator('.fi-main')).toBeVisible();
+            await page.evaluate(async () => { await document.fonts.ready; });
             const overflow = await page.evaluate(() => {
                 const viewport = document.documentElement.clientWidth;
                 return [...document.querySelectorAll('.fi-main, .fi-page-content, .vx-report, .vx-report .grid, .vx-kpis, .vx-catalog-grid, .vx-mobile-report-table')]
@@ -65,10 +65,13 @@ for (const width of [320, 390, 430, 768, 1440]) {
                     await expect(menu.locator('a[href$="/admin/inventory-items"]')).toBeVisible();
                     await page.keyboard.press('Escape');
                     await expect(menu).toBeHidden();
-                    if (await page.getByRole('button', { name: 'Open full menu' }).count()) { await page.getByRole('button', { name: 'Open full menu' }).click(); } else { await custom.click(); }
+                    await expect(custom).toHaveAttribute('aria-expanded', 'false');
+                    await expect.poll(() => page.evaluate(() => [document.body, document.documentElement].every(el => el.style.overflow !== 'hidden' && el.style.overflowY !== 'hidden'))).toBe(true);
+                    await custom.click();
                     await expect(menu).toBeVisible();
                     await page.screenshot({ path: `tests/Browser/output/mobile-menu-${testInfo.project.name}-${width}.png` });
-                    await menu.getByRole('button', { name: 'Close navigation' }).click();
+                    await menu.getByRole('button', { name: 'Close navigation', exact: true }).click();
+                    await expect(menu).toBeHidden();
                 } else {
                     await page.locator('.fi-topbar-open-sidebar-btn').click();
                     await expect(page.locator('.fi-sidebar')).toBeVisible();

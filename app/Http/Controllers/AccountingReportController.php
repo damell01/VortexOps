@@ -123,7 +123,7 @@ class AccountingReportController extends Controller
         if (!$download && $report === 'profit' && $businessId && $request->user()->isOwner() && !$request->user()->isAccounting()) {
             $editMonth = $request->query('expense_month');
             if (is_string($editMonth) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D',$editMonth)) {
-                $expenseEditor = ['month'=>$editMonth,'record'=>DB::table('accounting_monthly_expenses')->where('business_id',$businessId)->where('month',$editMonth.'-01')->first()];
+                $expenseEditor = ['month'=>$editMonth,'record'=>DB::table('accounting_monthly_expenses')->where('business_id',$businessId)->where('month',$editMonth.'-01')->first(),'recurring'=>DB::table('accounting_recurring_expenses')->where('business_id',$businessId)->orderByDesc('id')->get()];
             }
         }
         $headers = ['Cache-Control'=>'private, no-store'];

@@ -3,7 +3,7 @@
             @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll'] as $tab=>$label)
                 <a @if($report===$tab) aria-current="page" @endif href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>$tab,'business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']]) }}">{{ $label }}</a>
             @endforeach
-            @if(auth()->user()->isAccounting())<a href="{{ route('accounting.loans') }}">Loans</a>@endif
+            <a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.loans', ['report'=>'loans','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']]) }}">Loans</a>
         </nav>
         @unless($nativeAccounting)<h1>{{ $report === 'profit' ? 'Accounting Reports' : ucfirst($report).' report' }}</h1>@endunless
         @if($report === 'profit')

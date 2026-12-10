@@ -6,6 +6,7 @@ use App\Models\Payout;
 use App\Models\Show;
 use App\Models\Streamer;
 use App\Services\ShowLedgerSummary;
+use App\Support\ProfitShareFormula;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -50,13 +51,29 @@ class ReconcileStreamerPayroll extends Command
             ->orderBy('show_date')->orderBy('id')->get();
         $assigned = $shows->filter(fn (Show $show) => $show->streamers->contains($streamer));
 
-        $this->table(['Show', 'Payroll date', 'Channel', 'Status', 'Assigned IDs', 'Gross', 'Fees', 'Whatnot net', 'Tips', 'Coverage'],
+        $this->table(['Show', 'Payroll date', 'Channel', 'Status', 'Assigned IDs', 'Gross', 'Fees', 'Estimated net', 'Completed earnings', 'Tips', 'Coverage'],
             $assigned->map(fn (Show $show) => [
                 "#{$show->id} {$show->title}", $show->payrollDate(), $show->channel?->name, $show->status,
                 implode(', ', $show->streamers->modelKeys()),
                 $show->gross_revenue ?? 'Unavailable', $show->whatnot_fees ?? 'Unavailable',
-                $show->whatnot_net ?? 'Unavailable', $show->tips ?? 'Unavailable', $show->analyticsCoverageStatus(),
+                $show->whatnot_net ?? 'Unavailable', $show->completed_earnings ?? 'Unavailable',
+                $show->tips ?? 'Unavailable', $show->analyticsCoverageStatus(),
             ])->all());
+
+        $eligible = $assigned->where('status', '!=', 'cancelled');
+        $this->info('Post-fee show earnings evidence, before payroll');
+        $this->table(['Assignment', 'Completed earnings', 'Estimated earnings', 'Shows without earnings'], collect([
+            'Sole streamer' => $eligible->filter(fn (Show $show) => $show->streamers->count() === 1),
+            'Shared show (whole show amount)' => $eligible->filter(fn (Show $show) => $show->streamers->count() > 1),
+        ])->map(function ($group, string $label) {
+            $completed = $group->filter(fn (Show $show) => $show->completed_earnings !== null);
+            $estimated = $group->diff($completed)->filter(fn (Show $show) => ProfitShareFormula::earningsForShow($show) !== null);
+            $format = static fn ($shows) => $shows->isEmpty() ? 'Unavailable' : number_format(
+                $shows->sum(fn (Show $show) => (int) round(ProfitShareFormula::earningsForShow($show) * 100)) / 100, 2
+            );
+
+            return [$label, $format($completed), $format($estimated), $group->count() - $completed->count() - $estimated->count()];
+        })->values()->all());
 
         $identities = collect([$streamer->name])->merge($streamer->aliases->pluck('alias'))->filter();
         $candidates = $shows->diff($assigned)->filter(fn (Show $show) => $identities->contains(

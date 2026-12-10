@@ -6,7 +6,7 @@ Baseline reviewed December 10, 2026 at Production commit `c6b0276`. The [deploym
 | --- | --- |
 | 0. Consolidation | Supervisor #563 and individual ledger policy #569 merged. Review overlapping #565, #567 and #570 against Production. Compare #557 with #544, #545, #549–#554, #556 and later browser/MySQL fixes before consolidation. |
 | 1. Payroll integrity | Read-only streamer reconciliation command available on the readiness branch. Butler’s November 24–30 evidence requires a verified profile ID and production records. Check finalized snapshots, idempotency, and report bases before changing financial formulas. |
-| 2. Ledger policies and reporting | #575 and #576 are drafts. Compare #575 with #572/#573. #576 uses the current streamer setting for every date and treats missing attribution as business-absorbed. Verify recorded deductions, partial balances and historical liability before releasing either report. Verify Ty and Luna’s IDs before setting track-only in Production. |
+| 2. Ledger policies and reporting | #575 and #576 are drafts. The readiness branch preserves finalized deduction visibility when the streamer changes business. Compare #575 with #572/#573. #576 uses the current streamer setting for every date and treats missing attribution as business-absorbed. Verify recorded deductions, partial balances and historical liability before releasing either report. Verify Ty and Luna’s IDs before setting track-only in Production. |
 | 3. Marketplace | #571 adds Marketplace ingestion and reconciliation. Verify ownership, late corrections, conversion to show-linked orders, finalized payroll handling and duplicate imports before enabling payroll integration. |
 | 4. Cross-channel payouts | Review #577 and overlapping #574. Reconcile saved payout amounts, tips, and unallocated deductions before release. |
 | 5–6. Accounting | #578 covers the loan-report foundation. Verify server-side role restrictions and export permissions, then validate sales, payroll and loan balances against recorded sources. |
@@ -14,7 +14,7 @@ Baseline reviewed December 10, 2026 at Production commit `c6b0276`. The [deploym
 | 8. Inventory | Compare #557 and #543/#546/#548/#564. Exercise single-location resets, historical cost, FIFO, barcode lookup, and mobile dialogs. |
 | 9. Portal and messaging | Supervisor changes merged via #563. Verify portal boundaries, owner message audit, announcement targeting and delivery. Review #537/#539/#558. |
 | 10. UI and emails | Compare #542/#557/#559/#560/#562. Verify responsive forms and keyboard access. Check rendered email in Apple Mail, Gmail and Outlook. |
-| 11–12. Reliability and tests | Verify SQLite, MySQL, browser, accessibility and operations suites against the exact release head. |
+| 11–12. Reliability and tests | Focused SQLite payroll and ledger tests pass. The existing MySQL job refused the runner database at bootstrap. The readiness branch adds a dedicated loopback opt-in. Inventory browser logs show scanner and Quick Add timeouts. Verify the full matrix against the exact release head. |
 | 13. Handover | Update the [User Guide](USER_GUIDE.md), [maintenance runbook](PRODUCTION-MAINTENANCE.md) and relevant screenshots as each feature passes acceptance. |
 | 14. Release | Target Production through GitHub PRs. Confirm CI, the push-triggered Deploy workflow, then production behavior for each merged feature. |
 

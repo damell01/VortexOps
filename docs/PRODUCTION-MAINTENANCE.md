@@ -1,5 +1,7 @@
 # VortexOps production maintenance runbook
 
+Track outstanding release verification and payroll reconciliation in the [Production Readiness Checklist](PRODUCTION-READINESS-CHECKLIST.md).
+
 ## Operating policy
 Maintenance mode here means normal live service with limited development, not Laravel's artisan down mode. Preserve current on-hand weighted-average costing, saved cost references for sold-out products, historical report snapshots and existing payroll formulas. No automatic historical repricing or ledger deduplication.
 

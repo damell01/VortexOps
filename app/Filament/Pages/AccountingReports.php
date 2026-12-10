@@ -15,7 +15,7 @@ class AccountingReports extends Page
     public static function canAccess(): bool
     {
         $user = auth()->user();
-        return AdminModules::isEnabled('reporting') && $user && !$user->isAccounting() && $user->isAdmin() && $user->canSeeBusinessFinancials();
+        return AdminModules::isEnabled('reporting') && $user && !$user->isAccounting() && $user->isAdmin() && $user->canSeeBusinessFinancials() && !\App\Support\NavVisibility::isHiddenForUser(static::class,$user);
     }
 
     public function mount(): void
@@ -28,6 +28,6 @@ class AccountingReports extends Page
         $request = request();
         $report = $request->query('report','profit');
         abort_unless(in_array($report,['sales','payroll','profit'],true),404);
-        return app(\App\Http\Controllers\AccountingReportController::class)->show($request,$report)->original->getData();
+        return app(\App\Http\Controllers\AccountingReportController::class)->adminViewData($request,$report);
     }
 }

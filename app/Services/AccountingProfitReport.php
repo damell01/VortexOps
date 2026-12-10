@@ -70,13 +70,21 @@ final class AccountingProfitReport
         foreach ($orders as $order) {
             $entry = $earnings[$order->id];
             if (in_array($entry['state'],MarketplaceEarnings::BLOCKED_STATES,true)) continue;
-            $ready = $entry['net'] !== null && (int)$order->accounting_streamer_id === (int)$order->streamer_id
-                && (int)$order->accounting_business_id === $businessId
-                && $order->accounting_product_cost !== null && $order->accounting_compensation !== null && $order->accounting_burden !== null;
+            $inputsMatch = (int)$order->accounting_streamer_id === (int)$order->streamer_id && (int)$order->accounting_business_id === $businessId;
+            $cost = $inputsMatch ? $order->accounting_product_cost : null;
+            $burden = $inputsMatch ? $order->accounting_burden : null;
+            $basis = $entry['net'] !== null && $cost !== null && $burden !== null ? round($entry['net']-$cost-$burden,2) : null;
+            $linked = DB::table('payouts as p')->join('weekly_payout_batches as b','b.id','=','p.weekly_payout_batch_id')
+                ->where('p.marketplace_order_id',$order->id)->where('p.marketplace_component','sale')
+                ->where('p.streamer_id',$order->streamer_id)->where('b.business_id',$businessId)
+                ->whereIn('b.status',['finalized','submitted_to_adp','paid'])->first(['p.calculated_payout','p.loan_repayment_deducted','p.ledger_charges_deducted','p.tips_included']);
+            $comp = $linked && $linked->calculated_payout !== null
+                ? round((float)$linked->calculated_payout+(float)$linked->loan_repayment_deducted+(float)$linked->ledger_charges_deducted-(float)$linked->tips_included,2)
+                : null;
             $lines->push((object)['streamer_id'=>$order->streamer_id,'name'=>$order->streamer_name,
                 'show_date'=>substr($order->ordered_at,0,10),'gross_show_revenue'=>$entry['net'],
-                'product_cost'=>$ready ? $order->accounting_product_cost : null,'net_revenue_basis'=>$ready ? round($entry['net']-$order->accounting_product_cost-$order->accounting_burden,2) : null,'hours_worked'=>0,'burden_amount'=>$ready ? $order->accounting_burden : null,
-                'calculated_payout'=>$ready ? $order->accounting_compensation : null,'tips_included'=>0,'loan_repayment_deducted'=>0,'ledger_charges_deducted'=>0]);
+                'product_cost'=>$cost,'net_revenue_basis'=>$basis,'hours_worked'=>0,'burden_amount'=>$burden,
+                'calculated_payout'=>$comp,'tips_included'=>0,'loan_repayment_deducted'=>0,'ledger_charges_deducted'=>0]);
         }
         $detail = $lines->groupBy(fn ($p) => substr($p->show_date,0,7).':'.$p->streamer_id)
             ->map(function ($group) {

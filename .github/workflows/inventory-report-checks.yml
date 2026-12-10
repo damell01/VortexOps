@@ -1,4 +1,8 @@
 name: Inventory Report Checks
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: ['codex/mobile-resource-cards-*', 'codex/shared-mobile-controls-*']
@@ -86,6 +90,10 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}-chromium-webkit
       - run: npx playwright install --with-deps chromium webkit
       - name: Prepare mobile UI fixtures
         shell: bash

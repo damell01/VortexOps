@@ -93,6 +93,41 @@ class AccountingReportController extends Controller
         $headers = ['Cache-Control'=>'private, no-store'];
         if ($download) {
             abort_unless($businessId && $businesses->has($businessId),403);
+            $format = $request->validate(['format'=>['sometimes', Rule::in(['csv','xlsx','pdf'])]])['format'] ?? 'csv';
+            if ($format !== 'csv') {
+                $sections = [['title'=>ucfirst($report).' report','headings'=>array_values($columns),'rows'=>$rows->map(fn ($row) => array_map(fn ($key) => $row->$key ?? null, array_keys($columns)))->all()]];
+                if ($summary->isNotEmpty()) {
+                    $sections[] = ['title'=>'Payroll summary','headings'=>['Compensation type','Net pay','Included tips','Loan deductions','Ledger deductions'],'rows'=>$summary->map(fn ($row)=>array_values($row))->all()];
+                }
+                if ($businessProfit->isNotEmpty()) {
+                    $sections[] = ['title'=>'Monthly reconciliation (profit-share scope)','headings'=>['Month','Business revenue','Burden','Covered salaries','Covered expenses','Other salaries','Other expenses','Burden balance','Profit','Status'],'rows'=>$businessProfit->map(fn ($row)=>array_values((array) $row))->all()];
+                }
+                $metadata = [$businesses->get($businessId), $filters['from'].' through '.$filters['until']];
+                if ($format === 'pdf') {
+                    return \Barryvdh\DomPDF\Facade\Pdf::loadView('accounting.export',compact('sections','metadata'))->setPaper('a3','landscape')->download('accounting-'.$report.'.pdf')->withHeaders($headers);
+                }
+                $book = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+                foreach ($sections as $index => $section) {
+                    $sheet = $index === 0 ? $book->getActiveSheet() : $book->createSheet();
+                    $sheet->setTitle(substr($section['title'],0,31));
+                    $lines = [$metadata, $section['headings'], ...$section['rows']];
+                    foreach ($lines as $i => $line) {
+                        foreach ($line as $j => $value) {
+                            if ($value === null) continue;
+                            $cell = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($j+1).($i+1);
+                            if (is_int($value) || is_float($value)) $sheet->setCellValue($cell,$value);
+                            else $sheet->setCellValueExplicit($cell,(string) $value,\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                        }
+                    }
+                    $sheet->getStyle('A2:'.$sheet->getHighestColumn().'2')->getFont()->setBold(true);
+                    $sheet->freezePane('A3');
+                    foreach (range(1,count($section['headings'])) as $j) $sheet->getColumnDimension(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($j))->setAutoSize(true);
+                }
+                return response()->streamDownload(function () use ($book) {
+                    (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save('php://output');
+                    $book->disconnectWorksheets();
+                },'accounting-'.$report.'.xlsx',$headers + ['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+            }
             return response()->streamDownload(function () use ($rows,$columns,$businessProfit,$summary) {
                 $out = fopen('php://output','w');
                 fputcsv($out,array_values($columns),escape:'');

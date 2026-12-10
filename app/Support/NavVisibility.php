@@ -29,6 +29,8 @@ class NavVisibility
     ];
 
     public const ALWAYS_AVAILABLE = [
+        // Owner-only payroll reporting enforces its own access policy.
+        \App\Filament\Pages\CrossChannelPayouts::class,
         // Communications uses its own access checks for the owner and eligible admins.
         \App\Filament\Pages\Communications::class,
         \App\Filament\Pages\HelpCenter::class,

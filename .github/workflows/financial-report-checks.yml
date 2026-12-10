@@ -3,6 +3,7 @@ on:
   push:
     branches: [Dev]
     paths:
+      - 'app/Console/Commands/ReconcileAccountingWorkbook.php'
       - 'app/Services/Accounting*.php'
       - 'app/Services/Marketplace*.php'
       - 'app/Http/Controllers/Accounting*.php'
@@ -16,6 +17,7 @@ on:
   pull_request:
     branches: [Production, Dev]
     paths:
+      - 'app/Console/Commands/ReconcileAccountingWorkbook.php'
       - 'app/Services/Accounting*.php'
       - 'app/Services/Marketplace*.php'
       - 'app/Http/Controllers/Accounting*.php'

@@ -9,6 +9,12 @@ Maintenance mode here means normal live service with limited development, not La
 - Monthly: isolated regression suite, dependency/security review, recovery drill and access review.
 - Alerts: investigate fresh sync overdue after 10 minutes, catchup/recent after 30, analytics after 60, finance after 180; finance retries every 10 minutes when due (one-hour success gate). Busy locks are not proof of failure. Never clear shared cache or force-release active locks.
 
+## Uncharged ledgers
+
+Open **Payroll → Uncharged ledgers** with an administrator account that has ledger access. Select an inclusive UTC date range and optionally a streamer or status. **Export CSV** downloads the same filtered rows.
+
+The report covers approved shipping charges, refunds and corrections for streamers covered by the default deduction policy, individual ledger policy, or recorded finalized history. It compares the original signed Whatnot amount with actual finalized payroll deductions. A $40 shipping charge split so payroll withheld $25 appears as a $15 undeducted difference. Draft amounts are proposals, and carried amounts have yet to be applied. Track-only and waived totals are for reference. Use the streamer’s ledger charge policy to set a new hire up as track-only. The report is read-only and a partial difference does not create another deduction.
+
 ## Release
 Deploy from Production via scripts/pull-and-optimize.sh Production; do not clean untracked runtime data or force-reset tracked local edits. Validate PHP source and compiled Blade views; smoke-test inventory cards, table, edit/save, add stock, show report, payroll preview and fulfillment. Keep deployment rollback commit available. Never revert schema or financial data merely to revert application code.
 

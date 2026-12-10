@@ -7,16 +7,16 @@
     $expenseMapping = json_decode($expenseRecord?->payroll_selection ?? '{}',true) ?? [];
     $returnParams = ['report'=>'profit','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until'],'view'=>request('view','dashboard'),'compare'=>$filters['compare']??'none'];
 @endphp
-<section class="workbook-panel inline-expenses" id="expense-editor" aria-labelledby=&quot;expense-editor-heading&quot; x-data=&quot;{busy:false, message:'', failed:false, async save(event) {
+<section class="workbook-panel inline-expenses" id="expense-editor" aria-labelledby="expense-editor-heading" x-data="{busy:false, message:'', failed:false, async save(event) {
         const form=event.target;
-        if (!(form instanceof HTMLFormElement) || this.busy) return;
+        if (!(form instanceof HTMLFormElement)) return;
         event.preventDefault();
         if (this.busy) return;
         this.busy=true; this.message='Saving…'; this.failed=false;
         try {
             const response=await fetch(form.action,{method:'POST',body:new FormData(form),headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'},credentials:'same-origin'});
-            const data=await response.json();
-            if (!response.ok) throw new Error(Object.values(data.errors || {}).flat().join(' ') || data.message || 'Unable to save expense.');
+            const data=await response.json().catch(()=>({message:'Session expired or server returned an unexpected response.'}));
+            if (!response.ok || response.redirected) throw new Error(Object.values(data.errors || {}).flat().join(' ') || data.message || 'Unable to save expense.');
             const fresh=await fetch(window.location.href,{headers:{Accept:'text/html'},credentials:'same-origin',cache:'no-store'});
             if (!fresh.ok) throw new Error('Saved, but report refresh failed. Refresh manually to see new totals.');
             const parsed=new DOMParser().parseFromString(await fresh.text(),'text/html');
@@ -29,7 +29,7 @@
             const recurring=liveEditor.querySelector('[data-recurring-list]');
             const newRecurring=editor.querySelector('[data-recurring-list]');
             if(recurring && newRecurring) recurring.innerHTML=newRecurring.innerHTML;
-            for (const selector of ['.dashboard', '[aria-label=\x22Monthly revenue totals\x22]', '[aria-label=\x22Monthly expense reconciliation\x22]']) {
+            for (const selector of ['.dashboard', '[aria-label=\x22Monthly revenue totals\x22]', '[aria-label=\x22Monthly expense reconciliation\x22]', '.workbook-panel .monthly-chart']) {
                 const before=current.querySelector(selector), after=next.querySelector(selector);
                 if(before && after) before.innerHTML=after.innerHTML;
             }
@@ -37,7 +37,7 @@
             this.message=data.message || 'Saved.';
         } catch(error) { this.failed=true; this.message=error.message || 'Unable to save expense.'; }
         finally { this.busy=false; }
-    }}&quot; @submit=&quot;save($event)&quot;>
+    }}" @submit.prevent="save($event)">
     <div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-pencil-square" class="h-5 w-5" /></span><div><h2 id="expense-editor-heading">{{ $expenseRecord ? 'Edit' : 'Add' }} Monthly Expenses</h2><small>{{ $businesses->get($businessId) }} · {{ \Illuminate\Support\Carbon::parse($expenseMonth.'-01')->format('F Y') }}</small></div></div>
     <div class="expense-feedback" role="status" aria-live="polite" x-show="message" x-text="message" :class="failed ? 'error' : 'success'" x-cloak></div>
     <p class="report-note">Add one-time expenses or manage recurring monthly costs. The report updates when you save.</p>

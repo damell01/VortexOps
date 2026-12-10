@@ -81,9 +81,28 @@ class WhatnotSchedulePauseTest extends TestCase
     {
         config(['vortex.whatnot.schedule_enabled' => true, 'vortex.whatnot.scraper_schedule' => true, 'vortex.whatnot.show_end_browser_enabled' => true]);
 
-        foreach ($this->whatnotEvents() as $event) {
-            $this->assertTrue($event->filtersPass($this->app), "{$event->command} was skipped while enabled");
-        }
+        // This is the enabled-switch test, outside the separate Central-time
+        // quiet hours. Never let when CI runs decide which rule is tested.
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-24 12:30', 'America/Chicago'), function () {
+            foreach ($this->whatnotEvents() as $event) {
+                $this->assertTrue($event->filtersPass($this->app), "{$event->command} was skipped while enabled");
+            }
+        });
+    }
+
+    public function test_the_enabled_recent_scrapers_respect_overnight_central_quiet_hours(): void
+    {
+        config(['vortex.whatnot.schedule_enabled' => true, 'vortex.whatnot.scraper_schedule' => true]);
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-24 01:30', 'America/Chicago'), function () {
+            $events = array_filter($this->whatnotEvents(), fn ($e) => in_array($e->description, [
+                'whatnot-recent-analytics-refresh', 'whatnot-recent-show-discovery',
+            ], true));
+            $this->assertCount(2, $events);
+            foreach ($events as $event) {
+                $this->assertFalse($event->filtersPass($this->app), "{$event->command} ran during Central quiet hours");
+            }
+        });
     }
 
     public function test_browser_scraper_jobs_are_off_by_default_and_database_jobs_still_run(): void

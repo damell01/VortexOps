@@ -25,6 +25,11 @@ class AccountingReportsAccessTest extends TestCase
             $this->get(route('accounting.reports.download',$params))->assertForbidden();
             $this->actingAs($accountant)->get(route('accounting.reports',$params))->assertOk()->assertDontSee('Outside');
             $this->get(route('accounting.reports.download',$params))->assertOk()->assertDownload('accounting-'.$report.'.csv');
+            foreach (['xlsx','pdf'] as $format) {
+                $this->actingAs($ordinary)->get(route('accounting.reports.download',$params+['format'=>$format]))->assertForbidden();
+                $this->actingAs($accountant)->get(route('accounting.reports.download',$params+['format'=>$format]))->assertOk()->assertDownload('accounting-'.$report.'.'.$format);
+                $this->getJson(route('accounting.reports.download',['business'=>$foreign->id,'format'=>$format]+$params))->assertUnprocessable();
+            }
             $this->getJson(route('accounting.reports',['business'=>$foreign->id]+$params))->assertUnprocessable();
             $this->getJson(route('accounting.reports.download',['business'=>$foreign->id]+$params))->assertUnprocessable();
         }

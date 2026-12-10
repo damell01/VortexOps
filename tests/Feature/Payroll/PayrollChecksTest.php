@@ -80,6 +80,36 @@ class PayrollChecksTest extends TestCase
         return $id;
     }
 
+    public function test_streamer_reconciliation_reports_recorded_evidence_without_changing_it(): void
+    {
+        $member = $this->member('River Reed', $this->vcx);
+        $show = $this->show($member, $this->breaks, 145.57, '2026-11-24');
+        $show->update(['title' => 'Tuesday assigned stream']);
+        $candidate = $this->show($member, $this->cards, 25, '2026-11-30');
+        $candidate->streamers()->detach($member);
+        $this->show($member, $this->breaks, 999, '2026-11-23')->update(['title' => 'Outside audit period']);
+        $ledgerId = $this->ledger('Refund', -7.35, $member, 'refunds', $show);
+
+        $status = \Illuminate\Support\Facades\Artisan::call('payroll:reconcile-streamer', [
+            'streamer' => $member->id,
+            'from' => '2026-11-24',
+            'through' => '2026-11-30',
+        ]);
+        $output = \Illuminate\Support\Facades\Artisan::output();
+
+        $this->assertSame(0, $status);
+        $this->assertStringContainsString('Tuesday assigned stream', $output);
+        $this->assertStringContainsString('145.57', $output);
+        $this->assertStringContainsString($candidate->title, $output);
+        $this->assertStringContainsString('Unassigned', $output);
+        $this->assertStringContainsString('-7.35', $output);
+        $this->assertStringNotContainsString('Outside audit period', $output);
+
+        $this->assertDatabaseHas('ledger_attributions', ['whatnot_ledger_entry_id' => $ledgerId, 'status' => 'approved']);
+        $this->assertDatabaseMissing('show_streamer', ['show_id' => $candidate->id, 'streamer_id' => $member->id]);
+        $this->assertDatabaseCount('payouts', 0);
+    }
+
     public function test_vcx_streamers_whatnot_net_is_added_up_per_channel_on_overview_and_each_pay_run(): void
     {
         $nat = $this->member('Natbat', $this->vcx);

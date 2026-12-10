@@ -1,0 +1,38 @@
+# Production readiness checklist
+
+Baseline reviewed December 10, 2026 at Production commit `c6b0276`. The [deployment workflow](https://github.com/damell01/VortexOps/actions/runs/48453152737) reported success for that commit. Ledger/API reconciliation, reliability, and Stream Review also reported success. Record the PR, test evidence, deployment run, and production acceptance for each release.
+
+| Phase | Verified baseline and work still open |
+| --- | --- |
+| 0. Consolidation | Supervisor #563 and individual ledger policy #569 merged. Review overlapping #565, #567 and #570 against Production. Compare #557 with #544, #545, #549–#554, #556 and later browser/MySQL fixes before consolidation. |
+| 1. Payroll integrity | Read-only streamer reconciliation command available on the readiness branch. Butler’s November 24–30 evidence requires a verified profile ID and production records. Check finalized snapshots, idempotency, and report bases before changing financial formulas. |
+| 2. Ledger policies and reporting | #575 and #576 are drafts. Compare #575 with #572/#573. #576 uses the current streamer setting for every date and treats missing attribution as business-absorbed. Verify recorded deductions, partial balances and historical liability before releasing either report. Verify Ty and Luna’s IDs before setting track-only in Production. |
+| 3. Marketplace | #571 adds Marketplace ingestion and reconciliation. Verify ownership, late corrections, conversion to show-linked orders, finalized payroll handling and duplicate imports before enabling payroll integration. |
+| 4. Cross-channel payouts | Review #577 and overlapping #574. Reconcile saved payout amounts, tips, and unallocated deductions before release. |
+| 5–6. Accounting | #578 covers the loan-report foundation. Verify server-side role restrictions and export permissions, then validate sales, payroll and loan balances against recorded sources. |
+| 7. Totals & Profit | Verify treatment of transfers, loan principal, Marketplace earnings and missing COGS. |
+| 8. Inventory | Compare #557 and #543/#546/#548/#564. Exercise single-location resets, historical cost, FIFO, barcode lookup, and mobile dialogs. |
+| 9. Portal and messaging | Supervisor changes merged via #563. Verify portal boundaries, owner message audit, announcement targeting and delivery. Review #537/#539/#558. |
+| 10. UI and emails | Compare #542/#557/#559/#560/#562. Verify responsive forms and keyboard access. Check rendered email in Apple Mail, Gmail and Outlook. |
+| 11–12. Reliability and tests | Verify SQLite, MySQL, browser, accessibility and operations suites against the exact release head. |
+| 13. Handover | Update the [User Guide](USER_GUIDE.md), [maintenance runbook](PRODUCTION-MAINTENANCE.md) and relevant screenshots as each feature passes acceptance. |
+| 14. Release | Target Production through GitHub PRs. Confirm CI, the push-triggered Deploy workflow, then production behavior for each merged feature. |
+
+## Butler payroll evidence
+
+Have an authorized operator verify Butler’s streamer profile ID and aliases. Run this command from a checkout containing the reconciliation command, using approved read-only access to a production snapshot or a read-only database connection.
+
+```sh
+php artisan payroll:reconcile-streamer VERIFIED_STREAMER_ID 2026-11-24 2026-11-30
+```
+
+Use the assigned shows and their recorded Whatnot net to check the expected post-fee amount. Confirm shared-show ownership and analytics coverage first. Review candidate shows whose titles match the profile name or a recorded alias. Check ledger status and dates before deciding whether a refund or correction is already included in Whatnot net. Compare saved payout lines and compensation snapshots separately. Overlapping runs may include activity outside the requested period. Marketplace orders without verified ownership need independent reconciliation. Keep command output restricted to authorized payroll reviewers.
+
+## Client acceptance
+
+- Confirm Butler’s identity, which shows and Marketplace sales belong to the period, and whether the expected amount means Whatnot earnings or take-home pay.
+- Verify Ty and Luna’s profiles before configuring track-only policies.
+- Compare Accounting and owner access using direct URLs and exports. Verify that approved reports open and write actions are denied for Accounting.
+- Review a draft and a finalized pay run with a partial charge, a waived charge and a loan repayment against saved payroll records.
+- In a test warehouse, verify that a location reset leaves stock elsewhere intact. Receive two lots at different costs and confirm the remaining stock drives average cost after depletion.
+- Verify announcement banners and notification delivery with eligible test accounts. Open forms and dialogs with the keyboard visible on a phone.

@@ -60,7 +60,12 @@
 .vxr.vx-accounting .accounting-stats{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
 @media(max-width:1250px){.vxr.vx-accounting .accounting-stats{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}}
 @media(max-width:600px){.vxr.vx-accounting .filters,.vxr.vx-accounting .workbook-panel,.vxr.vx-accounting .chart-panel{padding:14px}.vxr.vx-accounting .accounting-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.vx-accounting .recurring-actions{display:flex;align-items:flex-start;gap:.5rem;flex-wrap:wrap}.vx-accounting .recurring-actions details{min-width:5rem}.vx-accounting .recurring-actions details[open]{min-width:13rem;white-space:normal}.vx-accounting .recurring-actions summary{cursor:pointer;padding:.5rem;font-weight:600}.vx-accounting .recurring-actions label{margin:.5rem 0}
 </style>
-<div class="vxr vx-accounting">@include('accounting.report-content',['nativeAccounting'=>true])</div>
+<div class="vxr vx-accounting">@if($report==='loans')
+    @include('accounting.native-loans')
+@else
+    @include('accounting.report-content',['nativeAccounting'=>true])
+@endif</div>
 </x-reports.shell>
 </x-filament-panels::page>

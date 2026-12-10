@@ -1,8 +1,30 @@
 name: Financial report checks
 on:
+  push:
+    branches: [Dev]
+    paths:
+      - 'app/Services/Accounting*.php'
+      - 'app/Services/Marketplace*.php'
+      - 'app/Http/Controllers/Accounting*.php'
+      - 'app/Filament/Pages/MarketplaceReconciliation.php'
+      - 'resources/views/accounting/**'
+      - 'resources/views/filament/pages/marketplace-reconciliation.blade.php'
+      - 'database/migrations/**'
+      - 'tests/Feature/Accounting/**'
+      - 'tests/Feature/Reports/MarketplaceEarningsViewTest.php'
+      - '.github/workflows/financial-report-checks.yml'
   pull_request:
     branches: [Production, Dev]
     paths:
+      - 'app/Services/Accounting*.php'
+      - 'app/Services/Marketplace*.php'
+      - 'app/Http/Controllers/Accounting*.php'
+      - 'app/Filament/Pages/MarketplaceReconciliation.php'
+      - 'resources/views/accounting/**'
+      - 'resources/views/filament/pages/marketplace-reconciliation.blade.php'
+      - 'database/migrations/**'
+      - 'tests/Feature/Accounting/**'
+      - 'tests/Feature/Reports/MarketplaceEarningsViewTest.php'
       - 'app/Services/PayRunReport.php'
       - 'app/Services/PayoutService.php'
       - 'app/Http/Controllers/FinancialReportController.php'
@@ -29,7 +51,7 @@ jobs:
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: cp .env.example .env && php artisan key:generate
       - run: php artisan view:cache
-      - run: php artisan test tests/Feature/Reports/PayRunReportTest.php tests/Feature/Reports/ProfitLossReportTest.php tests/Unit/VisitorCastTest.php
+      - run: php artisan test tests/Feature/Accounting tests/Feature/Reports/MarketplaceEarningsViewTest.php tests/Feature/Reports/PayRunReportTest.php tests/Feature/Reports/ProfitLossReportTest.php tests/Unit/VisitorCastTest.php
         env:
           APP_ENV: testing
           DB_CONNECTION: sqlite

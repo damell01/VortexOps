@@ -33,4 +33,32 @@
             @endforeach
         </section>
     @endforeach
+    @php
+        $expenseKeys = ['covered_salaries'=>'Covered salaries','covered_expenses'=>'Covered expenses','other_salaries'=>'Other salaries','other_expenses'=>'Other expenses'];
+        $expenseComplete = $periods->isNotEmpty() && $periods->every(fn($r)=>collect(array_keys($expenseKeys))->every(fn($k)=>$r->$k!==null));
+        $expenseTotals = collect($expenseKeys)->map(fn($label,$key)=>$expenseComplete?$periods->sum($key):null);
+        $expenseScale = max(1,$expenseTotals->sum());
+        $streamers = $rows->filter(fn($r)=>preg_match('/^\d{4}-\d{2}$/',$r->month))->groupBy('streamer')->map(fn($g)=>$g->every(fn($r)=>$r->business!==null)?$g->sum('business'):null)->sortDesc();
+        $streamerScale = max(1,$streamers->map(fn($v)=>abs($v??0))->max());
+    @endphp
+    <section class="chart-panel" aria-label="Operating expense breakdown">
+        <h3>Operating expense breakdown</h3>
+        @unless($expenseComplete)<p>Complete monthly expense inputs are required for this comparison.</p>@endunless
+        @foreach($expenseKeys as $key=>$label)
+            <div style="margin:.8rem 0">
+                <div style="display:flex;justify-content:space-between;gap:1rem"><span>{{ $label }}</span><strong>{{ $money($expenseTotals[$key]) }}</strong></div>
+                <div class="track" aria-hidden="true">@if($expenseTotals[$key]!==null)<span style="width:{{ 100*$expenseTotals[$key]/$expenseScale }}%;background:#6941b5"></span>@endif</div>
+            </div>
+        @endforeach
+    </section>
+    <section class="chart-panel" aria-label="Streamer profitability comparison">
+        <h3>Business revenue by streamer</h3>
+        <p>Finalized profit-share records only; grouped by recorded streamer name.</p>
+        @forelse($streamers as $name=>$value)
+            <div style="margin:.8rem 0">
+                <div style="display:flex;justify-content:space-between;gap:1rem"><span>{{ $name }}</span><strong>{{ $money($value) }}</strong></div>
+                <div class="track" aria-hidden="true">@if($value!==null)<span style="width:{{ 100*abs($value)/$streamerScale }}%;background:{{ $value<0?'#b42342':'#6941b5' }}"></span>@endif</div>
+            </div>
+        @empty<p>No finalized streamer records in this period.</p>@endforelse
+    </section>
 </section>

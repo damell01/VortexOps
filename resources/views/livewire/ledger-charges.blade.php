@@ -80,7 +80,7 @@
                     @if($mine)
                         What Whatnot charged back on your shows: shipping charges, refunds and adjustments. A minus is a charge; a plus is money given back.
                     @else
-                        Charges carried by Estill Distribution streamers (the only team charged for them): shipping charges, refunds and adjustments from approved ledger matches. A minus is a charge; a plus is money given back.
+                        Approved ledger matches for streamers with chargeback tracking. A minus is a charge; a plus is money given back.
                     @endif
                 </p>
                 <button type="button" class="vxw-btn vxw-btn--sm" wire:click="export"><x-filament::icon icon="heroicon-m-arrow-down-tray" /> Export CSV</button>
@@ -111,8 +111,15 @@
                         @foreach($labels as $key => $label)<option value="{{ $key }}">{{ $label }}</option>@endforeach
                     </select>
                 </label>
+                <label class="vxlc-field">
+                    <span>Pay status</span>
+                    <span class="vxlc-sub"><input type="checkbox" wire:model.live="unchargedOnly"> Uncharged only</span>
+                </label>
             </div>
         </div>
+        @if($unchargedOnly)
+            <p class="vxlc-sub">Only entries not previously applied to pay. Includes track-only, pending, carried and removed entries.</p>
+        @endif
         <div class="vxlc-stats">
             <div class="vxlc-stat is-total"><span>Total · {{ $from->format('M j') }} – {{ $until->format('M j, Y') }}</span><b class="vxlc-amt {{ $sum['totals']['total'] < 0 ? 'is-neg' : '' }}">{{ $signed($sum['totals']['total']) }}</b></div>
             @foreach($labels as $key => $label)

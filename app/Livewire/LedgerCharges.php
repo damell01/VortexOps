@@ -37,6 +37,9 @@ class LedgerCharges extends Component
     #[Url(as: 'type')]
     public ?string $category = null;
 
+    #[Url(as: 'uncharged', except: false)]
+    public bool $unchargedOnly = false;
+
     public int $page = 1;
 
     public const PER_PAGE = 20;
@@ -52,7 +55,7 @@ class LedgerCharges extends Component
 
     public function updated(string $name): void
     {
-        if (in_array($name, ['period', 'from', 'until', 'streamer', 'category'], true)) {
+        if (in_array($name, ['period', 'from', 'until', 'streamer', 'category', 'unchargedOnly'], true)) {
             $this->page = 1;
             unset($this->range, $this->summary, $this->lines, $this->total);
         }
@@ -97,7 +100,7 @@ class LedgerCharges extends Component
     {
         [$from, $until] = $this->range;
 
-        return app(LedgerChargeReport::class)->summary($from->toDateString(), $until->toDateString(), $this->streamerId());
+        return app(LedgerChargeReport::class)->summary($from->toDateString(), $until->toDateString(), $this->streamerId(), $this->unchargedOnly);
     }
 
     #[Computed]
@@ -105,7 +108,7 @@ class LedgerCharges extends Component
     {
         [$from, $until] = $this->range;
 
-        return app(LedgerChargeReport::class)->count($from->toDateString(), $until->toDateString(), $this->streamerId(), $this->category);
+        return app(LedgerChargeReport::class)->count($from->toDateString(), $until->toDateString(), $this->streamerId(), $this->category, $this->unchargedOnly);
     }
 
     public function pageCount(): int
@@ -119,16 +122,20 @@ class LedgerCharges extends Component
         [$from, $until] = $this->range;
         $this->page = max(1, min($this->page, $this->pageCount()));
 
-        return app(LedgerChargeReport::class)->lines($from->toDateString(), $until->toDateString(), $this->streamerId(), $this->category, $this->page, self::PER_PAGE);
+        return app(LedgerChargeReport::class)->lines($from->toDateString(), $until->toDateString(), $this->streamerId(), $this->category, $this->page, self::PER_PAGE, $this->unchargedOnly);
     }
 
-    /** Estill streamers, for the admin's streamer filter. */
+    /** Streamers covered by the report, for its admin filter. */
     #[Computed]
     public function streamerOptions(): array
     {
         if ($this->lockedStreamerId) return [];
 
-        return Streamer::query()->where('business_id', LedgerChargeReport::chargedBusinessId() ?? -1)->orderBy('name')->pluck('name', 'id')->all();
+        $business = LedgerChargeReport::chargedBusinessId() ?? -1;
+
+        return Streamer::query()
+            ->where(fn ($q) => $q->where('business_id', $business)->orWhereIn('ledger_charge_policy', ['track', 'deduct']))
+            ->orderBy('name')->pluck('name', 'id')->all();
     }
 
     public function export(): StreamedResponse
@@ -136,12 +143,13 @@ class LedgerCharges extends Component
         [$from, $until] = $this->range;
         $streamerId = $this->streamerId();
         $category = $this->category;
+        $unchargedOnly = $this->unchargedOnly;
         $name = 'ledger-charges_' . $from->format('Ymd') . '-' . $until->format('Ymd') . '.csv';
 
-        return response()->streamDownload(function () use ($from, $until, $streamerId, $category) {
+        return response()->streamDownload(function () use ($from, $until, $streamerId, $category, $unchargedOnly) {
             $out = fopen('php://output', 'w');
             fputcsv($out, ['Date', 'Streamer', 'Type', 'Ledger transaction', 'Show', 'Channel', 'Order', 'Amount', 'Note']);
-            app(LedgerChargeReport::class)->query($from->toDateString(), $until->toDateString(), $streamerId, $category)
+            app(LedgerChargeReport::class)->query($from->toDateString(), $until->toDateString(), $streamerId, $category, $unchargedOnly)
                 ->orderByDesc('le.created_date')
                 ->select(['le.created_date', 's.name as streamer', 'a.category', 'le.transaction_type', 'sh.title as show_title', 'c.name as channel', 'le.whatnot_order_id', 'le.amount', 'le.message'])
                 ->lazy(500)

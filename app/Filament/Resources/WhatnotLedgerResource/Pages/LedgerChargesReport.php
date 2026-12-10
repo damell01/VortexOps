@@ -6,9 +6,8 @@ use App\Filament\Resources\WhatnotLedgerResource;
 use Filament\Resources\Pages\Page;
 
 /**
- * Ledger charges (chargebacks) for everyone charged for them: Estill
- * Distribution streamers' shipping charges, refunds and order refund
- * shipping charges. Streamers see their own on My Charges.
+ * Ledger chargebacks for covered streamers. Streamers see only their own
+ * report on My Charges.
  */
 class LedgerChargesReport extends Page
 {
@@ -23,6 +22,6 @@ class LedgerChargesReport extends Page
 
     public function getSubheading(): ?string
     {
-        return 'What Estill Distribution streamers are charged: shipping charges (their own type) and chargebacks & corrections (refunds and adjustments).';
+        return 'Approved shipping charges, refunds and adjustments, including entries that have not been applied to pay.';
     }
 }

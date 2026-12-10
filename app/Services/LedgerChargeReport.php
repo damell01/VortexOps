@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\DB;
  * corrections matched to them and approved, such as shipping charges,
  * refunds and order refund shipping charges.
  *
- * Only Estill Distribution streamers are charged for these, so only their
- * lines are listed. Amounts keep Whatnot's sign: a charge is negative, a
+ * The report includes the default chargeback business and individual
+ * track-only or deduct profiles. Amounts keep Whatnot's sign: a charge is negative, a
  * reversal (a shipping charge refunded) is positive. Read-only: this report
  * never changes pay itself — PayRunLedgerChargeService carries these lines
  * into pay runs, and each line shows where it stands there.
@@ -46,7 +46,7 @@ final class LedgerChargeReport
     }
 
     /** The approved charge lines for the period, newest first (optionally one streamer's). */
-    public function query(string $from, string $until, ?int $streamerId = null, ?string $category = null): \Illuminate\Database\Query\Builder
+    public function query(string $from, string $until, ?int $streamerId = null, ?string $category = null, bool $unchargedOnly = false): \Illuminate\Database\Query\Builder
     {
         $business = self::chargedBusinessId() ?? -1;
 
@@ -59,7 +59,13 @@ final class LedgerChargeReport
             ->where(fn ($q) => $q->where('s.business_id', $business)->orWhereIn('s.ledger_charge_policy', ['track', 'deduct']))
             ->where('le.created_date', '>=', Carbon::parse($from)->startOfDay())
             ->where('le.created_date', '<', Carbon::parse($until)->startOfDay()->addDay())
-            ->when($streamerId, fn ($q) => $q->where('a.streamer_id', $streamerId));
+            ->when($streamerId, fn ($q) => $q->where('a.streamer_id', $streamerId))
+            // A previously applied entry stays settled even if later carried
+            // or relabeled; pending, removed and track-only lines remain visible.
+            ->when($unchargedOnly, fn ($q) => $q->whereNotExists(fn ($applied) => $applied
+                ->selectRaw('1')->from('pay_run_ledger_charges as applied')
+                ->whereColumn('applied.whatnot_ledger_entry_id', 'le.id')
+                ->where('applied.status', 'deducted')));
     }
 
     /**
@@ -67,9 +73,9 @@ final class LedgerChargeReport
      *
      * @return array{people: list<array{streamer_id:int,streamer:string,shipping:float,refunds:float,correction:float,total:float,entries:int}>, totals: array<string,float>, entries:int}
      */
-    public function summary(string $from, string $until, ?int $streamerId = null): array
+    public function summary(string $from, string $until, ?int $streamerId = null, bool $unchargedOnly = false): array
     {
-        $rows = $this->query($from, $until, $streamerId)
+        $rows = $this->query($from, $until, $streamerId, unchargedOnly: $unchargedOnly)
             ->groupBy('a.streamer_id', 's.name', 'a.category')
             ->selectRaw('a.streamer_id, s.name, a.category, SUM(le.amount) as total, COUNT(*) as entries')
             ->get();
@@ -95,9 +101,9 @@ final class LedgerChargeReport
     }
 
     /** One page of charge lines, each with its order's buyer, item and shipment when known. */
-    public function lines(string $from, string $until, ?int $streamerId, ?string $category, int $page, int $perPage): Collection
+    public function lines(string $from, string $until, ?int $streamerId, ?string $category, int $page, int $perPage, bool $unchargedOnly = false): Collection
     {
-        $lines = $this->query($from, $until, $streamerId, $category)
+        $lines = $this->query($from, $until, $streamerId, $category, $unchargedOnly)
             ->orderByDesc('le.created_date')->orderByDesc('le.id')
             ->forPage($page, $perPage)
             ->get(['le.id', 'le.created_date', 'le.transaction_type', 'le.message', 'le.whatnot_order_id', 'le.order_hash', 'le.amount',
@@ -160,8 +166,8 @@ final class LedgerChargeReport
         });
     }
 
-    public function count(string $from, string $until, ?int $streamerId, ?string $category): int
+    public function count(string $from, string $until, ?int $streamerId, ?string $category, bool $unchargedOnly = false): int
     {
-        return $this->query($from, $until, $streamerId, $category)->count();
+        return $this->query($from, $until, $streamerId, $category, $unchargedOnly)->count();
     }
 }

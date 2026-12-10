@@ -86,7 +86,7 @@
                 @if(request('view','dashboard')!=='table')
                     @include('accounting.monthly-chart',['chartKind'=>'revenue'])
                 @endif
-                <div class="table" role="region" aria-label="Monthly revenue totals" tabindex="0"><table><thead><tr><th scope="col">Month</th>@foreach(\App\Services\AccountingProfitReport::WORKBOOK_COLUMNS as $label)<th scope="col">{{ $label }}</th>@endforeach</tr></thead><tbody>
+                <div class="table workbook-table" role="region" aria-label="Monthly revenue totals" tabindex="0"><table><thead><tr><th scope="col">Month</th>@foreach(\App\Services\AccountingProfitReport::WORKBOOK_COLUMNS as $label)<th scope="col">{{ $label }}</th>@endforeach</tr></thead><tbody>
                 @foreach($businessProfit as $item)
                     @php($revenue = $rows->firstWhere('month',preg_match('/^\d{4}-\d{2}$/',$item->month) ? $item->month.' subtotal' : $item->month))
                     <tr @class(['subtotal'=>str_contains($item->month,'total')])><th scope="row">{{ preg_match('/^\d{4}-\d{2}$/',$item->month) ? \Illuminate\Support\Carbon::parse($item->month.'-01')->format('M Y') : str_replace('selected-period total','Total',$item->month) }}</th>
@@ -103,8 +103,8 @@
                 @if(request('view','dashboard')!=='table')
                     @include('accounting.monthly-chart',['chartKind'=>'profit'])
                 @endif
-                <div class="table" role="region" aria-label="Monthly expense reconciliation" tabindex="0"><table><thead><tr>
-                @foreach(['Month','Bus Rev','Burden Rate','Salaries Included','Other Salaries','Expenses Included','Other Expenses','Burden Rate Balance','Profit/Loss','Payroll Before Deductions','Status'] as $heading)<th scope="col">{{ $heading }}</th>@endforeach
+                <div class="table workbook-table" role="region" aria-label="Monthly expense reconciliation" tabindex="0"><table><thead><tr>
+                @foreach(['Month','Bus Rev','Burden Rate','Salaries Included','Other Salaries','Expenses Included','Other Expenses','Burden Rate Balance','Profit/Loss','Payroll Before Deductions','Status'] as $heading)<th scope="col" @class(['text-heading'=>in_array($heading,['Month','Status'],true)])>{{ $heading }}</th>@endforeach
                 </tr></thead><tbody>@foreach($businessProfit as $item)<tr @class(['subtotal'=>str_contains($item->month,'total')])><th scope="row">{{ preg_match('/^\d{4}-\d{2}$/',$item->month) ? \Illuminate\Support\Carbon::parse($item->month.'-01')->format('M Y') : str_replace('selected-period total','Total',$item->month) }} @if(preg_match('/^\d{4}-\d{2}$/', $item->month)) @php($monthFrom = max($filters['from'], $item->month.'-01')) @php($monthUntil = min($filters['until'], \Illuminate\Support\Carbon::parse($item->month.'-01')->endOfMonth()->toDateString())) <div style="font-size:.8rem"><a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>'sales','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Sales detail</a> · <a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>'payroll','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Payroll detail</a></div> @endif</th>
                 @foreach(['business_revenue','burden','covered_salaries','other_salaries','covered_expenses','other_expenses','burden_balance','profit','recorded_compensation'] as $key)<td class="amount">{{ $item->$key === null ? '—' : ('$'.number_format($item->$key,2)) }}</td>@endforeach<td><span @class(['report-status','complete'=>$item->status==='Recorded inputs complete'])>{{ $item->status==='Recorded inputs complete'?'Complete':$item->status }}</span></td></tr>@endforeach</tbody></table></div></div></section>
             @endif
@@ -127,15 +127,15 @@
                 <div class="table" role="region" aria-label="Report results" tabindex="0">
                     <table>
                         <thead><tr>
-                            @foreach ($columns as $heading)
-                                <th scope="col">{{ $heading }}</th>
+                            @foreach ($columns as $key => $heading)
+                                <th scope="col" @class(['text-heading'=>!in_array($key,['gross','fees','net','settled','tips','corrections','refunds','cost','basis','hours','business','burden','sales_hour','profit_hour','margin','compensation','loan','ledger','lines','missing'],true)])>{{ $heading }}</th>
                             @endforeach
                         </tr></thead>
                         <tbody>
                             @foreach ($report==='profit' ? $rows->filter(fn($r)=>$r->streamer!=='Total') : $rows as $row)
                                 <tr @class(['subtotal' => $report === 'profit' && $row->streamer === 'Total'])>
                                     @foreach ($columns as $key => $heading)
-                                        <td @class(['amount' => $loop->index >= 5])>{{ ($row->$key ?? null) === null ? '—' : (in_array($key,['gross','fees','net','settled','tips','corrections','refunds','cost','basis','hours','business','burden','sales_hour','profit_hour','margin','compensation','loan','ledger'],true) && is_numeric($row->$key) ? number_format($row->$key,2) : $row->$key) }}</td>
+                                        <td @class(['amount' => in_array($key,['gross','fees','net','settled','tips','corrections','refunds','cost','basis','hours','business','burden','sales_hour','profit_hour','margin','compensation','loan','ledger','lines','missing'],true)])>{{ ($row->$key ?? null) === null ? '—' : (in_array($key,['gross','fees','net','settled','tips','corrections','refunds','cost','basis','hours','business','burden','sales_hour','profit_hour','margin','compensation','loan','ledger'],true) && is_numeric($row->$key) ? number_format($row->$key,2) : $row->$key) }}</td>
                                     @endforeach
                                 </tr>
                             @endforeach

@@ -71,6 +71,21 @@ class ReconcileAccountingWorkbookTest extends TestCase
             $this->artisan('accounting:reconcile-workbook', $args)
                 ->expectsOutputToContain('0 missing or differing metrics')->assertSuccessful();
 
+            $this->artisan('accounting:reconcile-workbook', $args + ['--month' => ['2025-01']])
+                ->expectsOutput('Matched months: 2025-01')->expectsOutput('Skipped months: none')->assertSuccessful();
+            $this->artisan('accounting:reconcile-workbook', $args + ['--month' => ['2025-01', '2025-02']])
+                ->expectsOutput('Matched months: 2025-01')->expectsOutput('Skipped months: 2025-02')->assertFailed();
+            $this->artisan('accounting:reconcile-workbook', $args + ['--month' => ['2026-01']])
+                ->expectsOutput('Use --month=YYYY-MM within the selected --year.')->assertFailed();
+
+            $sheet->setCellValue('B10', 0);
+            $sheet->setCellValue('E10', 0);
+            $sheet->setCellValue('M9', 12);
+            (new Xlsx($book))->save($workbook);
+            $this->artisan('accounting:reconcile-workbook', $args + ['--month' => ['2025-02', '2025-01']])
+                ->expectsOutput('Zero hours; review monthly expenses separately: 2025-02')
+                ->expectsOutput('Matched months: 2025-01')->expectsOutput('Skipped months: 2025-02')->assertFailed();
+
             $sheet->setCellValue('R8', 421);
             (new Xlsx($book))->save($workbook);
             $this->artisan('accounting:reconcile-workbook', $args)

@@ -27,11 +27,24 @@ final class AccountingBusinessProfit
             $pay = $payroll->get($month,collect());
             $payComplete = !$pay->contains(fn ($p)=>$p->calculated_payout === null);
             $recordedCompensation = $payComplete ? round($pay->sum(fn ($p)=>(float)$p->calculated_payout+(float)$p->loan_repayment_deducted+(float)$p->ledger_charges_deducted),2) : null;
-            $balance = $ready ? round($subtotal->burden - $expense->covered_salaries - $expense->covered_expenses,2) : null;
+            $selection = json_decode($expense?->payroll_selection ?? '{}',true) ?: [];
+            $selected = $pay->filter(fn ($p)=>in_array($selection[$p->payout_type] ?? '', ['covered_salaries','other_salaries'],true));
+            $covered = $expense?->covered_salaries;
+            $other = $expense?->other_salaries;
+            $selectedComplete = !$selected->contains(fn ($p)=>$p->calculated_payout === null);
+            if ($expense && $selectedComplete) {
+                foreach ($selected as $line) {
+                    $amount = (float)$line->calculated_payout + (float)$line->loan_repayment_deducted + (float)$line->ledger_charges_deducted - (float)$line->tips_included;
+                    if ($selection[$line->payout_type] === 'covered_salaries') $covered += $amount;
+                    else $other += $amount;
+                }
+            }
+            $ready = $ready && $selectedComplete;
+            $balance = $ready ? round($subtotal->burden - $covered - $expense->covered_expenses,2) : null;
             $result->push((object)['month'=>$month,'business_revenue'=>$subtotal?->business,'burden'=>$subtotal?->burden,
-                'covered_salaries'=>$fullMonth ? $expense?->covered_salaries : null,'covered_expenses'=>$fullMonth ? $expense?->covered_expenses : null,
-                'other_salaries'=>$fullMonth ? $expense?->other_salaries : null,'other_expenses'=>$fullMonth ? $expense?->other_expenses : null,
-                'burden_balance'=>$balance,'profit'=>$ready ? round($subtotal->business+$balance-$expense->other_salaries-$expense->other_expenses,2) : null,
+                'covered_salaries'=>$fullMonth && $selectedComplete ? $covered : null,'covered_expenses'=>$fullMonth ? $expense?->covered_expenses : null,
+                'other_salaries'=>$fullMonth && $selectedComplete ? $other : null,'other_expenses'=>$fullMonth ? $expense?->other_expenses : null,
+                'burden_balance'=>$balance,'profit'=>$ready ? round($subtotal->business+$balance-$other-$expense->other_expenses,2) : null,
                 'recorded_compensation'=>$recordedCompensation,'status'=>!$fullMonth ? 'Partial month' : (!$expense ? 'Expenses missing' : (!$ready ? 'Share data missing' : 'Profit-share scope only'))]);
             $cursor->addMonth();
         }

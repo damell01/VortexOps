@@ -59,8 +59,8 @@ class SystemHealthAlertingTest extends TestCase
 
     public function test_detects_queue_backlog(): void
     {
-        // Exercise the configured database queue using isolated SQLite.
-        config(['queue.default' => 'database', 'queue.connections.database.connection' => 'sqlite']);
+        // Exercise the configured database queue using the test's guarded database connection.
+        config(['queue.default' => 'database', 'queue.connections.database.connection' => config('database.default')]);
         $rows = [];
         for ($i = 0; $i < 101; $i++) {
             $rows[] = ['queue' => 'default', 'payload' => '{}', 'attempts' => 0, 'available_at' => time(), 'created_at' => time()];

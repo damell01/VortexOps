@@ -40,7 +40,7 @@ final class CrossChannelPayoutReport
             ->when($status === 'closed', fn ($q) => $q->whereIn('b.status', ['finalized', 'submitted_to_adp', 'paid']))
             ->when(! in_array($status, ['closed', 'all'], true), fn ($q) => $q->where('b.status', $status))
             ->when($streamerId !== null, fn ($q) => $q->where('p.streamer_id', $streamerId))
-            ->selectRaw('b.id as run_id, b.business_id, b.week_start, b.week_end, b.status as run_status, p.streamer_id, s.name as streamer, c.id as channel_id, c.name as channel, p.payout_type, SUM(p.calculated_payout) as recorded_payout, SUM(COALESCE(p.tips_included, 0)) as included_tips, SUM(COALESCE(p.loan_repayment_deducted, 0)) as recorded_loan_deductions, SUM(COALESCE(p.ledger_charges_deducted, 0)) as recorded_ledger_deductions, COUNT(*) as lines')
+            ->selectRaw('b.id as run_id, b.business_id, b.week_start, b.week_end, b.status as run_status, p.streamer_id, s.name as streamer, c.id as channel_id, c.name as channel, p.payout_type, SUM(p.calculated_payout) as recorded_payout, SUM(COALESCE(p.tips_included, 0)) as included_tips, SUM(COALESCE(p.loan_repayment_deducted, 0)) as recorded_loan_deductions, SUM(COALESCE(p.ledger_charges_deducted, 0)) as recorded_ledger_deductions, COUNT(*) as payout_line_count')
             ->groupBy('b.id', 'b.business_id', 'b.week_start', 'b.week_end', 'b.status', 'p.streamer_id', 's.name', 'c.id', 'c.name', 'p.payout_type')
             ->orderBy('b.id')->orderBy('s.name')->orderBy('c.name')->orderBy('p.payout_type')->get();
 
@@ -59,7 +59,7 @@ final class CrossChannelPayoutReport
             'included_tips' => round((float) $row->included_tips, 2),
             'recorded_loan_deductions' => round((float) $row->recorded_loan_deductions, 2),
             'recorded_ledger_deductions' => round((float) $row->recorded_ledger_deductions, 2),
-            'lines' => (int) $row->lines,
+            'lines' => (int) $row->payout_line_count,
         ])->all();
     }
 }

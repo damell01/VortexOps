@@ -21,6 +21,7 @@ class AccountingExpenseController extends Controller
             'other_expenses'=>'required_unless:mode,items|nullable|numeric|decimal:0,2|min:0|max:99999999999.99',
             'notes'=>'required|string|max:2000',
             'mode'=>'nullable|in:totals,items',
+            'repeat_through'=>'nullable|date_format:Y-m|after_or_equal:month',
             'payroll_selection'=>'nullable|array',
             'payroll_selection.*'=>'in:external,covered_salaries,other_salaries',
             'items'=>'nullable|array|max:200',
@@ -33,6 +34,13 @@ class AccountingExpenseController extends Controller
         $allowed = ['show_hours','hourly','pwe_labels','package','flat_rate'];
         $selection = array_intersect_key($selection,array_flip($allowed));
         $data['payroll_selection'] = $selection ? json_encode($selection,JSON_THROW_ON_ERROR) : null;
+        $through = $data['repeat_through'] ?? $data['month'];
+        unset($data['repeat_through']);
+        $start = \Illuminate\Support\Carbon::createFromFormat('!Y-m',$data['month']);
+        $end = \Illuminate\Support\Carbon::createFromFormat('!Y-m',$through);
+        if ($end->gt($start->copy()->addMonths(23))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['repeat_through'=>'Choose at most 24 months.']);
+        }
         $mode = $data['mode'] ?? 'totals';
         $items = $data['items'] ?? [];
         unset($data['mode'],$data['items']);
@@ -44,10 +52,16 @@ class AccountingExpenseController extends Controller
         $data['items'] = $mode === 'items' ? json_encode(array_values($items),JSON_THROW_ON_ERROR) : null;
         $key = ['business_id'=>$data['business_id'],'month'=>$data['month'].'-01'];
         unset($data['business_id'],$data['month']);
-        DB::transaction(function () use ($key,$data,$request) {
+        DB::transaction(function () use ($key,$data,$request,$start,$end) {
             $before = DB::table('accounting_monthly_expenses')->where($key)->lockForUpdate()->first();
             DB::table('accounting_monthly_expenses')->upsert([$key+$data+['updated_by'=>$request->user()->id,'created_at'=>now(),'updated_at'=>now()]],['business_id','month'],[...array_keys($data),'updated_by','updated_at']);
             activity('accounting')->causedBy($request->user())->withProperties(['key'=>$key,'before'=>$before,'after'=>$data])->log('Monthly expense totals updated');
+            // Recurrence creates reviewable monthly records, never overwrites existing months.
+            for ($cursor=$start->copy()->addMonth();$cursor->lte($end);$cursor->addMonth()) {
+                $next = ['business_id'=>$key['business_id'],'month'=>$cursor->toDateString()];
+                $inserted = DB::table('accounting_monthly_expenses')->insertOrIgnore($next+$data+['updated_by'=>$request->user()->id,'created_at'=>now(),'updated_at'=>now()]);
+                if ($inserted) activity('accounting')->causedBy($request->user())->withProperties(['key'=>$next,'after'=>$data])->log('Recurring monthly expense totals created');
+            }
         });
         return redirect()->route('accounting.expenses.manage')->with('status','Monthly expense totals saved.');
     }

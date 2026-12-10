@@ -26,9 +26,11 @@ class AccountingReportController extends Controller
         $businesses = $request->user()->isAccounting()
             ? $request->user()->accountingBusinesses()->orderBy('name')->pluck('name', 'businesses.id')
             : \App\Models\Business::orderBy('name')->pluck('name','id');
+        $preferredBusiness = \App\Services\BusinessChannelNet::vcxId();
+        $defaultBusiness = $preferredBusiness && $businesses->has($preferredBusiness) ? $preferredBusiness : $businesses->keys()->first();
         $today = now('America/Chicago');
         $filters = validator($request->query() + [
-            'business' => $businesses->keys()->first(),
+            'business' => $defaultBusiness,
             'from' => $today->copy()->startOfMonth()->toDateString(),
             'until' => $today->toDateString(),
         ], [

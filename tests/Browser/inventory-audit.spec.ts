@@ -33,9 +33,32 @@ async function reload(page:Page) {
     return page.reload();
 }
 async function scan(page:Page, code='012345678905') {
-    const input=field(page,'scanInput');await input.fill(code);await input.press('Enter');
+    const input = field(page,'scanInput');
+    await input.fill(code);
+    const response = page.waitForResponse(result => /\/livewire[^/]*\/update/.test(result.url())
+        && result.request().postData()?.includes('"method":"submitScan"') === true);
+    await input.press('Enter');
+    expect((await response).ok()).toBe(true);
     await expect(input).toHaveValue('');
 }
+const foundItem = (page:Page) => page.locator('#vx-scanner-found-item');
+const onHand = (page:Page) => foundItem(page).getByText('on hand', {exact:true}).locator('..');
+
+async function addScannedStock(page:Page, location:number, quantity:number) {
+    const item = foundItem(page);
+    await item.getByLabel('Quantity', {exact:true}).fill(String(quantity));
+    await item.getByLabel('Location', {exact:true}).selectOption(String(location));
+    await item.getByRole('button', {name: `Add ${quantity} ${quantity === 1 ? 'unit' : 'units'}`, exact:true}).filter({visible:true}).click();
+    await expect(item.getByRole('status')).toContainText(`Added ${quantity} ${quantity === 1 ? 'unit' : 'units'} to`);
+}
+
+async function submitStockChange(page:Page, label:string) {
+    const response = page.waitForResponse(result => /\/livewire[^/]*\/update/.test(result.url())
+        && result.request().postData()?.includes('"method":"submit"') === true);
+    await page.getByRole('button',{name:label,exact:true}).filter({visible:true}).click();
+    expect((await response).ok()).toBe(true);
+}
+
 async function select(page:Page, name:string, value:string|number) {
     const input=page.locator('select[wire\\:model\\.live="'+name+'"],select[wire\\:model="'+name+'"]');
     await input.waitFor({state:'attached'});
@@ -91,15 +114,15 @@ test('scan-to-move and stock corrections persist after reload',async({page})=>{
     await visit(page,'/admin/inventory-scanner');await scan(page);
     await expect(page.getByText('Browser Audit Box',{exact:true})).toBeVisible();
     await settle(page);
-    await page.getByRole('link',{name:'Move / Correct Stock'}).click();
+    await page.getByRole('link',{name:'Move / Correct',exact:true}).click();
     await page.getByRole('button',{name:'Move stock',exact:true}).click();
     await select(page,'fromLocationId',f.source);await select(page,'toLocationId',f.destination);
     await field(page,'moveQuantity').fill('2');
-    await page.getByRole('button',{name:'Move Inventory',exact:true}).filter({visible:true}).click();
+    await submitStockChange(page, 'Move Inventory');
     await expect(page.getByText('Stock moved',{exact:true})).toBeVisible();
     await reload(page);await expect(page.locator('.fi-main')).toContainText('Audit Back');
     await select(page,'fromLocationId',f.destination);await field(page,'newQuantity').fill('7');
-    await page.getByRole('button',{name:'Save Correction',exact:true}).filter({visible:true}).click();
+    await submitStockChange(page, 'Save Correction');
     await expect(page.getByText('Stock adjusted',{exact:true})).toBeVisible();
     await reload(page);await select(page,'fromLocationId',f.destination);
     await expect(field(page,'newQuantity')).toHaveValue('7');
@@ -108,7 +131,7 @@ test('scan-to-move and stock corrections persist after reload',async({page})=>{
 test('continuous lookups do not change stock and explicit add commits once',async({page})=>{
     const f=fixture();await visit(page,'/admin/inventory-scanner');
     await scan(page);
-    await expect(page.getByText('Existing item found',{exact:true})).toBeVisible();
+    await expect(foundItem(page).getByRole('heading',{name:'Browser Audit Box',exact:true})).toBeVisible();
     const total=()=>page.evaluate(()=>{
         const root=document.querySelector('[data-vx-page="inventory-scanner"]')!.closest('[wire\\:id]')!;
         return Number((window as any).Livewire.find(root.getAttribute('wire:id')).get('selectedItem').total_qty);
@@ -119,16 +142,14 @@ test('continuous lookups do not change stock and explicit add commits once',asyn
     await expect.poll(()=>requests).toBe(3);
     await settle(page);
     expect(await total()).toBe(before);
-    await page.getByRole('button',{name:'Add / change stock',exact:true}).click();
-    await select(page,'qaLocationId',f.source);await field(page,'qaQty').fill('1');
-    await page.getByRole('button',{name:'Confirm Add Stock',exact:true}).click();
+    await addScannedStock(page, f.source, 1);
     await expect.poll(total).toBe(before+1);
-    await page.locator('button[wire\\:click="switchMode(\'lookup\')"]').filter({visible:true}).first().click();
+    await foundItem(page).getByRole('button',{name:'Look up item',exact:true}).click();
     await scan(page,'AUDIT-UNKNOWN-CODE');
     const sheet=page.getByRole('dialog',{name:'New barcode detected'});
     await expect(sheet).toBeVisible();await sheet.getByRole('button',{name:'Close barcode dialog',exact:true}).click();
     await expect(sheet).toHaveCount(0);
-    await scan(page);await expect(page.getByRole('link',{name:'Move / Correct Stock'})).toBeVisible();
+    await scan(page);await expect(page.getByRole('link',{name:'Move / Correct',exact:true})).toBeVisible();
 });
 
 test('bulk transfer can cancel, reopen and execute without stuck overlays',async({page})=>{
@@ -158,12 +179,10 @@ test('legacy quick add links open the scanner and explicit stock addition persis
     await visit(page,'/admin/quick-add-stock');
     await expect(page).toHaveURL(/inventory-scanner/);
     await scan(page);
-    await page.getByRole('button',{name:'Add / change stock',exact:true}).click();
-    await select(page,'qaLocationId',f.source);await field(page,'qaQty').fill('2');
-    await page.getByRole('button',{name:'Confirm Add Stock',exact:true}).click();
-    await expect(page.getByText('Stock added: Browser Audit Box')).toBeVisible();
+    const before = Number((await onHand(page).locator('b').innerText()).replaceAll(',', ''));
+    await addScannedStock(page, f.source, 2);
     await reload(page);await scan(page);
-    await expect(page.getByText('Existing item found',{exact:true})).toBeVisible();
+    await expect(onHand(page).locator('b')).toHaveText((before + 2).toLocaleString('en-US'));
 });
 
 test('receiving scan updates cases and survives reopening the delivery',async({page},testInfo)=>{
@@ -193,7 +212,7 @@ test('camera manual fallback submits and closes without a stuck layer',async({pa
     await expect(manual).toBeVisible();await manual.fill('012345678905');
     await page.getByRole('button',{name:'Use Code',exact:true}).click();
     await expect(manual).toBeHidden();
-    await expect(page.getByRole('link',{name:'Move / Correct Stock'})).toBeVisible();
+    await expect(page.getByRole('link',{name:'Move / Correct',exact:true})).toBeVisible();
     await expect(page.locator('body')).not.toHaveClass(/vx-camera-scanner-open/);
 });
 

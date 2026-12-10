@@ -8,13 +8,14 @@ use Illuminate\Support\Facades\DB;
 /** Workbook-style show totals with direct compensation and monthly wage reconciliation. */
 final class AccountingProfitReport
 {
-    public const COLUMNS = [
-        'month'=>'Month','streamer'=>'Streamer','gross'=>'Gross revenue after Whatnot fees',
-        'cost'=>'Product cost','basis'=>'Net revenue after burden','hours'=>'Hours streamed',
-        'business'=>'Business revenue after recorded direct compensation','burden'=>'Burden collected',
-        'sales_hour'=>'Sales per hour','profit_hour'=>'Profit per hour before share','margin'=>'Margin before share (%)',
-        'lines'=>'Recorded lines','missing'=>'Incomplete lines',
+    public const WORKBOOK_COLUMNS = [
+        'gross'=>'Gross Rev','cost'=>'Product Cost','basis'=>'Net Rev','hours'=>'Hours Streamed',
+        'sales_hour'=>'Hourly GMV','business'=>'Bus Rev','burden'=>'Burden Rate',
+        'profit_hour'=>'Profit Per Hour','margin'=>'Net Profit Margin',
     ];
+
+    public const COLUMNS = ['month'=>'Month','streamer'=>'Streamer'] + self::WORKBOOK_COLUMNS
+        + ['lines'=>'Recorded lines','missing'=>'Incomplete lines'];
 
     public function between(int $businessId, string $from, string $until): Collection
     {

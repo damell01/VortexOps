@@ -35,6 +35,7 @@ class AccountingReportController extends Controller
             'business' => ['nullable', 'integer', Rule::in($businesses->keys()->all())],
             'from' => ['required', 'date_format:Y-m-d'],
             'until' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'compare' => ['sometimes', Rule::in(['none','previous'])],
         ])->validate();
         $businessId = (int) ($filters['business'] ?? 0);
         abort_if($businessId && !$businesses->has($businessId), 403);
@@ -92,6 +93,19 @@ class AccountingReportController extends Controller
             }
         }
         $businessProfit = $report === 'profit' && $businessId ? app(\App\Services\AccountingBusinessProfit::class)->monthly($businessId,$filters['from'],$filters['until'],$rows) : collect();
+        $comparison = null;
+        if (!$download && $report === 'profit' && $businessId && ($filters['compare'] ?? 'none') === 'previous') {
+            $start = \Illuminate\Support\Carbon::parse($filters['from']);
+            $end = \Illuminate\Support\Carbon::parse($filters['until']);
+            $previousEnd = $start->copy()->subDay();
+            // Full calendar months compare with the same number of preceding months.
+            $previousStart = $start->day === 1 && $end->day === $end->daysInMonth
+                ? $start->copy()->subMonthsNoOverflow(($end->year-$start->year)*12+$end->month-$start->month+1)
+                : $previousEnd->copy()->subDays((int)$start->diffInDays($end));
+            $priorRows = app(\App\Services\AccountingProfitReport::class)->between($businessId,$previousStart->toDateString(),$previousEnd->toDateString());
+            $priorProfit = app(\App\Services\AccountingBusinessProfit::class)->monthly($businessId,$previousStart->toDateString(),$previousEnd->toDateString(),$priorRows);
+            $comparison = ['from'=>$previousStart->toDateString(),'until'=>$previousEnd->toDateString(),'rows'=>$priorRows,'profit'=>$priorProfit];
+        }
         $summary = collect();
         if ($report === 'payroll') {
             $summary = $rows->groupBy('type')->map(fn ($group, $type) => [
@@ -168,6 +182,6 @@ class AccountingReportController extends Controller
                 fclose($out);
             },'accounting-'.$report.'.csv',$headers + ['Content-Type'=>'text/csv; charset=UTF-8']);
         }
-        return response()->view('accounting.reports',compact('report','businesses','businessId','filters','columns','rows','summary','businessProfit'),200,$headers);
+        return response()->view('accounting.reports',compact('report','businesses','businessId','filters','columns','rows','summary','businessProfit','comparison'),200,$headers);
     }
 }

@@ -27,7 +27,7 @@ final class AccountingProfitReport
             ->where('p.payout_type','profit_share')
             ->whereDate('sh.show_date','>=',$from)->whereDate('sh.show_date','<=',$until)
             ->get(['p.streamer_id','s.name','sh.show_date','p.gross_show_revenue','p.product_cost','p.net_revenue_basis','p.hours_worked','p.burden_amount','p.calculated_payout','p.tips_included','p.loan_repayment_deducted','p.ledger_charges_deducted']);
-        return $lines->groupBy(fn ($p) => substr($p->show_date,0,7).':'.$p->streamer_id)
+        $detail = $lines->groupBy(fn ($p) => substr($p->show_date,0,7).':'.$p->streamer_id)
             ->map(function ($group) {
                 $valid = $group->filter(fn ($p) => $p->net_revenue_basis !== null && $p->product_cost !== null && $p->burden_amount !== null && $p->hours_worked !== null);
                 $gross = (float) $valid->sum('gross_show_revenue');
@@ -47,5 +47,26 @@ final class AccountingProfitReport
                     'lines'=>$group->count(),'missing'=>$group->count()-$valid->count(),
                 ];
             })->sortBy(['month','streamer'])->values();
+        $summarize = function (Collection $rows, string $period): object {
+            $complete = $rows->sum('missing') === 0;
+            $out = ['month'=>$period,'streamer'=>'Total'];
+            foreach (['gross','cost','basis','hours','business','burden'] as $key) {
+                $out[$key] = $complete ? round($rows->sum($key),2) : null;
+            }
+            $out['sales_hour'] = $complete && $out['hours'] > 0 ? round($out['gross']/$out['hours'],2) : null;
+            $out['profit_hour'] = $complete && $out['hours'] > 0 ? round($out['business']/$out['hours'],2) : null;
+            $out['margin'] = $complete && $out['gross'] > 0 ? round(100*$out['business']/$out['gross'],2) : null;
+            $out['lines'] = $rows->sum('lines');
+            $out['missing'] = $rows->sum('missing');
+            return (object) $out;
+        };
+        $result = collect();
+        foreach ($detail->groupBy(fn ($row) => substr($row->month,0,4)) as $year => $yearRows) {
+            foreach ($yearRows->groupBy('month') as $month => $monthRows) {
+                $result = $result->concat($monthRows)->push($summarize($monthRows, $month.' subtotal'));
+            }
+            $result->push($summarize($yearRows, $year.' selected-period total'));
+        }
+        return $result;
     }
 }

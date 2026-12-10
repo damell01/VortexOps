@@ -87,8 +87,8 @@
 .vx-inventory-list .vx-product-card .vx-card-action{flex-direction:row;min-height:38px!important;font-size:.67rem!important;padding:5px 3px!important;gap:3px}
 .vx-inventory-list .vx-product-card .vx-card-action span{overflow-wrap:anywhere!important;word-break:normal}
 .vx-inventory-list .vx-product-card .vx-product-image.has-photo img{object-fit:cover!important;padding:0!important}
-@media(max-width:1023px){.vx-inventory-list .vx-view-toggle{display:inline-flex!important}.vx-inventory-list .vx-inventory-items-panel{display:block!important;max-width:100%;overflow-x:auto}.vx-inventory-list .vx-catalog-view.vx-desktop-hidden{display:none!important}}
-@media(max-width:640px){.vx-inventory-list .vx-product-card .vx-card-actions{grid-template-columns:repeat(2,minmax(0,1fr))!important}.vx-inventory-list .vx-product-card .vx-card-action{min-height:44px!important}.vx-inventory-list .vx-catalog-view.vx-desktop-hidden{display:none!important}}
+@media(max-width:1023px){.vx-inventory-list .vx-view-toggle{display:none!important}.vx-inventory-list .vx-inventory-items-panel{display:none!important}.vx-inventory-list .vx-catalog-view{display:block!important}}
+@media(max-width:640px){.vx-inventory-list .vx-product-card .vx-card-actions{grid-template-columns:repeat(2,minmax(0,1fr))!important}.vx-inventory-list .vx-product-card .vx-card-action{min-height:44px!important}.vx-inventory-list .vx-catalog-view{display:block!important}}
 
 /* Inventory screenshot follow-up: keep the original top menu, remove the empty
    Filament header wrapper, and use one truly compact desktop control area. */

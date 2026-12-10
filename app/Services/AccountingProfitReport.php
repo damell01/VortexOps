@@ -60,6 +60,20 @@ final class AccountingProfitReport
                 'gross_show_revenue'=>$gross,'product_cost'=>$cost,'net_revenue_basis'=>$basis,'hours_worked'=>$hours,'burden_amount'=>$burden,
                 'calculated_payout'=>$complete ? $comp : null,'tips_included'=>0,'loan_repayment_deducted'=>0,'ledger_charges_deducted'=>0];
         })->filter()->values();
+        // Assigned marketplace orders are visible in the workbook totals as
+        // incomplete until their product cost and compensation are recorded.
+        $orders = DB::table('marketplace_orders as m')->join('streamers as s','s.id','=','m.streamer_id')
+            ->where('s.business_id',$businessId)->whereDate('m.ordered_at','>=',$from)->whereDate('m.ordered_at','<=',$until)
+            ->get(['m.*','s.name as streamer_name']);
+        $earnings = app(MarketplaceEarnings::class)->forOrders($orders);
+        foreach ($orders as $order) {
+            $entry = $earnings[$order->id];
+            if (in_array($entry['state'],MarketplaceEarnings::BLOCKED_STATES,true)) continue;
+            $lines->push((object)['streamer_id'=>$order->streamer_id,'name'=>$order->streamer_name,
+                'show_date'=>substr($order->ordered_at,0,10),'gross_show_revenue'=>$entry['net'],
+                'product_cost'=>null,'net_revenue_basis'=>null,'hours_worked'=>0,'burden_amount'=>null,
+                'calculated_payout'=>null,'tips_included'=>0,'loan_repayment_deducted'=>0,'ledger_charges_deducted'=>0]);
+        }
         $detail = $lines->groupBy(fn ($p) => substr($p->show_date,0,7).':'.$p->streamer_id)
             ->map(function ($group) {
                 // Hybrid main lines include hourly compensation; treat the entire main

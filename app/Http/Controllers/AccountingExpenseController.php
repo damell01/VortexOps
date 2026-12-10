@@ -16,6 +16,29 @@ class AccountingExpenseController extends Controller
         $edit = $rows->first(fn ($r)=>(string)$r->business_id === (string)$request->query('business') && substr($r->month,0,7) === $request->query('month'));
         return compact('businesses','rows','edit');
     }
+    public function recurring(Request $request) {
+        abort_unless($request->user()->isOwner() && !$request->user()->isAccounting(),403);
+        $data = $request->validate([
+            'business_id'=>'required|exists:businesses,id','month'=>'required|date_format:Y-m',
+            'schedule_id'=>'nullable|integer','description'=>'required_without:schedule_id|nullable|string|max:250',
+            'category'=>'required_without:schedule_id|nullable|in:covered_salaries,other_salaries,covered_expenses,other_expenses',
+            'amount'=>'required_without:schedule_id|nullable|numeric|decimal:0,2|min:0|max:99999999999.99',
+        ]);
+        DB::transaction(function () use ($data,$request) {
+            $month = $data['month'].'-01';
+            if (!empty($data['schedule_id'])) {
+                $row = DB::table('accounting_recurring_expenses')->where('business_id',$data['business_id'])->where('id',$data['schedule_id'])->lockForUpdate()->first();
+                abort_unless($row,404);
+                abort_if($row->ends_before !== null || $month < $row->starts_on,422);
+                DB::table('accounting_recurring_expenses')->where('id',$row->id)->update(['ends_before'=>$month,'updated_at'=>now()]);
+                activity('accounting')->causedBy($request->user())->withProperties(['schedule_id'=>$row->id,'ends_before'=>$month])->log('Recurring expense stopped');
+            } else {
+                $id = DB::table('accounting_recurring_expenses')->insertGetId(['business_id'=>$data['business_id'],'description'=>$data['description'],'category'=>$data['category'],'amount'=>$data['amount'],'starts_on'=>$month,'created_at'=>now(),'updated_at'=>now()]);
+                activity('accounting')->causedBy($request->user())->withProperties(['schedule_id'=>$id,'schedule'=>$data])->log('Recurring expense created');
+            }
+        });
+        return back()->with('status','Recurring expense updated.');
+    }
     public function store(Request $request) {
         abort_unless($request->user()->isOwner() && !$request->user()->isAccounting(),403);
         $data = $request->validate([

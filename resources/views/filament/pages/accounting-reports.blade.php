@@ -33,6 +33,7 @@
 .vx-accounting .workbook-panel .monthly-chart .chart-scroll svg{min-width:360px!important;max-height:210px}
 .vx-accounting .table:focus-visible{outline:2px solid #9361d4;outline-offset:3px}
 .vx-accounting .streamer-detail{margin-top:1rem}
+.vx-accounting .inline-expense-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.8rem;margin:.9rem 0}.vx-accounting .inline-expense-item{display:grid;grid-template-columns:1fr 2fr 1fr auto;gap:.6rem;align-items:end;margin:.6rem 0}.vx-accounting .inline-expenses input,.vx-accounting .inline-expenses select{width:100%;min-width:0}.vx-accounting .inline-expenses{background:var(--report-tint);scroll-margin-top:10rem}.vx-accounting .expense-advanced{border:1px solid var(--report-border);border-radius:.6rem;padding:.8rem;margin:1rem 0}.vx-accounting .expense-advanced summary{cursor:pointer;font-weight:600}.vx-accounting .expense-actions{display:flex;align-items:center;gap:1rem;margin-top:1rem}.vx-accounting .expense-edit-link{display:inline-block;margin:.25rem;padding:.35rem .65rem;background:var(--report-tint);border-radius:.4rem;color:inherit;font-weight:600;text-decoration:none}.vx-accounting .inline-expenses label{font-size:.8rem;font-weight:600}@media(max-width:700px){.vx-accounting .inline-expense-item{grid-template-columns:1fr 1fr}}
 </style>
 <div class="vx-accounting">@include('accounting.report-content',['nativeAccounting'=>true])</div>
 </x-filament-panels::page>

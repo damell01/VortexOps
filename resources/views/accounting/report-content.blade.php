@@ -52,7 +52,9 @@
             </form>
             @if($report==='profit')
                 <div class="quick-filters" aria-label="Quick date ranges">
-                    @php($today = now('America/Chicago'))
+                    @php
+                        $today = now('America/Chicago');
+                    @endphp
                     @foreach(['This month'=>[$today->copy()->startOfMonth()->toDateString(),$today->toDateString()],'Last month'=>[$today->copy()->subMonthNoOverflow()->startOfMonth()->toDateString(),$today->copy()->subMonthNoOverflow()->endOfMonth()->toDateString()],'This year'=>[$today->copy()->startOfYear()->toDateString(),$today->toDateString()]] as $label=>$range)
                         <a href="{{ request()->fullUrlWithQuery(['business'=>$businessId,'from'=>$range[0],'until'=>$range[1]]) }}">{{ $label }}</a>
                     @endforeach
@@ -71,20 +73,16 @@
                 @endif
             @endif
             @if($businessProfit->isNotEmpty())
-                @php
-                    $workbookColumns = \App\Services\AccountingProfitReport::WORKBOOK_COLUMNS;
-                    $monthlyRevenue = $rows->keyBy('month');
-                @endphp
                 <section class="workbook-panel"><div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-calendar-days" class="h-5 w-5" /></span><div><h2>Monthly Totals</h2><small>Revenue and streamer performance</small></div></div>
                 <p class="report-note">Gross Rev is after Whatnot fees. Net Rev is after burden, before profit share. Profit Per Hour and Net Profit Margin use Net Rev, as in the workbook formulas.</p>
                 @if(request('view','dashboard')!=='table')
                     @include('accounting.monthly-chart',['chartKind'=>'revenue'])
                 @endif
-                <div class="table" role="region" aria-label="Monthly revenue totals" tabindex="0"><table><thead><tr><th scope="col">Month</th>@foreach($workbookColumns as $label)<th scope="col">{{ $label }}</th>@endforeach</tr></thead><tbody>
+                <div class="table" role="region" aria-label="Monthly revenue totals" tabindex="0"><table><thead><tr><th scope="col">Month</th>@foreach(\App\Services\AccountingProfitReport::WORKBOOK_COLUMNS as $label)<th scope="col">{{ $label }}</th>@endforeach</tr></thead><tbody>
                 @foreach($businessProfit as $item)
-                    @php($revenue = $monthlyRevenue->get(preg_match('/^\d{4}-\d{2}$/',$item->month) ? $item->month.' subtotal' : $item->month))
+                    @php($revenue = $rows->firstWhere('month',preg_match('/^\d{4}-\d{2}$/',$item->month) ? $item->month.' subtotal' : $item->month))
                     <tr @class(['subtotal'=>str_contains($item->month,'total')])><th scope="row">{{ preg_match('/^\d{4}-\d{2}$/',$item->month) ? \Illuminate\Support\Carbon::parse($item->month.'-01')->format('M Y') : str_replace('selected-period total','Total',$item->month) }}</th>
-                    @foreach($workbookColumns as $key=>$label)
+                    @foreach(\App\Services\AccountingProfitReport::WORKBOOK_COLUMNS as $key=>$label)
                         @php($value = $revenue?->$key)
                         <td class="amount">{{ $value === null ? '—' : (in_array($key,['hours','margin'],true) ? number_format($value,2).($key==='margin'?'%':'') : ('$'.number_format($value,2))) }}</td>
                     @endforeach

@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\DB;
  * corrections matched to them and approved, such as shipping charges,
  * refunds and order refund shipping charges.
  *
- * Only Estill Distribution streamers are charged for these, so only their
- * lines are listed. Amounts keep Whatnot's sign: a charge is negative, a
+ * Estill is the default charged business; individual policies may override it.
+ * Explicitly tracked streamers are included. Amounts keep Whatnot's sign: a charge is negative, a
  * reversal (a shipping charge refunded) is positive. Read-only: this report
  * never changes pay itself — PayRunLedgerChargeService carries these lines
  * into pay runs, and each line shows where it stands there.
@@ -158,6 +158,18 @@ final class LedgerChargeReport
 
             return $line;
         });
+    }
+
+    /** Approved charges not settled through payroll; waived and track-only are separate. */
+    public function uncharged(string $from, string $until, ?int $streamerId = null): Collection
+    {
+        $lines = $this->query($from, $until, $streamerId)->orderByDesc('le.created_date')->get(['le.id', 'le.created_date', 'le.amount', 'a.category', 'a.streamer_id', 's.name as streamer', 's.business_id', 's.ledger_charge_policy', 'c.name as channel', 'sh.title as show_title']);
+        $business = self::chargedBusinessId();
+        return $this->withPayRuns($lines)->reject(fn ($line) => $line->pay_status === 'deducted')->map(function ($line) use ($business) {
+            $eligible = $line->ledger_charge_policy === 'deduct' || ($line->ledger_charge_policy === 'default' && $business !== null && (int) $line->business_id === $business);
+            $line->report_status = $line->pay_status === 'removed' ? 'Waived' : (! $eligible ? 'Track only' : match ($line->pay_status) { 'pending' => 'Pending draft', 'carried' => 'Carried forward', default => 'Outstanding' });
+            return $line;
+        })->values();
     }
 
     public function count(string $from, string $until, ?int $streamerId, ?string $category): int

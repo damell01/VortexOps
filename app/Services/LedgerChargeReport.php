@@ -107,7 +107,7 @@ final class LedgerChargeReport
             ->orderByDesc('le.created_date')->orderByDesc('le.id')
             ->forPage($page, $perPage)
             ->get(['le.id', 'le.created_date', 'le.transaction_type', 'le.message', 'le.whatnot_order_id', 'le.order_hash', 'le.amount',
-                'a.category', 'a.reason', 'a.streamer_id', 'a.show_id', 's.name as streamer', 'sh.title as show_title', 'sh.show_date', 'c.name as channel']);
+                'a.category', 'a.reason', 'a.streamer_id', 'a.show_id', 's.name as streamer', 's.ledger_charge_policy', 'sh.title as show_title', 'sh.show_date', 'c.name as channel']);
 
         return $this->withPayRuns($this->withOrders($lines));
     }
@@ -124,8 +124,9 @@ final class LedgerChargeReport
             ->orderBy('c.id')
             ->get(['c.whatnot_ledger_entry_id', 'c.status', 'c.amount', 'c.deducted_amount', 'c.reason', 'b.id as run_id', 'b.week_start', 'b.week_end', 'b.status as run_status'])
             ->groupBy('whatnot_ledger_entry_id')
-            // A settled row (deducted or removed) wins over one carried forward.
-            ->map(fn ($all) => $all->whereIn('status', ['deducted', 'removed'])->last() ?? $all->last());
+            // A settled deduction always wins over a later carried/removed note.
+            ->map(fn ($all) => $all->where('status', 'deducted')->last()
+                ?? $all->where('status', 'removed')->last() ?? $all->last());
 
         return $lines->map(function ($line) use ($rows) {
             $row = $rows->get($line->id);

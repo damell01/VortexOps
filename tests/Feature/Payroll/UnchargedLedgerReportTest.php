@@ -63,12 +63,15 @@ class UnchargedLedgerReportTest extends TestCase
 
         $paid = $entry($regular, 'fixture-already-withheld', 10);
         $stamp($paid, $closed, 'deducted', 10);
+        $stamp($paid, $draft, 'removed', 10);
         $stamp($entry($regular, 'fixture-waiting-draft', 15), $draft, 'pending', 15);
         $stamp($entry($regular, 'fixture-carried-forward', 20), $closed, 'carried', 20);
         $stamp($entry($regular, 'fixture-removed-from-run', 25), $draft, 'removed', 25);
         $entry($tracking, 'fixture-tracking-without-pay', 30);
 
         $report = app(LedgerChargeReport::class);
+        $allRows = $report->lines('2026-06-01', '2026-06-14', null, null, 1, 20);
+        $this->assertSame('deducted', $allRows->firstWhere('id', $paid)->pay_status);
         $this->assertSame(5, $report->count('2026-06-01', '2026-06-14', null, null));
         $this->assertSame(4, $report->count('2026-06-01', '2026-06-14', null, null, true));
         $summary = $report->summary('2026-06-01', '2026-06-14', unchargedOnly: true);
@@ -80,7 +83,7 @@ class UnchargedLedgerReportTest extends TestCase
             ->assertSee('fixture-already-withheld')->set('unchargedOnly', true)
             ->assertDontSee('fixture-already-withheld')->assertSee('fixture-waiting-draft')
             ->assertSee('fixture-carried-forward')->assertSee('fixture-removed-from-run')
-            ->assertSee('fixture-tracking-without-pay');
+            ->assertSee('fixture-tracking-without-pay')->assertSee('Track only');
         $view->call('export')->assertFileDownloaded('ledger-charges_20260601-20260614.csv');
         $csv = base64_decode($view->effects['download']['content'], true);
         $this->assertStringContainsString('fixture-tracking-without-pay', $csv);
@@ -90,7 +93,7 @@ class UnchargedLedgerReportTest extends TestCase
             ->set('period', 'custom')->set('from', '2026-06-01')->set('until', '2026-06-14')
             ->set('streamer', $regular->id)->set('unchargedOnly', true)
             ->assertSee('fixture-tracking-without-pay')->assertDontSee('fixture-waiting-draft');
-        $this->assertDatabaseCount('pay_run_ledger_charges', 4);
+        $this->assertDatabaseCount('pay_run_ledger_charges', 5);
         $this->assertDatabaseCount('payouts', 0);
     }
 }

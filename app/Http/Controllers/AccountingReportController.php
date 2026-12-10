@@ -105,7 +105,7 @@ class AccountingReportController extends Controller
                     $sections[] = ['title'=>'Payroll summary','headings'=>['Compensation type','Net pay','Pay before loan/ledger deductions','Included tips','Loan deductions','Ledger deductions'],'rows'=>$summary->map(fn ($row)=>array_values($row))->all()];
                 }
                 if ($businessProfit->isNotEmpty()) {
-                    $sections[] = ['title'=>'Monthly reconciliation (profit-share scope)','headings'=>['Month','Business revenue','Burden','Covered salaries','Covered expenses','Other salaries','Other expenses','Burden balance','Profit','Recorded payroll before deductions','Status'],'rows'=>$businessProfit->map(fn ($row)=>array_values((array) $row))->all()];
+                    $sections[] = ['title'=>'Monthly reconciliation','headings'=>['Month','Business revenue','Burden','Covered salaries','Covered expenses','Other salaries','Other expenses','Burden balance','Profit','Recorded payroll before deductions','Status'],'rows'=>$businessProfit->map(fn ($row)=>array_values((array) $row))->all()];
                 }
                 $metadata = [$businesses->get($businessId), $filters['from'].' through '.$filters['until']];
                 if ($format === 'pdf') {
@@ -120,12 +120,13 @@ class AccountingReportController extends Controller
                         foreach ($line as $j => $value) {
                             if ($value === null) continue;
                             $cell = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($j+1).($i+1);
-                            if (is_int($value) || is_float($value)) $sheet->setCellValue($cell,$value);
+                            if (is_int($value) || is_float($value) || ($i >= 2 && is_string($value) && preg_match('/^-?\\d+\\.\\d+$/D',$value))) $sheet->setCellValue($cell,(float)$value);
                             else $sheet->setCellValueExplicit($cell,(string) $value,\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
                         }
                     }
                     $sheet->getStyle('A2:'.$sheet->getHighestColumn().'2')->getFont()->setBold(true);
                     $sheet->freezePane('A3');
+                    $sheet->getStyle('A2:'.$sheet->getHighestColumn().'2')->getFill()->setFillType(\\PhpOffice\\PhpSpreadsheet\\Style\\Fill::FILL_SOLID)->getStartColor()->setRGB('EEE8F8');
                     foreach (range(1,count($section['headings'])) as $j) $sheet->getColumnDimension(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($j))->setAutoSize(true);
                 }
                 return response()->streamDownload(function () use ($book) {
@@ -138,7 +139,7 @@ class AccountingReportController extends Controller
                 fputcsv($out,array_values($columns),escape:'');
                 foreach ($rows as $row) {
                     fputcsv($out,array_map(function ($key) use ($row) {
-                        $v = $row->$key;
+                        $v = $row->$key ?? null;
                         return is_string($v) && !is_numeric($v) && preg_match('/^(?:\\s*[=+@-]|[\\t\\r\\n])/u',$v) ? "'".$v : $v;
                     },array_keys($columns)),escape:'');
                 }
@@ -151,7 +152,7 @@ class AccountingReportController extends Controller
                 }
                 if ($businessProfit->isNotEmpty()) {
                     fputcsv($out, [], escape:'');
-                    fputcsv($out, ['Month','Business revenue','Burden','Covered salaries','Covered expenses','Other salaries','Other expenses','Burden balance','Profit (share scope)','Recorded payroll before deductions','Status'], escape:'');
+                    fputcsv($out, ['Month','Business revenue','Burden','Covered salaries','Covered expenses','Other salaries','Other expenses','Burden balance','Profit','Recorded payroll before deductions','Status'], escape:'');
                     foreach ($businessProfit as $item) {
                         fputcsv($out, array_values((array) $item), escape:'');
                     }

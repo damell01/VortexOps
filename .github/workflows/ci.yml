@@ -82,9 +82,7 @@ jobs:
 
   test-mysql:
     name: PHPUnit (MySQL 8.4)
-    # Informational only: tests/TestCase.php refuses to run anywhere but
-    # in-memory SQLite, so this job cannot pass and must not hold up deploys.
-    # The SQLite job above is the gate.
+    # The SQLite job remains the deployment gate while MySQL coverage is verified.
     continue-on-error: true
     timeout-minutes: 25
     runs-on: ubuntu-24.04
@@ -154,6 +152,7 @@ jobs:
         run: php artisan test
         env:
           APP_ENV: testing
+          VORTEX_TEST_MYSQL: "1"
           DB_CONNECTION: mysql
           DB_HOST: 127.0.0.1
           DB_PORT: 3306

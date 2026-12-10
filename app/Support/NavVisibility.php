@@ -54,6 +54,7 @@ class NavVisibility
      * do not name it. An explicit Hide on the page still wins.
      */
     public const COMPANIONS = [
+        \App\Filament\Pages\UnchargedLedgers::class => [\App\Filament\Resources\WhatnotLedgerResource::class, \App\Filament\Pages\PayrollOverview::class],
         \App\Filament\Pages\QuickAddStock::class => [\App\Filament\Pages\InventoryScanner::class],
         // The Fulfillment Center pages come with fulfillment access, so a saved
         // role list from before they existed does not lock the team out.

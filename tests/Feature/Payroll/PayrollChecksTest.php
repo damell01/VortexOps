@@ -107,6 +107,31 @@ class PayrollChecksTest extends TestCase
             ->assertSee('VCX streams · Whatnot net')->assertSee('Vortex Breaks + Vortex Cards')->assertSee('$950.50')->assertSee('$1,050.50');
     }
 
+    public function test_cross_channel_report_keeps_recorded_pay_and_unallocated_lines_separate(): void
+    {
+        $host = $this->member('Cross channel host', $this->vcx);
+        $breaks = $this->show($host, $this->breaks, 400);
+        $cards = $this->show($host, $this->cards, 300);
+        $from = now()->subDays(6)->toDateString();
+        $until = now()->toDateString();
+        $run = WeeklyPayoutBatch::create(['business_id' => $this->vcx->id, 'week_start' => $from, 'week_end' => $until, 'status' => 'draft']);
+        foreach ([[$breaks->id, 'profit_share', 40, 0], [$cards->id, 'show_tips', 25, 25], [null, 'other_payment', 10, 0]] as [$showId, $type, $amount, $tips]) {
+            Payout::create(['show_id' => $showId, 'streamer_id' => $host->id, 'weekly_payout_batch_id' => $run->id,
+                'payout_type' => $type, 'calculated_payout' => $amount, 'tips_included' => $tips, 'status' => 'draft']);
+        }
+        $report = app(\App\Services\CrossChannelPayoutReport::class);
+        $rows = collect($report->between($from, $until, $this->vcx->id, $host->id))->keyBy('channel');
+        $this->assertCount(3, $rows);
+        $this->assertEquals(40, $rows['VortexBreaks']['recorded_payout']);
+        $this->assertEquals(25, $rows['Vortex Cards']['included_tips']);
+        $this->assertEquals(10, $rows['Unallocated']['recorded_payout']);
+        $this->assertEquals(75, $rows->sum('recorded_payout'));
+        $this->assertSame(['draft'], $rows->pluck('run_status')->unique()->values()->all());
+        $this->assertSame([], $report->between($from, $until, $this->estill->id));
+        $run->update(['status' => 'finalized']);
+        $this->assertSame(['finalized'], collect($report->between($from, $until, $this->vcx->id))->pluck('run_status')->unique()->values()->all());
+    }
+
     public function test_a_pay_run_only_shows_tips_for_its_own_people_and_all_pay_includes_tip_lines(): void
     {
         $nat = $this->member('Natbat', $this->vcx);

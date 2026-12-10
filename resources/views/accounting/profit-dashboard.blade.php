@@ -5,8 +5,11 @@
     $money = fn($v)=>$v===null?'—':('$'.number_format($v,2));
     $expenseKeys = ['covered_salaries'=>'Salaries Included','covered_expenses'=>'Expenses Included','other_salaries'=>'Other Salaries','other_expenses'=>'Other Expenses'];
     $expenseTotals = collect($expenseKeys)->map(fn($label,$key)=>$sumKnown($periods,$key));
-    $expenseTotal = $expenseTotals->contains(null) ? null : $expenseTotals->sum();
+    $expenseTotal = $expenseTotals->contains(fn($value)=>$value===null) ? null : $expenseTotals->sum();
     $streamers = $rows->filter(fn($r)=>preg_match('/^\d{4}-\d{2}$/',$r->month))->groupBy('streamer')->map(fn($g)=>['gross'=>$sumKnown($g,'gross'),'net'=>$sumKnown($g,'basis'),'business'=>$sumKnown($g,'business')])->sortByDesc('business');
+    $priorMonths = collect($comparison['rows'] ?? [])->filter(fn($r)=>str_ends_with($r->month,' subtotal'));
+    $priorPeriods = collect($comparison['profit'] ?? [])->filter(fn($r)=>preg_match('/^\d{4}-\d{2}$/',$r->month));
+    $previousValues = [$sumKnown($priorMonths,'gross'),$sumKnown($priorMonths,'basis'),$sumKnown($priorMonths,'cost'),$sumKnown($priorPeriods,'recorded_compensation'),$sumKnown($priorPeriods,'profit')];
     $cards = [
         ['Gross Revenue',$sumKnown($months,'gross'),'heroicon-o-chart-bar','violet'],
         ['Net Revenue',$sumKnown($months,'basis'),'heroicon-o-currency-dollar','violet'],
@@ -17,10 +20,18 @@
 @endphp
 <section class="dashboard" aria-label="Financial overview">
     <div class="kpis">
-        @foreach($cards as [$label,$value,$icon,$tone])
+        @foreach($cards as $cardIndex=>[$label,$value,$icon,$tone])
+            @php
+                $prior = $previousValues[$cardIndex];
+                $delta = $value !== null && $prior !== null && $prior != 0 ? 100*($value-$prior)/abs($prior) : null;
+            @endphp
             <div class="kpi kpi-{{ $tone }}">
                 <span class="report-icon"><x-filament::icon :icon="$icon" class="h-5 w-5" /></span>
-                <div><span class="kpi-label">{{ $label }}</span><strong>{{ $money($value) }}</strong><small>{{ $value===null?'Awaiting complete data':'Selected period' }}</small></div>
+                <div><span class="kpi-label">{{ $label }}</span><strong>{{ $money($value) }}</strong>@if($comparison)
+                    <small class="comparison-value">{{ $delta===null?'Comparison unavailable':(($delta>0?'+':'').number_format($delta,1).'% vs prior period') }}</small>
+                @else
+                    <small>{{ $value===null?'Awaiting complete data':'Selected period' }}</small>
+                @endif</div>
             </div>
         @endforeach
     </div>

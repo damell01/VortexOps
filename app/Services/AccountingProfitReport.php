@@ -5,7 +5,7 @@ namespace App\Services;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-/** Historical profit-share snapshot totals, not a general ledger or full P&L. */
+/** Workbook-style show totals with direct compensation and monthly wage reconciliation. */
 final class AccountingProfitReport
 {
     public const COLUMNS = [
@@ -18,15 +18,42 @@ final class AccountingProfitReport
 
     public function between(int $businessId, string $from, string $until): Collection
     {
-        $lines = DB::table('payouts as p')
+        // Revenue belongs to a show, not to each payout line. Use finalized
+        // run ownership for attribution, including cross-channel shows.
+        $payouts = DB::table('payouts as p')
             ->join('weekly_payout_batches as b','b.id','=','p.weekly_payout_batch_id')
-            ->join('streamers as s','s.id','=','p.streamer_id')
             ->join('shows as sh','sh.id','=','p.show_id')
-            ->where('b.business_id',$businessId)
-            ->whereIn('b.status',['finalized','submitted_to_adp','paid'])
-            ->whereIn('p.payout_type',['profit_share','hybrid'])
             ->whereDate('sh.show_date','>=',$from)->whereDate('sh.show_date','<=',$until)
-            ->get(['p.streamer_id','p.show_id','p.payout_type','s.name','sh.show_date','p.gross_show_revenue','p.product_cost','p.net_revenue_basis','p.hours_worked','p.burden_amount','p.calculated_payout','p.tips_included','p.loan_repayment_deducted','p.ledger_charges_deducted']);
+            ->where('sh.is_operational',true)->where('sh.status','!=','cancelled')
+            ->whereExists(fn ($q)=>$q->from('payouts as bp')->join('weekly_payout_batches as bb','bb.id','=','bp.weekly_payout_batch_id')->whereColumn('bp.show_id','p.show_id')->where('bb.business_id',$businessId))
+            ->get(['p.*','b.business_id as run_business','b.status as run_status'])->groupBy('show_id');
+        $shows = \App\Models\Show::query()->whereIn('id',$payouts->keys())
+            ->with(['streamers','streamerLogEntry','latestDeductionRequest.lines'])->get();
+        $lines = $shows->map(function ($show) use ($payouts,$businessId) {
+            $all = $payouts->get($show->id);
+            $primary = $show->streamers->firstWhere('pivot.is_primary',true) ?? $show->streamers->first();
+            $main = $all->filter(fn ($p)=>!in_array($p->payout_type,['show_hours','show_tips','other_payment'],true));
+            $primaryLines = $main->where('streamer_id',$primary?->id);
+            $snapshot = $primaryLines->count() === 1 ? $primaryLines->first() : null;
+            // Do not assign the full revenue to multiple businesses.
+            if (!$snapshot || (int)$snapshot->run_business !== $businessId) return null;
+            $closed = ['finalized','submitted_to_adp','paid'];
+            $direct = $main->filter(fn ($p)=>in_array($p->payout_type,['profit_share','hybrid','shift_share','sales_split','custom_formula'],true));
+            $complete = $main->isNotEmpty() && !$main->contains(fn ($p)=>!in_array($p->run_status,$closed,true) || $p->calculated_payout === null || (int)$p->run_business !== $businessId)
+                && $show->streamers->every(fn ($s)=>$main->where('streamer_id',$s->id)->count() === 1);
+            $pl = $show->profitAndLoss();
+            $gross = \App\Support\ProfitShareFormula::earningsForShow($show);
+            $cost = $snapshot->product_cost ?? ($pl['cogs_recorded'] ? $pl['cogs'] : null);
+            $burden = in_array($snapshot->payout_type,['profit_share','hybrid','shift_share'],true) ? $snapshot->burden_amount : 0;
+            $hours = $snapshot->hours_worked;
+            // Shift share basis already subtracts wages; rebuild the workbook
+            // basis before wages, which are handled by monthly expense mapping.
+            $basis = $gross !== null && $cost !== null && $burden !== null ? round($gross-$cost-$burden,2) : null;
+            $comp = $direct->sum(fn ($p)=>(float)$p->calculated_payout+(float)$p->loan_repayment_deducted+(float)$p->ledger_charges_deducted-(float)$p->tips_included);
+            return (object)['streamer_id'=>$primary->id,'name'=>$primary->name,'show_date'=>$show->show_date->toDateString(),
+                'gross_show_revenue'=>$gross,'product_cost'=>$cost,'net_revenue_basis'=>$basis,'hours_worked'=>$hours,'burden_amount'=>$burden,
+                'calculated_payout'=>$complete ? $comp : null,'tips_included'=>0,'loan_repayment_deducted'=>0,'ledger_charges_deducted'=>0];
+        })->filter()->values();
         $detail = $lines->groupBy(fn ($p) => substr($p->show_date,0,7).':'.$p->streamer_id)
             ->map(function ($group) {
                 // Hybrid main lines include hourly compensation; treat the entire main

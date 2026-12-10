@@ -11,9 +11,9 @@ final class AccountingBusinessProfit
         // Finalized wages are exposed separately until the owner reconciles manual salary entries.
         // Date convention matches the accounting payroll report (pay period end).
         $payroll = DB::table('payouts as p')->join('weekly_payout_batches as b','b.id','=','p.weekly_payout_batch_id')
-            ->where('b.business_id',$businessId)->whereIn('b.status',['finalized','submitted_to_adp','paid'])
+            ->where('b.business_id',$businessId)
             ->whereDate('b.week_end','>=',$from)->whereDate('b.week_end','<=',$until)
-            ->get(['b.week_end','p.payout_type','p.calculated_payout','p.loan_repayment_deducted','p.ledger_charges_deducted','p.tips_included'])
+            ->get(['b.week_end','b.status as run_status','p.payout_type','p.calculated_payout','p.loan_repayment_deducted','p.ledger_charges_deducted','p.tips_included'])
             ->groupBy(fn ($p)=>substr($p->week_end,0,7));
         $result = collect();
         $cursor = Carbon::parse($from)->startOfMonth();
@@ -24,7 +24,9 @@ final class AccountingBusinessProfit
             $expense = $expenses->get($month);
             $fullMonth = $from <= $cursor->toDateString() && $until >= $cursor->copy()->endOfMonth()->toDateString();
             $ready = $fullMonth && $expense && $subtotal && $subtotal->business !== null && $subtotal->burden !== null;
-            $pay = $payroll->get($month,collect());
+            $allPay = $payroll->get($month,collect());
+            $pay = $allPay->filter(fn ($p)=>in_array($p->run_status,['finalized','submitted_to_adp','paid'],true));
+            $pending = $allPay->contains(fn ($p)=>!in_array($p->run_status,['finalized','submitted_to_adp','paid'],true));
             $payComplete = !$pay->contains(fn ($p)=>$p->calculated_payout === null);
             $recordedCompensation = $payComplete ? round($pay->sum(fn ($p)=>(float)$p->calculated_payout+(float)$p->loan_repayment_deducted+(float)$p->ledger_charges_deducted),2) : null;
             $selection = json_decode($expense?->payroll_selection ?? '{}',true) ?: [];
@@ -39,13 +41,14 @@ final class AccountingBusinessProfit
                     else $other += $amount;
                 }
             }
-            $ready = $ready && $selectedComplete;
+            $unclassified = $pay->contains(fn ($p)=>!in_array($p->payout_type,['profit_share','hybrid','shift_share','sales_split','custom_formula','show_tips'],true) && !array_key_exists($p->payout_type,$selection));
+            $ready = $ready && $selectedComplete && !$pending && !$unclassified && $payComplete;
             $balance = $ready ? round($subtotal->burden - $covered - $expense->covered_expenses,2) : null;
             $result->push((object)['month'=>$month,'business_revenue'=>$subtotal?->business,'burden'=>$subtotal?->burden,
                 'covered_salaries'=>$fullMonth && $selectedComplete ? $covered : null,'covered_expenses'=>$fullMonth ? $expense?->covered_expenses : null,
                 'other_salaries'=>$fullMonth && $selectedComplete ? $other : null,'other_expenses'=>$fullMonth ? $expense?->other_expenses : null,
                 'burden_balance'=>$balance,'profit'=>$ready ? round($subtotal->business+$balance-$other-$expense->other_expenses,2) : null,
-                'recorded_compensation'=>$recordedCompensation,'status'=>!$fullMonth ? 'Partial month' : (!$expense ? 'Expenses missing' : (!$ready ? 'Share data missing' : 'Profit-share scope only'))]);
+                'recorded_compensation'=>$recordedCompensation,'status'=>!$fullMonth ? 'Partial month' : (!$expense ? 'Expenses missing' : ($pending ? 'Payroll pending' : ($unclassified ? 'Payroll classification missing' : (!$ready ? 'Financial inputs incomplete' : 'Recorded inputs complete'))))]);
             $cursor->addMonth();
         }
         foreach ($result->groupBy(fn ($r) => substr($r->month,0,4)) as $year => $months) {
@@ -55,7 +58,7 @@ final class AccountingBusinessProfit
                 $total[$key] = $complete ? round($months->sum($key),2) : null;
             }
             $total['recorded_compensation'] = $months->contains(fn ($m)=>$m->recorded_compensation === null) ? null : round($months->sum('recorded_compensation'),2);
-            $total['status'] = $complete ? 'Profit-share scope only' : 'Incomplete selected period';
+            $total['status'] = $complete ? 'Recorded inputs complete' : 'Incomplete selected period';
             $result->push((object) $total);
         }
         return $result;

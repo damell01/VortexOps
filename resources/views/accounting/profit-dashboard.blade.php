@@ -19,24 +19,17 @@
     ];
 @endphp
 <section class="dashboard" aria-label="Financial overview">
-    <div class="kpis">
+    <div class="vxr-stats accounting-stats">
         @foreach($cards as $cardIndex=>[$label,$value,$icon,$tone])
             @php
                 $prior = $previousValues[$cardIndex];
                 $delta = $value !== null && $prior !== null && $prior != 0 ? 100*($value-$prior)/abs($prior) : null;
             @endphp
-            <div class="kpi kpi-{{ $tone }}">
-                <span class="report-icon"><x-filament::icon :icon="$icon" class="h-5 w-5" /></span>
-                <div><span class="kpi-label">{{ $label }}</span><strong>{{ $money($value) }}</strong>@if($comparison)
-                    <small class="comparison-value">{{ $delta===null?'Comparison unavailable':(($delta>0?'+':'').number_format($delta,1).'% vs prior period') }}</small>
-                @else
-                    <small>{{ $value===null?'Awaiting complete data':'Selected period' }}</small>
-                @endif</div>
-            </div>
+            <x-vxr.stat :label="$label" :value="$money($value)" :icon="$icon" :tone="$tone==='green'?'ok':'accent'" :delta="$delta" :invert="$cardIndex===2 || $cardIndex===3" delta-note="vs previous period" :note="$value===null?'Awaiting complete data':($comparison?'Comparison unavailable':'Selected period')" :value-class="$value===null?'vxr-val-muted':($cardIndex===4?($value<0?'vxr-val-bad':'vxr-val-ok'):'')" />
         @endforeach
     </div>
     <div class="report-grid">
-        <section class="chart-panel">
+        <section class="chart-panel vxr-card">
             <div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-square-3-stack-3d" class="h-5 w-5" /></span><div><h3>Operating Expense Breakdown</h3><small>Monthly salaries and operating expenses</small></div><div class="expense-total"><small>Total expenses</small><strong>{{ $money($expenseTotal) }}</strong></div></div>
             @if($expenseTotal===null)<p class="empty-note">Complete expense inputs are required for a final total.</p>@endif
             @foreach($expenseKeys as $key=>$label)
@@ -44,7 +37,7 @@
                 <div class="expense-line"><span>{{ $label }}</span><div class="track" aria-hidden="true">@if($amount!==null && $expenseTotal>0)<span style="width:{{ max(0,min(100,100*$amount/$expenseTotal)) }}%"></span>@endif</div><strong>{{ $money($amount) }}</strong></div>
             @endforeach
         </section>
-        <section class="chart-panel">
+        <section class="chart-panel vxr-card">
             <div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-users" class="h-5 w-5" /></span><div><h3>Business Revenue by Streamer</h3><small>Revenue grouped by streamer</small></div></div>
             @if($streamers->isEmpty())
                 <p class="empty-note">No streamer records in this period. Select another business or date range.</p>

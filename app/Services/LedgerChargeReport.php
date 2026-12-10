@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\DB;
  * corrections matched to them and approved, such as shipping charges,
  * refunds and order refund shipping charges.
  *
- * Only Estill Distribution streamers are charged for these, so only their
- * lines are listed. Amounts keep Whatnot's sign: a charge is negative, a
+ * The report includes streamers covered by the default or individual policy
+ * and preserves recorded finalized deductions. A charge is negative, a
  * reversal (a shipping charge refunded) is positive. Read-only: this report
  * never changes pay itself — PayRunLedgerChargeService carries these lines
  * into pay runs, and each line shows where it stands there.
@@ -56,7 +56,15 @@ final class LedgerChargeReport
             ->leftJoin('shows as sh', 'sh.id', '=', 'a.show_id')
             ->leftJoin('whatnot_channels as c', 'c.id', '=', 'le.whatnot_channel_id')
             ->whereIn('a.category', $category && in_array($category, self::CATEGORIES, true) ? [$category] : self::CATEGORIES)
-            ->where(fn ($q) => $q->where('s.business_id', $business)->orWhereIn('s.ledger_charge_policy', ['track', 'deduct']))
+            ->where(fn ($q) => $q->where('s.business_id', $business)
+                ->orWhereIn('s.ledger_charge_policy', ['track', 'deduct'])
+                ->orWhereExists(fn ($history) => $history->selectRaw('1')
+                    ->from('pay_run_ledger_charges as recorded')
+                    ->join('weekly_payout_batches as run', 'run.id', '=', 'recorded.weekly_payout_batch_id')
+                    ->whereColumn('recorded.whatnot_ledger_entry_id', 'le.id')
+                    ->whereColumn('recorded.streamer_id', 'a.streamer_id')
+                    ->whereIn('recorded.status', ['deducted', 'removed'])
+                    ->whereIn('run.status', ['finalized', 'submitted_to_adp', 'paid'])))
             ->where('le.created_date', '>=', Carbon::parse($from)->startOfDay())
             ->where('le.created_date', '<', Carbon::parse($until)->startOfDay()->addDay())
             ->when($streamerId, fn ($q) => $q->where('a.streamer_id', $streamerId));
@@ -116,13 +124,13 @@ final class LedgerChargeReport
             ->join('weekly_payout_batches as b', 'b.id', '=', 'c.weekly_payout_batch_id')
             ->whereIn('c.whatnot_ledger_entry_id', $lines->pluck('id'))
             ->orderBy('c.id')
-            ->get(['c.whatnot_ledger_entry_id', 'c.status', 'c.amount', 'c.deducted_amount', 'c.reason', 'b.id as run_id', 'b.week_start', 'b.week_end', 'b.status as run_status'])
-            ->groupBy('whatnot_ledger_entry_id')
+            ->get(['c.whatnot_ledger_entry_id', 'c.streamer_id', 'c.status', 'c.amount', 'c.deducted_amount', 'c.reason', 'b.id as run_id', 'b.week_start', 'b.week_end', 'b.status as run_status'])
+            ->groupBy(fn ($row) => $row->whatnot_ledger_entry_id.':'.$row->streamer_id)
             // A settled row (deducted or removed) wins over one carried forward.
             ->map(fn ($all) => $all->whereIn('status', ['deducted', 'removed'])->last() ?? $all->last());
 
         return $lines->map(function ($line) use ($rows) {
-            $row = $rows->get($line->id);
+            $row = $rows->get($line->id.':'.$line->streamer_id);
             $line->pay_status = $row?->status;
             $line->pay_amount = $row ? (float) ($row->status === 'deducted' ? $row->deducted_amount : $row->amount) : null;
             $line->pay_note = $row?->reason;

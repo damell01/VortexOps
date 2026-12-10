@@ -320,6 +320,24 @@ class LedgerChargebacksInPayRunTest extends TestCase
         $this->assertEqualsWithDelta(100, app(PayoutService::class)->previewFinalization($run)['net'], 0.001);
     }
 
+    public function test_finalized_charge_remains_in_history_after_streamer_changes_business(): void
+    {
+        $host = $this->member('Historical charge fixture', $this->estill);
+        $run = $this->runWithPay($host, 100);
+        $entry = $this->ledger(-15, $host);
+        $this->charges->sync($run);
+        app(PayoutService::class)->finalizeBatch($run, force: true);
+
+        $host->update(['business_id' => $this->vcx->id]);
+        $report = app(\App\Services\LedgerChargeReport::class);
+        $line = $report->lines($run->week_start->toDateString(), $run->week_end->toDateString(), $host->id, null, 1, 10)->sole();
+
+        $this->assertEquals($entry, $line->id);
+        $this->assertSame('deducted', $line->pay_status);
+        $this->assertSame(15.0, $line->pay_amount);
+        $this->assertEqualsWithDelta(85, (float) $run->payouts()->sole()->calculated_payout, 0.001);
+    }
+
     public function test_switching_to_track_only_prevents_an_edited_pending_charge_from_reducing_pay(): void
     {
         $host = $this->member('Previously charged fixture', $this->estill);

@@ -38,7 +38,7 @@ class AdminShowPipelineWidget extends Widget
                 'payouts.batch',
                 'latestDeductionRequest.lines',
             ])
-            ->withSum('payouts', 'calculated_payout')
+            ->withPayoutCost()
             ->orderByDesc('show_date')
             ->orderByDesc('start_time')
             ->limit(10)

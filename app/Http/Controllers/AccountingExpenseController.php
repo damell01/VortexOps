@@ -68,6 +68,17 @@ class AccountingExpenseController extends Controller
                 if ($inserted) activity('accounting')->causedBy($request->user())->withProperties(['key'=>$next,'after'=>$data])->log('Recurring monthly expense totals created');
             }
         });
+        if ($request->boolean('return_to_report')) {
+            $params = ['report'=>'profit','business'=>$key['business_id']];
+            $return = validator($request->only(['return_from','return_until','return_view','return_compare']),[
+                'return_from'=>'required|date_format:Y-m-d','return_until'=>'required|date_format:Y-m-d|after_or_equal:return_from',
+                'return_view'=>'nullable|in:dashboard,table','return_compare'=>'nullable|in:none,previous',
+            ]);
+            if (!$return->fails()) {
+                foreach ($return->validated() as $field=>$value) $params[substr($field,7)] = $value;
+            }
+            return redirect()->route('filament.admin.pages.accounting-reports',$params)->with('status','Monthly expense totals saved.');
+        }
         return redirect()->route('filament.admin.pages.accounting-expenses')->with('status','Monthly expense totals saved.');
     }
 }

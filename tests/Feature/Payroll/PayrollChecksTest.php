@@ -197,10 +197,12 @@ class PayrollChecksTest extends TestCase
 
         $page = Livewire::test(\App\Filament\Pages\CrossChannelPayouts::class)
             ->set('from', $from)->set('until', $until)
+            ->assertSee('Vortex Shop')->assertDontSee('Other Payroll Host')
+            ->set('channelScope', 'pair')
             ->assertSee('VortexBreaks · $100.00')->assertSee('Vortex Cards · $25.00')
             ->assertSee('Run-level withholding')->assertSee('$10.00')
             ->assertDontSee('Vortex Shop')->assertDontSee('Other Payroll Host')->assertDontSee('$777.00')
-            ->call('export')->assertFileDownloaded('collects-cross-channel-payouts.csv')
+            ->call('export')->assertFileDownloaded('total-payouts-'.$this->vcx->id.'.csv')
             ->set('channelScope', 'all')->assertSee('Recorded net payout · $135.00')->assertSee('Unallocated');
         $this->assertEquals($run->total_payout + $tips->total_payout, $page->instance()->rows()->sum('recorded_payout'));
         $page->set('status', 'draft')->assertSee('$777.00')->assertDontSee('Run-level withholding')

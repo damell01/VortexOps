@@ -61,7 +61,8 @@ async function select(page:Page, name:string, value:string|number) {
         const button=input.locator('xpath=following-sibling::button[contains(@class,"vx-picker-trigger")][1]');
         const label=await input.locator('option[value="'+value+'"]').textContent();
         await button.click();
-        await page.getByRole('dialog').getByRole('button',{name:label!.trim(),exact:false}).click();
+        const picker = page.getByRole('dialog').or(page.locator('.vx-compact-picker'));
+        await picker.getByRole('button',{name:label!.trim(),exact:false}).click();
     }
     await roundTrip;
 }

@@ -821,7 +821,7 @@ class PayoutService
 
             Payout::whereNull('weekly_payout_batch_id')
                 ->where('status', 'draft')
-                ->whereHas('show', fn ($q) => $q->whereBetween('show_date', [$start, $end]))
+                ->whereHas('show', fn ($q) => $q->inPayrollPeriod($start, $end))
                 ->when($businessId !== null, fn ($q) => $q->whereHas('streamer', fn ($s) => $s->where('business_id', $businessId)))
                 ->update(['weekly_payout_batch_id' => $batch->id]);
 
@@ -858,7 +858,7 @@ class PayoutService
                 $attached = Payout::where('streamer_id', $streamerId)
                     ->whereNull('weekly_payout_batch_id')
                     ->where('status', 'draft')
-                    ->whereHas('show', fn ($q) => $q->whereBetween('show_date', [$start, $end]))
+                    ->whereHas('show', fn ($q) => $q->inPayrollPeriod($start, $end))
                     ->update(['weekly_payout_batch_id' => $batch->id]);
 
                 if ($attached === 0) {
@@ -927,21 +927,29 @@ class PayoutService
             }
         }
 
-        $rows = [];
-        $gross = $loan = $net = 0.0;
+        // Ledger chargebacks come off what is left after loans, never past zero.
+        $charges = app(PayRunLedgerChargeService::class);
+        $ledgerPlan = $charges->appliesTo($batch) ? $charges->plan($charges->rows($batch),
+            array_map(fn ($row) => max(0, round($row['gross'] - $row['loan'], 2)), $byStreamer)) : [];
 
-        foreach ($byStreamer as $row) {
-            $rowNet = max(0, round($row['gross'] - $row['loan'], 2));
+        $rows = [];
+        $gross = $loan = $ledger = $net = 0.0;
+
+        foreach ($byStreamer as $sid => $row) {
+            $rowLedger = (float) ($ledgerPlan[$sid]['total'] ?? 0);
+            $rowNet = max(0, round($row['gross'] - $row['loan'] - $rowLedger, 2));
             $rows[] = [
                 'streamer_id' => $row['streamer_id'],
                 'streamer' => $row['streamer'],
                 'gross'    => round($row['gross'], 2),
                 'loan'     => $row['loan'],
+                'ledger'   => $rowLedger,
                 'net'      => $rowNet,
             ];
-            $gross += $row['gross'];
-            $loan  += $row['loan'];
-            $net   += $rowNet;
+            $gross  += $row['gross'];
+            $loan   += $row['loan'];
+            $ledger += $rowLedger;
+            $net    += $rowNet;
         }
 
         usort($rows, fn ($a, $b) => strcmp($a['streamer'], $b['streamer']));
@@ -950,6 +958,8 @@ class PayoutService
             'rows'  => $rows,
             'gross' => round($gross, 2),
             'loan'  => round($loan, 2),
+            'ledger' => round($ledger, 2),
+            'ledger_plan' => $ledgerPlan,
             'net'   => round($net, 2),
         ];
     }
@@ -971,6 +981,18 @@ class PayoutService
      */
     public function signOffProblems(WeeklyPayoutBatch $batch): array
     {
+        return array_map(fn (array $problem) => $problem[1], $this->signOffProblemsByShow($batch));
+    }
+
+    /**
+     * signOffProblems() with the show each one belongs to (null for the pay
+     * run as a whole), so the pay run can group them by show even when two
+     * shows share a title.
+     *
+     * @return list<array{0: ?int, 1: string}>
+     */
+    public function signOffProblemsByShow(WeeklyPayoutBatch $batch): array
+    {
         $entries = StreamerLogEntry::query()
             ->whereIn('show_id', $batch->payouts()->whereNotNull('show_id')->pluck('show_id')->unique())
             ->with(['show', 'streamer'])
@@ -988,7 +1010,7 @@ class PayoutService
             // report-exempt members. Do not invent a second report requirement.
             if (!$needsCost && $show && in_array($state['key'] ?? null,['payroll_ready','payroll','paid'],true) && empty($state['blockers'])) continue;
             $title = $show?->title ?? "Show #{$showId}";
-            $problems[] = "{$title} — ".($needsCost ? 'no show report was ever filed; confirmed product costs require a show report.' : 'no show report was ever filed.');
+            $problems[] = [(int) $showId, "{$title} — ".($needsCost ? 'no show report was ever filed; confirmed product costs require a show report.' : 'no show report was ever filed.')];
         }
 
         foreach ($entries as $entry) {
@@ -999,19 +1021,19 @@ class PayoutService
             $title = $entry->show?->title ?? "Show #{$entry->show_id}";
 
             if ($entry->hasPendingRevisionRequest()) {
-                $problems[] = "{$title} — the streamer has asked to reopen this report.";
+                $problems[] = [(int) $entry->show_id, "{$title} — the streamer has asked to reopen this report."];
                 continue;
             }
 
             if ($entry->status !== 'admin_approved') {
-                $problems[] = "{$title} — the report is "
+                $problems[] = [(int) $entry->show_id, "{$title} — the report is "
                     . (StreamerLogEntry::statusLabels()[$entry->status] ?? $entry->status)
-                    . ', not approved.';
+                    . ', not approved.'];
                 continue;
             }
 
             if ($entry->needsFulfillmentReview()) {
-                $problems[] = "{$title} — still waiting on fulfillment review.";
+                $problems[] = [(int) $entry->show_id, "{$title} — still waiting on fulfillment review."];
             }
         }
 
@@ -1019,7 +1041,7 @@ class PayoutService
         $time = app(TimeTrackingService::class);
         foreach ($time->showHoursIssues(null, $showIds->all()) as $issue) {
             $title = $issue['entry']->show?->title ?? "Show #{$issue['entry']->show_id}";
-            $problems[] = "{$title} — Hours Worked: " . TimeTrackingService::issueLabel($issue['kind']) . ($issue['reason'] ? " ({$issue['reason']})" : '') . '. Settle it on Time & Attendance.';
+            $problems[] = [(int) $issue['entry']->show_id, "{$title} — Hours Worked: " . TimeTrackingService::issueLabel($issue['kind']) . ($issue['reason'] ? " ({$issue['reason']})" : '') . '. Settle it on Time & Attendance.'];
         }
 
         // Clocked time someone edited, added by hand, or left open is not paid until reviewed.
@@ -1028,7 +1050,7 @@ class PayoutService
             ->whereBetween('clocked_in_at', [$batch->week_start->copy()->startOfDay(), $batch->week_end->copy()->endOfDay()])
             ->count();
         if ($flagged > 0) {
-            $problems[] = "{$flagged} time " . \Illuminate\Support\Str::plural('entry', $flagged) . ' in this period ' . ($flagged === 1 ? 'waits' : 'wait') . ' for review on Time & Attendance.';
+            $problems[] = [null, "{$flagged} time " . \Illuminate\Support\Str::plural('entry', $flagged) . ' in this period ' . ($flagged === 1 ? 'waits' : 'wait') . ' for review on Time & Attendance.'];
         }
 
         return $problems;
@@ -1094,6 +1116,7 @@ class PayoutService
             }
 
             $this->applyLoanRepayments($locked);
+            app(PayRunLedgerChargeService::class)->apply($locked);
 
             $batch->recalculateTotal();
             $batch->update([

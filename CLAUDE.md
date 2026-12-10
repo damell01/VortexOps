@@ -96,7 +96,7 @@ AdminModules::flushMemo();             // call after saving settings
 ### Owner vs Admin
 - `User::isOwner()` — email check, single super-user (module toggles, streamer balances widget)
 - `User::isAdmin()` — Spatie role `admin` (most admin pages)
-- `User::isShowSupervisor()` — role `streamer_supervisor`, held **on top of** `streamer`. Sees, creates and edits every show and works the whole Shows menu (`canManageShows()`), reads every show report (read-only for others'), but never sees pay, rates, product cost or profit (`canSeeShowMoney()` is admin-only; `ShowResource::supervisorWithoutMoney()`, `StreamerLogResource::supervisorViewingOthers()`). Also runs products and the warehouse: creates, edits (incl. average cost) and deletes products, and adds, counts, moves and corrects stock at Main and the other shared locations plus their own shelf — never another streamer's shelf (`StockGate::runsWarehouseStock()`; `InventoryVisibility::isReadOnlyStreamer()` excludes supervisors). Owner-only to grant. `php artisan roles:show-supervisor {email?} [--remove]`.
+- `User::isShowSupervisor()` — role `streamer_supervisor`, held **on top of** `streamer`. Sees, creates and edits every show and works the whole Shows menu (`canManageShows()`), reads every show report with its product cost (read-only for others'), and opens any streamer from the Streamer Directory (its own top-nav link) for their schedule and past shows with gross, net and product cost, but never sees pay, rates or profit (`canSeeShowMoney()` is admin-only; `ShowResource::supervisorWithoutMoney()`, `StreamerLogResource::supervisorViewingOthers()`). Also runs products and the warehouse: creates, edits (incl. average cost) and deletes products, and adds, counts, moves and corrects stock at Main and the other shared locations plus their own shelf — never another streamer's shelf (`StockGate::runsWarehouseStock()`; `InventoryVisibility::isReadOnlyStreamer()` excludes supervisors). Owner-only to grant. `php artisan roles:show-supervisor {email?} [--remove]`.
 
 ### Filament schemas (v5)
 Use `Schema` and `Filament\Schemas\Components\*` — **not** `Form` / `Filament\Forms\Components\*`. The namespace changed in v5.
@@ -201,6 +201,8 @@ fallback, which Cloudflare generally blocks.
 
 Tips: a business with `tips_monthly` takes tips off the main line onto a `show_tips` line that only a `tips` pay run pays (`PayRunSchedules::scopeToKind`). `App\Support\BusinessTransfer` gives each run's separate-account transfer: product cost + (Whatnot net − payouts on the run).
 
+Ledger chargebacks: an Estill streamer's approved ledger charges (shipping, refunds, adjustments — `LedgerChargeReport`) dated inside a draft pay run's period flow into it as `PayRunLedgerCharge` rows (`PayRunLedgerChargeService::sync`, on draft build, recalculate and when the run is opened), plus any an earlier run marked `carried`. On the draft each can be edited or removed (waived, kept with its note) with a reason; finalizing withholds them after loans, oldest first, never past the person's pay — what doesn't fit is marked `carried` and the next draft picks it up. A pay run type's `ledger_charges` switch (on by default, off for tips/one-off) decides whether its runs carry them. Streamers see each line's status on My Charges. Other businesses' (VCX) chargebacks are never taken from pay: tied to a show, they come off that channel's net (`BusinessChannelNet`, the VCX streams card) and the business transfer (`BusinessTransfer::chargebacksForShows`). Every pay change and action on a run shows in its History card (`ViewWeeklyPayoutBatch::history()`, from the activity log).
+
 Channel routing: streamer's `channel_routing_rules` JSON array `[{channel, bank_label}]` — case-insensitive match against show's channel name → populates `routing_bank_label` on payout.
 
 ---
@@ -297,7 +299,7 @@ JSON arrays (notification users) are stored encoded: `json_encode([1, 2, 3])`.
 
 The cache moves from the database to Redis on its own: each bare-metal deploy
 checks for a Redis server (`REDIS_HOST`/`REDIS_PORT`, default 127.0.0.1:6379)
-and, if one answers, sets `CACHE_STORE=redis`, `REDIS_CLIENT` (phpredis if the
+and, if one answers, sets `CACHE_STORE=redis_failover` (Redis, falling back to the MySQL cache table — locks included, via `App\Cache\LockFailoverStore` — whenever Redis stops answering; a `.env` still on plain `redis` is moved to it on the next deploy), `REDIS_CLIENT` (phpredis if the
 extension is loaded, else predis) and a per-environment `CACHE_PREFIX` (Prod and
 Dev share the server), then runs `php artisan cache:probe redis --locks-free`.
 A failed probe, or a database cache lock still held by a Whatnot run, puts

@@ -24,8 +24,8 @@ use Tests\TestCase;
 
 /**
  * The Streamer Supervisor: a streamer who can also see, create and edit every
- * show and work the Shows menu, without seeing anyone's pay, rates, product
- * cost or the business's profit.
+ * show and work the Shows menu, including report cost and estimated pay,
+ * without access to company-wide profitability.
  */
 class ShowSupervisorRoleTest extends TestCase
 {
@@ -54,7 +54,7 @@ class ShowSupervisorRoleTest extends TestCase
 
         $this->other = Streamer::create(['whatnot_channel_id' => $channel->id, 'name' => 'Tyler', 'payout_type' => 'profit_share', 'payout_percentage' => 20, 'user_id' => User::factory()->create()->id]);
         $this->otherShow = Show::create([
-            'whatnot_channel_id' => $channel->id, 'title' => 'TYLER SUNDAY BREAKS', 'show_date' => now()->subDay()->toDateString(),
+            'whatnot_channel_id' => $channel->id, 'title' => 'TYLER SUNDAY BREAKS', 'show_date' => \App\Support\BusinessTime::local()->subDay()->toDateString(),
             'gross_revenue' => 5000, 'whatnot_net' => 4100, 'status' => 'reconciled',
         ]);
         $this->otherShow->streamers()->attach($this->other->id);
@@ -107,7 +107,7 @@ class ShowSupervisorRoleTest extends TestCase
             ->assertDontSee('Profit & Loss');
     }
 
-    public function test_the_report_inbox_lists_every_report_without_cost_or_pay(): void
+    public function test_the_report_inbox_lists_every_report_with_cost_and_estimated_pay(): void
     {
         $this->assertTrue(StreamerLogResource::getEloquentQuery()->whereKey($this->otherReport->id)->exists());
         $this->assertTrue(StreamerLogResource::shouldRegisterNavigation());
@@ -116,22 +116,21 @@ class ShowSupervisorRoleTest extends TestCase
             ->assertOk()
             ->loadTable()
             ->assertCanSeeTableRecords([$this->otherReport])
-            ->assertDontSee('1,234.56')
-            ->assertDontSee('777.77');
+            ->assertSee('1,234.56')
+            ->assertSee('777.77');
     }
 
-    public function test_another_streamers_report_is_read_only_and_costless(): void
+    public function test_another_streamers_report_is_editable_with_cost_and_estimated_pay(): void
     {
         $this->assertTrue(StreamerLogResource::supervisorViewingOthers($this->otherReport));
-        $this->assertTrue(StreamerLogResource::isLockedForCurrentUser($this->otherReport));
+        $this->assertFalse(StreamerLogResource::isLockedForCurrentUser($this->otherReport));
 
         Livewire::test(EditStreamerLogEntry::class, ['record' => $this->otherReport->getRouteKey()])
             ->assertOk()
-            ->assertSee('Read only')
-            ->assertDontSee('1,234.56')
-            ->assertDontSee('777.77')
+            ->assertSee('1,234.56')
+            ->assertSee('Estimated Pay')
             ->call('save')
-            ->assertForbidden();
+            ->assertHasNoFormErrors();
     }
 
     public function test_whatnot_sheet_check_opens_but_deleting_shows_does_not(): void
@@ -228,13 +227,13 @@ class ShowSupervisorRoleTest extends TestCase
         $this->assertSoftDeleted('products', ['id' => $item->id]);
     }
 
-    public function test_a_supervisor_sends_a_submitted_report_back_but_cannot_approve_it(): void
+    public function test_a_supervisor_can_send_a_submitted_report_back_or_approve_it(): void
     {
         $this->otherReport->update(['submitted_at' => now(), 'approval_status' => 'pending_approval']);
 
         Livewire::test(EditStreamerLogEntry::class, ['record' => $this->otherReport->getRouteKey()])
             ->assertActionVisible('supervisor_send_back')
-            ->assertActionDoesNotExist('approve_report')
+            ->assertActionVisible('approve_report')
             ->callAction('supervisor_send_back', ['approval_notes' => 'Two items are missing'])
             ->assertHasNoActionErrors();
 
@@ -290,6 +289,62 @@ class ShowSupervisorRoleTest extends TestCase
             ->assertSee('Tyler')
             ->assertDontSee('Profit Share')
             ->assertDontSee('20.00');
+    }
+
+    public function test_the_streamer_directory_has_its_own_top_nav_link(): void
+    {
+        $html = view('filament.components.desktop-mega-nav')->render();
+
+        $this->assertMatchesRegularExpression('/class="vx-mega-trigger[^"]*" href="[^"]*streamer-directory"/', $html);
+    }
+
+    public function test_supervisor_pages_open_even_when_the_streamer_role_has_a_saved_page_list(): void
+    {
+        // Production saves an explicit page list for the streamer role; it
+        // never names the supervisor's own screens.
+        \App\Models\Setting::set('role_visible_nav', json_encode(['streamer' => [\App\Filament\Pages\Shows::class]]));
+        \App\Support\NavVisibility::flushMemo();
+
+        $this->get(\App\Filament\Pages\StreamerDirectory::getUrl(panel: 'admin'))->assertOk();
+        $this->get(\App\Filament\Pages\WhatnotSheetCheck::getUrl(panel: 'admin'))->assertOk();
+    }
+
+    public function test_admins_find_the_streamer_directory_in_the_shows_dropdown(): void
+    {
+        $admin = User::factory()->create();
+        \Spatie\Permission\Models\Role::findOrCreate('admin', 'web');
+        $admin->assignRole('admin');
+        $this->actingAs($admin->fresh());
+
+        $html = view('filament.components.desktop-mega-nav')->render();
+
+        $this->assertStringContainsString('streamer-directory', $html);
+        $this->assertDoesNotMatchRegularExpression('/class="vx-mega-trigger[^"]*" href="[^"]*streamer-directory"/', $html);
+    }
+
+    public function test_clicking_a_streamer_opens_their_schedule_and_history_without_pay(): void
+    {
+        $upcoming = Show::create([
+            'whatnot_channel_id' => $this->otherShow->whatnot_channel_id, 'title' => 'TYLER FRIDAY NIGHT RIPS',
+            'show_date' => \App\Support\BusinessTime::local()->addDays(3)->toDateString(),
+        ]);
+        $upcoming->streamers()->attach($this->other->id);
+
+        Livewire::test(\App\Filament\Pages\StreamerDirectory::class)
+            ->set('status', 'all')
+            ->call('openStreamer', $this->other->id)
+            ->assertOk()
+            ->assertSee('Upcoming (')
+            ->assertSee('TYLER FRIDAY NIGHT RIPS')
+            ->assertSee('Previous shows')
+            ->assertSee('TYLER SUNDAY BREAKS')
+            ->assertSee('$5,000.00')   // gross
+            ->assertSee('$4,100.00')   // net
+            ->assertSee('$1,234.56')   // product cost from the report
+            ->assertDontSee('777.77')  // pay
+            ->assertDontSee('Profit Share')
+            ->call('closeStreamer')
+            ->assertDontSee('Upcoming (');
     }
 
     public function test_a_plain_streamer_gets_none_of_the_supervisor_screens(): void

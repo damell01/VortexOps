@@ -5,7 +5,7 @@
 // worked out on each page, below.
 $user=auth()->user();
 [$groups,$homeUrl,$homeLabel,$navLogo,$assistantOnly,$streamerOnly,$directGroups,$ownerLinks,$fulfillmentOnly] = \Illuminate\Support\Facades\Cache::remember(
- 'nav:mega:v4:'.($user?->id ?? 0).':'.(\App\Support\ChannelContext::currentId() ?? 'all').':'.md5((string) \App\Models\Setting::get('enabled_admin_modules') . '|' . \App\Models\Setting::get('role_visible_nav') . '|' . \App\Models\Setting::get('role_hidden_nav') . '|' . \App\Models\Setting::get('role_readonly_nav')).':'.md5(json_encode($user?->getRoleNames()?->all() ?? [])).':'.(int) $user?->updated_at?->timestamp,
+ 'nav:mega:v7:'.($user?->id ?? 0).':'.(\App\Support\ChannelContext::currentId() ?? 'all').':'.md5((string) \App\Models\Setting::get('enabled_admin_modules') . '|' . \App\Models\Setting::get('role_visible_nav') . '|' . \App\Models\Setting::get('role_hidden_nav') . '|' . \App\Models\Setting::get('role_readonly_nav')).':'.md5(json_encode($user?->getRoleNames()?->all() ?? [])).':'.(int) $user?->updated_at?->timestamp,
  120,
  function () use ($user) {
  $groups=[]; $directGroups=[]; $fulfillmentOnly=false;
@@ -37,7 +37,6 @@ if($assistantOnly){
    \App\Filament\Pages\WhatnotSheetCheck::canAccess() ? ['Whatnot Sheet Check',\App\Filament\Pages\WhatnotSheetCheck::getUrl(panel:'admin')] : null,
    \App\Filament\Resources\StreamerLogResource::canAccess() ? ['Show Report Inbox',\App\Filament\Resources\StreamerLogResource::getUrl('index')] : null,
    \App\Filament\Pages\Communications::canAccess() ? ['Announcements',\App\Filament\Pages\Communications::getUrl(['tab' => 'announcements'], panel:'admin')] : null,
-   \App\Filament\Pages\StreamerDirectory::canAccess() ? ['Streamer Directory',\App\Filament\Pages\StreamerDirectory::getUrl(panel:'admin')] : null,
   ]) : []),
   \App\Filament\Pages\ShowLeaderboard::canAccess() ? ['Show Leaderboard',\App\Filament\Pages\ShowLeaderboard::getUrl(panel:'admin')] : null,
   \App\Filament\Pages\EndOfStreamForm::canAccess() ? ['Log a Show',\App\Filament\Pages\EndOfStreamForm::getUrl(panel:'admin')] : null,
@@ -51,6 +50,7 @@ if($assistantOnly){
  ...(\App\Filament\Resources\ShowResource\Pages\ReviewShowStreamers::canAccess() ? [['Stream Review',\App\Filament\Resources\ShowResource::getUrl('stream-review')]] : []),
  ...(\App\Filament\Pages\WhatnotSheetCheck::canAccess() ? [['Whatnot Sheet Check',\App\Filament\Pages\WhatnotSheetCheck::getUrl(panel:'admin')]] : []),
  ['Show Report Inbox',\App\Filament\Resources\StreamerLogResource::getUrl('index')],
+ ...(\App\Filament\Pages\StreamerDirectory::canAccess() ? [['Streamer Directory',\App\Filament\Pages\StreamerDirectory::getUrl(panel:'admin')]] : []),
 ];
 // The Fulfillment Center for admins and the owner (fulfillment-only roles get it below).
 if(!$assistantOnly && !$streamerOnly && ($user?->isAdmin() || $user?->isOwner()) && \App\Support\AdminModules::isEnabled('fulfillment') && \App\Filament\Pages\FulfillmentHome::canAccess()) $groups['Fulfillment']=\App\Support\FulfillmentNav::links();
@@ -205,6 +205,14 @@ foreach ($groups as $label => $links) {
     }));
     if ($groups[$label] === []) unset($groups[$label]);
 }
+// A show supervisor gets the Streamer Directory as its own top-level link,
+// right after Shows; admins find it in their Shows dropdown instead.
+if ($streamerOnly && \App\Filament\Pages\StreamerDirectory::canAccess()) {
+    $dirLink = ['Streamer Directory' => [['Streamer Directory', \App\Filament\Pages\StreamerDirectory::getUrl(panel: 'admin')]]];
+    $at = array_search('Shows', array_keys($groups), true);
+    $groups = $at === false ? $dirLink + $groups : array_slice($groups, 0, $at + 1, true) + $dirLink + array_slice($groups, $at + 1, null, true);
+    $directGroups[] = 'Streamer Directory';
+}
 $ownerLabels = ['Import Status','Show Data Audit','Show Ingestion Logs','Whatnot Scraper','Streamer Login Notifications','Whatnot API Control Center','Whatnot API Changes','Email Log'];
 $ownerLinks = $user?->isOwner() ? array_values(array_filter($groups['Admin'] ?? [], fn ($link) => in_array($link[0], $ownerLabels, true))) : [];
 if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($groups['Admin'], fn ($link) => ! in_array($link[0], $ownerLabels, true)));
@@ -224,8 +232,8 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
 <a @class(['vx-mega-home', 'is-here' => $onHome]) href="{{ $homeUrl }}" wire:navigate.hover @if($onHome) aria-current="page" @endif><x-filament::icon icon="heroicon-o-home"/><span>{{ $homeLabel }}</span></a>
 @foreach($groups as $label=>$links)
 @if(in_array($label, $directGroups ?? [], true) && count($links) === 1)
-@php $here = request()->routeIs('filament.admin.pages.timekeeping', 'filament.admin.pages.time-attendance'); @endphp
-<a class="vx-mega-trigger @if($here) is-here @endif" href="{{ $links[0][1] }}" wire:navigate.hover @if($here) aria-current="page" @endif><x-filament::icon icon="heroicon-o-clock" class="vx-mega-group-icon"/><span>{{ $label }}</span></a>
+@php $here = $label === 'Streamer Directory' ? request()->routeIs('filament.admin.pages.streamer-directory') : request()->routeIs('filament.admin.pages.timekeeping', 'filament.admin.pages.time-attendance'); @endphp
+<a class="vx-mega-trigger @if($here) is-here @endif" href="{{ $links[0][1] }}" wire:navigate.hover @if($here) aria-current="page" @endif><x-filament::icon :icon="$label === 'Streamer Directory' ? 'heroicon-o-identification' : 'heroicon-o-clock'" class="vx-mega-group-icon"/><span>{{ $label }}</span></a>
 @continue
 @endif
 <div class="vx-mega-group" x-data="{open:false}" @mouseenter="if (matchMedia('(hover: hover)').matches && !$el.contains(document.activeElement)) open=true" @mouseleave="if (!$el.contains(document.activeElement)) open=false" @focusout="if (!$el.contains($event.relatedTarget)) open=false" @click.outside="open=false" @keydown.escape.stop="if (open) { open=false; $refs.trigger.focus() }">

@@ -212,7 +212,21 @@
                                         <span class="vxlc-none">—</span>
                                     @endif
                                 </td>
-                                <td data-label="Amount" class="num"><span class="vxlc-amt {{ (float) $line->amount < 0 ? 'is-neg' : 'is-pos' }}">{{ $signed($line->amount) }}</span></td>
+                                <td data-label="Amount" class="num"><span class="vxlc-amt {{ (float) $line->amount < 0 ? 'is-neg' : 'is-pos' }}">{{ $signed($line->amount) }}</span>
+                                    @php
+                                        $payLabel = match ($line->pay_status) {
+                                            'deducted' => 'Taken from pay '.$line->pay_period,
+                                            'pending' => 'On pay run '.$line->pay_period,
+                                            'removed' => 'Removed — not charged',
+                                            'carried' => 'Moved to next pay run',
+                                            default => 'Not in a pay run yet',
+                                        };
+                                        $payTone = ['deducted' => 'refund', 'pending' => 'adjust', 'removed' => 'muted', 'carried' => 'adjust'][$line->pay_status] ?? 'muted';
+                                    @endphp
+                                    <span class="vxlc-pill vxlc-pill--{{ $payTone }}" style="margin-top:4px">{{ $payLabel }}</span>
+                                    @if($line->pay_status && $line->pay_amount !== null && abs($line->pay_amount + (float) $line->amount) > 0.004 && $line->pay_status !== 'removed')<span class="vxlc-sub">Charged {{ '$'.number_format(abs($line->pay_amount), 2) }}</span>@endif
+                                    @if($line->pay_note)<span class="vxlc-sub" title="{{ $line->pay_note }}">{{ \Illuminate\Support\Str::limit($line->pay_note, 60) }}</span>@endif
+                                </td>
                             </tr>
                         @endforeach
                     </tbody>

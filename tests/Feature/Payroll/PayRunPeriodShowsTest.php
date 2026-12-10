@@ -12,6 +12,20 @@ class PayRunPeriodShowsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_utc_payroll_boundary_keeps_local_show_dates(): void
+    {
+        config(['vortex.whatnot.timezone' => 'America/Chicago']);
+        $owner = User::factory()->create();
+        $channel = WhatnotChannel::create(['name' => 'UTC test', 'status' => 'active']);
+        foreach ([['Nov 23 evening', '2026-11-23', '18:15:00'], ['Nov 30 evening', '2026-11-30', '18:15:00'], ['Nov 30 daytime', '2026-11-30', '12:00:00']] as $i => [$title, $date, $time]) {
+            Show::create(['title' => $title, 'show_date' => $date, 'start_time' => $time, 'whatnot_show_id' => (string) \Illuminate\Support\Str::uuid(), 'whatnot_channel_id' => $channel->id, 'created_by' => $owner->id, 'status' => 'draft']);
+        }
+        $this->assertEqualsCanonicalizing(['Nov 23 evening', 'Nov 30 daytime'], Show::inPayrollPeriod('2026-11-24', '2026-11-30')->pluck('title')->all());
+        $show = Show::where('title', 'Nov 23 evening')->firstOrFail();
+        $this->assertSame('2026-11-23', $show->show_date->toDateString());
+        $this->assertSame('2026-11-24', $show->payrollDate());
+    }
+
     public function test_business_period_shows_without_reports_are_visible_without_creating_pay(): void
     {
         $this->enableAdminModules();

@@ -55,6 +55,7 @@ class UserPayFields
         foreach (array_unique([...self::STREAMER, ...self::SHIFT_SHARE, ...self::FULFILLMENT]) as $field) {
             $state[self::key($field)] = null;
         }
+        $state['ledger_charge_policy'] = $profile?->ledger_charge_policy ?? 'default';
         $state[self::MODEL] = null;
         $state[self::BUSINESS] = $profile?->business_id ?? BusinessContext::currentId();
         if (! $profile) {
@@ -76,6 +77,9 @@ class UserPayFields
     /** Save the submitted Pay section onto the profile, if it changed. */
     public static function apply(Streamer $profile, array $data): void
     {
+        if ($profile->isStreamer() && in_array($data['ledger_charge_policy'] ?? null, ['default', 'deduct', 'track'], true)) {
+            $profile->forceFill(['ledger_charge_policy' => $data['ledger_charge_policy']])->save();
+        }
         // The business first: it decides which team defaults the blanks follow.
         if (array_key_exists(self::BUSINESS, $data)) {
             $businessId = filled($data[self::BUSINESS]) ? (int) $data[self::BUSINESS] : null;

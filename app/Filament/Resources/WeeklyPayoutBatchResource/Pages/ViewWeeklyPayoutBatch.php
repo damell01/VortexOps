@@ -29,6 +29,20 @@ class ViewWeeklyPayoutBatch extends ViewRecord
     public string $peopleSearch = '';
     public const PEOPLE_PER_PAGE = 8;
 
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+
+        // Charges approved since the draft was built show up when it is opened.
+        if ($this->record->status === 'draft') {
+            try {
+                app(\App\Services\PayRunLedgerChargeService::class)->sync($this->record);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+    }
+
     public function updatedPeopleSearch(): void
     {
         $this->peoplePage = 1;
@@ -64,8 +78,7 @@ class ViewWeeklyPayoutBatch extends ViewRecord
         }
 
         return \App\Models\Show::query()
-            ->where('show_date', '>=', $run->week_start->toDateString())
-            ->where('show_date', '<', $run->week_end->copy()->addDay()->toDateString())
+            ->inPayrollPeriod($run->week_start, $run->week_end)
             ->where('status', '!=', 'cancelled')
             ->whereHas('streamers', fn ($q) => $q->when($run->business_id, fn ($q) => $q->where('business_id', $run->business_id)))
             ->with(['streamers' => fn ($q) => $q->when($run->business_id, fn ($q) => $q->where('business_id', $run->business_id)), 'streamerLogEntry', 'channel'])
@@ -174,10 +187,240 @@ class ViewWeeklyPayoutBatch extends ViewRecord
             $this->record->week_start->toDateString(), $this->record->week_end->toDateString());
     }
 
+    /**
+     * Every ledger charge behind the business card's channel chargebacks, in
+     * a popup with a channel filter. Opened with { channel: 'Vortex Cards' }
+     * to start on one channel.
+     */
+    public function channelChargebacksAction(): Action
+    {
+        return Action::make('channelChargebacks')->label('Ledger chargebacks')->icon('heroicon-o-receipt-refund')
+            ->modalHeading(fn () => ($this->businessNet()['business'] ?? 'Business').' · ledger chargebacks')
+            ->modalDescription(fn () => 'Approved charges on shows hosted '.$this->record->week_start?->format('M j').' – '.$this->record->week_end?->format('M j').'. They come off the channel, not anyone\'s pay.')
+            ->modalWidth('5xl')->modalSubmitAction(false)->modalCancelActionLabel('Close')
+            ->modalContent(function (array $arguments) {
+                $businessId = $this->record->business_id ?: \App\Services\BusinessChannelNet::vcxId();
+                $lines = app(\App\Services\BusinessChannelNet::class)->chargebackLines($businessId,
+                    $this->record->week_start->toDateString(), $this->record->week_end->toDateString());
+
+                return view('filament.resources.weekly-payout-batch-resource.pages.ledger-chargebacks-modal', [
+                    'lines' => array_map(fn ($l) => $l + ['group' => $l['channel']], $lines),
+                    'channel' => (string) ($arguments['channel'] ?? ''),
+                    'allLabel' => 'All channels',
+                    'emptyText' => 'No ledger chargebacks on this business\'s shows in this period.',
+                ]);
+            });
+    }
+
+    /**
+     * Every ledger chargeback on this run (Estill), by streamer: what each
+     * will have withheld, what moves to the next run, what was removed.
+     * Opened with { streamer: 'Name' } to start on one person.
+     */
+    public function runChargebacksAction(): Action
+    {
+        return Action::make('runChargebacks')->label('Ledger chargebacks')->icon('heroicon-o-receipt-refund')
+            ->modalHeading('Ledger chargebacks on this pay run')
+            // Edit / Remove open on top of this list, which stays open behind them.
+            ->registerModalActions([$this->editLedgerChargeAction(), $this->removeLedgerChargeAction()])
+            ->modalDescription(fn () => $this->record->status === 'draft'
+                ? 'Approved charges dated '.$this->record->week_start?->format('M j').' – '.$this->record->week_end?->format('M j').', plus any carried from an earlier run. Edit, remove or restore any of them here.'
+                : 'What this run withheld for ledger chargebacks.')
+            ->modalWidth('5xl')->modalSubmitAction(false)->modalCancelActionLabel('Close')
+            ->modalContent(function (array $arguments) {
+                $run = $this->record;
+                $rows = app(\App\Services\PayRunLedgerChargeService::class)->rows($run);
+                $rows->loadMissing(['streamer:id,name', 'show.channel:id,name']);
+                $plan = $run->status === 'draft' ? (app(\App\Services\PayoutService::class)->previewFinalization($run)['ledger_plan'] ?? []) : [];
+                $carriedIds = collect($plan)->pluck('carried')->flatten()->all();
+                $labels = \App\Services\LedgerChargeReport::LABELS;
+                $canManage = $this->canManageLedgerCharges();
+
+                $lines = $rows->map(function ($row) use ($carriedIds, $labels, $canManage) {
+                    $entry = $row->ledgerEntry;
+                    [$status, $tone] = match (true) {
+                        $row->status === 'removed' => ['Removed', null],
+                        $row->status === 'deducted' => ['Withheld', 'ok'],
+                        $row->status === 'carried' || in_array($row->id, $carriedIds, true) => ['Next run', 'warn'],
+                        (float) $row->amount < 0 => ['Gives back', 'ok'],
+                        default => ['Will deduct', 'bad'],
+                    };
+                    $name = $row->streamer?->name ?? 'Unassigned';
+
+                    return [
+                        'id' => $row->id,
+                        'group' => $name,
+                        'streamer' => $name,
+                        'channel' => $row->show?->channel?->name,
+                        'date' => $entry?->created_date?->toDateString(),
+                        'show' => $row->show?->title ?: ($entry?->transaction_type ?: 'Ledger charge'),
+                        'category' => $labels[$row->category] ?? ucfirst((string) $row->category),
+                        'type' => $row->show ? $entry?->transaction_type : null,
+                        'message' => trim(($entry?->message ?? '').($row->reason ? ' — '.$row->reason : '')) ?: null,
+                        'order' => $entry?->whatnot_order_id,
+                        'amount' => round((float) ($row->status === 'deducted' ? $row->deducted_amount : $row->amount), 2),
+                        'status' => $status,
+                        'tone' => $tone,
+                        'off' => $row->status === 'removed',
+                        'can' => $canManage && in_array($row->status, ['pending', 'removed'], true),
+                    ];
+                })->values()->all();
+
+                return view('filament.resources.weekly-payout-batch-resource.pages.ledger-chargebacks-modal', [
+                    'lines' => $lines,
+                    'channel' => (string) ($arguments['streamer'] ?? ''),
+                    'allLabel' => 'Everyone',
+                    'emptyText' => 'No ledger chargebacks on this pay run.',
+                ]);
+            });
+    }
+
+    /**
+     * The pay run's history, newest first: what was done to it (finalized,
+     * exported, chargebacks edited, inputs edited, overrides) and every change
+     * to a pay amount on it, with who did it.
+     *
+     * @return list<array{when: \Illuminate\Support\Carbon, who: ?string, title: string, detail: ?string, tone: string}>
+     */
+    /** Friendly names for the things people do to a pay run. */
+    private const HISTORY_LABELS = [
+        'Payout manually overridden in Pay Run' => ['Pay amount changed', 'heroicon-m-pencil-square', 'info'],
+        'Show payroll inputs edited from draft pay run' => ['Show inputs edited', 'heroicon-m-adjustments-horizontal', 'info'],
+        'Draft loan deductions updated' => ['Loan deductions changed', 'heroicon-m-banknotes', 'info'],
+        'Other payment added' => ['Other payment added', 'heroicon-m-plus-circle', 'ok'],
+        'Pay change carried onto this run' => ['Pay change carried in', 'heroicon-m-arrow-uturn-right', 'info'],
+        'Ledger chargeback edited' => ['Chargeback edited', 'heroicon-m-pencil-square', 'accent'],
+        'Ledger chargeback removed' => ['Chargeback removed', 'heroicon-m-x-circle', 'warn'],
+        'Ledger chargeback restored' => ['Chargeback restored', 'heroicon-m-arrow-path', 'accent'],
+        'Pay Run finalized with open warnings' => ['Finalized with open warnings', 'heroicon-m-exclamation-triangle', 'warn'],
+        'ADP CSV exported' => ['ADP file exported', 'heroicon-m-arrow-down-tray', 'muted'],
+    ];
+
+    /** Automatic bookkeeping that is not a change anyone made. */
+    private const HISTORY_SKIP = ['Existing Other Pay preserved separately'];
+
+    /**
+     * What people did to this run: amounts changed, payments added or removed,
+     * chargebacks edited, status moves. The lines the calculator writes on
+     * build or recalculate are not listed — they are the run itself.
+     *
+     * @return list<array{title: string, icon: string, tone: string, person: ?string, show: ?string, from: ?string, to: ?string, reason: ?string, when: mixed, who: ?string}>
+     */
+    public function history(int $limit = 80): array
+    {
+        $run = $this->record;
+        $payoutIds = $run->payouts()->pluck('id');
+        $payoutType = (new \App\Models\Payout)->getMorphClass();
+        $runType = $run->getMorphClass();
+
+        $activities = \Spatie\Activitylog\Models\Activity::query()
+            ->with('causer')
+            ->where(function ($q) use ($run, $payoutIds, $payoutType, $runType) {
+                $q->where(fn ($q) => $q->where('subject_type', $runType)->where('subject_id', $run->id))
+                    ->orWhere(fn ($q) => $q->where('subject_type', $payoutType)->whereIn('subject_id', $payoutIds)
+                        ->whereNotIn('description', ['created', 'updated', 'deleted']));
+            })
+            ->latest('id')->limit($limit * 3)->get();
+
+        $payouts = $run->payouts()->with(['streamer:id,name', 'show:id,title'])->get()->keyBy('id');
+        $streamerNames = \App\Models\Streamer::query()
+            ->whereIn('id', $activities->map(fn ($a) => $a->properties['streamer_id'] ?? null)->filter()->unique())
+            ->pluck('name', 'id');
+        $money = fn ($v) => '$'.number_format((float) $v, 2);
+        $rows = [];
+
+        foreach ($activities as $activity) {
+            $props = $activity->properties?->toArray() ?? [];
+            $payout = $activity->subject_type === $payoutType ? $payouts->get($activity->subject_id) : null;
+            $base = ['person' => $payout?->streamer?->name ?? (isset($props['streamer_id']) ? $streamerNames->get($props['streamer_id']) : null),
+                'show' => $payout?->show?->title, 'from' => null, 'to' => null, 'reason' => null];
+            $row = null;
+
+            if ($activity->description === 'created') {
+                if (! $payout) $row = ['title' => 'Pay run created', 'icon' => 'heroicon-m-sparkles', 'tone' => 'muted'] + $base;
+            } elseif ($activity->description === 'updated') {
+                $new = $props['attributes'] ?? [];
+                if (! $payout && array_key_exists('status', $new) && $new['status'] !== 'draft') {
+                    $label = \App\Models\WeeklyPayoutBatch::statusLabels()[$new['status']] ?? ucfirst((string) $new['status']);
+                    $row = ['title' => 'Marked '.$label, 'icon' => 'heroicon-m-check-circle', 'tone' => 'ok'] + $base;
+                }
+            } elseif (! in_array($activity->description, self::HISTORY_SKIP, true) && $activity->description !== 'deleted') {
+                [$title, $icon, $tone] = self::HISTORY_LABELS[$activity->description] ?? [$activity->description, 'heroicon-m-pencil', 'accent'];
+                $row = ['title' => $title, 'icon' => $icon, 'tone' => $tone] + $base;
+                if (isset($props['previous_amount'], $props['override_amount'])) {
+                    [$row['from'], $row['to']] = [$money($props['previous_amount']), $money($props['override_amount'])];
+                } elseif (isset($props['before']['amount'], $props['after']['amount']) && $props['before']['amount'] != $props['after']['amount']) {
+                    [$row['from'], $row['to']] = [$money($props['before']['amount']), $money($props['after']['amount'])];
+                } elseif (isset($props['amount']) && is_numeric($props['amount'])) {
+                    $row['to'] = $money($props['amount']);
+                }
+                $row['reason'] = filled($props['reason'] ?? null) ? (string) $props['reason'] : null;
+            }
+
+            if ($row === null) continue;
+            $rows[] = $row + ['when' => $activity->created_at, 'who' => $activity->causer?->name];
+            if (count($rows) >= $limit) break;
+        }
+
+        return $rows;
+    }
+
     public function canManageLoanDeductions(): bool
     {
         return $this->record->status === 'draft' && (auth()->user()?->isAdmin() ?? false)
             && WeeklyPayoutBatchResource::canEdit($this->record);
+    }
+
+    /** Ledger chargebacks on a draft run can be changed by whoever can manage its loans. */
+    public function canManageLedgerCharges(): bool
+    {
+        return $this->canManageLoanDeductions();
+    }
+
+    private function ledgerCharge(array $arguments): \App\Models\PayRunLedgerCharge
+    {
+        abort_unless($this->canManageLedgerCharges(), 403);
+
+        return \App\Models\PayRunLedgerCharge::query()->where('weekly_payout_batch_id', $this->record->id)
+            ->findOrFail((int) ($arguments['charge_id'] ?? 0));
+    }
+
+    public function editLedgerChargeAction(): Action
+    {
+        return Action::make('editLedgerCharge')->label('Edit chargeback')->icon('heroicon-o-pencil-square')
+            ->visible(fn () => $this->canManageLedgerCharges())
+            ->modalHeading('Edit ledger chargeback')->modalWidth('md')
+            ->modalDescription('Changes the amount taken from this pay run only. The Whatnot ledger itself is not changed. A negative amount gives money back.')
+            ->fillForm(fn (array $arguments) => ['amount' => (float) $this->ledgerCharge($arguments)->amount, 'reason' => ''])
+            ->schema([
+                TextInput::make('amount')->label('Amount to take')->numeric()->required()->prefix('$')->step(0.01),
+                Textarea::make('reason')->label('Reason')->required()->maxLength(500)->rows(2),
+            ])
+            ->modalSubmitActionLabel('Save')
+            ->action(function (array $data, array $arguments): void {
+                app(\App\Services\PayRunLedgerChargeService::class)->edit($this->ledgerCharge($arguments), $data['amount'], (string) $data['reason']);
+                Notification::make()->title('Chargeback updated')->success()->send();
+            });
+    }
+
+    public function removeLedgerChargeAction(): Action
+    {
+        return Action::make('removeLedgerCharge')->label('Remove chargeback')->icon('heroicon-o-x-mark')->color('danger')
+            ->visible(fn () => $this->canManageLedgerCharges())
+            ->modalHeading('Remove this chargeback')->modalWidth('md')
+            ->modalDescription('It will not be taken from pay, now or on a later run. It stays listed on this run and in Ledger Charges as removed, with your note.')
+            ->schema([Textarea::make('reason')->label('Note')->required()->maxLength(500)->rows(2)->placeholder('e.g. Whatnot refunded the shipping; not the streamer\'s fault')])
+            ->modalSubmitActionLabel('Remove')
+            ->action(function (array $data, array $arguments): void {
+                app(\App\Services\PayRunLedgerChargeService::class)->remove($this->ledgerCharge($arguments), (string) $data['reason']);
+                Notification::make()->title('Chargeback removed')->body('Kept on the run as a note.')->success()->send();
+            });
+    }
+
+    public function restoreLedgerCharge(int $chargeId): void
+    {
+        app(\App\Services\PayRunLedgerChargeService::class)->restore($this->ledgerCharge(['charge_id' => $chargeId]));
+        Notification::make()->title('Chargeback restored')->success()->send();
     }
 
     public function loanDeductionsAction(): Action
@@ -241,6 +484,23 @@ class ViewWeeklyPayoutBatch extends ViewRecord
             });
     }
 
+    /**
+     * Recalculate one show's draft pay from the Resolve blockers modal — the
+     * fix for a "stale" line without re-running the whole pay run.
+     */
+    public function recalculateBlockedShow(int $showId): void
+    {
+        abort_unless($this->record->status === 'draft' && WeeklyPayoutBatchResource::canEdit($this->record), 403);
+        abort_unless($this->record->payouts()->where('show_id', $showId)->exists(), 404);
+
+        $show = \App\Models\Show::query()->with(['streamerLogEntry', 'streamers', 'channel'])->findOrFail($showId);
+        app(PayoutService::class)->calculateForShow($show);
+        $this->record->refresh();
+        $this->record->recalculateTotal();
+
+        Notification::make()->title('Recalculated '.$show->title)->success()->send();
+    }
+
     protected function getHeaderWidgets(): array { return []; }
     public function getWidgetData(): array { return ['record' => $this->record]; }
 
@@ -248,7 +508,13 @@ class ViewWeeklyPayoutBatch extends ViewRecord
     {
         $resolveBlockers = Action::make('resolve_blockers')->label('Resolve Blockers')->icon('heroicon-o-wrench-screwdriver')->color('warning')
             ->visible(fn () => $this->record->status === 'draft' && app(PayRunReadinessService::class)->problems($this->record) !== [])
-            ->url(fn () => PayrollOverview::getUrl(['workflow' => 'blocked']));
+            ->modalHeading('Resolve blockers')
+            ->modalDescription('Every show in this run that still has something open, with a way to fix it from here. Links open in a new tab; come back and press Recheck.')
+            ->modalWidth('7xl')->modalSubmitAction(false)->modalCancelActionLabel('Close')
+            ->modalContent(fn () => view('filament.resources.weekly-payout-batch-resource.pages.resolve-blockers', [
+                'breakdown' => app(PayRunReadinessService::class)->breakdown($this->record),
+                'blockedUrl' => PayrollOverview::getUrl(['workflow' => 'blocked']),
+            ]));
 
         $finalize = Action::make('finalize')->label('Finalize Pay Run')->icon('heroicon-o-lock-closed')->color('warning')
             ->visible(fn () => $this->record->status === 'draft' && app(PayRunReadinessService::class)->problems($this->record) === [])
@@ -263,6 +529,40 @@ class ViewWeeklyPayoutBatch extends ViewRecord
                 app(PayoutService::class)->finalizeBatch($this->record);
                 $this->record->refresh();
                 Notification::make()->title('Pay run finalized.')->success()->send();
+            });
+
+        // Finalize over open readiness warnings — a show nobody filed a report
+        // for, a profit-based line without confirmed cost, a stale line. The
+        // amounts are locked as they stand (no recalculation: that would drop
+        // the blocked shows from the run), and the reason plus every warning
+        // is written onto the pay run so the decision can be found later.
+        $finalizeAnyway = Action::make('finalize_anyway')->label('Finalize Anyway')->icon('heroicon-o-exclamation-triangle')->color('danger')
+            ->visible(fn () => $this->record->status === 'draft'
+                && ((auth()->user()?->isAdmin() ?? false) || (auth()->user()?->isOwner() ?? false))
+                && WeeklyPayoutBatchResource::canEdit($this->record)
+                && app(PayRunReadinessService::class)->problems($this->record) !== [])
+            ->requiresConfirmation()->modalHeading('Finalize with open warnings')->modalWidth('2xl')
+            ->modalDescription(fn () => "Amounts are locked exactly as they are now and every payout is approved. This cannot be undone.\n\nStill open:\n\n• "
+                . implode("\n• ", app(PayRunReadinessService::class)->problems($this->record))
+                . "\n\nProfit-based pay on a show with no confirmed product cost is paid as if the product cost nothing.")
+            ->schema([
+                Textarea::make('reason')->label('Why finalize now?')->required()->minLength(5)->maxLength(1000)->rows(3)
+                    ->placeholder('e.g. Butler confirmed no product was used on these shows'),
+            ])
+            ->modalSubmitActionLabel('Finalize Anyway')
+            ->action(function (array $data): void {
+                $user = auth()->user();
+                abort_unless($this->record->status === 'draft' && ($user?->isAdmin() || $user?->isOwner()) && WeeklyPayoutBatchResource::canEdit($this->record), 403);
+                $problems = app(PayRunReadinessService::class)->problems($this->record);
+                app(PayoutService::class)->finalizeBatch($this->record, force: true);
+                $this->record->refresh();
+                $this->record->update(['notes' => trim(($this->record->notes ? $this->record->notes."\n" : '')
+                    .'Finalized anyway by '.($user->name ?? 'an admin').' on '.now()->format('M j, Y g:i A').'. Reason: '.trim((string) $data['reason'])
+                    .($problems ? "\nOpen warnings at the time:\n• ".implode("\n• ", $problems) : ''))]);
+                activity()->performedOn($this->record)->causedBy($user)
+                    ->withProperties(['reason' => trim((string) $data['reason']), 'warnings' => $problems])
+                    ->log('Pay Run finalized with open warnings');
+                Notification::make()->title('Pay run finalized')->body(count($problems).' warning(s) recorded on the pay run with your reason.')->success()->send();
             });
 
         $override = Action::make('override_payout')
@@ -424,7 +724,7 @@ class ViewWeeklyPayoutBatch extends ViewRecord
             Action::make('view_report')->label('View Report')->icon('heroicon-o-document-text')
                 ->url(fn () => route('financial-reports.pay-run', ['batch' => $this->record->id]))->openUrlInNewTab(),
 
-            $resolveBlockers, $finalize,
+            $resolveBlockers, $finalize, $finalizeAnyway,
             \App\Filament\Actions\OtherPaymentAction::make($this->record),
             $override, $editInputs, $markSubmitted, $markPaid, $exportAdp,
             Action::make('recalculate')->label('Recalculate')->color('gray')->icon('heroicon-o-arrow-path')->visible(fn () => $this->record->status === 'draft')->requiresConfirmation()
@@ -432,7 +732,7 @@ class ViewWeeklyPayoutBatch extends ViewRecord
                 ->modalWidth('md')
                 ->modalIcon('heroicon-o-arrow-path')
                 ->modalSubmitActionLabel('Recalculate')
-                ->modalDescription('Re-evaluates eligible pay lines in this run’s date range. Only payroll-ready shows stay in the draft; newly blocked shows are removed until fixed. Apply any Custom Override after recalculating.')
+                ->modalDescription('Recalculates every show in this run’s date range that has already aired, including shows that still have warnings (missing reports, unconfirmed costs), so you can check the numbers. Finalize waits until the warnings are cleared, or use Finalize Anyway. Apply any Custom Override after recalculating.')
                 ->action(function () {
                     $result = app(PayRunAutomationService::class)->syncWeek($this->record->week_start, true, $this->record->business_id, $this->record->kind); $this->record->refresh();
                     $parts = [$result['shows_scanned'] . ' eligible show(s)', $result['payouts_attached'] . ' payout(s) added'];
@@ -442,7 +742,7 @@ class ViewWeeklyPayoutBatch extends ViewRecord
                 }),
             Action::make('validate_run')->label('Validate Readiness')->color('gray')->icon('heroicon-o-shield-check')->visible(fn () => $this->record->status === 'draft')->modalHeading('Pay Run readiness')->modalSubmitAction(false)->modalCancelActionLabel('Close')
                 ->modalDescription(function () { $p = app(PayRunReadinessService::class)->problems($this->record); return $p === [] ? 'Ready to finalize.' : "Needs attention:\n\n• " . implode("\n• ", $p); }),
-            Action::make('preview')->label('Preview Pay Run')->color('gray')->icon('heroicon-o-eye')->visible(fn () => $this->record->status === 'draft')->modalHeading('Payout preview')->modalSubmitAction(false)->modalCancelActionLabel('Close')
+            Action::make('preview')->label('Preview Pay Run')->color('gray')->icon('heroicon-o-eye')->visible(fn () => $this->record->status === 'draft')->modalHeading('Payout preview')->modalWidth('5xl')->modalSubmitAction(false)->modalCancelActionLabel('Close')
                 ->modalContent(fn () => view('filament.payout-preview', ['preview' => app(PayoutService::class)->previewFinalization($this->record)])),
             ActionGroup::make([
                 Action::make('split_by_business')->label('Split by business')->icon('heroicon-o-building-office-2')

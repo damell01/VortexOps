@@ -34,10 +34,11 @@ class ReconcileAccountingWorkbook extends Command
         $until = "$year-12-31";
         $rows = app(AccountingProfitReport::class)->between($id,$from,$until);
         $profit = app(AccountingBusinessProfit::class)->monthly($id,$from,$until,$rows);
-        $metrics = ['B'=>'gross','C'=>'cost','D'=>'basis','E'=>'hours','G'=>'business','H'=>'burden'];
+        $metrics = ['B'=>'gross','C'=>'cost','D'=>'basis','E'=>'hours','F'=>'sales_hour','G'=>'business','H'=>'burden','I'=>'profit_hour','J'=>'margin'];
         $expenses = ['M'=>'covered_salaries','N'=>'other_salaries','O'=>'covered_expenses','P'=>'other_expenses','Q'=>'burden_balance','R'=>'profit'];
         $output = [];
         $differences = 0;
+        $completed = 0;
         for ($month = 1; $month <= 12; $month++) {
             $key = sprintf('%04d-%02d',$year,$month);
             $row = $month+8;
@@ -48,10 +49,12 @@ class ReconcileAccountingWorkbook extends Command
                 $output[] = [$key,'All','—','—','—','Workbook incomplete'];
                 continue;
             }
+            $completed++;
             foreach ([$metrics,$expenses] as $index=>$mapping) {
                 foreach ($mapping as $col=>$field) {
                     $expected = $cached($col.($row-$index));
                     $value = ($index ? $operating : $actual)?->$field;
+                    if ($field === 'margin' && is_numeric($expected)) $expected = (float)$expected * 100;
                     $delta = is_numeric($expected) && is_numeric($value) ? round((float)$value-(float)$expected,4) : null;
                     $status = $delta === null ? 'Missing' : (abs($delta) <= $tolerance+0.0000001 ? 'Match' : 'Difference');
                     if ($status !== 'Match') $differences++;
@@ -62,6 +65,6 @@ class ReconcileAccountingWorkbook extends Command
         $book->disconnectWorksheets();
         $this->table(['Month','Metric','Workbook','VortexOps','Difference','Status'],$output);
         $this->info("$differences missing or differing metrics. No records modified.");
-        return $differences ? self::FAILURE : self::SUCCESS;
+        return $differences || !$completed ? self::FAILURE : self::SUCCESS;
     }
 }

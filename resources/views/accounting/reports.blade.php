@@ -22,6 +22,18 @@
         thead { background: #eee8f8; }
         .amount { text-align: right; font-variant-numeric: tabular-nums; }
         .errors { color: #8b1930; }
+        .dashboard { margin: 1.5rem 0; }
+        .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:1rem; }
+        .kpi,.chart-panel { background:white;border:1px solid #dcd6e6;border-radius:.75rem;padding:1rem; }
+        .kpi strong { display:block;font-size:1.6rem; font-variant-numeric:tabular-nums; }
+        .chart-panel { margin-top:1rem; }
+        .chart-row { display:grid;grid-template-columns:5rem minmax(0,1fr) 8rem;gap:.5rem;align-items:center;margin:.5rem 0; }
+        .track { display:flex;background:#f0edf5;height:1rem;position:relative;border-radius:.25rem;overflow:hidden; }
+        .track span { display:block;height:100%; }
+        .chart-value { text-align:right;font-variant-numeric:tabular-nums; }
+        .report-switch { display:flex;gap:1rem;margin:1rem 0; }
+        .report-switch a { color:#452178; }
+        @media print { header,nav,.filters,.report-switch {display:none!important} .chart-panel,.kpi {break-inside:avoid} }
     </style>
 </head>
 <body>
@@ -53,6 +65,7 @@
             <p>No businesses are assigned to your Accounting account. Contact the owner for access.</p>
         @else
             <form class="filters" method="get" action="{{ route('accounting.reports', ['report'=>$report]) }}">
+                @if($report === 'profit')<input type="hidden" name="view" value="{{ request('view','dashboard') }}">@endif
                 <label>Business
                     <select name="business" required>
                         @foreach ($businesses as $id => $name)
@@ -70,6 +83,16 @@
                 <button class="secondary" type="submit" formaction="{{ route('accounting.reports.download', ['report'=>$report]) }}">Download CSV</button>
             </form>
 
+            @if($report === 'profit')
+                <nav class="report-switch" aria-label="Report presentation">
+                    <a href="{{ request()->fullUrlWithQuery(['view'=>'dashboard']) }}" @if(request('view','dashboard')==='dashboard') aria-current="page" @endif>Visual dashboard</a>
+                    <a href="{{ request()->fullUrlWithQuery(['view'=>'table']) }}" @if(request('view')==='table') aria-current="page" @endif>Spreadsheet view</a>
+                    <a href="{{ request()->fullUrlWithQuery(['from'=>substr($filters['from'],0,4).'-01-01','until'=>substr($filters['from'],0,4).'-12-31']) }}">Full year</a>
+                </nav>
+                @if(request('view','dashboard') !== 'table')
+                    @include('accounting.profit-dashboard')
+                @endif
+            @endif
             @if($businessProfit->isNotEmpty())
                 <h2>Monthly burden and operating expense reconciliation</h2>
                 <p>Partial months and missing inputs do not produce a profit figure. Results cover recorded profit-share activity only.</p>

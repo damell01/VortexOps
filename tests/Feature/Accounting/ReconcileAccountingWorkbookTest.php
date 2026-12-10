@@ -83,8 +83,8 @@ class ReconcileAccountingWorkbookTest extends TestCase
             $sheet->setCellValue('M9', 12);
             (new Xlsx($book))->save($workbook);
             $this->artisan('accounting:reconcile-workbook', $args + ['--month' => ['2025-02', '2025-01']])
-                ->expectsOutput('Zero hours; review monthly expenses separately: 2025-02')
-                ->expectsOutput('Matched months: 2025-01')->expectsOutput('Skipped months: 2025-02')->assertFailed();
+                ->expectsOutput('Matched months: 2025-01')->expectsOutput('Skipped months: 2025-02')
+                ->expectsOutput('Zero hours; review monthly expenses separately: 2025-02')->assertFailed();
 
             $sheet->setCellValue('R8', 421);
             (new Xlsx($book))->save($workbook);

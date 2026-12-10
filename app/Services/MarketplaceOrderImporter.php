@@ -7,7 +7,7 @@ use Illuminate\Support\Carbon;
 
 final class MarketplaceOrderImporter
 {
-    public function import(int $channelId, int $snapshotId, bool $dryRun = true): array
+    public function import(int $channelId, int $snapshotId, bool $dryRun = true, bool $collectItemIds = false): array
     {
         if (! $dryRun && ! WhatnotApiOrderApplier::writesAllowed()) {
             throw new \RuntimeException('Verified seller API writes must be enabled.');
@@ -20,6 +20,7 @@ final class MarketplaceOrderImporter
         if (! is_array($items) || ! array_is_list($items)) throw new \RuntimeException('Invalid order list.');
         $counts = ['marketplace'=>0,'invalid'=>0,'show_conflict'=>0,'eligible'=>0];
         $seen = [];
+        $eligibleItemIds = [];
         foreach ($items as $item) {
             if (! is_array($item) || ! array_key_exists('show_id',$item) || $item['show_id'] !== null) continue;
             $counts['marketplace']++;
@@ -32,12 +33,30 @@ final class MarketplaceOrderImporter
             if (DB::table('whatnot_show_orders')->where('whatnot_order_id',$id)->exists()) { $counts['show_conflict']++; continue; }
             try { $date = isset($item['created_at']) ? Carbon::parse($item['created_at'])->utc()->toDateTimeString() : null; } catch (\Throwable) { $counts['invalid']++; continue; }
             $counts['eligible']++;
+            $status = $item['status'] ?? null;
+            if ($collectItemIds && ! $dryRun && is_string($status)
+                && ! in_array(strtolower($status), WhatnotApiOrderApplier::NOT_A_SALE, true)
+                && preg_match('/^[A-Za-z0-9_-]{1,128}$/', $id)) {
+                $eligibleItemIds[] = $id;
+            }
             if (! $dryRun) {
                 DB::transaction(function () use ($channelId,$snapshotId,$id,$item,$amount,$date) {
                     $key = ['whatnot_channel_id'=>$channelId,'whatnot_order_id'=>$id];
                     DB::table('marketplace_orders')->insertOrIgnore($key+['snapshot_id'=>$snapshotId,'created_at'=>now(),'updated_at'=>now()]);
                     DB::table('marketplace_orders')->where($key)->where('snapshot_id','<=',$snapshotId)->update(['snapshot_id'=>$snapshotId,'status'=>is_string($item['status']??null)?$item['status']:null,'subtotal'=>$amount['amount'],'ordered_at'=>$date,'updated_at'=>now()]);
                 });
+            }
+        }
+        if ($collectItemIds) {
+            $counts['needs_items'] = [];
+            foreach (array_chunk($eligibleItemIds, 250) as $batch) {
+                $savedItems = DB::table('marketplace_orders')->where('whatnot_channel_id', $channelId)
+                    ->whereIn('whatnot_order_id', $batch)->pluck('item_name', 'whatnot_order_id');
+                foreach ($batch as $id) {
+                    if ($savedItems->has($id) && blank($savedItems->get($id))) {
+                        $counts['needs_items'][] = $id;
+                    }
+                }
             }
         }
         return $counts;

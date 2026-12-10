@@ -66,7 +66,7 @@ final class WhatnotApiOrderApplier
     }
 
     /**
-     * @return array{snapshot_id:int, channel_id:int, dry_run:bool, counts:array<string,int>, skipped_shows:array<int,string>}
+     * @return array{snapshot_id:int, channel_id:int, dry_run:bool, counts:array<string,int>, skipped_shows:array<int,string>, needs_items:list<string>, marketplace_needs_items:list<string>}
      */
     public function apply(int $channelId, int $snapshotId, bool $dryRun = true): array
     {
@@ -75,7 +75,7 @@ final class WhatnotApiOrderApplier
         }
 
         $items = $this->snapshotItems($channelId, $snapshotId);
-        $marketplace = app(MarketplaceOrderImporter::class)->import($channelId, $snapshotId, $dryRun);
+        $marketplace = app(MarketplaceOrderImporter::class)->import($channelId, $snapshotId, $dryRun, collectItemIds: true);
         $counts = [
             'received' => count($items), 'created' => 0, 'updated' => 0, 'unchanged' => 0,
             'invalid' => 0, 'no_show_id' => 0, 'show_not_found' => 0, 'show_ambiguous' => 0,
@@ -180,7 +180,8 @@ final class WhatnotApiOrderApplier
         unset($counts['needs_items']);
 
         return ['snapshot_id' => $snapshotId, 'channel_id' => $channelId, 'dry_run' => $dryRun,
-            'counts' => $counts, 'skipped_shows' => $skippedShows, 'needs_items' => $needsItems];
+            'counts' => $counts, 'skipped_shows' => $skippedShows, 'needs_items' => $needsItems,
+            'marketplace_needs_items' => $marketplace['needs_items']];
     }
 
     /** @param array<string,mixed> $order */
@@ -282,7 +283,9 @@ final class WhatnotApiOrderApplier
             $titles = collect($items)->filter(fn ($item) => is_array($item))->map(fn ($item) => data_get($item, 'purchased_item.title'))->filter(fn ($title) => is_string($title) && trim($title) !== '')->unique()->values();
             if ($titles->isEmpty()) return 'no_items';
             if (filled($market->item_name)) return 'unchanged';
-            if (! $dryRun) DB::table('marketplace_orders')->where('id', $market->id)->whereNull('item_name')->update(['item_name'=>mb_substr($titles->implode(' + '),0,255),'updated_at'=>now()]);
+            if (! $dryRun) DB::table('marketplace_orders')->where('id', $market->id)
+                ->where(fn ($q) => $q->whereNull('item_name')->orWhere('item_name', ''))
+                ->update(['item_name'=>mb_substr($titles->implode(' + '),0,255),'updated_at'=>now()]);
             return 'filled';
         }
 

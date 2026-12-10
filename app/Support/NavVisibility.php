@@ -29,6 +29,8 @@ class NavVisibility
     ];
 
     public const ALWAYS_AVAILABLE = [
+        // This page enforces the owner-only policy itself; the Roles screen cannot grant it.
+        \App\Filament\Pages\AccountingExpenses::class,
         // Owner-only payroll reporting enforces its own access policy.
         \App\Filament\Pages\CrossChannelPayouts::class,
         // Communications uses its own access checks for the owner and eligible admins.

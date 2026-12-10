@@ -261,6 +261,7 @@ class PayRunAutomationService
                 $this->syncClockedTime($batch, $start, $end, $businessId);
             }
 
+            array_push($warnings, ...app(MarketplacePayroll::class)->sync($batch));
             app(PayRunLedgerChargeService::class)->sync($batch);
 
             $batch->recalculateTotal();

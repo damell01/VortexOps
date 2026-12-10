@@ -19,6 +19,8 @@ class RestrictAccountingAccess
         }
 
         abort_unless($request->routeIs(
+            'accounting.reports',
+            'accounting.reports.download',
             'accounting.loans',
             'accounting.loans.download',
             'account.password.edit',

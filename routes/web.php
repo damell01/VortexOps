@@ -25,6 +25,8 @@ Route::get('/', function () {
 });
 
 Route::middleware(['auth', 'auth.session'])->prefix('accounting')->name('accounting.')->group(function () {
+    Route::get('reports/{report}', [\App\Http\Controllers\AccountingReportController::class, 'show'])->whereIn('report', ['sales', 'payroll'])->name('reports');
+    Route::get('exports/{report}', [\App\Http\Controllers\AccountingReportController::class, 'download'])->whereIn('report', ['sales', 'payroll'])->name('reports.download');
     Route::get('loans', [\App\Http\Controllers\AccountingLoanReportController::class, 'show'])->name('loans');
     Route::get('loans.csv', [\App\Http\Controllers\AccountingLoanReportController::class, 'download'])->name('loans.download');
 });

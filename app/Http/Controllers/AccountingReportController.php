@@ -1,0 +1,70 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+class AccountingReportController extends Controller
+{
+    public function show(Request $request, string $report) { return $this->respond($request, $report, false); }
+    public function download(Request $request, string $report) { return $this->respond($request, $report, true); }
+
+    private function respond(Request $request, string $report, bool $download)
+    {
+        abort_unless($request->user()->isAccounting(), 403);
+        abort_unless(in_array($report, ['sales', 'payroll'], true), 404);
+        $businesses = $request->user()->accountingBusinesses()->orderBy('name')->pluck('name', 'businesses.id');
+        $today = now('America/Chicago');
+        $filters = validator($request->query() + [
+            'business' => $businesses->keys()->first(),
+            'from' => $today->copy()->startOfMonth()->toDateString(),
+            'until' => $today->toDateString(),
+        ], [
+            'business' => ['nullable', 'integer', Rule::in($businesses->keys()->all())],
+            'from' => ['required', 'date_format:Y-m-d'],
+            'until' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+        ])->validate();
+        $businessId = (int) $filters['business'];
+        abort_if($businessId && !$businesses->has($businessId), 403);
+        $rows = collect();
+        if ($report === 'sales') {
+            $columns = ['date'=>'Show date','channel'=>'Channel','title'=>'Show','status'=>'Status','gross'=>'Customer gross','fees'=>'Whatnot fees','net'=>'Estimated Whatnot net','settled'=>'Completed earnings','tips'=>'Recorded tips'];
+            if ($businessId) {
+                $rows = DB::table('shows as sh')->leftJoin('whatnot_channels as c','c.id','=','sh.whatnot_channel_id')
+                    ->whereDate('sh.show_date','>=',$filters['from'])->whereDate('sh.show_date','<=',$filters['until'])
+                    ->where('sh.status','!=','cancelled')
+                    ->whereExists(fn ($q) => $q->from('show_streamer as ss')->join('streamers as s','s.id','=','ss.streamer_id')->whereColumn('ss.show_id','sh.id')->where('ss.is_primary',true)->where('s.business_id',$businessId))
+                    ->orderBy('sh.show_date')->orderBy('sh.id')
+                    ->get(['sh.show_date as date','c.name as channel','sh.title','sh.status','sh.gross_revenue as gross','sh.whatnot_fees as fees','sh.whatnot_net as net','sh.completed_earnings as settled','sh.tips']);
+            }
+        } else {
+            $columns = ['run'=>'Pay run','from'=>'Period start','until'=>'Period end','status'=>'Run status','streamer'=>'Streamer','channel'=>'Channel','type'=>'Compensation type','tips'=>'Included tips','loan'=>'Loan deductions','ledger'=>'Ledger deductions','net'=>'Recorded net payout'];
+            if ($businessId) {
+                $rows = DB::table('payouts as p')->join('weekly_payout_batches as b','b.id','=','p.weekly_payout_batch_id')->join('streamers as s','s.id','=','p.streamer_id')
+                    ->leftJoin('shows as sh','sh.id','=','p.show_id')->leftJoin('whatnot_channels as c','c.id','=',DB::raw('COALESCE(p.whatnot_channel_id, sh.whatnot_channel_id)'))
+                    ->where('b.business_id',$businessId)->whereIn('b.status',['finalized','submitted_to_adp','paid'])
+                    ->whereDate('b.week_end','>=',$filters['from'])->whereDate('b.week_end','<=',$filters['until'])
+                    ->orderBy('b.week_end')->orderBy('p.id')
+                    ->get(['b.id as run','b.week_start as from','b.week_end as until','b.status','s.name as streamer','c.name as channel','p.payout_type as type','p.tips_included as tips','p.loan_repayment_deducted as loan','p.ledger_charges_deducted as ledger','p.calculated_payout as net']);
+            }
+        }
+        $headers = ['Cache-Control'=>'private, no-store'];
+        if ($download) {
+            abort_unless($businessId && $businesses->has($businessId),403);
+            return response()->streamDownload(function () use ($rows,$columns) {
+                $out = fopen('php://output','w');
+                fputcsv($out,array_values($columns),escape:'');
+                foreach ($rows as $row) {
+                    fputcsv($out,array_map(function ($key) use ($row) {
+                        $v = $row->$key;
+                        return is_string($v) && !is_numeric($v) && preg_match('/^(?:\\s*[=+@-]|[\\t\\r\\n])/u',$v) ? "'".$v : $v;
+                    },array_keys($columns)),escape:'');
+                }
+                fclose($out);
+            },'accounting-'.$report.'.csv',$headers + ['Content-Type'=>'text/csv; charset=UTF-8']);
+        }
+        return response()->view('accounting.reports',compact('report','businesses','businessId','filters','columns','rows'),200,$headers);
+    }
+}

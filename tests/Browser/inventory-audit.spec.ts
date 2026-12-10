@@ -44,7 +44,17 @@ const onHand = (page:Page) => foundItem(page).getByText('on hand', {exact:true})
 async function addScannedStock(page:Page, location:number, quantity:number) {
     const item = foundItem(page);
     await item.getByLabel('Quantity', {exact:true}).fill(String(quantity));
-    await item.getByLabel('Location', {exact:true}).selectOption(String(location));
+    const locationInput = item.locator('#vx-qa-loc');
+    await expect(locationInput).toBeAttached();
+    if (await locationInput.inputValue() !== String(location)) {
+        if (await locationInput.isVisible()) await locationInput.selectOption(String(location));
+        else {
+            const label = await locationInput.locator('option[value="'+location+'"]').textContent();
+            await locationInput.locator('xpath=following-sibling::button[contains(@class,"vx-picker-trigger")][1]').click();
+            await page.getByRole('dialog').or(page.locator('.vx-compact-picker')).getByRole('button',{name:label!.trim(),exact:false}).click();
+        }
+    }
+    await expect(locationInput).toHaveValue(String(location));
     await item.getByRole('button', {name: `Add ${quantity} ${quantity === 1 ? 'unit' : 'units'}`, exact:true}).filter({visible:true}).click();
     await expect(item.getByRole('status')).toContainText(`Added ${quantity} ${quantity === 1 ? 'unit' : 'units'} to`);
 }
@@ -112,7 +122,12 @@ test('scan-to-move and stock corrections persist after reload',async({page})=>{
     await page.getByRole('button',{name:'Move Inventory',exact:true}).filter({visible:true}).click();
     await expect(page.getByText('Stock moved',{exact:true})).toBeVisible({timeout:15000});
     await reload(page);await expect(page.locator('.fi-main')).toContainText('Audit Back');
-    await select(page,'fromLocationId',f.destination);await field(page,'newQuantity').fill('7');
+    await select(page,'fromLocationId',f.destination);
+    await field(page,'newQuantity').fill('7');
+    await field(page,'newQuantity').blur();
+    // Increasing a count requires a verified receipt cost; use an explicit synthetic test cost.
+    const cost = field(page,'correctionUnitCost');
+    if (await cost.isVisible()) await cost.fill('10.00');
     await page.getByRole('button',{name:'Save Correction',exact:true}).filter({visible:true}).click();
     await expect(page.getByText('Stock adjusted',{exact:true})).toBeVisible({timeout:15000});
     await reload(page);await select(page,'fromLocationId',f.destination);

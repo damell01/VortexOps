@@ -51,7 +51,7 @@ final class AccountingProfitReport
             $pl = $show->profitAndLoss();
             $gross = \App\Support\ProfitShareFormula::earningsForShow($show);
             $cost = $snapshot?->product_cost ?? ($pl['cogs_recorded'] ? $pl['cogs'] : null);
-            $burden = in_array($snapshot?->payout_type,['profit_share','hybrid','shift_share'],true) ? $snapshot->burden_amount : 0;
+            $burden = $snapshot === null ? null : (in_array($snapshot->payout_type,['profit_share','hybrid','shift_share'],true) ? $snapshot->burden_amount : 0);
             $hours = $snapshot?->hours_worked;
             // Shift share basis already subtracts wages; rebuild the workbook
             // basis before wages, which are handled by monthly expense mapping.
@@ -84,20 +84,20 @@ final class AccountingProfitReport
                 // line as direct compensation, not as a second salary expense.
                 // Separate show_hours and show_tips lines remain outside this report.
                 $valid = $group->filter(fn ($p) => $p->gross_show_revenue !== null && $p->calculated_payout !== null && $p->net_revenue_basis !== null && $p->product_cost !== null && $p->burden_amount !== null && $p->hours_worked !== null);
-                $gross = (float) $valid->sum('gross_show_revenue');
-                $hours = (float) $valid->sum('hours_worked');
-                $basis = (float) $valid->sum('net_revenue_basis');
-                $share = $valid->sum(fn ($p) => (float) $p->calculated_payout + (float) $p->loan_repayment_deducted + (float) $p->ledger_charges_deducted - (float) $p->tips_included);
-                $business = $basis - $share;
+                $known = fn ($key) => $group->every(fn ($p)=>$p->$key !== null) ? round($group->sum($key),2) : null;
+                $gross = $known('gross_show_revenue');
+                $hours = $known('hours_worked');
+                $basis = $known('net_revenue_basis');
                 $complete = $valid->count() === $group->count();
+                $business = $basis !== null && $group->every(fn($p)=>$p->calculated_payout !== null)
+                    ? round($basis - $group->sum(fn($p)=>(float)$p->calculated_payout+(float)$p->loan_repayment_deducted+(float)$p->ledger_charges_deducted-(float)$p->tips_included),2) : null;
                 return (object) [
                     'month'=>substr($group->first()->show_date,0,7),'streamer'=>$group->first()->name,
-                    'gross'=>$complete ? round($gross,2) : null,'cost'=>$complete ? round($valid->sum('product_cost'),2) : null,
-                    'basis'=>$complete ? round($basis,2) : null,'hours'=>$complete ? round($hours,2) : null,
-                    'business'=>$complete ? round($business,2) : null,'burden'=>$complete ? round($valid->sum('burden_amount'),2) : null,
-                    'sales_hour'=>$complete && $hours > 0 ? round($gross/$hours,2) : null,
-                    'profit_hour'=>$complete && $hours > 0 ? round($basis/$hours,2) : null,
-                    'margin'=>$complete && $gross > 0 ? round(100*$basis/$gross,2) : null,
+                    'gross'=>$gross,'cost'=>$known('product_cost'),'basis'=>$basis,'hours'=>$hours,
+                    'business'=>$business,'burden'=>$known('burden_amount'),
+                    'sales_hour'=>$gross !== null && $hours > 0 ? round($gross/$hours,2) : null,
+                    'profit_hour'=>$basis !== null && $hours > 0 ? round($basis/$hours,2) : null,
+                    'margin'=>$basis !== null && $gross > 0 ? round(100*$basis/$gross,2) : null,
                     'lines'=>$group->count(),'missing'=>$group->count()-$valid->count(),
                 ];
             })->sortBy(['month','streamer'])->values();
@@ -105,11 +105,11 @@ final class AccountingProfitReport
             $complete = $rows->sum('missing') === 0;
             $out = ['month'=>$period,'streamer'=>'Total'];
             foreach (['gross','cost','basis','hours','business','burden'] as $key) {
-                $out[$key] = $complete ? round($rows->sum($key),2) : null;
+                $out[$key] = $rows->every(fn($r)=>$r->$key !== null) ? round($rows->sum($key),2) : null;
             }
-            $out['sales_hour'] = $complete && $out['hours'] > 0 ? round($out['gross']/$out['hours'],2) : null;
-            $out['profit_hour'] = $complete && $out['hours'] > 0 ? round($out['basis']/$out['hours'],2) : null;
-            $out['margin'] = $complete && $out['gross'] > 0 ? round(100*$out['basis']/$out['gross'],2) : null;
+            $out['sales_hour'] = $out['gross'] !== null && $out['hours'] > 0 ? round($out['gross']/$out['hours'],2) : null;
+            $out['profit_hour'] = $out['basis'] !== null && $out['hours'] > 0 ? round($out['basis']/$out['hours'],2) : null;
+            $out['margin'] = $out['basis'] !== null && $out['gross'] > 0 ? round(100*$out['basis']/$out['gross'],2) : null;
             $out['lines'] = $rows->sum('lines');
             $out['missing'] = $rows->sum('missing');
             return (object) $out;

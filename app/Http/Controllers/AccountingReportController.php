@@ -8,7 +8,15 @@ use Illuminate\Validation\Rule;
 
 class AccountingReportController extends Controller
 {
-    public function show(Request $request, string $report) { return $this->respond($request, $report, false); }
+    public function show(Request $request, string $report) {
+        abort_unless($request->user()->isAccounting() || ($request->user()->isAdmin() && $request->user()->canSeeBusinessFinancials()),403);
+        if (!$request->user()->isAccounting()) return redirect()->route('filament.admin.pages.accounting-reports',['report'=>$report]+$request->query());
+        return $this->respond($request,$report,false);
+    }
+    public function adminViewData(Request $request,string $report): array {
+        abort_unless(\App\Filament\Pages\AccountingReports::canAccess(),403);
+        return $this->respond($request,$report,false)->original->getData();
+    }
     public function download(Request $request, string $report) { return $this->respond($request, $report, true); }
 
     private function respond(Request $request, string $report, bool $download)

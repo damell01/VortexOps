@@ -50,7 +50,7 @@ class ProfitLossReport
                 'payouts:id,show_id,streamer_id,status,calculated_payout,weekly_payout_batch_id',
                 'payouts.batch:id,status',
             ])
-            ->withSum('payouts', 'calculated_payout')
+            ->withPayoutCost()
             ->orderBy('show_date')->orderBy('start_time')
             ->get();
 
@@ -109,7 +109,7 @@ class ProfitLossReport
                 'pay_paid' => $payPaid,
                 'synced_at' => $show->last_analytics_synced_at ?? $show->last_synced_at,
                 'cogs' => $pl['cogs'],
-                'payouts' => $pl['payouts'],
+                'payouts' => $pl['payout_cost'],
                 'profit' => $pl['margin'],
                 'margin_pct' => $pl['margin_pct'],
                 'hours' => $entry?->hours_streamed !== null ? (float) $entry->hours_streamed : null,

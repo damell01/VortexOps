@@ -132,6 +132,12 @@ class Show extends Model
         'shipping_surcharge_total' => 'decimal:2',
     ];
 
+    public function scopeWithPayoutCost(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->withSum('payouts', 'calculated_payout')
+            ->withSum('payouts', 'loan_repayment_deducted');
+    }
+
     /** Per-instance memo — the table calls profitAndLoss() twice per row (state + tooltip). */
     private ?array $profitAndLossCache = null;
 
@@ -143,7 +149,7 @@ class Show extends Model
      * present (and explicit queries otherwise) so it stays cheap on list views
      * and safe with lazy loading disabled.
      *
-     * @return array{gross: float, net: float, tips: float, cogs: float, payouts: float, margin: float, margin_pct: float}
+     * @return array{gross: float, net: float, tips: float, cogs: float, payouts: float, payout_cost: float, margin: float, margin_pct: float}
      */
     public function profitAndLoss(): array
     {
@@ -185,17 +191,19 @@ class Show extends Model
             }
         }
 
-        // withSum() leaves NULL for a show with no payouts. That is still a loaded
-        // answer (zero), not a reason to query again, so look for the column
-        // rather than its value; otherwise every unpaid show was an extra query.
-        $payouts = array_key_exists('payouts_sum_calculated_payout', $this->getAttributes())
-            ? (float) $this->payouts_sum_calculated_payout
-            : ($this->relationLoaded('payouts')
-                ? (float) $this->payouts->sum('calculated_payout')
-                : (float) $this->payouts()->sum('calculated_payout'));
+        // Repaying loan principal reduces cash paid without reducing compensation expense.
+        if (array_key_exists('payouts_sum_loan_repayment_deducted', $this->getAttributes())) {
+            $payouts = (float) $this->payouts_sum_calculated_payout;
+            $loanPrincipal = (float) $this->payouts_sum_loan_repayment_deducted;
+        } else {
+            $lines = $this->payouts()->get(['calculated_payout', 'loan_repayment_deducted']);
+            $payouts = (float) $lines->sum('calculated_payout');
+            $loanPrincipal = (float) $lines->sum('loan_repayment_deducted');
+        }
+        $payoutCost = round($payouts + $loanPrincipal, 2);
 
-        $base   = $net + $tips;
-        $margin = round($base - $cogs - $payouts, 2);
+        $base = $net + $tips;
+        $margin = round($base - $cogs - $payoutCost, 2);
 
         return $this->profitAndLossCache = [
             'gross'      => round($gross, 2),
@@ -203,6 +211,7 @@ class Show extends Model
             'tips'       => round($tips, 2),
             'cogs'       => round($cogs, 2),
             'payouts'    => round($payouts, 2),
+            'payout_cost' => $payoutCost,
             'margin'     => $margin,
             'margin_pct' => $base > 0.0 ? round($margin / $base * 100, 1) : 0.0,
         ];

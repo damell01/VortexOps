@@ -60,6 +60,27 @@ class ShowProfitTest extends TestCase
         $this->assertEqualsWithDelta(47.4, $pl['margin_pct'], 0.1);
     }
 
+    public function test_loan_principal_withheld_from_pay_does_not_increase_show_profit(): void
+    {
+        $show = $this->makeShow();
+        $streamer = Streamer::create(['name' => 'S', 'status' => 'active', 'payout_type' => 'flat_rate']);
+        Payout::create([
+            'streamer_id' => $streamer->id,
+            'show_id' => $show->id,
+            'payout_type' => 'flat_rate',
+            'calculated_payout' => 240,
+            'loan_repayment_deducted' => 60,
+            'status' => 'paid',
+        ]);
+
+        foreach ([$show->fresh(), Show::withPayoutCost()->findOrFail($show->id)] as $loaded) {
+            $pl = $loaded->profitAndLoss();
+            $this->assertSame(240.0, $pl['payouts']);
+            $this->assertSame(300.0, $pl['payout_cost']);
+            $this->assertSame(650.0, $pl['margin']);
+        }
+    }
+
     public function test_margin_is_negative_when_costs_exceed_revenue(): void
     {
         $show     = $this->makeShow();

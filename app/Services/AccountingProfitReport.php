@@ -21,7 +21,7 @@ final class AccountingProfitReport
         // Revenue belongs to a show, not to each payout line. Use finalized
         // run ownership for attribution, including cross-channel shows.
         $payouts = DB::table('payouts as p')
-            ->join('weekly_payout_batches as b','b.id','=','p.weekly_payout_batch_id')
+            ->leftJoin('weekly_payout_batches as b','b.id','=','p.weekly_payout_batch_id')
             ->join('shows as sh','sh.id','=','p.show_id')
             ->whereDate('sh.show_date','>=',$from)->whereDate('sh.show_date','<=',$until)
             ->where('sh.is_operational',true)->where('sh.status','!=','cancelled')
@@ -36,16 +36,18 @@ final class AccountingProfitReport
             $primaryLines = $main->where('streamer_id',$primary?->id);
             $snapshot = $primaryLines->count() === 1 ? $primaryLines->first() : null;
             // Do not assign the full revenue to multiple businesses.
-            if (!$snapshot || (int)$snapshot->run_business !== $businessId) return null;
+            if (!$primary) return null;
+            if ($snapshot && $snapshot->run_business !== null && (int)$snapshot->run_business !== $businessId) return null;
+            if (!$snapshot && (int)$primary->business_id !== $businessId) return null;
             $closed = ['finalized','submitted_to_adp','paid'];
             $direct = $main->filter(fn ($p)=>in_array($p->payout_type,['profit_share','hybrid','shift_share','sales_split','custom_formula'],true));
-            $complete = $main->isNotEmpty() && !$main->contains(fn ($p)=>!in_array($p->run_status,$closed,true) || $p->calculated_payout === null || (int)$p->run_business !== $businessId)
+            $complete = $snapshot !== null && $main->isNotEmpty() && !$main->contains(fn ($p)=>!in_array($p->run_status,$closed,true) || $p->calculated_payout === null || (int)$p->run_business !== $businessId)
                 && $show->streamers->every(fn ($s)=>$main->where('streamer_id',$s->id)->count() === 1);
             $pl = $show->profitAndLoss();
             $gross = \App\Support\ProfitShareFormula::earningsForShow($show);
-            $cost = $snapshot->product_cost ?? ($pl['cogs_recorded'] ? $pl['cogs'] : null);
-            $burden = in_array($snapshot->payout_type,['profit_share','hybrid','shift_share'],true) ? $snapshot->burden_amount : 0;
-            $hours = $snapshot->hours_worked;
+            $cost = $snapshot?->product_cost ?? ($pl['cogs_recorded'] ? $pl['cogs'] : null);
+            $burden = in_array($snapshot?->payout_type,['profit_share','hybrid','shift_share'],true) ? $snapshot->burden_amount : 0;
+            $hours = $snapshot?->hours_worked;
             // Shift share basis already subtracts wages; rebuild the workbook
             // basis before wages, which are handled by monthly expense mapping.
             $basis = $gross !== null && $cost !== null && $burden !== null ? round($gross-$cost-$burden,2) : null;

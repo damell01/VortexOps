@@ -70,6 +70,18 @@
                 <button class="secondary" type="submit" formaction="{{ route('accounting.reports.download', ['report'=>$report]) }}">Download CSV</button>
             </form>
 
+            @if($summary->isNotEmpty())
+                <h2>Payroll by compensation type</h2>
+                <p>Tips are included in recorded net pay where applicable, not additional payments.</p>
+                <div class="table" role="region" aria-label="Payroll summary" tabindex="0">
+                    <table><thead><tr><th scope="col">Type</th><th scope="col">Net pay</th><th scope="col">Included tips</th><th scope="col">Loan deductions</th><th scope="col">Ledger deductions</th></tr></thead>
+                    <tbody>@foreach($summary as $item)
+                        <tr><th scope="row">{{ str($item['type'])->headline() }}</th>@foreach(['net','tips','loan','ledger'] as $key)<td class="amount">{{ number_format($item[$key],2) }}</td>@endforeach</tr>
+                    @endforeach
+                    <tr><th scope="row">Total</th>@foreach(['net','tips','loan','ledger'] as $key)<td class="amount">{{ number_format($summary->sum($key),2) }}</td>@endforeach</tr>
+                    </tbody></table>
+                </div>
+            @endif
             @if ($rows->isEmpty())
                 <p>No records found for the selected business.</p>
             @else

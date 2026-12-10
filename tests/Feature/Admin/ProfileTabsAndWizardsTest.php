@@ -65,8 +65,11 @@ class ProfileTabsAndWizardsTest extends TestCase
     {
         $admin = $this->admin();
         $this->actingAs($admin);
+        // Admins can't edit their own account (UserResource::mayManageAccount),
+        // so open an ordinary team member's.
+        $member = User::factory()->create();
 
-        $html = $this->get('/admin/users/'.$admin->id.'/edit')->assertOk()->getContent();
+        $html = $this->get('/admin/users/'.$member->id.'/edit')->assertOk()->getContent();
         $this->assertStringContainsString('fi-sc-tabs', $html);
         $this->assertStringContainsString('Role &amp; access', $html);
     }

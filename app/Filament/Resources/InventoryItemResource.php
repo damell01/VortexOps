@@ -231,7 +231,7 @@ class InventoryItemResource extends Resource
         if (\App\Support\InventoryVisibility::isReadOnlyStreamer()) return false;
         if (\App\Support\StockGate::isFulfillmentOnly(auth()->user())) return false;
         $user = auth()->user();
-        return (bool) ($user?->isAdmin() || $user?->isOwner());
+        return (bool) ($user?->isAdmin() || $user?->isOwner() || $user?->isShowSupervisor());
     }
 
     public static function canAccess(): bool
@@ -257,14 +257,28 @@ class InventoryItemResource extends Resource
 
     public static function canCreate(): bool
     {
+        if (static::supervisorEditing()) return static::canAccess();
         if (\App\Support\InventoryVisibility::isReadOnlyStreamer()) return false;
         if (\App\Support\StockGate::isFulfillmentOnly(auth()->user())) return false;
         $user = auth()->user();
         return ($user?->isAdmin() ?? false) || ($user?->isOwner() ?? false);
     }
 
+    /**
+     * A show supervisor (not an admin) manages products like an admin: creates
+     * them and edits every field, average cost included. Stock counts and
+     * moves are not theirs (StockGate), and deleting stays with admins.
+     */
+    public static function supervisorEditing(): bool
+    {
+        $user = auth()->user();
+
+        return (bool) ($user?->isShowSupervisor() && ! $user->isAdmin() && ! $user->isOwner());
+    }
+
     public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool
     {
+        if (static::supervisorEditing()) return static::canAccess();
         if (\App\Support\InventoryVisibility::isReadOnlyStreamer()) return false;
         if (\App\Support\StockGate::isFulfillmentOnly(auth()->user())) return false;
         // Inventory maintenance is admin-only. Streamers may view stock and
@@ -1451,13 +1465,19 @@ class InventoryItemResource extends Resource
                         ->label('Reset selected stock')->icon('heroicon-o-arrow-path')->color('danger')
                         ->visible(fn () => \App\Services\InventoryCountReset::canReset(auth()->user()))
                         ->requiresConfirmation()->modalHeading('Reset selected products’ stock to zero?')
-                        ->modalDescription('Resets only selected products, across all their locations. Products, prices and history are kept.')
+                        ->modalDescription('Resets the selected products at the location chosen at the top of the page only. Every other location keeps its stock. Products, prices and history are kept.')
                         ->schema([
-                            Textarea::make('reason')->label('Reason for reset')->required()->minLength(3)->maxLength(500),
-                            TextInput::make('confirmation')->label('Type RESET SELECTED STOCK to confirm')->required()->rule('in:RESET SELECTED STOCK'),
+                            // Selected resets need a reason and the confirm click, not a typed
+                            // phrase; only "Reset ALL stock" still asks for one.
+                            Textarea::make('reason')->label('Reason for reset')->required()->minLength(3)->maxLength(500)->rows(2),
                         ])
-                        ->action(function (\Illuminate\Database\Eloquent\Collection $records, array $data): void {
-                            $result = app(\App\Services\InventoryCountReset::class)->reset(auth()->user(), $data['confirmation'], $data['reason'], $records->modelKeys());
+                        ->action(function (\Illuminate\Database\Eloquent\Collection $records, array $data, $livewire): void {
+                            $locationId = method_exists($livewire, 'inventoryPageLocationId') ? $livewire->inventoryPageLocationId() : null;
+                            if ($locationId === null) {
+                                Notification::make()->title('Choose a location first')->body('Reset selected stock clears one location at a time. Pick it at the top of the page.')->warning()->send();
+                                return;
+                            }
+                            $result = app(\App\Services\InventoryCountReset::class)->reset(auth()->user(), \App\Services\InventoryCountReset::SELECTED_CONFIRMATION, $data['reason'], $records->modelKeys(), $locationId);
                             Notification::make()->title('Selected stock reset')->body($result['rows'].' stock rows reset to zero.')->success()->send();
                         })->deselectRecordsAfterCompletion(),
                     \Filament\Actions\BulkAction::make('delete_selected')

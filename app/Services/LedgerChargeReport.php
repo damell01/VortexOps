@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\DB;
  * Only Estill Distribution streamers are charged for these, so only their
  * lines are listed. Amounts keep Whatnot's sign: a charge is negative, a
  * reversal (a shipping charge refunded) is positive. Read-only: this report
- * never changes pay.
+ * never changes pay itself — PayRunLedgerChargeService carries these lines
+ * into pay runs, and each line shows where it stands there.
  */
 final class LedgerChargeReport
 {
@@ -37,7 +38,11 @@ final class LedgerChargeReport
     {
         $business = self::chargedBusinessId();
 
-        return $streamer !== null && $business !== null && (int) $streamer->getRawOriginal('business_id') === $business;
+        return $streamer !== null && match ($streamer->ledger_charge_policy) {
+            'track' => false,
+            'deduct' => true,
+            default => $business !== null && (int) $streamer->getRawOriginal('business_id') === $business,
+        };
     }
 
     /** The approved charge lines for the period, newest first (optionally one streamer's). */
@@ -51,7 +56,7 @@ final class LedgerChargeReport
             ->leftJoin('shows as sh', 'sh.id', '=', 'a.show_id')
             ->leftJoin('whatnot_channels as c', 'c.id', '=', 'le.whatnot_channel_id')
             ->whereIn('a.category', $category && in_array($category, self::CATEGORIES, true) ? [$category] : self::CATEGORIES)
-            ->where('s.business_id', $business)
+            ->where(fn ($q) => $q->where('s.business_id', $business)->orWhereIn('s.ledger_charge_policy', ['track', 'deduct']))
             ->where('le.created_date', '>=', Carbon::parse($from)->startOfDay())
             ->where('le.created_date', '<', Carbon::parse($until)->startOfDay()->addDay())
             ->when($streamerId, fn ($q) => $q->where('a.streamer_id', $streamerId));
@@ -98,7 +103,34 @@ final class LedgerChargeReport
             ->get(['le.id', 'le.created_date', 'le.transaction_type', 'le.message', 'le.whatnot_order_id', 'le.order_hash', 'le.amount',
                 'a.category', 'a.reason', 'a.streamer_id', 'a.show_id', 's.name as streamer', 'sh.title as show_title', 'sh.show_date', 'c.name as channel']);
 
-        return $this->withOrders($lines);
+        return $this->withPayRuns($this->withOrders($lines));
+    }
+
+    /**
+     * Where each line stands in payroll: its latest pay-run row (deducted,
+     * waiting on a draft, removed with a note, or moved to the next run).
+     */
+    private function withPayRuns(Collection $lines): Collection
+    {
+        $rows = $lines->isEmpty() ? collect() : DB::table('pay_run_ledger_charges as c')
+            ->join('weekly_payout_batches as b', 'b.id', '=', 'c.weekly_payout_batch_id')
+            ->whereIn('c.whatnot_ledger_entry_id', $lines->pluck('id'))
+            ->orderBy('c.id')
+            ->get(['c.whatnot_ledger_entry_id', 'c.status', 'c.amount', 'c.deducted_amount', 'c.reason', 'b.id as run_id', 'b.week_start', 'b.week_end', 'b.status as run_status'])
+            ->groupBy('whatnot_ledger_entry_id')
+            // A settled row (deducted or removed) wins over one carried forward.
+            ->map(fn ($all) => $all->whereIn('status', ['deducted', 'removed'])->last() ?? $all->last());
+
+        return $lines->map(function ($line) use ($rows) {
+            $row = $rows->get($line->id);
+            $line->pay_status = $row?->status;
+            $line->pay_amount = $row ? (float) ($row->status === 'deducted' ? $row->deducted_amount : $row->amount) : null;
+            $line->pay_note = $row?->reason;
+            $line->pay_run_id = $row?->run_id;
+            $line->pay_period = $row ? Carbon::parse($row->week_start)->format('M j').'–'.Carbon::parse($row->week_end)->format('M j') : null;
+
+            return $line;
+        });
     }
 
     /** Attach buyer, item and shipment (carrier, tracking, status) by Whatnot order number: two queries a page. */

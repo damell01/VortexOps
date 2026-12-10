@@ -85,7 +85,8 @@ class InventoryItemDeleter
             $location = InventoryLocation::find($stock->inventory_location_id);
             if (! $location) continue;
             $total += (float) $stock->quantity;
-            $this->inventory->adjustStock($item, $location, 0, $note, 'adjustment');
+            // Tagged so Recently deleted can find and put back exactly this stock.
+            $this->inventory->adjustStock($item, $location, 0, $note, 'adjustment', \App\Services\InventoryRecentlyDeleted::DELETE_REFERENCE, $item->id);
         }
 
         return $total;

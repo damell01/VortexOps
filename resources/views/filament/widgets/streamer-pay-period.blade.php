@@ -2,7 +2,7 @@
 @php
     $e = $this->estimate();
     $m = fn ($v) => ($v < 0 ? '−$' : '$').number_format(abs((float) $v), 2);
-    $chips = ['estimate' => ['Estimate', 'is-est'], 'draft' => ['On pay run', 'is-run'], 'final' => ['Approved', 'is-run'], 'paid' => ['Paid', 'is-paid'], 'waiting' => ['Waiting on earnings', 'is-wait']];
+    $chips = ['estimate' => ['Estimate', 'is-est'], 'draft' => ['On pay run', 'is-run'], 'final' => ['Approved', 'is-run'], 'paid' => ['Paid', 'is-paid'], 'waiting' => ['Waiting on earnings', 'is-wait'], 'waiting_report' => ['Waiting on show report', 'is-wait'], 'waiting_costs' => ['Waiting on product costs', 'is-wait']];
 @endphp
 @if ($e)
 <section class="vxpp">
@@ -15,7 +15,7 @@
             </div>
             <button type="button" class="vxpp-nav" wire:click="shift(1)" @disabled($this->back === 0) aria-label="Later pay period">›</button>
         </div>
-        <div class="vxpp-total">{{ $m($e['total']) }}</div>
+        <div class="vxpp-total">{{ $e['shows'] > 0 && collect($e['rows'])->every(fn ($row) => $row['amount'] === null) ? 'Pending' : $m($e['total']) }}</div>
         <div class="vxpp-sub">
             {{ $this->back === 0 ? 'Estimated pay so far' : 'Pay for this period' }} · {{ $e['shows'] }} {{ \Illuminate\Support\Str::plural('show', $e['shows']) }}
             @if ($this->back === 0 && $e['days_left'] > 0) · {{ $e['days_left'] }} {{ \Illuminate\Support\Str::plural('day', $e['days_left']) }} left @endif
@@ -25,6 +25,8 @@
             @if ($e['confirmed'] > 0)<span><i class="is-run"></i>On a pay run {{ $m($e['confirmed']) }}</span>@endif
             @if ($e['estimate'] > 0)<span><i class="is-est"></i>Estimated {{ $m($e['estimate']) }}</span>@endif
             @if ($e['waiting'] > 0)<span><i class="is-wait"></i>{{ $e['waiting'] }} waiting on earnings</span>@endif
+            @if ($e['waiting_report'] > 0)<span><i class="is-wait"></i>{{ $e['waiting_report'] }} waiting on show reports</span>@endif
+            @if ($e['waiting_costs'] > 0)<span><i class="is-wait"></i>{{ $e['waiting_costs'] }} waiting on product costs</span>@endif
         </div>
     </div>
 
@@ -47,7 +49,7 @@
     @else
         <p class="vxpp-empty">No shows in this pay period yet. Your pay shows up here as soon as a show airs.</p>
     @endif
-    <p class="vxpp-foot">Estimates use your pay plan and each show's latest numbers. They can change until the pay run is approved.
+    <p class="vxpp-foot">Estimates exclude incomplete profit-share reports and use your pay plan and each show's latest numbers. They can change until the pay run is approved.
         @if (\App\Filament\Pages\StreamerStatement::canAccess())<a href="{{ \App\Filament\Pages\StreamerStatement::getUrl() }}">Full statement →</a>@endif
     </p>
 </section>

@@ -238,7 +238,9 @@ a.vxw-row-title:hover { color: var(--vxw-accent-ink); }
 .vxw-input:focus, .vxw-select:focus, .vxw-textarea:focus { outline: none; border-color: var(--vxw-accent); box-shadow: var(--vxw-ring); }
 .vxw-search { position: relative; }
 .vxw-search > svg { position: absolute; left: 11px; top: 50%; width: 16px; height: 16px; translate: 0 -50%; color: var(--vxw-faint); pointer-events: none; }
-.vxw-search > .vxw-input { padding-left: 34px; }
+/* !important: the app-wide input rule (theme.css) sets padding: 8px 12px with a
+   higher-specificity selector and would put the text under the icon. */
+.vxw-search > .vxw-input { padding-left: 34px !important; }
 @media (max-width: 1023px) { .vxw-input, .vxw-select, .vxw-textarea { min-height: 44px; font-size: 16px; } }
 
 /* Quantity stepper: − [n] + */

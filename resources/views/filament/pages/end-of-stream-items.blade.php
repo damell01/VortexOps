@@ -71,7 +71,8 @@
                         ? (bool) ($participant->pivot->is_primary ?? false)
                         : $participants->first()?->id === $shareStreamer->id);
                     $sharePending = $shareRevenue === null
-                        || $lines->contains(fn ($line) => $line->inventory_item_id === null && $line->unit_cost === null)
+                        || ($lines->isEmpty() && ! $reportSubmitted)
+                        || $lines->contains(fn ($line) => $line->unit_cost === null)
                         || (\App\Support\ProfitShareFormula::ratePerHour() !== null && $this->hoursStreamed === '')
                         ;
                     if (!$sharePending) {
@@ -134,7 +135,7 @@
                     @endforeach
                     @if ($shareEligible)
                         <div class="vxw-stat vx-eos-share" aria-live="polite" aria-atomic="true" title="{{ $sharePending ? 'Fill in hours, shipments and item costs to see your estimate.' : 'Updates as you fill out this report. Subject to admin review.' }}">
-                            <div class="vxw-stat-label">Your est. share</div>
+                            <div class="vxw-stat-label">Est. profit share</div>
                             <div class="vxw-stat-value" style="font-size:17px">{{ $sharePending ? 'Pending' : '$' . number_format($shareEstimate, 2) }}</div>
                         </div>
                     @endif
@@ -304,9 +305,14 @@
                                         <div class="vxw-empty-text">Tap <strong>Add items</strong> to pick from inventory, or scan a barcode.</div>
                                     </div>
                                 @else
-                                    <div class="grid gap-2 px-[18px] pb-4 max-sm:px-[14px]">
+                                    <div x-data="{ itemTab: 'all' }" class="grid gap-2 px-[18px] pb-4 max-sm:px-[14px]">
+                                        <div class="vxw-seg" role="group" aria-label="Filter report items">
+                                            <button type="button" x-on:click="itemTab = 'all'" x-bind:aria-pressed="itemTab === 'all'">All ({{ $summary['units'] }})</button>
+                                            <button type="button" x-on:click="itemTab = 'sold'" x-bind:aria-pressed="itemTab === 'sold'">Sold ({{ $summary['sold'] }})</button>
+                                            <button type="button" x-on:click="itemTab = 'giveaway'" x-bind:aria-pressed="itemTab === 'giveaway'">Giveaways ({{ $summary['giveaway'] }})</button>
+                                        </div>
                                         @foreach ($lines as $line)
-                                            <article wire:key="show-line-{{ $line->id }}" class="rounded-[var(--vxw-radius-sm)] border border-[var(--vxw-border)] p-3">
+                                            <article x-show="itemTab === 'all' || itemTab === @js($line->disposition ?? 'sold')" wire:key="show-line-{{ $line->id }}" class="rounded-[var(--vxw-radius-sm)] border border-[var(--vxw-border)] p-3">
                                                 <div class="flex items-start justify-between gap-3">
                                                     <div class="min-w-0">
                                                         <div class="text-[14px] font-semibold leading-snug text-[var(--vxw-text)]">{{ $line->item_name }}</div>
@@ -407,21 +413,29 @@
                                 @endif
                             </div>
                         </section>
-                        @if ($shareEligible && ($shareWorking || ! $sharePrimary))
-                            <details class="vxw-card vx-eos-share-detail">
-                                <summary class="vxw-card-head" style="cursor:pointer"><h3 class="vxw-h2">How your share is worked out</h3></summary>
-                                <div class="vxw-card-body" style="padding-top:0">
+                        @if ($shareEligible)
+                            <section class="vxw-card vx-eos-share-detail">
+                                <div class="vxw-card-head"><h3 class="vxw-h2">How your estimated share is calculated</h3></div>
+                                <div class="vxw-card-body">
                                     @if ($shareWorking)
                                         <dl class="vxw-dl">
-                                            <div><dt>Earnings</dt><dd>${{ number_format($shareWorking['gross_revenue'], 2) }}</dd></div>
-                                            <div><dt>Item costs</dt><dd>− ${{ number_format($shareWorking['product_cost'], 2) }}</dd></div>
-                                            <div class="is-total"><dt>Profit used for share</dt><dd>${{ number_format($shareWorking['net_revenue'], 2) }}</dd></div>
-                                            <div><dt>× your profit share percentage</dt><dd></dd></div>
+                                            <div><dt>Whatnot earnings</dt><dd>${{ number_format($shareWorking['gross_revenue'], 2) }}</dd></div>
+                                            <div><dt>Product costs (excluding giveaways)</dt><dd>− ${{ number_format($shareWorking['product_cost'] - $summary['giveawayCost'], 2) }}</dd></div>
+                                            <div><dt>Giveaway costs</dt><dd>− ${{ number_format($summary['giveawayCost'], 2) }}</dd></div>
+                                            @if ($shareWorking['burden'] > 0)
+                                                <div><dt>Operating costs</dt><dd>− ${{ number_format($shareWorking['burden'], 2) }}</dd></div>
+                                            @endif
+                                            <div><dt>Profit eligible for share</dt><dd>${{ number_format($shareWorking['net_revenue'], 2) }}</dd></div>
+                                            <div><dt>Profit share percentage</dt><dd>{{ number_format($shareWorking['percentage'], 2) }}%</dd></div>
+                                            <div class="is-total"><dt>Estimated profit share</dt><dd>${{ number_format($shareEstimate, 2) }}</dd></div>
                                         </dl>
+                                    @else
+                                        <p class="vxw-meta">Waiting for earnings or report details before an estimate can be calculated.</p>
                                     @endif
                                     @if (! $sharePrimary)<p class="vxw-meta">This show's profit share goes to the primary streamer. Collaboration splits are handled separately.</p>@endif
+                                    <p class="vxw-meta mt-2">This is the live profit-share estimate, not total pay or a finalized pay-run amount.</p>
                                 </div>
-                            </details>
+                            </section>
                         @endif
                             <section class="vxw-card">
                                 <div class="vxw-card-head">
@@ -481,6 +495,13 @@
                                     </div>
                                 </div>
                             </section>
+                        <div class="vxw-desktop-only grid gap-2">
+                            @if($reportSubmitted)
+                                <button type="button" class="vxw-btn vxw-btn--primary w-full justify-center" disabled>Report submitted</button>
+                            @else
+                                <button type="button" class="vxw-btn vxw-btn--primary w-full justify-center" style="min-height:46px" wire:click="submit" wire:confirm="Submit this show report?" wire:loading.attr="disabled" wire:target="submit">Submit show report</button>
+                            @endif
+                        </div>
                     </aside>
                 </div>
 
@@ -557,8 +578,8 @@
                     <div class="vxw-sheet-body">
                         <div class="vxw-tiles" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">
                             @forelse($this->inventory as $item)
-                                @php $stagedQty = (int) ($this->stagedQuantities[$item->id] ?? 0); @endphp
-                                <article wire:key="pick-item-{{ $item->id }}" @class(['vxw-tile', 'is-selected' => $stagedQty > 0]) style="cursor:default;padding:12px">
+                                @php $stagedQty = (int) ($this->stagedQuantities[$item->id] ?? 0); $giveawayQty = (int) ($this->stagedGiveaways[$item->id] ?? 0); @endphp
+                                <article wire:key="pick-item-{{ $item->id }}" @class(['vxw-tile', 'is-selected' => $stagedQty + $giveawayQty > 0]) style="cursor:default;padding:12px">
                                     <div>
                                         <div class="vxw-tile-title" style="font-size:13.5px">{{ $item->name }}</div>
                                         <div class="vxw-meta mt-0.5">
@@ -575,17 +596,14 @@
                                             <div class="vxw-fig-label mt-1">Avg cost</div>
                                             <div class="vxw-fig-value">{{ $item->costBasis() === null ? 'Unknown' : '$'.number_format($item->costBasis(), 2) }}</div>
                                         </div>
-                                        @if($stagedQty === 0)
-                                            <button type="button" class="vxw-btn vxw-btn--sm" wire:click="stageItem({{ $item->id }})">
-                                                <x-filament::icon icon="heroicon-m-plus" /> Add
-                                            </button>
-                                        @else
-                                            <div class="vxw-qty">
-                                                <button type="button" wire:click="stageItem({{ $item->id }}, -1)" aria-label="One fewer {{ $item->name }}">−</button>
-                                                <input type="number" min="0" inputmode="numeric" value="{{ $stagedQty }}" wire:change="setStagedQuantity({{ $item->id }}, $event.target.value)" data-vx-keypad="integer" aria-label="Quantity of {{ $item->name }}" />
-                                                <button type="button" wire:click="stageItem({{ $item->id }}, 1)" aria-label="One more {{ $item->name }}">+</button>
-                                            </div>
-                                        @endif
+                                        <div class="grid gap-2">
+                                            <label class="text-xs font-medium">Sold
+                                                <input class="vxw-input w-full" type="number" min="0" inputmode="numeric" value="{{ $stagedQty }}" wire:change="setStagedQuantity({{ $item->id }}, $event.target.value)" aria-label="Sold quantity of {{ $item->name }}" />
+                                            </label>
+                                            <label class="text-xs font-medium">Giveaway
+                                                <input class="vxw-input w-full" type="number" min="0" inputmode="numeric" value="{{ $giveawayQty }}" wire:change="setStagedGiveaway({{ $item->id }}, $event.target.value)" aria-label="Giveaway quantity of {{ $item->name }}" />
+                                            </label>
+                                        </div>
                                     </div>
                                 </article>
                             @empty

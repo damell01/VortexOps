@@ -128,16 +128,16 @@ class StreamerHomeTabsTest extends TestCase
         Livewire::test(StreamerHome::class)->call('setTab', 'submitted')->assertSee('Approved');
     }
 
-    public function test_a_future_show_is_upcoming_and_asks_for_nothing(): void
+    public function test_a_future_show_is_upcoming_and_not_yet_a_task(): void
     {
-        // Nothing to report on a show that has not aired, and offering the
-        // report would invite filing one against an empty night.
+        // A future show sits under Upcoming, not To complete. Since Dec 1 its
+        // card may open the report early so items and hours can be prepared.
         $show = $this->show(['show_date' => today()->addWeek()->toDateString(), 'status' => 'draft']);
 
         $this->assertSame([], $this->tab('to_complete'));
         $this->assertSame([$show->id], $this->tab('upcoming'));
         Livewire::test(StreamerHome::class)->call('setTab', 'upcoming')
-            ->assertSee('Your report opens once the show airs.')->assertDontSee('Log hours & items');
+            ->assertSee('Log hours & items');
     }
 
     public function test_upcoming_shows_read_forwards(): void

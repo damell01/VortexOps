@@ -24,7 +24,6 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Actions\Action;
-use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -96,17 +95,31 @@ class StreamerLogResource extends Resource
     /** Secondary Shows workspace screen; permissions and direct access remain unchanged. */
     public static function shouldRegisterNavigation(): bool
     {
-        return static::canAccess() && (\App\Support\RoleAccess::grants(static::class) || auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isFulfillmentAdmin());
+        return static::canAccess() && (\App\Support\RoleAccess::grants(static::class) || auth()->user()?->isAdmin() || auth()->user()?->isShowSupervisor() || auth()->user()?->isOwner() || auth()->user()?->isFulfillmentAdmin());
     }
 
     /**
      * Streamers can edit their log entries until they submit. After submission,
      * they can only edit within the allowed time window. Admins can always edit.
      */
+    /**
+     * A show supervisor (not an admin) looking at another streamer's report:
+     * used to distinguish report-level supervisor access from general financial access.
+     */
+    public static function supervisorViewingOthers(?StreamerLogEntry $record): bool
+    {
+        $user = auth()->user();
+
+        return $record !== null
+            && (bool) $user?->isShowSupervisor()
+            && ! $user->canSeeShowMoney()
+            && ($user->streamer?->id === null || $user->streamer->id !== $record->streamer_id);
+    }
+
     public static function isLockedForCurrentUser(?StreamerLogEntry $record): bool
     {
         $user = auth()->user();
-        if (! $record || $user?->isAdmin() || $user?->isOwner()) {
+        if (! $record || $user?->isAdmin() || $user?->isOwner() || $user?->isShowSupervisor()) {
             return false;
         }
 
@@ -262,67 +275,18 @@ class StreamerLogResource extends Resource
             ->modifyQueryUsing(fn (Builder $query, $livewire) => static::applyInboxSort($query, $livewire->inboxSort ?? '')
                 ->with(['show.channel', 'show.streamers', 'streamer'])
                 ->withCount(['items', 'items as uncosted_items_count' => fn (Builder $q) => $q->whereNull('inventory_item_id')->whereNull('unit_cost')]))
+            // Cards, not a table: each report is a card (show, streamer, sales,
+            // product cost, pay, status and what it still needs) with its
+            // actions along the bottom. Search runs through searchUsing() as
+            // there are no searchable columns left to carry it.
+            ->contentGrid(['md' => 2, 'xl' => 3])
             ->columns([
-                TextColumn::make('show.title')
-                    ->label('Show')
-                    ->formatStateUsing(fn ($state, StreamerLogEntry $record) => $state ?: 'Report #'.$record->id)
-                    ->description(fn (StreamerLogEntry $record) => ($record->show?->channel?->name ?: 'No channel').' · '.($record->show?->show_date?->format('M j, Y') ?: 'No date'))
-                    ->wrap()
-                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->where(fn (Builder $q) => $q
-                        ->whereHas('show', fn (Builder $show) => $show->where('title', 'like', '%'.$search.'%'))
-                        ->orWhereHas('streamer', fn (Builder $streamer) => $streamer->where('name', 'like', '%'.$search.'%')))),
-                TextColumn::make('streamer.name')->label('Streamer')->placeholder('Unassigned')->toggleable(),
-                TextColumn::make('gross_revenue')->label('Sales')
-                    ->state(fn (StreamerLogEntry $record) => $record->gross_revenue ?? $record->show?->gross_revenue)
-                    ->money('USD')->alignEnd(),
-                TextColumn::make('product_cost')->label('Product cost')->money('USD')->alignEnd(),
-                TextColumn::make('estimated_pay_display')->label('Est. pay')
-                    ->state(function (StreamerLogEntry $record) {
-                        $user = auth()->user();
-                        $staff = $user?->isAdmin() || $user?->isOwner() || $user?->isFulfillmentAdmin();
-                        $mine = $user?->streamer?->id !== null && $user->streamer->id === $record->streamer_id;
-                        return ($staff || $mine) ? (static::payFor($record)['amount'] ?? null) : null;
-                    })
-                    ->money('USD')->alignEnd(),
-                TextColumn::make('inbox_status')->label('Status')
-                    // Staff see what a report still lacks (earnings, hours, item costs)
-                    // here, instead of finding out at pay time.
-                    ->description(function (StreamerLogEntry $record): ?string {
-                        $user = auth()->user();
-                        if ($record->hasPendingRevisionRequest() && ($user?->isAdmin() || $user?->isOwner())) {
-                            return 'Reason: '.(trim((string) $record->revision_reason) ?: 'No reason provided');
-                        }
-                        if (! ($user?->isAdmin() || $user?->isOwner() || $user?->isFulfillmentAdmin()) || $record->status === 'admin_approved') {
-                            return null;
-                        }
-                        $missing = static::missingInfo($record);
-
-                        return $missing ? 'Missing: '.implode(' · ', $missing) : null;
-                    })
-                    ->tooltip(fn (StreamerLogEntry $record) =>
-                        $record->hasPendingRevisionRequest() && (auth()->user()?->isAdmin() || auth()->user()?->isOwner())
-                            ? 'Edit request: '.(trim((string) $record->revision_reason) ?: 'No reason provided')
-                            : null
-                    )
-                    ->wrap()
-
-                    ->state(fn (StreamerLogEntry $record) => match (true) {
-                        $record->hasPendingRevisionRequest() => 'Edit requested',
-                        $record->status === 'streamer_reviewed' => 'Needs review',
-                        $record->status === 'changes_requested' => 'Changes requested',
-                        $record->status === 'admin_approved' => 'Approved',
-                        default => 'In progress',
-                    })
-                    ->badge()
-                    ->color(fn (string $state) => match ($state) {
-                        'Approved' => 'success',
-                        'Edit requested' => 'danger',
-                        'Changes requested' => 'warning',
-                        'Needs review' => 'info',
-                        default => 'gray',
-                    }),
-                TextColumn::make('submitted_at')->label('Submitted')->since()->sortable()->toggleable(isToggledHiddenByDefault: true),
+                \Filament\Tables\Columns\Layout\View::make('filament.resources.streamer-log-resource.report-card'),
             ])
+            ->searchable()
+            ->searchUsing(fn (Builder $query, string $search) => $query->where(fn (Builder $q) => $q
+                ->whereHas('show', fn (Builder $show) => $show->where('title', 'like', '%'.$search.'%'))
+                ->orWhereHas('streamer', fn (Builder $streamer) => $streamer->where('name', 'like', '%'.$search.'%'))))
             ->filters([
                 SelectFilter::make('status')
                     ->options(StreamerLogEntry::statusLabels()),
@@ -367,8 +331,7 @@ class StreamerLogResource extends Resource
                     }),
             ])
             ->actions([
-                ActionGroup::make([
-                // Keep workflow actions available in one predictable menu; which ones
+                // Workflow actions sit inline as small labeled buttons; which ones
                 // show depends on where the report is. The main button is last.
                 // Files a report the streamer never submitted, on their behalf —
                 // through submitReport() so it is stamped, stock posts and the
@@ -377,10 +340,10 @@ class StreamerLogResource extends Resource
                     ->label('Submit for streamer')
                     ->icon('heroicon-o-paper-airplane')
                     ->color('gray')
-                    ->iconButton()
+                    ->button()
+                    ->outlined()
                     ->size('sm')
-                    ->tooltip('Submit for streamer')
-                    ->extraAttributes(['aria-label' => 'Submit for streamer', 'class' => 'vxi-row-icon'])
+                    ->extraAttributes(['aria-label' => 'Submit for streamer', 'class' => 'vxi-row-action'])
                     ->visible(fn (StreamerLogEntry $record) => $record->status === 'pending' && ! $record->isSubmitted()
                         && (auth()->user()?->isAdmin() || auth()->user()?->isOwner()))
                     ->requiresConfirmation()
@@ -400,10 +363,10 @@ class StreamerLogResource extends Resource
                     ->label('Fulfillment checked')
                     ->icon('heroicon-o-truck')
                     ->color('info')
-                    ->iconButton()
+                    ->button()
+                    ->outlined()
                     ->size('sm')
-                    ->tooltip('Fulfillment checked')
-                    ->extraAttributes(['aria-label' => 'Fulfillment checked', 'class' => 'vxi-row-icon'])
+                    ->extraAttributes(['aria-label' => 'Fulfillment checked', 'class' => 'vxi-row-action'])
                     ->visible(fn (StreamerLogEntry $record) => $record->needsFulfillmentReview()
                         && (auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isFulfillmentAdmin()))
                     ->requiresConfirmation()
@@ -427,12 +390,12 @@ class StreamerLogResource extends Resource
                     ->label('Reopen for edits')
                     ->icon('heroicon-o-lock-open')
                     ->color('warning')
-                    ->iconButton()
+                    ->button()
+                    ->outlined()
                     ->size('sm')
-                    ->tooltip('Reopen for edits')
-                    ->extraAttributes(['aria-label' => 'Reopen for edits', 'class' => 'vxi-row-icon'])
+                    ->extraAttributes(['aria-label' => 'Reopen for edits', 'class' => 'vxi-row-action'])
                     ->visible(fn (StreamerLogEntry $record) => $record->hasPendingRevisionRequest()
-                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner()))
+                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isShowSupervisor()))
                     ->requiresConfirmation()
                     ->modalHeading('Approve this edit request')
                     ->modalDescription(fn (StreamerLogEntry $record) => trim(
@@ -454,12 +417,12 @@ class StreamerLogResource extends Resource
                     ->label('Decline request')
                     ->icon('heroicon-o-x-mark')
                     ->color('gray')
-                    ->iconButton()
+                    ->button()
+                    ->outlined()
                     ->size('sm')
-                    ->tooltip('Decline request')
-                    ->extraAttributes(['aria-label' => 'Decline request', 'class' => 'vxi-row-icon'])
+                    ->extraAttributes(['aria-label' => 'Decline request', 'class' => 'vxi-row-action'])
                     ->visible(fn (StreamerLogEntry $record) => $record->hasPendingRevisionRequest()
-                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner()))
+                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isShowSupervisor()))
                     ->form([
                         \Filament\Forms\Components\Textarea::make('reason')
                             ->label('Why not? (the streamer sees this)')
@@ -482,12 +445,12 @@ class StreamerLogResource extends Resource
                     ->label('Request changes')
                     ->icon('heroicon-o-arrow-uturn-left')
                     ->color('warning')
-                    ->iconButton()
+                    ->button()
+                    ->outlined()
                     ->size('sm')
-                    ->tooltip('Request changes')
-                    ->extraAttributes(['aria-label' => 'Request changes', 'class' => 'vxi-row-icon'])
+                    ->extraAttributes(['aria-label' => 'Request changes', 'class' => 'vxi-row-action'])
                     ->visible(fn (StreamerLogEntry $record) => in_array($record->status, ['streamer_reviewed', 'admin_approved'])
-                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner()))
+                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isShowSupervisor()))
                     ->form([
                         \Filament\Forms\Components\Textarea::make('notes')
                             ->label('What needs changing?')
@@ -513,10 +476,10 @@ class StreamerLogResource extends Resource
                     ->label('Reset')
                     ->icon('heroicon-o-arrow-path')
                     ->color('danger')
-                    ->iconButton()
+                    ->button()
+                    ->outlined()
                     ->size('sm')
-                    ->tooltip('Reset report')
-                    ->extraAttributes(['aria-label' => 'Reset report', 'class' => 'vxi-row-icon'])
+                    ->extraAttributes(['aria-label' => 'Reset report', 'class' => 'vxi-row-action'])
                     ->visible(fn () => auth()->user()?->isAdmin() || auth()->user()?->isOwner())
                     ->requiresConfirmation()
                     ->modalIcon('heroicon-o-arrow-path')
@@ -538,13 +501,13 @@ class StreamerLogResource extends Resource
                     ->label('Approve')
                     ->icon('heroicon-o-check')
                     ->color('success')
-                    ->iconButton()
+                    ->button()
+                    ->outlined()
                     ->size('sm')
-                    ->tooltip('Approve')
-                    ->extraAttributes(['aria-label' => 'Approve', 'class' => 'vxi-row-icon'])
+                    ->extraAttributes(['aria-label' => 'Approve', 'class' => 'vxi-row-action'])
                     
                     ->visible(fn (StreamerLogEntry $record) => $record->status === 'streamer_reviewed'
-                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner()))
+                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isShowSupervisor()))
                     ->requiresConfirmation()
                     ->action(function (StreamerLogEntry $record): void {
                         // Through the model, not inline. The inline version set
@@ -562,11 +525,6 @@ class StreamerLogResource extends Resource
                             ->success()
                             ->send();
                     }),
-                ] )
-                    ->label('Actions')
-                    ->icon('heroicon-o-ellipsis-horizontal')
-                    ->color('gray')
-                    ->button(),
                 Action::make('open')
                     ->label(fn (StreamerLogEntry $record) => match (true) {
                         $record->hasPendingRevisionRequest() => 'View request',
@@ -593,7 +551,7 @@ class StreamerLogResource extends Resource
                     ->label('Approve selected')
                     ->icon('heroicon-o-check-badge')
                     ->color('success')
-                    ->visible(fn () => auth()->user()?->isAdmin() || auth()->user()?->isOwner())
+                    ->visible(fn () => auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isShowSupervisor())
                     ->requiresConfirmation()
                     ->modalHeading('Approve these log entries')
                     ->modalDescription('Only entries the streamer has submitted for review can be approved; anything else in the selection is skipped.')
@@ -645,7 +603,7 @@ class StreamerLogResource extends Resource
                     ->label('Request changes')
                     ->icon('heroicon-o-arrow-uturn-left')
                     ->color('warning')
-                    ->visible(fn () => auth()->user()?->isAdmin() || auth()->user()?->isOwner())
+                    ->visible(fn () => auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isShowSupervisor())
                     ->form([
                         \Filament\Forms\Components\Textarea::make('notes')
                             ->label('What needs changing?')
@@ -688,6 +646,52 @@ class StreamerLogResource extends Resource
             ->defaultPaginationPageOption(15)
             ->deferLoading()
             ->persistFiltersInSession();
+    }
+
+    /** The report's inbox status label and badge colour. */
+    public static function inboxStatus(StreamerLogEntry $record): array
+    {
+        $label = match (true) {
+            $record->hasPendingRevisionRequest() => 'Edit requested',
+            $record->status === 'streamer_reviewed' => 'Needs review',
+            $record->status === 'changes_requested' => 'Changes requested',
+            $record->status === 'admin_approved' => 'Approved',
+            default => 'In progress',
+        };
+
+        return [$label, match ($label) {
+            'Approved' => 'success',
+            'Edit requested' => 'danger',
+            'Changes requested' => 'warning',
+            'Needs review' => 'info',
+            default => 'gray',
+        }];
+    }
+
+    /** The line under the status: an edit request's reason, or (for staff) what the report still lacks. */
+    public static function inboxNote(StreamerLogEntry $record): ?string
+    {
+        $user = auth()->user();
+        if ($record->hasPendingRevisionRequest() && ($user?->isAdmin() || $user?->isOwner() || $user?->isShowSupervisor())) {
+            return 'Reason: '.(trim((string) $record->revision_reason) ?: 'No reason provided');
+        }
+        if (! ($user?->isAdmin() || $user?->isOwner() || $user?->isFulfillmentAdmin()) || $record->status === 'admin_approved') {
+            return null;
+        }
+        $missing = static::missingInfo($record);
+
+        return $missing ? 'Missing: '.implode(' · ', $missing) : null;
+    }
+
+    /** Estimated pay, for staff and for the streamer whose report it is; null for anyone else. */
+    public static function inboxPay(StreamerLogEntry $record): ?float
+    {
+        $user = auth()->user();
+        $staff = $user?->isAdmin() || $user?->isOwner() || $user?->isFulfillmentAdmin() || $user?->isShowSupervisor();
+        $mine = $user?->streamer?->id !== null && $user->streamer->id === $record->streamer_id;
+        $amount = ($staff || $mine) ? (static::payFor($record)['amount'] ?? null) : null;
+
+        return $amount === null ? null : (float) $amount;
     }
 
     /** The inbox's Sort menu. Blank leaves the table's own default (newest first). */
@@ -784,11 +788,15 @@ class StreamerLogResource extends Resource
             ->whereDate('show_date', '<=', \App\Support\BusinessTime::local()->toDateString()));
 
         if ($from = static::reportStartDate()) {
-            $query->whereHas('show', fn (Builder $q) => $q->whereDate('show_date', '>=', $from));
+            // The cutoff controls required reports, not visibility of reports actually filed.
+            $query->where(fn (Builder $q) => $q
+                ->whereHas('show', fn (Builder $show) => $show->whereDate('show_date', '>=', $from))
+                ->orWhereNotNull('submitted_at')
+                ->orWhereIn('status', ['streamer_reviewed', 'admin_approved', 'changes_requested']));
         }
 
         $user = auth()->user();
-        if ($user?->isStreamer() && ! $user?->isAdmin() && ! $user?->isOwner()) {
+        if ($user?->isStreamer() && ! $user?->isAdmin() && ! $user?->isOwner() && ! $user?->isShowSupervisor()) {
             $streamerId = $user->streamer?->id;
             if ($streamerId) {
                 // Every show the streamer was on — including shows co-hosted with

@@ -67,6 +67,7 @@ class ShowAndStreamerActionsWorkTest extends TestCase
             'name'               => 'Tyler',
             'payout_type'        => 'profit_share',
             'payout_percentage'  => 20,
+            'user_id'            => User::factory()->create()->id,
         ]);
 
         $this->show = Show::create([
@@ -193,7 +194,8 @@ class ShowAndStreamerActionsWorkTest extends TestCase
     public function test_picking_a_streamer_on_the_form_makes_them_primary(): void
     {
         $this->show->streamers()->detach();
-        $other = Streamer::create(['name' => 'Morgan', 'status' => 'active']);
+        // New assignments need an active streamer with a login account.
+        $other = Streamer::create(['name' => 'Morgan', 'status' => 'active', 'user_id' => User::factory()->create()->id]);
 
         Livewire::test(EditShow::class, ['record' => $this->show->id])
             ->fillForm(['streamers' => [$this->streamer->id, $other->id]])

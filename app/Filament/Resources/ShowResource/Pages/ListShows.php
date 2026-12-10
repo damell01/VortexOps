@@ -40,7 +40,7 @@ class ListShows extends ListRecords
         }
 
         // Compatibility for bookmarks created before the correct Filament tab alias.
-        if (request()->query('activeTab') === 'flagged' && auth()->user()?->isAdmin()) {
+        if (request()->query('activeTab') === 'flagged' && auth()->user()?->canManageShows()) {
             $this->activeTab = 'flagged';
         }
         parent::mount();
@@ -56,7 +56,7 @@ class ListShows extends ListRecords
     public function getSubheading(): ?string
     {
         if (auth()->user()?->isStreamerAssistant()) return 'All shows across every streamer and channel.';
-        if ($this->activeTab === 'flagged' && auth()->user()?->isAdmin()) {
+        if ($this->activeTab === 'flagged' && auth()->user()?->canManageShows()) {
             return 'All shows needing channel attribution review, including historical imports. Use Confirm Channel in the row actions to choose the correct channel and clear the flag.';
         }
 
@@ -123,7 +123,7 @@ class ListShows extends ListRecords
             'upcoming' => $upcoming,
             'recent' => $recent,
             'needsAttention' => $needsAttention,
-            'isStreamer' => auth()->user()?->isStreamer() && ! auth()->user()?->isAdmin(),
+            'isStreamer' => auth()->user()?->isStreamer() && ! auth()->user()?->canManageShows(),
         ];
     }
 
@@ -194,7 +194,7 @@ class ListShows extends ListRecords
                 ->modifyQueryUsing(fn (Builder $query) => $query->where('is_operational', true)->whereDate('show_date','<=',today()->subDay())->whereNotIn('status',['cancelled'])->missingAnalytics())
                 ->badgeColor('danger'),
         ];
-        if (auth()->user()?->isAdmin()) {
+        if (auth()->user()?->canManageShows()) {
             $historical = Cache::remember('tab_badge:shows_historical', 30, fn () => Show::where('is_operational', false)->count());
             if ($historical > 0) {
                 $tabs['historical'] = Tab::make('Historical')
@@ -231,13 +231,13 @@ class ListShows extends ListRecords
         if (auth()->user()?->isStreamerAssistant()) return [];
 
         return [
-            CreateAction::make()->label('Add Show Manually')->visible(fn () => auth()->user()?->isAdmin() ?? false),
+            CreateAction::make()->label('Add Show Manually')->visible(fn () => auth()->user()?->canManageShows() ?? false),
 
             Action::make('schedule_show')
                 ->label('📅 Schedule Future Show')
                 ->icon('heroicon-o-calendar-days')
                 ->color('success')
-                ->visible(fn () => auth()->user()?->isAdmin() ?? false)
+                ->visible(fn () => auth()->user()?->canManageShows() ?? false)
                 ->form([
                     Grid::make(2)->schema([
                         DatePicker::make('show_date')->label('Show Date')->required()->minDate(now()->startOfDay())->columnSpan(1),
@@ -290,7 +290,7 @@ class ListShows extends ListRecords
                 }),
 
             Action::make('detect_streamers_all')
-                ->label('Detect Streamers')->icon('heroicon-o-user-circle')->color('gray')->visible(fn () => auth()->user()?->isAdmin())
+                ->label('Detect Streamers')->icon('heroicon-o-user-circle')->color('gray')->visible(fn () => auth()->user()?->canManageShows())
                 ->requiresConfirmation()->modalHeading('Detect Streamers')
                 ->modalDescription('Matches active operational shows with no streamer against the active streamer roster. Historical scraper rows are ignored.')
                 ->modalSubmitActionLabel('Run Detection')

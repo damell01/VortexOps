@@ -14,7 +14,7 @@ class InventoryAverageCostAdjustment
     {
         $user = auth()->user();
         if (! $user || ! \App\Filament\Resources\InventoryItemResource::canEdit($item)) return false;
-        if ($user->isOwner()) return true;
+        if ($user->isOwner() || $user->isShowSupervisor()) return true;
         return $user->hasAnyRole(['admin', 'super_admin']);
     }
 

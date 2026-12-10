@@ -85,7 +85,6 @@
                         <p class="vx-global-chat-note">No conversations yet.</p>
                     @endforelse
                 </div>
-                <a class="vx-global-chat-all" href="{{ \App\Filament\Pages\Communications::getUrl(panel: 'admin') }}">Open communications</a>
             @endif
         </section>
     @endif

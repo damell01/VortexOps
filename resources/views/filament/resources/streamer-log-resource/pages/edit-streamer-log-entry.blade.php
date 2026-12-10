@@ -3,13 +3,15 @@
     $record = $this->record;
     $show = $record->show;
     $items = $record->items()->with(['inventoryItem','location'])->get();
-    $isAdmin = (bool) auth()->user()?->isAdmin();
+    $isAdmin = (bool) (auth()->user()?->isAdmin() || auth()->user()?->isOwner() || auth()->user()?->isShowSupervisor());
     $locked = \App\Filament\Resources\StreamerLogResource::isLockedForCurrentUser($record);
+    // A show supervisor reading someone else's report sees no costs.
+    $readOnlyOther = false;
     $viewer = auth()->user();
-    $canSeePay = $viewer && ($viewer->isAdmin() || $viewer->isOwner() || $viewer->isFulfillmentAdmin() || ($viewer->streamer?->id !== null && $viewer->streamer->id === $record->streamer_id));
+    $canSeePay = $viewer && ($viewer->isAdmin() || $viewer->isOwner() || $viewer->isFulfillmentAdmin() || $viewer->isShowSupervisor() || ($viewer->streamer?->id !== null && $viewer->streamer->id === $record->streamer_id));
     $estimatedPay = $canSeePay ? \App\Filament\Resources\StreamerLogResource::payFor($record) : null;
     $payState = $estimatedPay['state'] ?? null;
-    $payLabel = match ($payState) { 'paid' => 'Paid amount', 'final' => 'Finalized pay', 'draft' => 'Draft pay', default => 'Estimated pay' };
+    $payLabel = 'Estimated Pay';
     $payHint = match ($payState) { 'paid' => 'Recorded as paid in payroll', 'final' => 'Finalized in payroll', 'draft' => 'Saved in a draft pay run; subject to change', default => 'Estimate only · final amount determined in pay run' };
 @endphp
 <div class="mx-auto w-full max-w-6xl space-y-5" data-vx-page="report-review" x-data="{ tab: 'report' }">
@@ -49,7 +51,7 @@
         <div class="mt-5 border-t border-gray-200 pt-4 dark:border-gray-700"><h3 class="font-bold">Show notes</h3><p class="mt-2 whitespace-pre-line text-sm">{{ $record->notes ?: 'No show notes provided.' }}</p></div>
     </section>
     <section x-show="tab==='details'" x-cloak class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
-        @if($locked)<p class="mb-4 text-sm text-gray-500">This report is locked. Request reopening before making changes.</p>@endif
+        @if($readOnlyOther)<p class="mb-4 text-sm text-gray-500">Read only: this is another streamer's report.</p>@elseif($locked)<p class="mb-4 text-sm text-gray-500">This report is locked. Request reopening before making changes.</p>@endif
         <form wire:submit="save" class="space-y-5" novalidate>{{ $this->form }}@if(!$locked)<div class="flex flex-wrap gap-3">@foreach($this->getFormActions() as $action){{ $action }}@endforeach</div>@endif</form>
     </section>
 </div>

@@ -3,6 +3,8 @@
     $show = $this->record;
     $show->loadMissing(['streamers','channel','fulfillmentUsers','streamerLogEntry.streamer','shipments','payouts.batch','latestDeductionRequest.lines.inventoryItem']);
     $pnl = $show->profitAndLoss();
+    // Show supervisors see show numbers, never pay, product cost or business profit.
+    $hideMoney = \App\Filament\Resources\ShowResource::supervisorWithoutMoney();
     $workflow = app(\App\Services\ShowWorkflowService::class)->stateFor($show);
     $workflowKey = $workflow['key'] ?? 'show';
     $report = $show->streamerLogEntry;
@@ -92,8 +94,10 @@
 <div class="rounded-xl border border-[var(--vx-divider)] p-4"><label class="block text-[10px] font-bold uppercase tracking-wider text-gray-500">Shipments</label><strong class="mt-1 block text-xl font-black tabular-nums">{{ $shipments->count() }}</strong></div>
 <div class="rounded-xl border border-[var(--vx-divider)] p-4"><label class="block text-[10px] font-bold uppercase tracking-wider text-gray-500">Whatnot Net</label><strong class="mt-1 block text-xl font-black tabular-nums">${{ number_format((float)$pnl['net'],2) }}</strong></div>
 <div class="rounded-xl border border-[var(--vx-divider)] p-4"><label class="block text-[10px] font-bold uppercase tracking-wider text-gray-500">Tips Received</label><strong class="mt-1 block text-xl font-black tabular-nums {{ (float) ($show->tips ?? 0) > 0 ? 'text-emerald-600' : '' }}">${{ number_format((float) ($show->tips ?? 0), 2) }}</strong></div>
+@unless($hideMoney)
 <div class="rounded-xl border border-[var(--vx-divider)] p-4"><label class="block text-[10px] font-bold uppercase tracking-wider text-gray-500">Payroll</label><strong class="mt-1 block text-xl font-black tabular-nums">${{ number_format((float)$pnl['payouts'],2) }}</strong></div>
 <div class="rounded-xl border border-[var(--vx-divider)] p-4"><label class="block text-[10px] font-bold uppercase tracking-wider text-gray-500">Show Net</label><strong class="mt-1 block text-xl font-black tabular-nums {{ $pnl['margin']<0?'vx-bad':'vx-good' }}">${{ number_format((float)$pnl['margin'],2) }}</strong></div>
+@endunless
 </div></section>
 
     @if($canViewReconciliation)
@@ -152,10 +156,13 @@
             <section class="vx-card p-5"><div><h3 class="text-base font-bold">Operations</h3><div class="mt-1 text-xs text-[var(--vx-muted)]">The four operational handoffs that move this show forward.</div></div>
                 <div class="flex items-center justify-between gap-4 border-t border-[var(--vx-divider)] py-3"><div><div class="text-sm font-semibold">Streamer Report</div><div class="mt-1 text-xs text-[var(--vx-muted)]">{{ $reportLabel }}{{ $report?->streamer?->name?' · '.$report->streamer->name:'' }}</div></div><a class="inline-flex min-h-10 items-center justify-center rounded-[10px] border border-[var(--vx-border)] px-3 text-xs font-semibold" href="{{ $report?\App\Filament\Resources\StreamerLogResource::getUrl('edit',['record'=>$report]):\App\Filament\Pages\EndOfStreamForm::getUrl(['showId'=>$show->id]) }}">{{ $report?'Review':'Start' }}</a></div>
                 <div class="flex items-center justify-between gap-4 border-t border-[var(--vx-divider)] py-3"><div><div class="text-sm font-semibold">Fulfillment</div><div class="mt-1 text-xs text-[var(--vx-muted)]">{{ $show->fulfillmentUsers->pluck('name')->filter()->join(', ') ?: 'Unassigned' }} · {{ $shipments->count() }} shipment(s)</div></div><a class="inline-flex min-h-10 items-center justify-center rounded-[10px] border border-[var(--vx-border)] px-3 text-xs font-semibold" href="{{ \App\Filament\Resources\FulfillmentResource::getUrl('view',['record'=>$show]) }}">Open</a></div>
+                @unless($hideMoney)
                 <div class="flex items-center justify-between gap-4 border-t border-[var(--vx-divider)] py-3"><div><div class="text-sm font-semibold">Inventory / COGS</div><div class="mt-1 text-xs text-[var(--vx-muted)]">${{ number_format((float)$pnl['cogs'],2) }} approved cost · {{ $show->latestDeductionRequest?'deduction request present':'no deduction request yet' }}</div></div><a class="inline-flex min-h-10 items-center justify-center rounded-[10px] border border-[var(--vx-border)] px-3 text-xs font-semibold" href="{{ \App\Filament\Resources\ShowResource::getUrl('inventory',['record'=>$show]) }}">Breakdown</a></div>
                 <div class="flex items-center justify-between gap-4 border-t border-[var(--vx-divider)] py-3"><div><div class="text-sm font-semibold">Payroll</div><div class="mt-1 text-xs text-[var(--vx-muted)]">{{ $payouts->count() }} payout line(s) · ${{ number_format((float)$payouts->sum('calculated_payout'),2) }}</div></div>@if($payouts->first()?->batch)<a class="inline-flex min-h-10 items-center justify-center rounded-[10px] border border-[var(--vx-border)] px-3 text-xs font-semibold" href="{{ \App\Filament\Resources\WeeklyPayoutBatchResource::getUrl('view',['record'=>$payouts->first()->batch]) }}">Open Run</a>@else<a class="inline-flex min-h-10 items-center justify-center rounded-[10px] border border-[var(--vx-border)] px-3 text-xs font-semibold" href="{{ \App\Filament\Pages\PayrollOverview::getUrl() }}">Payroll</a>@endif</div>
+                @endunless
             </section>
 
+            @unless($hideMoney)
             @php $ledger = app(\App\Services\ShowLedgerSummary::class)->for($show); @endphp
             <section class="vx-card p-5" aria-labelledby="show-ledger-h">
                 <div class="flex flex-wrap items-start justify-between gap-3">
@@ -228,10 +235,13 @@
                     </details>
                 @endif
             </section>
+            @endunless
         </div>
 
         <aside class="space-y-3">
+            @unless($hideMoney)
             <section class="vx-card p-5"><h3 class="text-base font-bold">Show Financials</h3><div class="mt-1 text-xs text-[var(--vx-muted)]">A compact operating P&L for the show.</div><div class="mt-3">@foreach([['Gross Sales',$pnl['gross']],['Whatnot Net',$pnl['net']],['Tips',$pnl['tips']],['COGS',-$pnl['cogs']],['Payroll',-$pnl['payouts']]] as [$label,$value])<div class="flex items-center justify-between gap-3 border-t border-[var(--vx-divider)] py-2 text-sm"><span class="text-gray-500">{{ $label }}</span><strong>${{ number_format((float)$value,2) }}</strong></div>@endforeach<div class="flex items-center justify-between gap-3 border-t border-[var(--vx-divider)] py-2 text-sm"><span class="font-bold">Show Net</span><strong class="{{ $pnl['margin']<0?'vx-bad':'vx-good' }}">${{ number_format((float)$pnl['margin'],2) }} · {{ number_format((float)$pnl['margin_pct'],1) }}%</strong></div></div>@if($analyticsMissing)<div class="mt-3 rounded-xl bg-amber-50 p-3 text-[11px] text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">{{ $earningsDisplayState === 'waiting' ? 'Waiting for Whatnot to finalize earnings. Current figures may be incomplete.' : ($earningsDisplayState === 'failed' ? 'Analytics sync needs attention.' : 'Awaiting analytics sync.') }}</div>@endif</section>
+            @endunless
             <section class="vx-card p-5"><details><summary class="cursor-pointer list-none"><div class="flex items-center justify-between"><div><h3>Show Details</h3><div class="mt-1 text-xs text-[var(--vx-muted)]">Secondary show and sync metadata.</div></div><span class="text-xs font-bold text-primary-600">View</span></div></summary><div class="mt-3">@foreach([['Orders',$show->units_sold],['Buyers',$show->buyers_count],['Giveaways',$show->giveaways_count],['Peak viewers',$show->max_concurrent_viewers],['Rating',$show->avg_order_rating],['Last sync',$show->last_synced_at?->copy()->timezone(\App\Support\BusinessTime::zone())->format('M j, g:i A')]] as [$label,$value])<div class="flex items-center justify-between gap-3 border-t border-[var(--vx-divider)] py-2 text-sm"><span class="text-gray-500">{{ $label }}</span><strong>{{ $value ?? '—' }}</strong></div>@endforeach</div></details></section>
         </aside>
     </div>

@@ -33,7 +33,7 @@ class UserResource extends Resource
     use HasAdminNavVisibility;
 
     /** Roles only the owner may grant/revoke. */
-    public const PRIVILEGED_ROLES = ['admin', 'super_admin', 'fulfillment_admin'];
+    public const PRIVILEGED_ROLES = ['admin', 'super_admin', 'fulfillment_admin', User::SHOW_SUPERVISOR_ROLE];
 
     /**
      * Roles nobody may grant from the UI — not even the owner. The owner
@@ -261,10 +261,11 @@ class UserResource extends Resource
                         'fulfillment_admin' => 'Fulfillment Admin',
                         'fulfillment' => 'Fulfillment',
                         'streamer' => 'Streamer',
+                        User::SHOW_SUPERVISOR_ROLE => 'Streamer Supervisor',
                         default => str($record->name)->replace('_', ' ')->title()->toString(),
                     })
                     ->preload()
-                    ->helperText('Admin — full access. Streamer — scoped to their own inventory locations. Fulfillment — scoped to their assigned shows. Fulfillment Admin — sees every channel\'s fulfillment work.'),
+                    ->helperText('Admin — full access. Streamer — scoped to their own inventory locations. Fulfillment — scoped to their assigned shows. Fulfillment Admin — sees every channel\'s fulfillment work. Streamer Supervisor — add with Streamer: sees and edits every show and show report, but no pay, rates or profit.'),
 
                 TagsInput::make('streamer_aliases')
                     ->label('Streamer Aliases')
@@ -338,6 +339,11 @@ class UserResource extends Resource
                         ->live()
                         ->dehydrated(false),
 
+                    Select::make('ledger_charge_policy')
+                        ->label('Ledger chargeback policy')
+                        ->options(['default' => 'Use business default', 'deduct' => 'Track and deduct', 'track' => 'Track only — do not deduct'])
+                        ->default('default')->required()->dehydrated(false)
+                        ->visible(fn (Get $get): bool => static::payMemberType($get) === 'streamer'),
                     Select::make(UserPayFields::MODEL)
                         ->label('How they\'re paid')
                         ->options(['profit_share' => 'Profit share (+ hourly if in-house)', 'sales_split' => 'Sales split (the business keeps a %)', 'shift_share' => 'Hourly + shipments + profit share'])

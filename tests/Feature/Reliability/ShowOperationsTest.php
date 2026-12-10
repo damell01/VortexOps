@@ -29,7 +29,8 @@ class ShowOperationsTest extends TestCase
     public function test_bulk_assignment_assigns_only_selected_unassigned_shows(): void
     {
         $this->admin();
-        $streamer = Streamer::create(['name'=>'Test streamer','status'=>'active']);
+        // New assignments need an active streamer with a login account.
+        $streamer = Streamer::create(['name'=>'Test streamer','status'=>'active','user_id'=>\App\Models\User::factory()->create()->id]);
         $a=$this->show(); $b=$this->show(); $other=$this->show();
         Livewire::test(Shows::class)->set('selectedUnassignedShows',[$a->id,$b->id])->set('bulkStreamerId',(string)$streamer->id)->call('assignSelectedShows')->assertHasNoErrors();
         $this->assertSame([$streamer->id], $a->streamers()->pluck('streamers.id')->all());
@@ -49,7 +50,7 @@ class ShowOperationsTest extends TestCase
         $owner = User::firstWhere('email',config('app.owner_email')) ?? User::factory()->create(['email'=>config('app.owner_email')]);
         $this->actingAs($owner);
         $channel=WhatnotChannel::create(['name'=>'Cards','whatnot_username'=>'cards','include_in_import'=>true,'status'=>'active']);
-        $show=$this->show(['show_date'=>today()->subDay(), 'whatnot_channel_id'=>$channel->id,'whatnot_show_id'=>'729c7c5c-f4d9-4401-9e06-4c053b72e99d','end_time'=>now()->subHour()]);
+        $show=$this->show(['show_date'=>\App\Support\BusinessTime::local()->subDay()->toDateString(), 'whatnot_channel_id'=>$channel->id,'whatnot_show_id'=>'729c7c5c-f4d9-4401-9e06-4c053b72e99d','end_time'=>now()->subHour()]);
         Livewire::test(Shows::class)->assertSee('Last API check')->call('retryShowAnalytics',$show->id)->assertHasNoErrors();
         Queue::assertPushed(RetryShowAnalytics::class,fn($job)=>$job->showId===$show->id);
     }

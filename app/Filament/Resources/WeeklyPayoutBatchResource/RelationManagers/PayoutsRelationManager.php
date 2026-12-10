@@ -37,10 +37,10 @@ class PayoutsRelationManager extends RelationManager
                     ->label('Team Member')
                     ->options(fn (?Payout $record) => Streamer::query()->where(fn ($q) => $q
                         ->where(fn ($active) => $active->selectableForWork()->when($batch->business_id, fn ($b) => $b->where('business_id', $batch->business_id)))
-                        ->when($record?->exists, fn ($q) => $q->orWhereKey($record->streamer_id)))->orderBy('name')->pluck('name','id')->all())
+                        ->when($record?->exists, fn ($q) => $q->orWhere('streamers.id', $record->streamer_id)))->orderBy('name')->pluck('name','id')->all())
                     ->in(fn (?Payout $record) => Streamer::query()->where(fn ($q) => $q
                         ->where(fn ($active) => $active->selectableForWork()->when($batch->business_id, fn ($b) => $b->where('business_id', $batch->business_id)))
-                        ->when($record?->exists, fn ($q) => $q->orWhereKey($record->streamer_id)))->pluck('id')->all())
+                        ->when($record?->exists, fn ($q) => $q->orWhere('streamers.id', $record->streamer_id)))->pluck('id')->all())
                     ->searchable()->preload()->required()->disabled($isLocked),
                 Select::make('payout_type')
                     ->label('Payout Type')

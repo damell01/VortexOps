@@ -4,10 +4,10 @@
 <x-mail::layout>
 <x-slot:header>
 <tr>
-<td class="header">
+<td class="header" align="center" style="padding:24px 12px 18px;text-align:center;">
 <a href="{{ url('/admin') }}" class="brand" style="display:inline-block;text-decoration:none;">
 @if($logo)<img src="{{ $logo }}" class="logo" width="44" height="44" alt="{{ $brand }}">@endif
-<span class="brand-name">{{ $brand }}</span>
+<span class="brand-name" style="font-size:22px;font-weight:700;color:#18181b;vertical-align:middle;">{{ $brand }}</span>
 </a>
 </td>
 </tr>

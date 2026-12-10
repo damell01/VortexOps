@@ -98,7 +98,7 @@ class PayrollChecksTest extends TestCase
         $this->assertSame(1050.5, $net['total']);
         $this->assertSame(4, $net['shows']);
         $this->assertSame(['VortexBreaks' => 650.5, 'Vortex Cards' => 300.0, 'Vortex Shop' => 100.0], collect($net['channels'])->pluck('net', 'channel')->all());
-        $this->assertSame(['net' => 950.5, 'shows' => 3], $net['pair']);
+        $this->assertSame(['net' => 950.5, 'shows' => 3, 'chargebacks' => 0.0, 'after_chargebacks' => 950.5], $net['pair']);
 
         Livewire::test(PayrollOverview::class)->assertSee('VCX streamers · Whatnot net')->assertSee('Vortex Breaks + Vortex Cards')->assertSee('$950.50')->assertSee('VortexBreaks')->assertSee('$650.50');
 

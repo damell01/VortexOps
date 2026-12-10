@@ -2070,3 +2070,36 @@ body:has(.fi-modal.fi-modal-open) :is(.fi-topbar-ctn,.vx-tabbar):not(:has(.fi-mo
     padding-inline:0 !important;
   }
 }
+
+/* Phone dialogs follow the visible area above the keyboard (see app.js), so
+   the header and the confirm buttons stay on screen while typing. */
+@media (max-width:767px){
+  .fi-modal.fi-modal-open .fi-modal-window-ctn{top:var(--vx-vv-top,0px)!important;bottom:auto!important;height:var(--vx-vv-h,100dvh)!important;max-height:var(--vx-vv-h,100dvh)!important}
+  .fi-modal.fi-modal-open:not(.fi-no-database) .fi-modal-window:not(.fi-modal-slide-over){max-height:calc(var(--vx-vv-h,100dvh) - max(12px,env(safe-area-inset-top)) - max(12px,env(safe-area-inset-bottom)))!important}
+}
+
+/* An input with an icon drawn over it (a .relative box holding an absolute
+   icon and the input) keeps its text clear of the icon. The app-wide input
+   rules above reset padding and outrank Tailwind's pl-9 / pr-9, which put the
+   placeholder under the magnifier on Handbook, Log Viewer and Show Shipments. */
+.relative > :is(svg, :has(> svg))[class~="absolute"]:is([class*="left-"], [class*="start-"]) ~ :is(input, select) {
+  padding-left: 2.25rem !important;
+}
+.relative > :is(svg, :has(> svg))[class~="absolute"]:is([class*="right-"], [class*="end-"]) ~ :is(input, select) {
+  padding-right: 2.25rem !important;
+}
+
+/* Screen-reader-only text must never take up layout space. Broad layout rules
+   (e.g. flex children at full width) were stretching it to 1440px+, making
+   All Inventory scroll sideways. Focusable skip links still reveal on focus. */
+.sr-only:not(:focus):not(:focus-within) {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}

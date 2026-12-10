@@ -2,7 +2,8 @@
 @php
     $payload = $this->calendarPayload();
     $stats = $this->monthStats;
-    $isAdmin = auth()->user()?->isAdmin();
+    // Show management (add, assign, unassigned queue): admins and show supervisors.
+    $isAdmin = auth()->user()?->canManageShows();
     $todayIso = today()->toDateString();
     $hourPx = 52;
 @endphp

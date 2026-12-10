@@ -117,6 +117,77 @@ class InventoryCountResetTest extends TestCase
         $this->assertEquals(7, $other->stock()->sum('quantity'));
     }
 
+    public function test_a_selected_reset_needs_only_a_reason_not_a_typed_phrase(): void
+    {
+        $card = $this->item('Card box', 5);
+        $row = $this->item('Table row', 4);
+        $other = $this->item('Untouched', 7);
+
+        Livewire::test(ListInventoryItems::class)->set('selectedItems', [(string) $card->id])->mountAction('resetSelectedCounts')
+            ->setActionData(['reason' => 'Clearing it out'])->callMountedAction()->assertHasNoActionErrors();
+        Livewire::test(ListInventoryItems::class)->callTableBulkAction('reset_selected_stock', [$row], ['reason' => 'Clearing it out'])->assertHasNoActionErrors();
+
+        $this->assertEquals(0, $card->stock()->sum('quantity'));
+        $this->assertEquals(0, $row->stock()->sum('quantity'));
+        $this->assertEquals(7, $other->stock()->sum('quantity'));
+    }
+
+    public function test_a_selected_reset_only_clears_the_location_being_viewed(): void
+    {
+        $item = $this->item('Two places', 5); // 5 at Main Warehouse
+        InventoryStock::create(['inventory_item_id' => $item->id, 'inventory_location_id' => $this->b->id, 'quantity' => 3]);
+
+        Livewire::test(ListInventoryItems::class)->set('inventoryLocation', (string) $this->a->id)
+            ->set('selectedItems', [(string) $item->id])->mountAction('resetSelectedCounts')
+            ->setActionData(['reason' => 'Recount the warehouse shelf'])->callMountedAction()->assertHasNoActionErrors();
+
+        $this->assertEquals(0, InventoryStock::where('inventory_item_id', $item->id)->where('inventory_location_id', $this->a->id)->sum('quantity'));
+        $this->assertEquals(3, InventoryStock::where('inventory_item_id', $item->id)->where('inventory_location_id', $this->b->id)->sum('quantity'), 'the other location keeps its stock');
+    }
+
+    public function test_the_service_scopes_a_selected_reset_to_one_location(): void
+    {
+        $item = $this->item('Service two places', 4);
+        InventoryStock::create(['inventory_item_id' => $item->id, 'inventory_location_id' => $this->b->id, 'quantity' => 6]);
+
+        $result = app(InventoryCountReset::class)->reset($this->admin, 'RESET SELECTED STOCK', 'Location B recount', [$item->id], $this->b->id);
+
+        $this->assertSame(1, $result['rows']);
+        $this->assertEquals(4, InventoryStock::where('inventory_location_id', $this->a->id)->where('inventory_item_id', $item->id)->sum('quantity'));
+        $this->assertEquals(0, InventoryStock::where('inventory_location_id', $this->b->id)->where('inventory_item_id', $item->id)->sum('quantity'));
+    }
+
+    public function test_a_selected_reset_on_all_locations_is_refused(): void
+    {
+        $item = $this->item('Everywhere', 5);
+
+        Livewire::test(ListInventoryItems::class)->set('inventoryLocation', 'all')
+            ->set('selectedItems', [(string) $item->id])->mountAction('resetSelectedCounts');
+
+        $this->assertEquals(5, $item->stock()->sum('quantity'), 'nothing is reset without a single location');
+    }
+
+    public function test_whole_location_reset_preserves_other_locations(): void
+    {
+        $item = $this->item('Two warehouses', 5);
+        $other = $this->item('Another product', 7);
+        InventoryStock::create(['inventory_item_id' => $item->id, 'inventory_location_id' => $this->b->id, 'quantity' => 3]);
+        Livewire::test(ListInventoryItems::class)->set('inventoryLocation', (string) $this->a->id)
+            ->mountAction('resetAllCounts')->setActionData(['confirmation' => 'RESET ALL STOCK', 'reason' => 'Warehouse recount'])
+            ->callMountedAction()->assertHasNoActionErrors();
+        $this->assertEquals(0, InventoryStock::where('inventory_location_id', $this->a->id)->sum('quantity'));
+        $this->assertEquals(3, InventoryStock::where('inventory_location_id', $this->b->id)->sum('quantity'));
+        $this->assertDatabaseCount('inventory_movements', 2);
+    }
+
+    public function test_whole_location_reset_refuses_all_locations(): void
+    {
+        $item = $this->item('Keep stock everywhere', 5);
+        Livewire::test(ListInventoryItems::class)->set('inventoryLocation', 'all')->mountAction('resetAllCounts');
+        $this->assertEquals(5, $item->stock()->sum('quantity'));
+        $this->assertDatabaseCount('inventory_movements', 0);
+    }
+
     public function test_empty_selection_cannot_fall_back_to_resetting_all_stock(): void
     {
         $item = $this->item('Must remain', 5);

@@ -150,8 +150,7 @@ class PayRunAutomationService
             // '2026-10-25 00:00:00', which sorts after '2026-10-25').
             $shows = Show::query()
                 ->where('is_operational', true)
-                ->where('show_date', '>=', $start->toDateString())
-                ->where('show_date', '<', $end->copy()->addDay()->toDateString())
+                ->inPayrollPeriod($start, $end)
                 ->whereNotIn('status', ['cancelled'])
                 ->with([
                     'streamers',
@@ -180,14 +179,22 @@ class PayRunAutomationService
                 }
 
                 $state = $this->workflow->stateFor($show);
-                $canEnterDraftRun = in_array($state['key'], ['payroll_ready', 'payroll'], true)
+                $payrollReady = in_array($state['key'], ['payroll_ready', 'payroll'], true)
                     && ($state['blockers'] ?? []) === [];
 
-                if (! $canEnterDraftRun) {
+                // A draft is where the numbers get checked, so every show that
+                // has already aired is calculated into it — blockers and all —
+                // and its blockers become warnings. Finalize still waits for
+                // them to clear (or for Finalize Anyway with a reason). A show
+                // later in the period that hasn't aired stays out: its $0 line
+                // would only be noise.
+                if (! $payrollReady) {
                     foreach ($state['blockers'] ?? [] as $blocker) {
                         $warnings[] = ($show->title ?: "Show #{$show->id}") . ' — ' . $blocker;
                     }
-                    continue;
+                    if ($show->show_date === null || $show->show_date->toDateString() > \App\Support\BusinessTime::local()->toDateString()) {
+                        continue;
+                    }
                 }
 
                 $eligibleShowIds->push($show->id);
@@ -205,8 +212,8 @@ class PayRunAutomationService
 
             $eligibleShowIds = $eligibleShowIds->unique()->values();
 
-            // Anything that is no longer an operational/payroll-ready show is
-            // detached from a Draft run. The payout itself remains for history.
+            // Anything that is no longer an operational show in this period (or
+            // could not be calculated) is detached from a Draft run. The payout itself remains for history.
             $detached = Payout::query()
                 ->where('weekly_payout_batch_id', $batch->id)
                 ->where('status', 'draft')
@@ -253,6 +260,8 @@ class PayRunAutomationService
             if ($kind === null || $kind === 'wages') {
                 $this->syncClockedTime($batch, $start, $end, $businessId);
             }
+
+            app(PayRunLedgerChargeService::class)->sync($batch);
 
             $batch->recalculateTotal();
 
@@ -451,7 +460,7 @@ class PayRunAutomationService
 
             $shows = Show::query()
                 ->where('is_operational', true)
-                ->whereBetween('show_date', [$weekStart->toDateString(), $weekEnd->toDateString()])
+                ->inPayrollPeriod($weekStart, $weekEnd)
                 ->whereNotIn('status', ['cancelled'])
                 ->when($memberType, fn ($q) => $q->whereHas('streamers', fn ($m) => $memberType === 'fulfillment'
                     ? $m->where('member_type', 'fulfillment')

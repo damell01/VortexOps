@@ -403,7 +403,9 @@
                                         <p class="mb-3 text-sm text-gray-500">Existing VortexOps guide screenshots. Controls may look slightly different after updates. Select an image to enlarge it without leaving the manual.</p>
                                         @foreach($screens as $image)
                                             @if(is_file(public_path('guide/manual/'.$image.'.png')))
-                                                @php($caption = $image === $workspaceShot ? $article['title'] : ucfirst(str_replace('-', ' ', preg_replace('/^ops-/', '', $image))))
+                                                @php
+                                                    $caption = $image === $workspaceShot ? $article['title'] : ucfirst(str_replace('-', ' ', preg_replace('/^ops-/', '', $image)));
+                                                @endphp
                                                 <figure class="mb-5 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
                                                     <a href="{{ asset('guide/manual/'.$image.'.png') }}" class="vx-doc-annotated" target="_blank" rel="noopener" @click.prevent="openScreenshot(@js(asset('guide/manual/'.$image.'.png')), @js($caption), @js($screenNotes[$image] ?? []))">
                                                         <img loading="lazy" class="h-auto w-full" src="{{ asset('guide/manual/'.$image.'.png') }}" alt="{{ $caption }} — VortexOps screen reference">

@@ -47,6 +47,7 @@ class EndOfStreamForm extends Page implements HasForms
     public int $manualQuantity = 1;
     public string $manualDisposition = 'sold';
     public array $stagedQuantities = [];
+    public array $stagedGiveaways = [];
     public string $pickerCategory = '';
     public bool $pickerStagedOnly = false;
     public int $pickerLimit = 60;
@@ -79,7 +80,7 @@ class EndOfStreamForm extends Page implements HasForms
     {
         $this->show = $showId !== '' ? Show::with(['streamers', 'channel'])->findOrFail($showId) : null;
         $this->search = '';
-        $this->stagedQuantities = [];
+        $this->stagedQuantities = []; $this->stagedGiveaways = [];
         $this->showInventoryPicker = false;
         $this->showManualItemForm = false;
         $this->step = 1;
@@ -168,28 +169,54 @@ class EndOfStreamForm extends Page implements HasForms
         $this->stagedQuantities[$inventoryItemId] = $quantity;
     }
 
-    public function clearStaged(): void { $this->stagedQuantities = []; }
+    public function setStagedGiveaway(int $inventoryItemId, int|string|null $quantity): void
+    {
+        if (!$this->show) return;
+        $this->authorizeShow();
+        $quantity = max(0, (int) ($quantity ?? 0));
+        if ($quantity === 0) { unset($this->stagedGiveaways[$inventoryItemId]); return; }
+        if (!$this->inventoryScopeQuery()->whereKey($inventoryItemId)->exists()) return;
+        $this->stagedGiveaways[$inventoryItemId] = $quantity;
+    }
+
+    private function stagedTotals(): array
+    {
+        $totals = $this->stagedQuantities;
+        foreach ($this->stagedGiveaways as $id => $quantity) $totals[$id] = ($totals[$id] ?? 0) + $quantity;
+        return array_filter($totals, fn ($qty) => $qty > 0);
+    }
+
+    public function clearStaged(): void { $this->stagedQuantities = []; $this->stagedGiveaways = []; }
 
     public function getStagedSummaryProperty(): array
     {
-        $staged = array_filter($this->stagedQuantities, fn ($qty) => $qty > 0);
+        $staged = $this->stagedTotals();
         if (empty($staged)) return ['items' => 0, 'units' => 0, 'cost' => 0.0];
-        $costs = $this->inventoryScopeQuery()->whereKey(array_keys($staged))->get()->mapWithKeys(fn ($item) => [$item->id => $item->costBasis()]);
+        // The basket shows a target total (sale price × quantity), as its label
+        // says; cost is resolved from inventory once lines are on the report.
+        $costs = $this->inventoryScopeQuery()->whereKey(array_keys($staged))->pluck('sale_price', 'id');
         $staged = array_intersect_key($staged, $costs->all());
         $cost = 0.0;
-        foreach ($staged as $itemId => $quantity) $cost += (float) ($costs[$itemId] ?? 0) * $quantity;
+        foreach ($staged as $itemId => $quantity) $cost += (float) ($costs[$itemId] ?? 0) * (int) ($this->stagedQuantities[$itemId] ?? 0);
         return ['items' => count($staged), 'units' => array_sum($staged), 'cost' => round($cost, 2)];
     }
 
     public function addStagedItems(string $disposition = 'sold'): void
     {
-        $staged = array_filter($this->stagedQuantities, fn ($qty) => $qty > 0);
+        $staged = $this->stagedTotals();
         if (empty($staged)) return;
         $allowed = $this->inventoryScopeQuery()->whereKey(array_keys($staged))->pluck('id')->flip()->all();
         $staged = array_intersect_key($staged, $allowed);
-        if (empty($staged)) { $this->stagedQuantities = []; return; }
-        foreach ($staged as $inventoryItemId => $quantity) $this->addLineItem((int) $inventoryItemId, (int) $quantity, $disposition);
-        $this->stagedQuantities = [];
+        if (empty($staged)) { $this->stagedQuantities = []; $this->stagedGiveaways = []; return; }
+        \Illuminate\Support\Facades\DB::transaction(function () use ($staged, $disposition) {
+            foreach ($staged as $inventoryItemId => $quantity) {
+                $sold = (int) ($this->stagedQuantities[$inventoryItemId] ?? 0);
+                $giveaway = (int) ($this->stagedGiveaways[$inventoryItemId] ?? 0);
+                if ($sold > 0) $this->addLineItem((int) $inventoryItemId, $sold, $disposition);
+                if ($giveaway > 0) $this->addLineItem((int) $inventoryItemId, $giveaway, 'giveaway');
+            }
+        });
+        $this->stagedQuantities = []; $this->stagedGiveaways = [];
         $this->showInventoryPicker = false;
         $this->search = '';
         $count = count($staged);
@@ -275,7 +302,7 @@ class EndOfStreamForm extends Page implements HasForms
         }
         if ($this->pickerCategory !== '') $query->where('category', $this->pickerCategory);
         if ($this->pickerStagedOnly) {
-            $staged = array_keys(array_filter($this->stagedQuantities, fn ($qty) => $qty > 0));
+            $staged = array_keys($this->stagedTotals());
             $query->whereKey($staged ?: [0]);
         }
         return $query->orderBy('name');
@@ -558,10 +585,15 @@ class EndOfStreamForm extends Page implements HasForms
             ->selectRaw('inventory_item_id, SUM(quantity) as on_hand')
             ->groupBy('inventory_item_id')
             ->pluck('on_hand', 'inventory_item_id');
+        $required = $lines->groupBy('inventory_item_id')->map(fn ($group) => $group->sum('quantity'));
+        $checked = [];
         foreach ($lines as $line) {
             if (! $line->inventoryItem) { $problems[] = "\"{$line->item_name}\" is not linked to an inventory product."; continue; }
             $onHand = (float) ($stock[$line->inventory_item_id] ?? 0);
-            if ($onHand < (int) $line->quantity) $problems[] = "\"{$line->item_name}\" needs {$line->quantity} but only {$onHand} is available in Main Warehouse / show inventory.";
+            if (isset($checked[$line->inventory_item_id])) continue;
+            $checked[$line->inventory_item_id] = true;
+            $needed = (int) $required[$line->inventory_item_id];
+            if ($onHand < $needed) $problems[] = "\"{$line->item_name}\" needs {$needed} but only {$onHand} is available in Main Warehouse / show inventory.";
         }
         return $problems;
     }
@@ -619,7 +651,7 @@ class EndOfStreamForm extends Page implements HasForms
                     links: ['Open report' => \App\Filament\Resources\StreamerLogResource::getUrl('edit', ['record' => $entry])],
                 ));
             }
-            $this->lastSavedAt = now()->toIso8601String(); $this->step = 3; $this->stagedQuantities = [];
+            $this->lastSavedAt = now()->toIso8601String(); $this->step = 3; $this->stagedQuantities = []; $this->stagedGiveaways = [];
             session()->flash('vx_celebrate', 'report');
             if ($milestone = \App\Support\Celebrations::forReport($entry, $this->show)) {
                 \App\Support\Celebrations::flash($milestone['kind'], array_diff_key($milestone, ['kind' => 1]));

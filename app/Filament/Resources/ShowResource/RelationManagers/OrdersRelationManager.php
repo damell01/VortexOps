@@ -132,12 +132,14 @@ class OrdersRelationManager extends RelationManager
                     ->width('160px'),
 
                 TextInputColumn::make('unit_cost')
+                    ->hidden(fn () => \App\Filament\Resources\ShowResource::supervisorWithoutMoney())
                     ->label('Unit Cost')
                     ->type('number')
                     ->rules(['nullable', 'numeric', 'min:0'])
                     ->width('110px'),
 
                 TextColumn::make('total_cost')
+                    ->hidden(fn () => \App\Filament\Resources\ShowResource::supervisorWithoutMoney())
                     ->label('Total Cost')
                     ->money('USD')
                     ->placeholder('—')
@@ -155,6 +157,7 @@ class OrdersRelationManager extends RelationManager
             ])
             ->headerActions([
                 Action::make('fill_costs')
+                    ->hidden(fn () => \App\Filament\Resources\ShowResource::supervisorWithoutMoney())
                     ->label('Fill Costs')
                     ->icon('heroicon-o-sparkles')
                     ->color('gray')

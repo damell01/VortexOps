@@ -1,165 +1,416 @@
 <x-filament-panels::page>
-    @php ['rows' => $rows, 'totals' => $totals] = $this->dashboardData(); @endphp
-    @php $recentShows = $this->recentShows(); @endphp
-    @php $selectedShipment = $this->selectedShipment(); @endphp
+    @php
+        ['rows' => $rows, 'totals' => $totals, 'more' => $more, 'all' => $allCount] = $this->dashboardData();
+        $recentShows = $this->recentShows();
+        $channels = $this->channelCounts();
+        $selectedShipment = $this->selectedShipment();
+        $buckets = \App\Filament\Pages\ShipmentOverview::BUCKETS;
+        $tabs = ['all' => 'All'] + array_diff_key($buckets, ['cancelled' => true]);
+        $tabIcons = ['all' => 'heroicon-m-squares-2x2', 'created' => 'heroicon-m-clock', 'label' => 'heroicon-m-tag', 'in_transit' => 'heroicon-m-truck',
+            'shipped' => 'heroicon-m-paper-airplane', 'delivered' => 'heroicon-m-check-circle', 'failed' => 'heroicon-m-exclamation-triangle', 'cancelled' => 'heroicon-m-x-circle'];
+        $filtered = $this->search !== '' || $this->status !== 'all' || $this->showId !== 'all' || $this->channel !== 'all' || $this->days !== 30;
+        $selectedShow = $this->showId !== 'all' ? $recentShows->firstWhere('id', (int) $this->showId) : null;
+    @endphp
     <style>
-        .vxs{--accent:#6d28d9;color:#1e293b}.vxs *{box-sizing:border-box}
-        .vxs-panel{background:#fff;border:1px solid #e7e5ef;border-radius:16px;box-shadow:0 2px 8px rgba(31,16,55,.035)}
-        .vxs-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:20px 22px}
-        .vxs-eyebrow{font-size:11px;font-weight:800;letter-spacing:.1em;color:#7c3aed}
-        .vxs-title{font-size:24px;font-weight:850;letter-spacing:-.03em;color:#201139;margin:3px 0}
-        .vxs-sub{font-size:13px;color:#64748b}
-        .vxs-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 14px;min-height:40px;border-radius:10px;font-size:12px;font-weight:800;border:1px solid #ddd6fe;color:#5b21b6;background:#fff;text-decoration:none;cursor:pointer}
-        .vxs-btn-primary{background:#6d28d9;border-color:#6d28d9;color:#fff}
-        .vxs-btn:disabled{opacity:.5;cursor:wait}
-        .vxs-layout{display:grid;grid-template-columns:minmax(230px,280px) minmax(0,1fr);gap:16px;align-items:start}
-        .vxs-sidebar{padding:14px;position:sticky;top:16px}
-        .vxs-sidebar-title{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:850;margin:3px 3px 12px}
-        .vxs-show-list{display:grid;gap:7px;max-height:600px;overflow:auto}
-        .vxs-show{display:block;width:100%;padding:11px;border:1px solid #e9e5f1;border-radius:11px;text-align:left;background:#fff;cursor:pointer}
-        .vxs-show:hover{border-color:#c4b5fd;background:#faf8ff}
-        .vxs-show[aria-pressed=true]{background:#f5f0ff;border-color:#8b5cf6;box-shadow:inset 3px 0 #7c3aed}
-        .vxs-show strong{display:block;font-size:12px;line-height:1.35;color:#25143d;overflow-wrap:anywhere}
-        .vxs-show small{display:block;font-size:11px;color:#64748b;margin-top:5px}
-        .vxs-main{min-width:0;display:grid;gap:14px}
-        .vxs-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:15px 18px}
-        .vxs-toolbar h2{font-size:17px;font-weight:850;color:#25143d}
-        .vxs-tools{display:grid;grid-template-columns:minmax(180px,1fr) 150px 120px;gap:9px;padding:0 18px 16px}
-        .vxs-field{width:100%;height:40px;border:1px solid #dcd7e7;border-radius:9px;background:#fff;padding:0 11px;font-size:12px;color:#1e293b}
-        .vxs-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
-        .vxs-stat{padding:11px 12px;border:1px solid #e7e5ef;background:#fff;border-radius:12px;text-align:left;cursor:pointer}
-        .vxs-stat[aria-pressed=true]{border-color:#8b5cf6;background:#f5f0ff}
-        .vxs-stat span{display:block;font-size:10px;font-weight:750;color:#64748b}
-        .vxs-stat strong{display:block;font-size:21px;font-weight:850;color:#24123e;margin-top:4px;font-variant-numeric:tabular-nums}
-        .vxs-list-head{padding:15px 18px;border-bottom:1px solid #eeeaf3;display:flex;justify-content:space-between;align-items:center}
-        .vxs-list-head h3{font-size:14px;font-weight:850;color:#24123e}
-        .vxs-table-wrap{overflow-x:auto}
-        .vxs-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}
-        .vxs-table th{background:#faf9fc;color:#64748b;text-transform:uppercase;font-size:10px;letter-spacing:.035em;text-align:left;padding:11px 12px}
-        .vxs-table td{border-top:1px solid #f1edf5;padding:12px;vertical-align:middle;overflow-wrap:anywhere}
-        .vxs-table tr:hover td{background:#fcfaff}
-        .vxs-buyer{font-weight:800;color:#27123f}
-        .vxs-muted{color:#64748b;font-size:11px}
-        .vxs-pill{display:inline-block;border-radius:99px;padding:4px 8px;background:#f3e8ff;color:#6b21a8;font-size:10px;font-weight:800}
-        .vxs-label-ready{display:inline-flex;align-items:center;gap:5px;color:#166534;background:#dcfce7;padding:4px 8px;border-radius:7px;font-size:10px;font-weight:800}.vxs-label-missing{display:inline-flex;align-items:center;gap:5px;color:#92400e;background:#fef3c7;padding:4px 8px;border-radius:7px;font-size:10px;font-weight:800}
-        .vxs-detail{padding:18px;display:grid;gap:12px;position:fixed;right:16px;top:96px;bottom:16px;z-index:100;overflow:auto;width:min(510px,calc(100vw - 32px));box-shadow:0 14px 60px rgba(20,10,38,.25);align-content:start}
-        .vxs-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-        .vxs-detail-grid dt{font-size:11px;color:#64748b}.vxs-detail-grid dd{font-size:13px;font-weight:750;overflow-wrap:anywhere}
-        .vxs-detail-actions{display:flex;gap:8px;flex-wrap:wrap}
-        @media(max-width:1050px){.vxs-layout{grid-template-columns:1fr}.vxs-sidebar{position:static}.vxs-show-list{display:flex;overflow-x:auto;max-height:none}.vxs-show{min-width:200px;max-width:240px}.vxs-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
-        @media(max-width:650px){.vxs-tools{grid-template-columns:1fr 1fr}.vxs-tools input{grid-column:1/-1}.vxs-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.vxs-table th:nth-child(1),.vxs-table td:nth-child(1),.vxs-table th:nth-child(4),.vxs-table td:nth-child(4){display:none}.vxs-table th,.vxs-table td{padding:10px 7px}.vxs-top{padding:16px}}
-        .dark .vxs-panel,.dark .vxs-show,.dark .vxs-stat{background:#1f1b2b;border-color:#42384e}.dark .vxs-title,.dark .vxs-toolbar h2,.dark .vxs-list-head h3,.dark .vxs-show strong,.dark .vxs-stat strong,.dark .vxs-buyer{color:#f8fafc}
+        .vxs{--vxs-accent:#6d28d9;--vxs-line:#e7e5ef;--vxs-soft:#faf8ff;--vxs-ink:#1e1533;--vxs-muted:#64748b;display:grid;gap:14px;color:#1e293b}
+        .vxs *{box-sizing:border-box}
+        .vxs-panel{background:#fff;border:1px solid var(--vxs-line);border-radius:16px;box-shadow:0 1px 3px rgba(31,16,55,.04)}
+        .vxs-head{display:flex;flex-wrap:wrap;align-items:center;margin-top:-8px;justify-content:space-between;gap:10px}
+        .vxs-head h1{margin:0;font-size:22px;font-weight:850;letter-spacing:-.02em;color:var(--vxs-ink)}
+        .vxs-head p{margin:2px 0 0;font-size:13px;color:var(--vxs-muted)}
+        .vxs-live{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--vxs-muted)}
+        .vxs-live i{width:8px;height:8px;border-radius:99px;background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.18)}
+        .vxs-filters{padding:14px;display:grid;gap:12px}
+        .vxs-chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+        .vxs-chip{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 14px;border:1px solid #ddd6fe;border-radius:999px;background:#fff;color:#4c1d95;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+        .vxs-chip small{font-size:11px;font-weight:700;color:#7c3aed;background:#f3e8ff;border-radius:99px;padding:1px 7px}
+        .vxs-chip:hover{border-color:#a78bfa}
+        .vxs-chip[aria-pressed=true]{background:var(--vxs-accent);border-color:var(--vxs-accent);color:#fff}
+        .vxs-chip[aria-pressed=true] small{background:rgba(255,255,255,.2);color:#fff}
+        .vxs-label{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--vxs-muted);margin:0 0 6px}
+        .vxs-row{display:grid;grid-template-columns:minmax(200px,1.4fr) minmax(200px,1fr) auto;gap:10px;align-items:end}
+        .vxs-field{width:100%;height:42px;border:1px solid #dcd7e7;border-radius:10px;background:#fff;padding:0 12px;font-size:13px;color:#1e293b}
+        .vxs-search{position:relative}.vxs-search svg{position:absolute;left:12px;top:50%;width:17px;height:17px;transform:translateY(-50%);color:#94a3b8;pointer-events:none}
+        .vxs-search .vxs-field{padding-left:38px!important}.vxs-search>svg,.vxs-search>span{position:absolute;left:12px;top:50%;width:17px;height:17px;transform:translateY(-50%);color:#94a3b8;pointer-events:none;z-index:1}
+        .vxs-seg{display:inline-flex;padding:3px;border:1px solid #e5e0ee;border-radius:11px;background:#f8f7fb;height:42px}
+        .vxs-seg button{padding:0 12px;border-radius:8px;font-size:12px;font-weight:700;color:#475569;white-space:nowrap}
+        .vxs-seg button[aria-pressed=true]{background:#fff;color:var(--vxs-accent);box-shadow:0 1px 3px rgba(31,16,55,.12)}
+        .vxs-active{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--vxs-muted)}
+        .vxs-tag{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border-radius:99px;background:#f3e8ff;color:#5b21b6;font-weight:700}
+        .vxs-tag button{display:inline-flex;width:18px;height:18px;align-items:center;justify-content:center;border-radius:99px;color:#6d28d9}
+        .vxs-tag button:hover{background:#e9d5ff}
+        .vxs-link{color:var(--vxs-accent);font-weight:700;text-decoration:underline;text-underline-offset:2px}
+        .vxs-tabs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+        .vxs-tab{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--vxs-line);border-top:3px solid var(--t,#a78bfa);border-radius:14px;background:#fff;text-align:left;cursor:pointer}
+        .vxs-tab:hover{background:var(--vxs-soft)}
+        .vxs-tab[aria-pressed=true]{background:var(--tb,#f5f3ff);border-color:var(--t);box-shadow:0 0 0 1px var(--t)}
+        .vxs-tab span{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#475569}
+        .vxs-tab span svg{width:16px;height:16px;color:var(--t)}
+        .vxs-tab strong{font-size:22px;font-weight:850;color:var(--vxs-ink);font-variant-numeric:tabular-nums;line-height:1}
+        .t-all{--t:#6d28d9;--tb:#f5f3ff}.t-created{--t:#64748b;--tb:#f8fafc}.t-label{--t:#7c3aed;--tb:#f5f3ff}.t-in_transit{--t:#2563eb;--tb:#eff6ff}
+        .t-shipped{--t:#0891b2;--tb:#ecfeff}.t-delivered{--t:#16a34a;--tb:#f0fdf4}.t-failed{--t:#dc2626;--tb:#fef2f2}.t-cancelled{--t:#9ca3af;--tb:#f9fafb}
+        .vxs-list-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid #eeeaf3}
+        .vxs-list-head h2{margin:0;font-size:15px;font-weight:850;color:var(--vxs-ink)}
+        .vxs-list-head span{font-size:12px;color:var(--vxs-muted)}
+        .vxs-items{display:grid}
+        .vxs-item{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,1.3fr) 130px 86px;gap:14px;align-items:center;padding:12px 16px;border-top:1px solid #f1edf5;cursor:pointer}
+        .vxs-item:first-child{border-top:0}
+        .vxs-item:hover{background:var(--vxs-soft)}
+        .vxs-item.is-open{background:#f5f3ff;box-shadow:inset 3px 0 var(--vxs-accent)}
+        .vxs-buyer{display:flex;align-items:center;gap:10px;min-width:0}
+        .vxs-avatar{flex:none;display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:99px;background:#ede9fe;color:#5b21b6;font-size:13px;font-weight:850;text-transform:uppercase}
+        .vxs-strong{display:block;font-size:13px;font-weight:800;color:var(--vxs-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .vxs-small{display:block;font-size:11.5px;color:var(--vxs-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .vxs-chan{display:inline-block;margin-right:4px;padding:1px 7px;border-radius:99px;background:#f1f5f9;color:#334155;font-size:10.5px;font-weight:700}
+        .vxs-track{display:flex;align-items:center;gap:6px;min-width:0}
+        .vxs-track code{font-size:11.5px;color:#334155;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .vxs-icon-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;border:1px solid #e5e0ee;background:#fff;color:#6d28d9}
+        .vxs-icon-btn:hover{border-color:#a78bfa;background:#faf5ff}
+        .vxs-icon-btn svg{width:15px;height:15px}
+        .vxs-status{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:var(--tb);color:var(--t);font-size:11.5px;font-weight:800;white-space:nowrap}
+        .vxs-status i{width:7px;height:7px;border-radius:99px;background:var(--t)}
+        .vxs-label-pill{display:inline-flex;align-items:center;gap:4px;margin-top:3px;font-size:10.5px;font-weight:700}
+        .vxs-label-pill.ok{color:#15803d}.vxs-label-pill.no{color:#b45309}
+        .vxs-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:0 13px;border-radius:10px;font-size:12.5px;font-weight:800;border:1px solid #ddd6fe;color:#5b21b6;background:#fff;text-decoration:none;cursor:pointer;white-space:nowrap}
+        .vxs-btn svg{width:16px;height:16px}
+        .vxs-btn:hover{border-color:#a78bfa}
+        .vxs-btn-primary{background:var(--vxs-accent);border-color:var(--vxs-accent);color:#fff}
+        .vxs-btn:disabled{opacity:.5;cursor:not-allowed}
+        .vxs-empty{padding:40px 16px;text-align:center;color:var(--vxs-muted);font-size:13px}
+        .vxs-empty svg{width:34px;height:34px;margin:0 auto 8px;color:#c4b5fd}
+        .vxs-more{display:flex;justify-content:center;padding:14px;border-top:1px solid #f1edf5}
+        .vxs-showbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;background:linear-gradient(135deg,#f5f3ff,#faf5ff);border-bottom:1px solid #ede9fe}
+        .vxs-showbar strong{font-size:14px;color:var(--vxs-ink)}
+        .vxs-backdrop{position:fixed;inset:0;z-index:90;background:rgba(17,12,35,.35)}
+        .vxs-drawer{position:fixed;top:0;right:0;bottom:0;z-index:100;width:min(520px,100vw);background:#fff;box-shadow:-12px 0 48px rgba(20,10,38,.22);display:flex;flex-direction:column}
+        .vxs-drawer-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 20px;border-bottom:1px solid #eeeaf3}
+        .vxs-drawer-head h2{margin:0;font-size:18px;font-weight:850;color:var(--vxs-ink)}
+        .vxs-drawer-body{flex:1;overflow-y:auto;padding:18px 20px;display:grid;gap:16px;align-content:start}
+        .vxs-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
+        .vxs-facts div{padding:10px 12px;border:1px solid #eeeaf3;border-radius:12px;background:#fcfbfe}
+        .vxs-facts dt{font-size:11px;color:var(--vxs-muted)}
+        .vxs-facts dd{margin:2px 0 0;font-size:13px;font-weight:750;color:var(--vxs-ink);overflow-wrap:anywhere}
+        .vxs-section-title{margin:0 0 8px;font-size:13px;font-weight:850;color:var(--vxs-ink)}
+        .vxs-timeline{display:grid;gap:0;margin:0;padding:0;list-style:none}
+        .vxs-timeline li{position:relative;display:grid;grid-template-columns:16px 1fr;gap:10px;padding-bottom:12px}
+        .vxs-timeline li:not(:last-child)::before{content:"";position:absolute;left:7px;top:16px;bottom:0;width:2px;background:#ede9fe}
+        .vxs-timeline li i{width:12px;height:12px;margin:3px 0 0 2px;border-radius:99px;background:var(--t);box-shadow:0 0 0 3px var(--tb)}
+        .vxs-timeline b{display:block;font-size:13px;color:var(--vxs-ink)}
+        .vxs-timeline small{font-size:11.5px;color:var(--vxs-muted)}
+        .vxs-verify{padding:14px;border:1px solid #ddd6fe;border-radius:14px;background:var(--vxs-soft)}
+        .vxs{min-width:0;max-width:100%}.vxs-track{flex-wrap:wrap}
+        .vxs-acts{display:flex;flex-wrap:wrap;gap:6px}
+        .vxs-mini{display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:0 10px;border-radius:8px;border:1px solid #e5e0ee;background:#fff;color:#6d28d9;font-size:12px;font-weight:750;white-space:nowrap;text-decoration:none;cursor:pointer}
+        .vxs-mini:hover{border-color:#a78bfa;background:#faf5ff}.vxs-mini svg{width:14px;height:14px}.vxs-mini-go{display:none}
+        @media(max-width:1100px){.vxs-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+            .vxs-item{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"buyer status" "show show" "track track";gap:8px 12px;padding:14px 16px}
+            .vxs-item .c-buyer{grid-area:buyer}.vxs-item .c-status{grid-area:status;text-align:right}.vxs-item .c-show{grid-area:show;padding-left:44px}.vxs-item .c-track{grid-area:track;padding-left:44px}.vxs-item .c-go{display:none}
+            .vxs-item .c-show .vxs-strong{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+            .vxs-track>div:first-child{flex:1 1 100%}.vxs-mini-go{display:inline-flex}.vxs-mini{min-height:36px;padding:0 12px;font-size:13px}}
+        @media(max-width:760px){.vxs-row{grid-template-columns:1fr}.vxs-seg{display:flex;width:100%}.vxs-seg button{flex:1;padding:0 6px}
+            .vxs-chips{flex-wrap:wrap;overflow:visible}
+            .vxs-tabs{gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}.vxs-tab{padding:8px;gap:4px;border-radius:12px}.vxs-tab span{font-size:11px;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vxs-tab span svg{width:13px;height:13px;flex:none}.vxs-tab strong{font-size:17px}
+            .vxs-filters{padding:12px}.vxs-list-head{padding:12px 14px}.vxs-item{padding:12px 14px}
+            .vxs-item .c-show,.vxs-item .c-track{padding-left:0}
+            .vxs-field,.vxs-pick-search input,.vxs input[type=search]{font-size:16px!important}
+            .vxs-drawer-head,.vxs-drawer-body{padding-left:16px;padding-right:16px}}
+        .dark .vxs{--vxs-line:#3b3448;--vxs-soft:#231d30;--vxs-ink:#f5f3ff;--vxs-muted:#a8a3b8;color:#e5e7eb}
+        .vxs-pick{position:relative}.vxs-pick-btn{display:flex;align-items:center;gap:8px;text-align:left;cursor:pointer}.vxs-pick-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vxs-pick-caret{width:16px;height:16px;color:#94a3b8;flex:none}
+        .vxs-pick-panel{position:absolute;z-index:40;left:0;top:calc(100% + 6px);width:max(100%,380px);max-width:calc(100vw - 32px);background:#fff;border:1px solid #dcd7e7;border-radius:12px;box-shadow:0 12px 32px rgba(15,23,42,.16);overflow:hidden}
+        .vxs-pick-search{position:relative;padding:8px;border-bottom:1px solid #eee9f4}.vxs-pick-search svg{position:absolute;z-index:1;pointer-events:none;left:20px;top:50%;width:16px;height:16px;transform:translateY(-50%);color:#94a3b8}.vxs-pick-search input{width:100%;height:36px;border:1px solid #dcd7e7;border-radius:8px;padding:0 10px 0 34px!important;font-size:13px;background:transparent;color:inherit}@media(max-width:640px){.vxs-pick-panel{width:100%;max-width:none}}
+        .vxs-pick-list{max-height:340px;overflow-y:auto;padding:4px}.vxs-pick-opt{display:flex;width:100%;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;text-align:left;background:none;border:0;cursor:pointer;color:inherit}
+        .vxs-pick-opt[data-hi=true]{background:#f5f3ff}.vxs-pick-opt[aria-selected=true]{background:#ede9fe}.vxs-pick-opt[aria-selected=true] .vxs-pick-title{color:#6d28d9}
+        .vxs-pick-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.vxs-pick-title{font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.vxs-pick-meta{font-size:12px;color:#64748b}
+        .vxs-pick-count{flex:none;font-size:12px;font-weight:600;color:#475569;background:#f1f5f9;border-radius:999px;padding:2px 8px}.vxs-pick-all{border-bottom:1px solid #eee9f4;border-radius:8px 8px 0 0;margin-bottom:4px}.vxs-pick-empty{padding:16px;text-align:center;font-size:13px;color:#64748b}
+        .dark .vxs-pick-panel{background:#1c1727;border-color:#3b3448}.dark .vxs-pick-search,.dark .vxs-pick-all{border-color:#3b3448}.dark .vxs-pick-search input{border-color:#3b3448}.dark .vxs-pick-opt[data-hi=true]{background:#2a2338}.dark .vxs-pick-opt[aria-selected=true]{background:#33284a}.dark .vxs-pick-opt[aria-selected=true] .vxs-pick-title{color:#c4b5fd}.dark .vxs-pick-count{background:#2a2338;color:#cbd5e1}.dark .vxs-pick-meta{color:#94a3b8}
+        .dark .vxs-panel,.dark .vxs-tab,.dark .vxs-chip,.dark .vxs-field,.dark .vxs-btn,.dark .vxs-icon-btn,.dark .vxs-mini,.dark .vxs-drawer,.dark .vxs-facts div{background:#1c1727;border-color:#3b3448;color:#e5e7eb}
+        .dark .vxs-chip[aria-pressed=true],.dark .vxs-btn-primary{background:var(--vxs-accent);color:#fff}
+        .dark .vxs-seg{background:#15111e;border-color:#3b3448}.dark .vxs-seg button[aria-pressed=true]{background:#2a2338}
+        .dark .vxs-showbar{background:#211a30;border-color:#3b3448}.dark .vxs-item.is-open{background:#271f37}
+        .dark .vxs-tab[aria-pressed=true]{background:#271f37}.dark .vxs-status{background:rgba(255,255,255,.06)}
+        .dark .vxs-chan{background:#2a2338;color:#d4d4d8}.dark .vxs-track code{color:#d4d4d8}.dark .vxs-avatar{background:#2e2542;color:#c4b5fd}
     </style>
-    <div class="vxs" wire:poll.visible.30s>
-        <header class="vxs-panel vxs-top" style="margin-bottom:16px">
-            <div><p class="vxs-eyebrow">FULFILLMENT CENTER / SHIPPING</p><h1 class="vxs-title">Shipment Center</h1><p class="vxs-sub">Select a show, find a buyer, and review tracking or available Whatnot labels.</p></div>
-            <span class="vxs-muted">Stored shipment data refreshes every 30 seconds</span>
-        </header>
-        <div class="vxs-layout">
-            <aside class="vxs-panel vxs-sidebar" aria-label="Recent shows" x-data="{ showSearch: '' }">
-                <div class="vxs-sidebar-title"><span>Recent shows</span><span class="vxs-muted">{{ $recentShows->count() }}</span></div>
-                <input type="search" class="vxs-field" style="margin-bottom:10px" x-model.debounce.150ms="showSearch" placeholder="Find a show…" aria-label="Search recent shows">
-                <div class="vxs-show-list">
-                    <button type="button" class="vxs-show" wire:click="$set('showId', 'all')" aria-pressed="{{ $this->showId === 'all' ? 'true' : 'false' }}"><strong>All shipments</strong><small>Search across all shows</small></button>
-                    @foreach($recentShows as $recent)
-                        <button type="button" x-show="($el.textContent || '').toLowerCase().includes(showSearch.toLowerCase())" wire:key="recent-show-{{ $recent->id }}" class="vxs-show" wire:click="$set('showId', '{{ $recent->id }}')" aria-pressed="{{ $this->showId === (string) $recent->id ? 'true' : 'false' }}">
-                            <strong>{{ $recent->title }}</strong><small>{{ $recent->show_date?->format('M j, Y') }} · {{ number_format($recent->shipments_count) }} shipments</small>
-                        </button>
-                    @endforeach
+
+    <div class="vxs" wire:poll.visible.30s x-data="{ copied: null, copy(text, id) { navigator.clipboard?.writeText(text); this.copied = id; setTimeout(() => this.copied = null, 1400); } }">
+        <div class="vxs-head">
+            <p style="margin:0;font-size:13px;color:var(--vxs-muted)">Track every Whatnot shipment by channel, show, buyer or tracking number.</p>
+            <span class="vxs-live" title="The list refreshes itself every 30 seconds"><i></i> Live · updates every 30s</span>
+        </div>
+
+        {{-- Filters --}}
+        <section class="vxs-panel vxs-filters" aria-label="Filters">
+            @if(count($channels) > 0 || $this->channel !== 'all')
+                <div>
+                    <p class="vxs-label">Channel</p>
+                    <div class="vxs-chips" role="group" aria-label="Channel">
+                        <button type="button" class="vxs-chip" wire:click="$set('channel', 'all')" aria-pressed="{{ $this->channel === 'all' ? 'true' : 'false' }}">All channels <small>{{ number_format(array_sum(array_column($channels, 'count'))) }}</small></button>
+                        @foreach($channels as $c)
+                            <button type="button" class="vxs-chip" wire:key="chan-{{ $c['id'] }}" wire:click="$set('channel', '{{ $c['id'] }}')" aria-pressed="{{ $this->channel === (string) $c['id'] ? 'true' : 'false' }}">{{ $c['name'] }} <small>{{ number_format($c['count']) }}</small></button>
+                        @endforeach
+                    </div>
                 </div>
-            </aside>
-            <main class="vxs-main">
-                <section class="vxs-panel">
-                    <div class="vxs-toolbar">
-                        <div><h2>{{ $this->showId === 'all' ? 'All shipments' : ($recentShows->firstWhere('id', (int) $this->showId)?->title ?? 'Selected show') }}</h2><p class="vxs-sub">Shipment status, buyers and shipping documents</p></div>
-                        @if($this->showId !== 'all')
-                            <div class="vxs-detail-actions">
-                                <button type="button" class="vxs-btn" wire:click="refreshSelectedShow" wire:loading.attr="disabled" wire:target="refreshSelectedShow">Refresh Whatnot</button>
-                                @if($this->canOpenShippingDesk((int) $this->showId))
-                                    <a class="vxs-btn vxs-btn-primary" href="{{ \App\Filament\Resources\FulfillmentResource::getUrl('shipping', ['record' => (int) $this->showId]) }}">Shipping &amp; Labels</a>
-                                @endif
+            @endif
+            <div class="vxs-row">
+                <div>
+                    <p class="vxs-label">Search</p>
+                    <div class="vxs-search">
+                        <x-filament::icon icon="heroicon-m-magnifying-glass" />
+                        <input class="vxs-field" type="search" wire:model.live.debounce.400ms="search" placeholder="Buyer, tracking #, order or show" aria-label="Search shipments">
+                    </div>
+                </div>
+                <div>
+                    <p class="vxs-label">Show</p>
+                    @php
+                        $channelNames = collect($channels)->pluck('name', 'id');
+                        $showOptions = $recentShows->map(fn ($r) => [
+                            'id' => (string) $r->id,
+                            'date' => $r->show_date?->format('D, M j') ?? '',
+                            'title' => $r->title ?: 'Untitled show',
+                            'channel' => $this->channel === 'all' ? ($channelNames[$r->whatnot_channel_id] ?? '') : '',
+                            'count' => (int) $r->shipments_count,
+                        ])->values();
+                    @endphp
+                    <div class="vxs-pick" data-native-select wire:key="show-pick-{{ md5($showOptions->toJson()) }}"
+                        x-data="{
+                            open: false, q: '', hi: 0,
+                            shows: @js($showOptions),
+                            get current() { return this.shows.find(s => s.id === String($wire.showId)) },
+                            get list() { const q = this.q.trim().toLowerCase(); return q ? this.shows.filter(s => (s.title + ' ' + s.date + ' ' + s.channel).toLowerCase().includes(q)) : this.shows },
+                            toggle() { this.open = !this.open; if (this.open) { this.q = ''; this.hi = 0; this.$nextTick(() => this.$refs.q.focus()) } },
+                            pick(id) { this.open = false; $wire.set('showId', id) },
+                            move(d) { const n = this.list.length; if (!n) return; this.hi = (this.hi + d + n) % n; this.$nextTick(() => this.$refs.opts.querySelector('[data-hi=true]')?.scrollIntoView({ block: 'nearest' })) },
+                        }"
+                        @click.outside="open = false" @keydown.escape.stop="open = false">
+                        <button type="button" class="vxs-field vxs-pick-btn" @click="toggle()" :aria-expanded="open" aria-haspopup="listbox" aria-label="Show">
+                            <span class="vxs-pick-val" x-text="current ? current.date + ' · ' + current.title : 'All shows ({{ $recentShows->count() }})'">All shows ({{ $recentShows->count() }})</span>
+                            <x-filament::icon icon="heroicon-m-chevron-up-down" class="vxs-pick-caret" />
+                        </button>
+                        <div class="vxs-pick-panel" x-show="open" x-transition.opacity.duration.100ms x-cloak role="listbox">
+                            <div class="vxs-pick-search">
+                                <x-filament::icon icon="heroicon-m-magnifying-glass" />
+                                <input x-ref="q" type="search" x-model="q" @input="hi = 0" placeholder="Search shows…" aria-label="Search shows"
+                                    @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)" @keydown.enter.prevent="list[hi] && pick(list[hi].id)">
                             </div>
+                            <div class="vxs-pick-list" x-ref="opts">
+                                <button type="button" class="vxs-pick-opt vxs-pick-all" x-show="!q" @click="pick('all')" :aria-selected="!current">
+                                    <span class="vxs-pick-main"><span class="vxs-pick-title">All shows</span><span class="vxs-pick-meta">Every show in this date range</span></span>
+                                    <span class="vxs-pick-count">{{ number_format($recentShows->sum('shipments_count')) }}</span>
+                                </button>
+                                <template x-for="(s, i) in list" :key="s.id">
+                                    <button type="button" class="vxs-pick-opt" @click="pick(s.id)" @mouseenter="hi = i" :data-hi="hi === i" :aria-selected="current && current.id === s.id">
+                                        <span class="vxs-pick-main">
+                                            <span class="vxs-pick-title" x-text="s.title"></span>
+                                            <span class="vxs-pick-meta"><span x-text="s.date"></span><template x-if="s.channel"><span x-text="' · ' + s.channel"></span></template></span>
+                                        </span>
+                                        <span class="vxs-pick-count" x-text="s.count.toLocaleString()"></span>
+                                    </button>
+                                </template>
+                                <p class="vxs-pick-empty" x-show="list.length === 0">No shows match “<span x-text="q"></span>”.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <p class="vxs-label">Shows from</p>
+                    <div class="vxs-seg" role="group" aria-label="Date range">
+                        @foreach([7 => '7 days', 30 => '30 days', 90 => '90 days', 365 => '1 year'] as $d => $label)
+                            <button type="button" wire:click="$set('days', {{ $d }})" aria-pressed="{{ $this->days === $d ? 'true' : 'false' }}">{{ $label }}</button>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+            @if($filtered)
+                <div class="vxs-active">
+                    <span>Filtered by</span>
+                    @if($this->channel !== 'all')<span class="vxs-tag">{{ collect($channels)->firstWhere('id', (int) $this->channel)['name'] ?? 'Channel' }}<button type="button" wire:click="$set('channel', 'all')" aria-label="Clear channel">×</button></span>@endif
+                    @if($selectedShow)<span class="vxs-tag">{{ \Illuminate\Support\Str::limit($selectedShow->title, 40) }}<button type="button" wire:click="$set('showId', 'all')" aria-label="Clear show">×</button></span>@endif
+                    @if($this->status !== 'all')<span class="vxs-tag">{{ $buckets[$this->status] ?? $this->status }}<button type="button" wire:click="$set('status', 'all')" aria-label="Clear status">×</button></span>@endif
+                    @if($this->search !== '')<span class="vxs-tag">“{{ \Illuminate\Support\Str::limit($this->search, 30) }}”<button type="button" wire:click="$set('search', '')" aria-label="Clear search">×</button></span>@endif
+                    @if($this->days !== 30)<span class="vxs-tag">Last {{ $this->days === 365 ? 'year' : $this->days.' days' }}<button type="button" wire:click="$set('days', 30)" aria-label="Back to 30 days">×</button></span>@endif
+                    <button type="button" class="vxs-link" wire:click="clearFilters">Clear all</button>
+                </div>
+            @endif
+        </section>
+
+        {{-- Status tabs --}}
+        <section class="vxs-tabs" aria-label="Shipment status">
+            @foreach($tabs as $key => $label)
+                @php $count = $key === 'all' ? $allCount : ($totals[$key] ?? 0); @endphp
+                <button type="button" class="vxs-tab t-{{ $key }}" wire:click="$set('status', '{{ $key }}')" aria-pressed="{{ $this->status === $key ? 'true' : 'false' }}">
+                    <span><x-filament::icon :icon="$tabIcons[$key]" /> {{ $label === 'Failed' ? 'Problems' : $label }}</span>
+                    <strong>{{ number_format($count) }}</strong>
+                </button>
+            @endforeach
+        </section>
+
+        {{-- List --}}
+        <section class="vxs-panel" style="overflow:hidden">
+            @if($selectedShow)
+                <div class="vxs-showbar">
+                    <div><strong>{{ $selectedShow->title }}</strong><div class="vxs-small">{{ $selectedShow->show_date?->format('D, M j, Y') }} · {{ number_format($selectedShow->shipments_count) }} shipments</div></div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                        <button type="button" class="vxs-btn" wire:click="refreshSelectedShow" wire:loading.attr="disabled" wire:target="refreshSelectedShow">
+                            <x-filament::icon icon="heroicon-m-arrow-path" /> <span wire:loading.remove wire:target="refreshSelectedShow">Refresh from Whatnot</span><span wire:loading wire:target="refreshSelectedShow">Refreshing…</span>
+                        </button>
+                        @if($this->canOpenShippingDesk((int) $this->showId))
+                            <a class="vxs-btn vxs-btn-primary" href="{{ \App\Filament\Resources\FulfillmentResource::getUrl('shipping', ['record' => (int) $this->showId]) }}"><x-filament::icon icon="heroicon-m-printer" /> Shipping &amp; Labels</a>
                         @endif
                     </div>
-                    <div class="vxs-tools">
-                        <input class="vxs-field" type="search" wire:model.live.debounce.400ms="search" placeholder="Search buyer, tracking number or show…" aria-label="Search shipments">
-                        <select class="vxs-field" wire:model.live="status" aria-label="Shipment status"><option value="all">All statuses</option>@foreach(\App\Filament\Pages\ShipmentOverview::BUCKETS as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</select>
-                        <select class="vxs-field" wire:model.live="days" aria-label="Date range"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last year</option></select>
-                    </div>
-                </section>
-                <section class="vxs-stats" aria-label="Shipment statuses">
-                    @foreach(array_diff_key(\App\Filament\Pages\ShipmentOverview::BUCKETS, ['cancelled' => true]) as $key => $label)
-                        <button type="button" class="vxs-stat" wire:click="$set('status', '{{ $this->status === $key ? 'all' : $key }}')" aria-pressed="{{ $this->status === $key ? 'true' : 'false' }}"><span>{{ $label }}</span><strong>{{ number_format($totals[$key] ?? 0) }}</strong></button>
-                    @endforeach
-                </section>
-                <section class="vxs-panel">
-                    <div class="vxs-list-head"><h3>Shipment list</h3><span class="vxs-muted">{{ $rows->count() }} shown · select a shipment for details</span></div>
-                    <div class="vxs-table-wrap"><table class="vxs-table">
-                        <thead><tr><th style="width:27%">Show</th><th style="width:18%">Buyer</th><th style="width:25%">Tracking</th><th style="width:16%">Status</th><th style="width:14%">Details</th></tr></thead>
-                        <tbody>
-                        @forelse($rows as $shipment)
-                            <tr wire:key="shipment-{{ $shipment->id }}">
-                                <td><strong>{{ \Illuminate\Support\Str::limit($shipment->show?->title ?? 'Unknown show', 36) }}</strong><div class="vxs-muted">{{ $shipment->show?->show_date?->format('M j, Y') }}</div></td>
-                                <td><span class="vxs-buyer">{{ $shipment->buyer_username ?: 'Unknown' }}</span><div class="vxs-muted">{{ $shipment->carrier ?: 'Carrier pending' }}</div>
-                                    @php $shipmentPayload = is_array($shipment->raw_payload) ? $shipment->raw_payload : []; $shipmentDocs = is_array($shipmentPayload['documents'] ?? null) ? $shipmentPayload['documents'] : []; $hasLabel = (bool) \App\Filament\Resources\FulfillmentResource\Pages\ShippingDesk::safeDocumentUrl($shipmentDocs['label_url'] ?? null); @endphp
-                                    <span class="{{ $hasLabel ? 'vxs-label-ready' : 'vxs-label-missing' }}" style="margin-top:5px">{{ $hasLabel ? 'Label ready' : 'No label' }}</span>
-                                </td>
-                                <td><span style="font-family:monospace;font-size:11px;overflow-wrap:anywhere">{{ $shipment->tracking_number ?: 'Awaiting tracking' }}</span></td>
-                                <td><span class="vxs-pill">{{ \App\Filament\Pages\ShipmentOverview::BUCKETS[\App\Filament\Pages\ShipmentOverview::bucket($shipment->status)] }}</span></td>
-                                <td><button type="button" class="vxs-btn" wire:click="selectShipment({{ $shipment->id }})">View</button></td>
-                            </tr>
-                        @empty
-                            <tr><td colspan="5" style="padding:28px;text-align:center;color:#64748b">No shipments found. Try another show, status, or date range.</td></tr>
-                        @endforelse
-                        </tbody>
-                    </table></div>
-                    @if($rows->count() === 150)<p class="vxs-muted" style="padding:12px 16px">Showing 150 recent matches. Narrow your search to find older shipments.</p>@endif
-                </section>
-                @if($selectedShipment)
-                    <section class="vxs-panel vxs-detail" role="dialog" aria-modal="false" aria-label="Selected shipment details">
-                        <div class="vxs-toolbar" style="padding:0"><div><h2>Shipment details</h2><p class="vxs-sub">{{ $selectedShipment->buyer_username ?: 'Unknown buyer' }} · {{ $selectedShipment->show?->title }}</p></div><button type="button" class="vxs-btn" wire:click="$set('selectedShipmentId', null)">Close</button></div>
-                        <dl class="vxs-detail-grid">
-                            <div><dt>Tracking number</dt><dd>{{ $selectedShipment->tracking_number ?: 'Not available' }}</dd></div>
-                            <div><dt>Carrier</dt><dd>{{ $selectedShipment->carrier ?: 'Not available' }}</dd></div>
-                            <div><dt>Shipment status</dt><dd>{{ \App\Filament\Pages\ShipmentOverview::BUCKETS[\App\Filament\Pages\ShipmentOverview::bucket($selectedShipment->status)] }}</dd></div>
-                            <div><dt>Items</dt><dd>{{ $selectedShipment->item_count ?? 'Unknown' }}</dd></div>
-                        </dl>
-                        @php
-                            $labelPayload = is_array($selectedShipment->raw_payload) ? $selectedShipment->raw_payload : [];
-                            $labelDocs = is_array($labelPayload['documents'] ?? null) ? $labelPayload['documents'] : [];
-                            $labelAvailable = (bool) \App\Filament\Resources\FulfillmentResource\Pages\ShippingDesk::safeDocumentUrl($labelDocs['label_url'] ?? null);
-                            $labelPreviewUrl = $labelAvailable ? route('fulfillment.shipment-label', ['shipment' => $selectedShipment->id]) : null;
-                        @endphp
-                        <div class="vxs-panel" style="padding:14px;background:#faf8ff" x-data="{ verified: false, open: false, url: @js($labelPreviewUrl) }" wire:key="shipment-label-{{ $selectedShipment->id }}">
-                            <h3 style="font-weight:850;color:#27123f">Verify buyer &amp; label</h3>
-                            <p class="vxs-muted" style="margin:6px 0 12px">Confirm the buyer and tracking number match the package before printing.</p>
-                            <label style="display:flex;gap:9px;align-items:center;font-size:13px;font-weight:700"><input type="checkbox" x-model="verified" style="width:17px;height:17px"> Buyer {{ $selectedShipment->buyer_username ?: 'Unknown' }} and tracking verified</label>
-                            <div class="vxs-detail-actions" style="margin-top:12px">
-                                @if($labelAvailable)
-                                    <button type="button" class="vxs-btn vxs-btn-primary" :disabled="!verified" @click="open=true">Preview &amp; print label</button>
-                                @else
-                                    <span class="vxs-muted">No printable Whatnot label is available for this shipment. Refresh from Whatnot or check Shipping &amp; Labels.</span>
-                                @endif
-                                @if($this->canOpenShippingDesk((int) $selectedShipment->show_id))
-                                    <a class="vxs-btn" href="{{ \App\Filament\Resources\FulfillmentResource::getUrl('shipping', ['record' => $selectedShipment->show_id]) }}">Show shipping workspace</a>
-                                @endif
+                </div>
+            @endif
+            <div class="vxs-list-head">
+                <h2>{{ $this->status === 'all' ? 'All shipments' : ($this->status === 'failed' ? 'Problems' : $buckets[$this->status]) }}</h2>
+                <span>{{ number_format($rows->count()) }}{{ $more ? '+' : '' }} shown · newest activity first · click a row for details</span>
+            </div>
+            <div class="vxs-items" role="list">
+                @forelse($rows as $shipment)
+                    @php
+                        $bucket = \App\Filament\Pages\ShipmentOverview::bucket($shipment->status);
+                        $payload = is_array($shipment->raw_payload) ? $shipment->raw_payload : [];
+                        $docs = is_array($payload['documents'] ?? null) ? $payload['documents'] : [];
+                        $hasLabel = (bool) \App\Filament\Resources\FulfillmentResource\Pages\ShippingDesk::safeDocumentUrl($docs['label_url'] ?? null);
+                        $trackUrl = \App\Filament\Pages\ShipmentOverview::trackingUrl($shipment->carrier, $shipment->tracking_number);
+                        $buyer = $shipment->buyer_username ?: 'Unknown buyer';
+                    @endphp
+                    <div role="listitem" wire:key="shipment-{{ $shipment->id }}" @class(['vxs-item', 'is-open' => $selectedShipment?->id === $shipment->id]) wire:click="selectShipment({{ $shipment->id }})">
+                        <div class="vxs-buyer c-buyer">
+                            <span class="vxs-avatar" aria-hidden="true">{{ mb_substr($buyer, 0, 1) }}</span>
+                            <div style="min-width:0">
+                                <span class="vxs-strong">{{ $buyer }}</span>
+                                <span class="vxs-small">{{ $shipment->item_count ? $shipment->item_count.' '.\Illuminate\Support\Str::plural('item', $shipment->item_count) : 'Items unknown' }}{{ $shipment->whatnot_order_id ? ' · #'.$shipment->whatnot_order_id : '' }}</span>
                             </div>
-                            <template x-if="open && url">
-                                <div role="dialog" aria-modal="true" aria-label="Shipping label preview" @keydown.escape.window="open=false" style="position:fixed;inset:0;z-index:99999;background:rgba(17,12,35,.75);display:flex;align-items:center;justify-content:center;padding:16px" @click.self="open=false">
-                                    <div style="background:#fff;border-radius:15px;width:min(900px,100%);height:min(92vh,900px);display:flex;flex-direction:column;overflow:hidden">
-                                        <div style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px">
-                                            <strong>Label · {{ $selectedShipment->buyer_username ?: 'Unknown buyer' }}</strong>
-                                            <div class="vxs-detail-actions"><a class="vxs-btn" :href="url" target="_blank" rel="noopener noreferrer">Open / print in browser</a><button type="button" class="vxs-btn" @click="open=false">Close</button></div>
-                                        </div>
-                                        <iframe :src="url" title="Whatnot shipping label PDF or image" style="width:100%;flex:1;border:0;background:#f8fafc"></iframe>
-                                    </div>
-                                </div>
-                            </template>
                         </div>
-                        <p class="vxs-muted">Tracking details and available Whatnot labels can be viewed here even when a show has not entered the packing queue. The separate Shipping &amp; Labels workspace appears only for packing-ready shows.</p>
-                    </section>
-                @endif
-            </main>
-        </div>
+                        <div class="c-show" style="min-width:0">
+                            <span class="vxs-strong" style="font-weight:700">{{ $shipment->show?->title ?? 'Unknown show' }}</span>
+                            <span class="vxs-small">@if($shipment->show?->channel)<span class="vxs-chan">{{ $shipment->show->channel->name }}</span>@endif{{ $shipment->show?->show_date?->format('M j, Y') }}</span>
+                        </div>
+                        <div class="c-track vxs-track" x-on:click.stop>
+                            @if($shipment->tracking_number)
+                                <div style="min-width:0">
+                                    <code title="{{ $shipment->tracking_number }}">{{ $shipment->tracking_number }}</code>
+                                    <span class="vxs-small">{{ strtoupper($shipment->carrier ?: 'Carrier pending') }} · <span @class(['vxs-label-pill', 'ok' => $hasLabel, 'no' => ! $hasLabel])>{{ $hasLabel ? 'Label PDF ✓' : 'No label PDF' }}</span></span>
+                                </div>
+                                <div class="vxs-acts">
+                                    <button type="button" class="vxs-mini" x-on:click="copy(@js($shipment->tracking_number), {{ $shipment->id }})" title="Copy tracking number">
+                                        <x-filament::icon icon="heroicon-m-clipboard-document" x-show="copied !== {{ $shipment->id }}" /><x-filament::icon icon="heroicon-m-check" x-show="copied === {{ $shipment->id }}" x-cloak />
+                                        <span x-text="copied === {{ $shipment->id }} ? 'Copied' : 'Copy'">Copy</span>
+                                    </button>
+                                    @if($trackUrl)
+                                        <a class="vxs-mini" href="{{ $trackUrl }}" target="_blank" rel="noopener noreferrer" title="Track on the carrier's site"><x-filament::icon icon="heroicon-m-arrow-top-right-on-square" /> Track</a>
+                                    @endif
+                                    <button type="button" class="vxs-mini vxs-mini-go" wire:click="selectShipment({{ $shipment->id }})"><x-filament::icon icon="heroicon-m-chevron-right" /> Details</button>
+                                </div>
+                            @else
+                                <span class="vxs-small">Awaiting tracking · <span @class(['vxs-label-pill', 'ok' => $hasLabel, 'no' => ! $hasLabel])>{{ $hasLabel ? 'Label PDF ✓' : 'No label PDF' }}</span></span>
+                                <div class="vxs-acts"><button type="button" class="vxs-mini vxs-mini-go" wire:click="selectShipment({{ $shipment->id }})"><x-filament::icon icon="heroicon-m-chevron-right" /> Details</button></div>
+                            @endif
+                        </div>
+                        <div class="c-status">
+                            <span class="vxs-status t-{{ $bucket }}"><i></i>{{ $bucket === 'failed' ? 'Problem' : $buckets[$bucket] }}</span>
+                            <span class="vxs-small" style="margin-top:3px" title="{{ $shipment->updated_at?->format('M j, Y g:i A') }}">Updated {{ $shipment->updated_at?->diffForHumans(short: true) }}</span>
+                        </div>
+                        <div class="c-go" style="text-align:right"><span class="vxs-btn" style="min-height:32px">View</span></div>
+                    </div>
+                @empty
+                    <div class="vxs-empty">
+                        <x-filament::icon icon="heroicon-o-truck" />
+                        <div>No shipments match.</div>
+                        @if($filtered)<button type="button" class="vxs-link" style="margin-top:6px" wire:click="clearFilters">Clear filters</button>@endif
+                    </div>
+                @endforelse
+            </div>
+            @if($more)
+                <div class="vxs-more">
+                    <button type="button" class="vxs-btn" wire:click="loadMore" wire:loading.attr="disabled" wire:target="loadMore">
+                        <span wire:loading.remove wire:target="loadMore">Show more</span><span wire:loading wire:target="loadMore">Loading…</span>
+                    </button>
+                </div>
+            @endif
+        </section>
+
+        {{-- Details drawer --}}
+        @if($selectedShipment)
+            @php
+                $sBucket = \App\Filament\Pages\ShipmentOverview::bucket($selectedShipment->status);
+                $labelPayload = is_array($selectedShipment->raw_payload) ? $selectedShipment->raw_payload : [];
+                $labelDocs = is_array($labelPayload['documents'] ?? null) ? $labelPayload['documents'] : [];
+                $labelAvailable = (bool) \App\Filament\Resources\FulfillmentResource\Pages\ShippingDesk::safeDocumentUrl($labelDocs['label_url'] ?? null);
+                $labelPreviewUrl = $labelAvailable ? route('fulfillment.shipment-label', ['shipment' => $selectedShipment->id]) : null;
+                $sTrackUrl = \App\Filament\Pages\ShipmentOverview::trackingUrl($selectedShipment->carrier, $selectedShipment->tracking_number);
+                $events = $this->shipmentHistory($selectedShipment->id);
+            @endphp
+            <div class="vxs-backdrop" wire:click="$set('selectedShipmentId', null)" aria-hidden="true"></div>
+            <aside class="vxs-drawer" role="dialog" aria-modal="true" aria-label="Shipment details" x-on:keydown.escape.window="$wire.set('selectedShipmentId', null)" wire:key="drawer-{{ $selectedShipment->id }}">
+                <div class="vxs-drawer-head">
+                    <div style="min-width:0">
+                        <span class="vxs-status t-{{ $sBucket }}"><i></i>{{ $sBucket === 'failed' ? 'Problem' : $buckets[$sBucket] }}</span>
+                        <h2 style="margin-top:8px">{{ $selectedShipment->buyer_username ?: 'Unknown buyer' }}</h2>
+                        <span class="vxs-small" style="white-space:normal">{{ $selectedShipment->show?->title }} · {{ $selectedShipment->show?->show_date?->format('M j, Y') }}{{ $selectedShipment->show?->channel ? ' · '.$selectedShipment->show->channel->name : '' }}</span>
+                    </div>
+                    <button type="button" class="vxs-mini" style="min-height:34px" wire:click="$set('selectedShipmentId', null)"><x-filament::icon icon="heroicon-m-x-mark" /> Close</button>
+                </div>
+                <div class="vxs-drawer-body">
+                    <dl class="vxs-facts">
+                        <div style="grid-column:1/-1"><dt>Tracking number</dt><dd style="display:flex;align-items:center;gap:6px;justify-content:space-between">
+                            <span style="font-family:ui-monospace,monospace">{{ $selectedShipment->tracking_number ?: 'Not available yet' }}</span>
+                            @if($selectedShipment->tracking_number)
+                                <span style="display:flex;gap:6px">
+                                    <button type="button" class="vxs-mini" x-on:click="copy(@js($selectedShipment->tracking_number), 'd')"><x-filament::icon icon="heroicon-m-clipboard-document" x-show="copied !== 'd'" /><x-filament::icon icon="heroicon-m-check" x-show="copied === 'd'" x-cloak /> <span x-text="copied === 'd' ? 'Copied' : 'Copy'">Copy</span></button>
+                                    @if($sTrackUrl)<a class="vxs-btn" style="min-height:28px" href="{{ $sTrackUrl }}" target="_blank" rel="noopener noreferrer">Track <x-filament::icon icon="heroicon-m-arrow-top-right-on-square" /></a>@endif
+                                </span>
+                            @endif
+                        </dd></div>
+                        <div><dt>Carrier</dt><dd>{{ $selectedShipment->carrier ? strtoupper($selectedShipment->carrier) : 'Not available' }}</dd></div>
+                        <div><dt>Items</dt><dd>{{ $selectedShipment->item_count ?? 'Unknown' }}</dd></div>
+                        <div><dt>Order</dt><dd>{{ $selectedShipment->whatnot_order_id ? '#'.$selectedShipment->whatnot_order_id : '—' }}</dd></div>
+                        <div><dt>Shipping cost</dt><dd>{{ $selectedShipment->shipping_cost !== null ? '$'.number_format((float) $selectedShipment->shipping_cost, 2) : '—' }}</dd></div>
+                        <div><dt>Created on Whatnot</dt><dd>{{ $selectedShipment->created_at_whatnot?->format('M j, g:i A') ?? '—' }}</dd></div>
+                        <div><dt>Last update</dt><dd>{{ $selectedShipment->updated_at?->format('M j, g:i A') }}</dd></div>
+                    </dl>
+
+                    <div>
+                        <h3 class="vxs-section-title">Status history</h3>
+                        @if($events->isEmpty())
+                            <p class="vxs-small" style="white-space:normal">No status changes recorded yet. Current status: {{ $selectedShipment->status ?: 'pending' }}.</p>
+                        @else
+                            <ol class="vxs-timeline">
+                                @foreach($events as $e)
+                                    @php $eb = \App\Filament\Pages\ShipmentOverview::bucket($e->status); @endphp
+                                    <li class="t-{{ $eb }}"><i></i><div><b>{{ $eb === 'failed' ? 'Problem' : $buckets[$eb] }}</b><small>{{ \Illuminate\Support\Carbon::parse($e->observed_at)->format('M j, g:i A') }} · {{ $e->status }}</small></div></li>
+                                @endforeach
+                            </ol>
+                        @endif
+                    </div>
+
+                    <div class="vxs-verify" x-data="{ verified: false, open: false, url: @js($labelPreviewUrl) }" wire:key="shipment-label-{{ $selectedShipment->id }}">
+                        <h3 class="vxs-section-title">Verify buyer &amp; label</h3>
+                        <p class="vxs-small" style="white-space:normal;margin-bottom:10px">Confirm the buyer and tracking number match the package before printing.</p>
+                        <label style="display:flex;gap:9px;align-items:center;font-size:13px;font-weight:700"><input type="checkbox" x-model="verified" style="width:17px;height:17px"> Buyer {{ $selectedShipment->buyer_username ?: 'Unknown' }} and tracking verified</label>
+                        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
+                            @if($labelAvailable)
+                                <button type="button" class="vxs-btn vxs-btn-primary" :disabled="!verified" @click="open=true"><x-filament::icon icon="heroicon-m-printer" /> Preview &amp; print label</button>
+                            @else
+                                <span class="vxs-small" style="white-space:normal">No printable Whatnot label for this shipment yet. Refresh the show from Whatnot or check Shipping &amp; Labels.</span>
+                            @endif
+                            @if($this->canOpenShippingDesk((int) $selectedShipment->show_id))
+                                <a class="vxs-btn" href="{{ \App\Filament\Resources\FulfillmentResource::getUrl('shipping', ['record' => $selectedShipment->show_id]) }}">Show shipping workspace</a>
+                            @endif
+                        </div>
+                        <template x-if="open && url">
+                            <div role="dialog" aria-modal="true" aria-label="Shipping label preview" @keydown.escape.window.stop="open=false" style="position:fixed;inset:0;z-index:99999;background:rgba(17,12,35,.75);display:flex;align-items:center;justify-content:center;padding:16px" @click.self="open=false">
+                                <div style="background:#fff;border-radius:15px;width:min(900px,100%);height:min(92vh,900px);display:flex;flex-direction:column;overflow:hidden">
+                                    <div style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px">
+                                        <strong>Label · {{ $selectedShipment->buyer_username ?: 'Unknown buyer' }}</strong>
+                                        <div style="display:flex;gap:8px"><a class="vxs-btn" :href="url" target="_blank" rel="noopener noreferrer">Open / print in browser</a><button type="button" class="vxs-btn" @click="open=false">Close</button></div>
+                                    </div>
+                                    <iframe :src="url" title="Whatnot shipping label PDF or image" style="width:100%;flex:1;border:0;background:#f8fafc"></iframe>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                    <p class="vxs-small" style="white-space:normal">Tracking and Whatnot labels show here even before a show reaches the packing queue. Shipping &amp; Labels appears only for packing-ready shows.</p>
+                </div>
+            </aside>
+        @endif
     </div>
 </x-filament-panels::page>

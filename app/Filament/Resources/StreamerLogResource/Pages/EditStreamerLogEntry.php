@@ -22,8 +22,8 @@ class EditStreamerLogEntry extends EditRecord
 
         // Verify user has access to this record (bypass channel context for viewing across channels)
         $user = auth()->user();
-        if ($user?->isStreamer() && ! $user->isAdmin() && ! $user->isOwner()) {
-            // Streamers can only access their own logs
+        if ($user?->isStreamer() && ! $user->isAdmin() && ! $user->isOwner() && ! $user->isShowSupervisor()) {
+            // Streamers can only access their own logs (show supervisors read all)
             $streamerId = $user->streamer?->id;
             if ($record->streamer_id !== $streamerId) {
                 abort(403);
@@ -31,6 +31,12 @@ class EditStreamerLogEntry extends EditRecord
         }
 
         return $record;
+    }
+
+    /** Respect report access and lock rules on every save. */
+    protected function beforeSave(): void
+    {
+        abort_if(StreamerLogResource::isLockedForCurrentUser($this->record), 403);
     }
 
     public function getView(): string
@@ -41,8 +47,9 @@ class EditStreamerLogEntry extends EditRecord
     protected function getHeaderActions(): array
     {
         $user = auth()->user();
-        $isStreamer = $user?->isStreamer() && !$user->isAdmin();
-        $isAdmin = $user?->isAdmin();
+        $isStreamer = $user?->isStreamer() && !$user->isAdmin() && !$user->isShowSupervisor()
+            && ! StreamerLogResource::supervisorViewingOthers($this->record);
+        $isAdmin = $user?->isAdmin() || $user?->isOwner() || $user?->isShowSupervisor();
 
         $actions = [];
 
@@ -191,6 +198,29 @@ class EditStreamerLogEntry extends EditRecord
                         ->body('The streamer has been told; the report stays as filed.')
                         ->success()
                         ->send();
+                    $this->refresh();
+                });
+        }
+
+        // A show supervisor can send someone else's submitted report back with
+        // a note. Approving stays with admins: approval is what releases pay.
+        if (StreamerLogResource::supervisorViewingOthers($this->record)) {
+            $actions[] = Action::make('supervisor_send_back')
+                ->label('Send back for changes')
+                ->icon('heroicon-o-arrow-uturn-left')
+                ->color('warning')
+                ->visible(fn () => $this->record->isSubmitted() && $this->record->approval_status !== 'approved')
+                ->form([
+                    \Filament\Forms\Components\Textarea::make('approval_notes')
+                        ->label('What needs fixing (required)')
+                        ->required()
+                        ->rows(3),
+                ])
+                ->action(function (array $data) {
+                    abort_unless(StreamerLogResource::supervisorViewingOthers($this->record)
+                        && $this->record->isSubmitted() && $this->record->approval_status !== 'approved', 403);
+                    $this->record->sendBackToStreamer($data['approval_notes']);
+                    Notification::make()->title('Report sent back')->body('The streamer can edit it and submit again.')->warning()->send();
                     $this->refresh();
                 });
         }

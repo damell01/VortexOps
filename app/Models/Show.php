@@ -277,6 +277,33 @@ class Show extends Model
     }
 
     /** Limit to the admin's currently active channel (App\Support\ChannelContext), if any. */
+    /** Payroll uses the UTC start date; the calendar retains the local show date. */
+    public function payrollDate(): ?string
+    {
+        if (! $this->show_date) return null;
+        $date = $this->show_date->toDateString();
+        $raw = $this->getRawOriginal('start_time');
+        if (! $this->whatnot_show_id || ! is_string($raw) || ! preg_match('/(?:^| )([0-2]\d:[0-5]\d:[0-5]\d)$/', $raw, $matches)) return $date;
+        return \Illuminate\Support\Carbon::parse($date.' '.$matches[1], config('vortex.whatnot.timezone', 'America/Chicago'))->utc()->toDateString();
+    }
+
+    /** Only boundary days need conversion for Central-to-UTC dates. */
+    public function scopeInPayrollPeriod(\Illuminate\Database\Eloquent\Builder $query, $start, $end): \Illuminate\Database\Eloquent\Builder
+    {
+        $from = \Illuminate\Support\Carbon::parse($start)->startOfDay();
+        $through = \Illuminate\Support\Carbon::parse($end)->startOfDay();
+        $first = $from->toDateString();
+        $last = $through->toDateString();
+        $boundaryIds = static::query()
+            ->whereIn(\Illuminate\Support\Facades\DB::raw('DATE(show_date)'), [$from->copy()->subDay()->toDateString(), $last])
+            ->get(['id', 'show_date', 'start_time', 'whatnot_show_id'])
+            ->filter(fn ($show) => $show->payrollDate() >= $first && $show->payrollDate() <= $last)
+            ->modelKeys();
+        return $query->where(fn ($q) => $q
+            ->where(fn ($inside) => $inside->where('shows.show_date', '>=', $first)->where('shows.show_date', '<', $last))
+            ->orWhereIn('shows.id', $boundaryIds));
+    }
+
     public function scopeInChannelContext(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
     {
         return \App\Support\ChannelContext::isScoped()

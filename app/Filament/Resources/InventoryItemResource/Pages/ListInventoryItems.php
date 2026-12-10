@@ -98,6 +98,9 @@ class ListInventoryItems extends ListRecords
 
     #[\Livewire\Attributes\Locked]
     public array $stockResetProductIds = [];
+    /** The location a selected reset clears, fixed when its confirmation opens. */
+    #[\Livewire\Attributes\Locked]
+    public ?int $stockResetLocationId = null;
 
     /**
      * "Select all" means every item matching the current search and stock
@@ -671,29 +674,41 @@ class ListInventoryItems extends ListRecords
     public function resetAllCountsAction(): Action { return $this->stockResetAction(true); }
     public function resetSelectedCountsAction(): Action { return $this->stockResetAction(false); }
 
+    public function stockResetLocationName(): string
+    {
+        return $this->stockResetLocationId
+            ? (InventoryLocation::whereKey($this->stockResetLocationId)->value('name') ?? 'this location')
+            : 'this location';
+    }
+
     private function stockResetAction(bool $all): Action
     {
         $confirmation = $all ? \App\Services\InventoryCountReset::CONFIRMATION : \App\Services\InventoryCountReset::SELECTED_CONFIRMATION;
-        return Action::make($all ? 'resetAllCounts' : 'resetSelectedCounts')->label($all ? 'Reset all stock' : 'Reset selected stock')->icon('heroicon-o-arrow-path')->color('danger')
-            ->visible(fn () => \App\Services\InventoryCountReset::canReset(auth()->user()))
-            ->requiresConfirmation()->modalHeading(fn () => $all ? 'Reset ALL stock to zero?' : 'Reset stock for '.count($this->stockResetProductIds).' selected products?')
+        return Action::make($all ? 'resetAllCounts' : 'resetSelectedCounts')->label($all ? 'Reset Location Stock' : 'Reset selected stock')->icon('heroicon-o-arrow-path')->color('danger')
+            ->visible(fn () => \App\Services\InventoryCountReset::canReset(auth()->user()) && $this->inventoryPageLocationId() !== null)
+            ->requiresConfirmation()->modalHeading(fn () => $all ? 'Reset all stock at '.$this->stockResetLocationName().' to zero?' : 'Reset stock at '.$this->stockResetLocationName().' for '.count($this->stockResetProductIds).' selected '.(count($this->stockResetProductIds) === 1 ? 'product' : 'products').'?')
             ->modalDescription($all
-                ? 'All non-deleted products at EVERY location and channel, including inactive products. Page filters do not limit this reset. Products, prices, receipts and past show/payroll records are kept. Each change is recorded in Inventory History.'
-                : 'Only the products selected when you opened this confirmation will be reset, across all their locations. Other products are not changed. Products, prices and history are kept.')
-            ->modalSubmitActionLabel($all ? 'Reset all stock to 0' : 'Reset selected stock to 0')
+                ? 'All non-deleted products at this location, including inactive products. Search and channel filters do not limit this reset. Other locations are untouched. Products, receipts and past show/payroll records are kept. Each change is recorded in Inventory History.'
+                : 'Only this location is reset. The same products keep their stock at every other location, and other products are not changed. Products, prices and history are kept.')
+            ->modalSubmitActionLabel($all ? 'Reset location stock to 0' : 'Reset selected stock to 0')
             ->mountUsing(function (\Filament\Schemas\Schema $form) use ($all): void {
                 abort_unless(\App\Services\InventoryCountReset::canReset(auth()->user()), 403);
                 $this->stockResetProductIds = $all ? [] : $this->bulkTargetIds();
+                $this->stockResetLocationId = $this->inventoryPageLocationId();
                 if (! $all && ! $this->stockResetProductIds) throw \Illuminate\Validation\ValidationException::withMessages(['selection' => 'Select at least one product first.']);
+                if ($this->stockResetLocationId === null) throw \Illuminate\Validation\ValidationException::withMessages(['selection' => 'Choose a location at the top of the page first. Stock resets clear one location at a time.']);
                 $form->fill();
             })
-            ->schema([
+            ->schema(array_values(array_filter([
                 Textarea::make('reason')->label('Reason for reset')->required()->minLength(3)->maxLength(500)->rows(2),
-                TextInput::make('confirmation')->label('Type '.$confirmation.' to confirm')->required()->rule('in:'.$confirmation)->autocomplete(false),
-            ])
-            ->action(function (array $data) use ($all): void {
+                // A whole-location reset makes you type a phrase;
+                // a selected reset is the reason plus the confirm click.
+                $all ? TextInput::make('confirmation')->label('Type '.$confirmation.' to confirm')->required()->rule('in:'.$confirmation)->autocomplete(false) : null,
+            ])))
+            ->action(function (array $data) use ($all, $confirmation): void {
                 abort_unless(\App\Services\InventoryCountReset::canReset(auth()->user()), 403);
-                $result = app(\App\Services\InventoryCountReset::class)->reset(auth()->user(), $data['confirmation'], $data['reason'], $all ? null : $this->stockResetProductIds);
+                if ($this->stockResetLocationId === null || ! array_key_exists($this->stockResetLocationId, $this->inventoryLocationOptions())) throw \Illuminate\Validation\ValidationException::withMessages(['selection' => 'Choose an accessible location before resetting stock.']);
+                $result = app(\App\Services\InventoryCountReset::class)->reset(auth()->user(), $all ? (string) ($data['confirmation'] ?? '') : $confirmation, $data['reason'], $all ? null : $this->stockResetProductIds, $this->stockResetLocationId);
                 $this->statsMemo = null;
                 $this->clearSelection();
                 unset($this->catalogItems, $this->catalogTotal, $this->fulfillmentDirectoryItems, $this->fulfillmentDirectoryTotal);

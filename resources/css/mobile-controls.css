@@ -111,3 +111,13 @@ html body .fi-main .fi-ta-table > tbody > tr.fi-ta-row > td.fi-ta-cell.vx-mobile
     html.vx-keyboard-open .fi-modal-footer{padding-bottom:12px!important}
     .fi-modal-window input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),.fi-modal-window textarea,.vx-mobile-picker-sheet input{font-size:16px!important;scroll-margin-block:16px}
 }
+
+/* Short single-select lists: anchored, non-modal, no backdrop or scroll lock. */
+.vx-compact-picker{position:fixed;z-index:2147483101;display:flex;flex-direction:column;overflow:hidden;padding:5px;border:1px solid #e4dff0;border-radius:12px;background:#fff;color:#241d36;box-shadow:0 12px 32px rgba(32,16,65,.19);box-sizing:border-box}
+.vx-compact-picker .vx-picker-options{margin:0;gap:2px;overflow-y:auto;min-height:0}
+.vx-compact-picker .vx-picker-options button{min-height:38px;padding:8px 10px;border-radius:7px;font-size:14px;line-height:1.35;color:inherit}
+.vx-compact-picker .vx-picker-options button:focus-visible{outline:2px solid #8b5cf6;outline-offset:-2px}
+.vx-compact-picker .vx-picker-options button[aria-pressed=true]{color:#5b21b6;background:#ede9fe}
+.dark .vx-compact-picker{background:#182033;color:#e7eaf2;border-color:#354158}
+.dark .vx-compact-picker .vx-picker-options button[aria-pressed=true]{color:#ddd6fe;background:#352658}
+@media(max-width:767px){.vx-compact-picker .vx-picker-options button{min-height:44px;font-size:15px}}

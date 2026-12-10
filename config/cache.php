@@ -91,6 +91,17 @@ return [
             'driver' => 'octane',
         ],
 
+        // What production runs on: Redis, falling back to the MySQL cache
+        // table the moment Redis stops answering (a restart, a crash, an
+        // OOM kill), so a Redis outage slows pages instead of breaking them.
+        'redis_failover' => [
+            'driver' => 'failover_locks', // App\Cache\LockFailoverStore: locks fail over too
+            'stores' => [
+                'redis',
+                'database',
+            ],
+        ],
+
         'failover' => [
             'driver' => 'failover',
             'stores' => [

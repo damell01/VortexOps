@@ -16,6 +16,7 @@
                     @if((float) $payment->hours_worked > 0)<div class="flex justify-between gap-2"><dt>Hours</dt><dd>{{ number_format((float) $payment->hours_worked, 2) }}</dd></div>@endif
                     @if((float) $payment->tips_included > 0)<div class="flex justify-between gap-2"><dt>Tips included</dt><dd>${{ number_format((float) $payment->tips_included, 2) }}</dd></div>@endif
                     @if((float) $payment->loan_repayment_deducted > 0)<div class="flex justify-between gap-2"><dt>Loan repayment</dt><dd>${{ number_format((float) $payment->loan_repayment_deducted, 2) }}</dd></div>@endif
+                    @if((float) ($payment->ledger_charges_deducted ?? 0) > 0)<div class="flex justify-between gap-2"><dt>Ledger chargebacks</dt><dd>${{ number_format((float) $payment->ledger_charges_deducted, 2) }}</dd></div>@endif
                 </dl>
             </article>
         @empty

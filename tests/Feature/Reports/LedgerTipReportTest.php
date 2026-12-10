@@ -253,6 +253,26 @@ class LedgerTipReportTest extends TestCase
         $this->assertSame([$this->channel->name], array_column($tips['channels'], 'channel'));
         $page->assertSee('Tips this period')->assertSee('$42.50');
     }
+    public function test_payroll_overview_excludes_other_business_and_unassigned_tips_on_shared_channel(): void
+    {
+        $other = Business::where('short_name', 'VCX')->firstOrFail();
+        $this->order('estill-period-tip', $this->business);
+        $this->order('vcx-period-tip', $other);
+        $this->tip(50, ['whatnot_order_id' => 'estill-period-tip']);
+        $this->tip(80, ['whatnot_order_id' => 'vcx-period-tip']);
+        $this->tip(15);
+        $this->match();
+        \App\Support\BusinessContext::setActive($this->business->id);
+        try {
+            $page = Livewire::test(\App\Filament\Pages\PayrollOverview::class)->set('period_date', '2026-10-22');
+            $this->assertSame(50.0, (float) $page->instance()->periodTips()['total']);
+            $rows = app(LedgerTipReport::class)->byStreamer('2026-10-19', '2026-10-25', 'all', (string) $this->business->id, false);
+            $this->assertSame(5000, array_sum(array_column($rows, 'net')));
+        } finally {
+            \App\Support\BusinessContext::setActive(null);
+        }
+    }
+
     public function test_streamer_tip_totals_use_one_primary_recipient_and_exclude_ambiguous_matches(): void
     {
         $single = $this->order('single-tip', $this->business);

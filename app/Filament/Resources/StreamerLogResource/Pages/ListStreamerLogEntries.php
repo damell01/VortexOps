@@ -99,7 +99,7 @@ class ListStreamerLogEntries extends ListRecords
         $user = auth()->user();
 
         return [
-            'streamers' => ($user?->isAdmin() || $user?->isOwner() || $user?->isFulfillmentAdmin())
+            'streamers' => ($user?->isAdmin() || $user?->isOwner() || $user?->isFulfillmentAdmin() || $user?->isShowSupervisor())
                 ? \App\Models\Streamer::orderBy('name')->pluck('name', 'id')->all() : [],
             'channels' => \App\Models\WhatnotChannel::orderBy('name')->pluck('name', 'id')->all(),
         ];
@@ -171,7 +171,7 @@ class ListStreamerLogEntries extends ListRecords
     public function getSubheading(): ?string
     {
         $user = auth()->user();
-        if ($user && $user->isStreamer() && ! $user->isAdmin() && ! $user->isOwner()) {
+        if ($user && $user->isStreamer() && ! $user->isAdmin() && ! $user->isOwner() && ! $user->isShowSupervisor()) {
             return 'Your show reports. Open one to log what sold, then submit it for review.';
         }
 

@@ -158,16 +158,16 @@ class PayrollOverview extends Page
     }
 
     /**
-     * Whatnot ledger tips over the selected pay period, per channel, every
-     * business together (channels are shared, so tips are not split by
-     * business). Follows the channel picker.
+     * Approved business attribution scopes period tips; shared channels do not
+     * imply shared ownership. All-business view retains the channel picker.
      *
      * @return array{total: float, channels: list<array{channel: string, total: float}>}
      */
     public function periodTips(): array
     {
         [$start, $end] = $this->periodBounds();
-        $report = app(\App\Services\LedgerTipReport::class)->between($start->toDateString(), $end->toDateString());
+        $business = $this->currentPayRun()?->business_id ?? \App\Support\BusinessContext::currentId();
+        $report = app(\App\Services\LedgerTipReport::class)->between($start->toDateString(), $end->toDateString(), 'all', $business ? (string) $business : 'all', ! $business);
         $channels = collect($report['rows'])
             ->groupBy('channel')
             ->map(fn ($rows, $channel) => ['channel' => $channel, 'total' => $rows->sum('net') / 100])
@@ -237,7 +237,7 @@ class PayrollOverview extends Page
             ->whereHas('show', fn ($q) => $q
                 ->inChannelContext()->inBusinessContext()
                 ->where('is_operational', true)
-                ->where('show_date', '>=', $start->toDateString())->where('show_date', '<', $end->copy()->addDay()->toDateString())
+                ->inPayrollPeriod($start, $end)
                 ->whereNotIn('status', ['cancelled']))
             ->with(['show:id,title,show_date', 'streamer:id,name,member_type,payout_type'])
             ->get();
@@ -583,7 +583,7 @@ class PayrollOverview extends Page
         return $this->weekShowsMemo = Show::query()
             ->inChannelContext()->inBusinessContext()
             ->where('is_operational', true)
-            ->where('show_date', '>=', $start->toDateString())->where('show_date', '<', $end->copy()->addDay()->toDateString())
+            ->inPayrollPeriod($start, $end)
             ->whereNotIn('status', ['cancelled'])
             ->with(['channel:id,name','streamers','streamerLogEntry.streamer','streamerLogEntry.items:id,streamer_log_entry_id,inventory_item_id,quantity,deducted_quantity,updated_at','payouts.batch','latestDeductionRequest.lines:id,deduction_request_id,inventory_item_id,quantity_approved,line_total,updated_at'])
             ->withSum('payouts', 'calculated_payout')

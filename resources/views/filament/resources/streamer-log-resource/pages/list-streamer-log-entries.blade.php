@@ -141,6 +141,87 @@
 </div>
 
 <style>
+/* Report cards (contentGrid + report-card view). */
+.vxi-rc { display:flex; flex-direction:column; gap:.75rem; padding:1rem 1.1rem .9rem; height:100%; }
+.vxi-rc-top { display:flex; gap:.8rem; align-items:flex-start; min-width:0; }
+.vxi-rc-date { flex:0 0 auto; display:flex; flex-direction:column; align-items:center; justify-content:center; width:3rem; padding:.4rem 0; border-radius:.75rem; background:#eef2ff; color:#4338ca; line-height:1; }
+.vxi-rc-date b { font-size:1.2rem; }
+.vxi-rc-date small { margin-top:.15rem; font-size:.6rem; font-weight:800; text-transform:uppercase; letter-spacing:.04em; }
+.vxi-rc-head { min-width:0; }
+.vxi-rc-title { font-size:.95rem; font-weight:700; line-height:1.3; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.vxi-rc-sub { margin-top:.2rem; font-size:.75rem; color:#6b7280; }
+.vxi-rc-line { display:flex; align-items:center; justify-content:space-between; gap:.5rem; flex-wrap:wrap; }
+.vxi-rc-streamer { display:inline-flex; align-items:center; gap:.35rem; font-size:.85rem; font-weight:600; color:#374151; }
+.vxi-rc-badge { display:inline-flex; align-items:center; padding:.15rem .6rem; border:1px solid; border-radius:999px; font-size:.72rem; font-weight:700; white-space:nowrap; }
+.vxi-rc-nums { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.4rem; }
+.vxi-rc-nums div { padding:.45rem .55rem; border-radius:.65rem; background:#f9fafb; min-width:0; }
+.vxi-rc-nums small { display:block; font-size:.6rem; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#6b7280; }
+.vxi-rc-nums b { display:block; margin-top:.1rem; font-size:.875rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.vxi-rc-note { margin:0; padding:.5rem .65rem; border-radius:.65rem; background:#f9fafb; font-size:.75rem; line-height:1.45; color:#4b5563; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+.vxi-rc-note.is-alert { background:#fff1f2; color:#9f1239; }
+.dark .vxi-rc-date { background:rgba(67,56,202,.25); color:#a5b4fc; }
+.dark .vxi-rc-streamer { color:#d1d5db; }
+.dark .vxi-rc-nums div, .dark .vxi-rc-note { background:rgb(31 41 55); color:#d1d5db; }
+.dark .vxi-rc-note.is-alert { background:rgba(190,18,60,.18); color:#fda4af; }
+/* Card actions: matching bordered buttons two per line, the main one full width. */
+html body .fi-main [data-vx-page="report-inbox"] .vxi-grid .fi-ta-record .fi-ta-actions {
+  display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px !important; padding:.75rem 1.1rem 1rem !important; justify-content:stretch;
+}
+html body .fi-main [data-vx-page="report-inbox"] .vxi-grid .fi-ta-record .fi-ta-actions > :is(button, a) {
+  display:inline-flex !important; width:100% !important; min-width:0 !important; min-height:34px; justify-content:center; gap:6px; padding:0 10px !important;
+  border:1px solid rgb(229 231 235) !important; border-radius:10px !important; background:#fff !important; box-shadow:none !important;
+  font-size:.78rem !important; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+html body .fi-main [data-vx-page="report-inbox"] .vxi-grid .fi-ta-record .fi-ta-actions > :is(button, a):last-child {
+  grid-column:1 / -1; min-height:38px; border-color:transparent !important; background:var(--primary-600, #4f46e5) !important; color:#fff !important; font-size:.8125rem !important;
+}
+html body .fi-main [data-vx-page="report-inbox"] .vxi-grid .fi-ta-record .fi-ta-actions > :is(button, a):last-child :is(span, svg) { color:#fff !important; }
+html body .fi-main [data-vx-page="report-inbox"] .vxi-grid .fi-ta-record .fi-ta-actions > :is(button, a) svg { width:15px; height:15px; flex:0 0 auto; }
+html.dark body .fi-main [data-vx-page="report-inbox"] .vxi-grid .fi-ta-record .fi-ta-actions > :is(button, a):not(:last-child) { background:rgb(17 24 39) !important; border-color:rgb(55 65 81) !important; }
+
+/* Keep the inbox table within the screen: row actions wrap onto a second
+   line instead of widening the table, and the Show column keeps a readable
+   width instead of being squeezed to one word per line. */
+@media (min-width: 768px) {
+  [data-vx-page="report-inbox"] .fi-ta-table { width: 100%; table-layout: auto; }
+  [data-vx-page="report-inbox"] td.fi-ta-cell:has(> .fi-ta-actions), [data-vx-page="report-inbox"] td.fi-ta-cell .fi-ta-actions { white-space: normal; }
+  html body [data-vx-page="report-inbox"] .fi-main table.fi-ta-table td .fi-ta-actions, html body .fi-main [data-vx-page="report-inbox"] table.fi-ta-table td .fi-ta-actions { flex-wrap: wrap !important; justify-content: flex-end; row-gap: 6px; max-width: 300px !important; min-width: 0 !important; margin-left: auto; }
+  html body .fi-main [data-vx-page="report-inbox"] table.fi-ta-table td.fi-ta-cell:has(.fi-ta-actions) { width: 316px !important; max-width: 316px !important; min-width: 0 !important; white-space: normal !important; }
+  [data-vx-page="report-inbox"] .fi-ta-cell-show\.title { min-width: 200px; }
+  [data-vx-page="report-inbox"] .fi-ta-cell-inbox-status { max-width: 200px; }
+  [data-vx-page="report-inbox"] .fi-ta-cell-streamer\.name { min-width: 110px; }
+}
+/* Row actions as a tidy grid: matching bordered buttons two per line, the
+   main button (Open report / View request) full width underneath. */
+@media (min-width: 768px) {
+  html body .fi-main [data-vx-page="report-inbox"] table.fi-ta-table td .fi-ta-actions {
+    display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px !important;
+    width: 100% !important; max-width: 300px !important; margin-left: auto; align-items: stretch;
+  }
+  html body .fi-main [data-vx-page="report-inbox"] table.fi-ta-table td .fi-ta-actions > :is(button, a) {
+    display: inline-flex !important; width: 100% !important; min-width: 0 !important; min-height: 34px; justify-content: center; gap: 6px;
+    padding: 0 10px !important; border: 1px solid rgb(229 231 235) !important; border-radius: 10px !important;
+    background: #fff !important; box-shadow: none !important; font-size: .78rem !important; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  html body .fi-main [data-vx-page="report-inbox"] table.fi-ta-table td .fi-ta-actions > :is(button, a):hover { border-color: rgb(209 213 219) !important; background: rgb(249 250 251) !important; }
+  html body .fi-main [data-vx-page="report-inbox"] table.fi-ta-table td .fi-ta-actions > :is(button, a):last-child {
+    grid-column: 1 / -1; min-height: 38px; border-color: transparent !important; color: #fff !important;
+    background: var(--primary-600, #4f46e5) !important; font-size: .8125rem !important;
+  }
+  html body .fi-main [data-vx-page="report-inbox"] table.fi-ta-table td .fi-ta-actions > :is(button, a):last-child:hover { background: var(--primary-700, #4338ca) !important; }
+  html body .fi-main [data-vx-page="report-inbox"] table.fi-ta-table td .fi-ta-actions > :is(button, a):last-child :is(span, svg) { color: #fff !important; }
+  html body .fi-main [data-vx-page="report-inbox"] table.fi-ta-table td .fi-ta-actions > :is(button, a) svg { width: 15px; height: 15px; flex: 0 0 auto; }
+  .dark html body .fi-main [data-vx-page="report-inbox"] table.fi-ta-table td .fi-ta-actions > :is(button, a):not(:last-child),
+  html.dark body .fi-main [data-vx-page="report-inbox"] table.fi-ta-table td .fi-ta-actions > :is(button, a):not(:last-child) { background: rgb(17 24 39) !important; border-color: rgb(55 65 81) !important; }
+}
+@media (min-width: 768px) and (max-width: 1199px) {
+  html body .fi-main [data-vx-page="report-inbox"] table.fi-ta-table td.fi-ta-cell:has(.fi-ta-actions) { width: 236px !important; max-width: 236px !important; }
+  html body .fi-main [data-vx-page="report-inbox"] table.fi-ta-table td .fi-ta-actions { max-width: 220px !important; }
+  [data-vx-page="report-inbox"] .fi-ta-cell-show\.title { min-width: 150px; }
+  [data-vx-page="report-inbox"] .fi-ta-cell-inbox-status { max-width: 150px; }
+  [data-vx-page="report-inbox"] .fi-ta-cell-streamer\.name { min-width: 0; }
+}
+
     /* Keep the actual inbox visible above the fold on desktop. */
     .fi-page:has([data-vx-page="report-inbox"]) .fi-header { margin-bottom:.6rem; gap:.5rem; }
     .fi-page:has([data-vx-page="report-inbox"]) .fi-header-heading { font-size:1.5rem; line-height:1.8rem; }

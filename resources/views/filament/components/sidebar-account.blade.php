@@ -8,6 +8,7 @@
     $role = match (true) {
         (bool) ($user?->isOwner() ?? false) => 'Owner',
         (bool) ($user?->isAdmin() ?? false) => 'Admin',
+        (bool) ($user?->isShowSupervisor() ?? false) => 'Streamer Supervisor',
         (bool) ($user?->isStreamer() ?? false) => 'Streamer',
         default => 'Member',
     };

@@ -100,18 +100,18 @@
                 <p>Partial months and missing inputs do not produce a profit figure. Results cover recorded profit-share activity only.</p>
                 <div class="table" role="region" aria-label="Monthly expense reconciliation" tabindex="0"><table><thead><tr>
                 @foreach(['Month','Business revenue','Burden','Covered salaries','Covered expenses','Other salaries','Other expenses','Burden balance','Profit (share scope)','Status'] as $heading)<th scope="col">{{ $heading }}</th>@endforeach
-                </tr></thead><tbody>@foreach($businessProfit as $item)<tr><th scope="row">{{ $item->month }}</th>
+                </tr></thead><tbody>@foreach($businessProfit as $item)<tr><th scope="row">{{ $item->month }} @if(preg_match('/^\d{4}-\d{2}$/', $item->month)) @php($monthFrom = max($filters['from'], $item->month.'-01')) @php($monthUntil = min($filters['until'], \Illuminate\Support\Carbon::parse($item->month.'-01')->endOfMonth()->toDateString())) <div style="font-size:.8rem"><a href="{{ route('accounting.reports', ['report'=>'sales','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Sales detail</a> · <a href="{{ route('accounting.reports', ['report'=>'payroll','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Payroll detail</a></div> @endif</th>
                 @foreach(['business_revenue','burden','covered_salaries','covered_expenses','other_salaries','other_expenses','burden_balance','profit'] as $key)<td class="amount">{{ $item->$key === null ? '—' : number_format($item->$key,2) }}</td>@endforeach<td>{{ $item->status }}</td></tr>@endforeach</tbody></table></div>
             @endif
             @if($summary->isNotEmpty())
                 <h2>Payroll by compensation type</h2>
                 <p>Tips are included in recorded net pay where applicable, not additional payments.</p>
                 <div class="table" role="region" aria-label="Payroll summary" tabindex="0">
-                    <table><thead><tr><th scope="col">Type</th><th scope="col">Net pay</th><th scope="col">Included tips</th><th scope="col">Loan deductions</th><th scope="col">Ledger deductions</th></tr></thead>
+                    <table><thead><tr><th scope="col">Type</th><th scope="col">Net pay</th><th scope="col">Pay before loan/ledger deductions</th><th scope="col">Included tips</th><th scope="col">Loan deductions</th><th scope="col">Ledger deductions</th></tr></thead>
                     <tbody>@foreach($summary as $item)
-                        <tr><th scope="row">{{ str($item['type'])->headline() }}</th>@foreach(['net','tips','loan','ledger'] as $key)<td class="amount">{{ number_format($item[$key],2) }}</td>@endforeach</tr>
+                        <tr><th scope="row">{{ str($item['type'])->headline() }}</th>@foreach(['net','compensation','tips','loan','ledger'] as $key)<td class="amount">{{ $item[$key] === null ? '—' : number_format($item[$key],2) }}</td>@endforeach</tr>
                     @endforeach
-                    <tr><th scope="row">Total</th>@foreach(['net','tips','loan','ledger'] as $key)<td class="amount">{{ number_format($summary->sum($key),2) }}</td>@endforeach</tr>
+                    <tr><th scope="row">Total</th>@foreach(['net','compensation','tips','loan','ledger'] as $key)<td class="amount">{{ $summary->contains(fn ($item) => $item[$key] === null) ? '—' : number_format($summary->sum($key),2) }}</td>@endforeach</tr>
                     </tbody></table>
                 </div>
             @endif

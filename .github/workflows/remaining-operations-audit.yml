@@ -1,9 +1,9 @@
 name: Remaining operations audit
 on:
   push:
-    branches: [fix/remaining-inventory-payroll-audit]
+    branches: [Dev, fix/remaining-inventory-payroll-audit]
   pull_request:
-    branches: [Production]
+    branches: [Production, Dev]
 concurrency:
   group: remaining-operations-audit-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true

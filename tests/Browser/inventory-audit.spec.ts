@@ -123,7 +123,10 @@ test('scan-to-move and stock corrections persist after reload',async({page})=>{
     await expect(page.getByText('Stock moved',{exact:true})).toBeVisible({timeout:15000});
     await reload(page);await expect(page.locator('.fi-main')).toContainText('Audit Back');
     await select(page,'fromLocationId',f.destination);
-    await field(page,'newQuantity').fill('7');
+    await settle(page);
+    const quantity = field(page,'newQuantity');
+    const corrected = Number(await quantity.inputValue()) + 5;
+    await quantity.fill(String(corrected));
     await field(page,'newQuantity').blur();
     // Increasing a count requires a verified receipt cost; use an explicit synthetic test cost.
     const cost = field(page,'correctionUnitCost');
@@ -132,7 +135,8 @@ test('scan-to-move and stock corrections persist after reload',async({page})=>{
     await page.getByRole('button',{name:'Save Correction',exact:true}).filter({visible:true}).click();
     await expect(page.getByText('Stock adjusted',{exact:true})).toBeVisible({timeout:15000});
     await reload(page);await select(page,'fromLocationId',f.destination);
-    await expect(field(page,'newQuantity')).toHaveValue('7');
+    await settle(page);
+    await expect(field(page,'newQuantity')).toHaveValue(String(corrected));
 });
 
 test('continuous lookups do not change stock and explicit add commits once',async({page})=>{

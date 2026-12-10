@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\WeeklyPayoutBatch;
+use App\Models\Business;
 use App\Services\BusinessChannelNet;
 use App\Services\CrossChannelPayoutReport;
 use App\Support\AdminModules;
@@ -16,7 +17,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CrossChannelPayouts extends Page
 {
-    protected static ?string $title = 'Collects cross-channel payouts';
+    protected static ?string $title = 'Total Payouts';
 
     protected static ?string $slug = 'cross-channel-payouts';
 
@@ -28,7 +29,9 @@ class CrossChannelPayouts extends Page
 
     public string $until = '';
 
-    public string $channelScope = 'pair';
+    public string $channelScope = 'all';
+
+    public ?int $businessId = null;
 
     public string $status = 'closed';
 
@@ -47,8 +50,22 @@ class CrossChannelPayouts extends Page
         abort_unless(static::canAccess(), 403);
 
         $today = BusinessTime::local();
+        $this->businessId = BusinessChannelNet::vcxId() ?? $this->businesses()->keys()->first();
         $this->from = $today->copy()->subDays(30)->toDateString();
         $this->until = $today->toDateString();
+    }
+
+    public function businesses(): Collection
+    {
+        return Business::query()->orderBy('name')->get()->mapWithKeys(fn ($business) => [$business->id => $business->short_name ?: $business->name]);
+    }
+
+    public function selectBusiness(int $id): void
+    {
+        abort_unless(static::canAccess(),403);
+        abort_unless($this->businesses()->has($id),404);
+        $this->businessId = $id;
+        unset($this->rows,$this->earnings,$this->withholding);
     }
 
     public function statuses(): array
@@ -59,6 +76,7 @@ class CrossChannelPayouts extends Page
     private function filters(): array
     {
         return [
+            'businessId' => $this->businessId,
             'from' => $this->from,
             'until' => $this->until,
             'channelScope' => $this->channelScope,
@@ -69,6 +87,7 @@ class CrossChannelPayouts extends Page
     private function rules(): array
     {
         return [
+            'businessId' => ['required','integer', Rule::in($this->businesses()->keys()->all())],
             'from' => ['required', 'date_format:Y-m-d'],
             'until' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
             'channelScope' => ['required', Rule::in(['pair', 'all'])],
@@ -90,8 +109,8 @@ class CrossChannelPayouts extends Page
 
         $this->resetValidation();
 
-        return collect(app(CrossChannelPayoutReport::class)->forCollects(
-            $this->from, $this->until, $this->status,
+        return collect(app(CrossChannelPayoutReport::class)->between(
+            $this->from, $this->until, $this->businessId, includeLegacyBusiness: true, status: $this->status,
         ));
     }
 
@@ -147,6 +166,6 @@ class CrossChannelPayouts extends Page
                 fputcsv($out, $cells, escape: '');
             }
             fclose($out);
-        }, 'collects-cross-channel-payouts.csv', ['Content-Type' => 'text/csv']);
+        }, 'total-payouts-'.$this->businessId.'.csv', ['Content-Type' => 'text/csv']);
     }
 }

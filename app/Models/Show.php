@@ -149,7 +149,7 @@ class Show extends Model
      * present (and explicit queries otherwise) so it stays cheap on list views
      * and safe with lazy loading disabled.
      *
-     * @return array{gross: float, net: float, tips: float, cogs: float, payouts: float, payout_cost: float, margin: float, margin_pct: float}
+     * @return array{gross: float, net: float, tips: float, cogs: float, cogs_recorded: bool, payouts: float, payout_cost: float, margin: float, margin_pct: float}
      */
     public function profitAndLoss(): array
     {
@@ -177,7 +177,8 @@ class Show extends Model
             : $this->latestDeductionRequest()->with('lines')->first();
 
         $cogs = 0.0;
-        if ($dr && in_array($dr->status, ['approved', 'processed'], true)) {
+        $cogsRecorded = $dr && in_array($dr->status, ['approved', 'processed'], true);
+        if ($cogsRecorded) {
             $cogs = (float) ($dr->relationLoaded('lines')
                 ? $dr->lines->sum('line_total')
                 : $dr->lines()->sum('line_total'));
@@ -186,8 +187,9 @@ class Show extends Model
                 ? $this->getRelation('streamerLogEntry')
                 : $this->streamerLogEntry()->first();
 
-            if ($entry?->status === 'admin_approved') {
-                $cogs = (float) ($entry->product_cost ?? 0);
+            if ($entry?->status === 'admin_approved' && $entry->product_cost !== null) {
+                $cogs = (float) $entry->product_cost;
+                $cogsRecorded = true;
             }
         }
 
@@ -210,6 +212,7 @@ class Show extends Model
             'net'        => round($net, 2),
             'tips'       => round($tips, 2),
             'cogs'       => round($cogs, 2),
+            'cogs_recorded' => $cogsRecorded,
             'payouts'    => round($payouts, 2),
             'payout_cost' => $payoutCost,
             'margin'     => $margin,

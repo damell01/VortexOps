@@ -70,8 +70,8 @@ class ProfitLossReport
             if (\App\Support\ProfitShareFormula::earningsForShow($show) === null) {
                 $missing[] = 'Earnings not in yet';
             }
-            if (! $show->latestDeductionRequest) {
-                $missing[] = $entry?->submitted_at ? 'COGS not approved yet' : 'No show report yet';
+            if (! $pl['cogs_recorded']) {
+                $missing[] = ($show->latestDeductionRequest || $entry?->submitted_at) ? 'COGS not approved yet' : 'No show report yet';
             }
             if ($show->streamers->isNotEmpty() && $show->payouts->isEmpty()) {
                 $missing[] = 'Pay not calculated';
@@ -104,7 +104,7 @@ class ProfitLossReport
                 // ate the sales before any cost of ours.
                 'whatnot_net' => $pl['net'],
                 'tips' => $pl['tips'],
-                'cogs_recorded' => (bool) $show->latestDeductionRequest,
+                'cogs_recorded' => $pl['cogs_recorded'],
                 'pay_final' => $payFinal,
                 'pay_paid' => $payPaid,
                 'synced_at' => $show->last_analytics_synced_at ?? $show->last_synced_at,

@@ -150,6 +150,9 @@ class MarketplaceReconciliation extends Page
             if ($this->revision($order->id) !== $this->assignmentRevision) {
                 throw ValidationException::withMessages(['orderId' => 'The assignment changed. Reopen this order before saving.']);
             }
+            if ((int) $order->streamer_id !== (int) $this->streamerId && DB::table('payouts')->where('marketplace_order_id',$order->id)->exists()) {
+                throw ValidationException::withMessages(['orderId'=>'This order is linked to payroll. Review the payout before changing its assignment.']);
+            }
             if ((int) $order->streamer_id === (int) $this->streamerId) {
                 return;
             }

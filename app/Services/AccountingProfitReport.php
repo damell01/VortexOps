@@ -12,7 +12,7 @@ final class AccountingProfitReport
         'month'=>'Month','streamer'=>'Streamer','gross'=>'Gross revenue after Whatnot fees',
         'cost'=>'Product cost','basis'=>'Net revenue after burden','hours'=>'Hours streamed',
         'business'=>'Business revenue after recorded share','burden'=>'Burden collected',
-        'sales_hour'=>'Sales per hour','profit_hour'=>'Profit per hour','margin'=>'Margin (%)',
+        'sales_hour'=>'Sales per hour','profit_hour'=>'Profit per hour before share','margin'=>'Margin before share (%)',
         'lines'=>'Recorded lines','missing'=>'Incomplete lines',
     ];
 
@@ -42,8 +42,8 @@ final class AccountingProfitReport
                     'basis'=>$complete ? round($basis,2) : null,'hours'=>$complete ? round($hours,2) : null,
                     'business'=>$complete ? round($business,2) : null,'burden'=>$complete ? round($valid->sum('burden_amount'),2) : null,
                     'sales_hour'=>$complete && $hours > 0 ? round($gross/$hours,2) : null,
-                    'profit_hour'=>$complete && $hours > 0 ? round($business/$hours,2) : null,
-                    'margin'=>$complete && $gross > 0 ? round(100*$business/$gross,2) : null,
+                    'profit_hour'=>$complete && $hours > 0 ? round($basis/$hours,2) : null,
+                    'margin'=>$complete && $gross > 0 ? round(100*$basis/$gross,2) : null,
                     'lines'=>$group->count(),'missing'=>$group->count()-$valid->count(),
                 ];
             })->sortBy(['month','streamer'])->values();
@@ -54,8 +54,8 @@ final class AccountingProfitReport
                 $out[$key] = $complete ? round($rows->sum($key),2) : null;
             }
             $out['sales_hour'] = $complete && $out['hours'] > 0 ? round($out['gross']/$out['hours'],2) : null;
-            $out['profit_hour'] = $complete && $out['hours'] > 0 ? round($out['business']/$out['hours'],2) : null;
-            $out['margin'] = $complete && $out['gross'] > 0 ? round(100*$out['business']/$out['gross'],2) : null;
+            $out['profit_hour'] = $complete && $out['hours'] > 0 ? round($out['basis']/$out['hours'],2) : null;
+            $out['margin'] = $complete && $out['gross'] > 0 ? round(100*$out['basis']/$out['gross'],2) : null;
             $out['lines'] = $rows->sum('lines');
             $out['missing'] = $rows->sum('missing');
             return (object) $out;

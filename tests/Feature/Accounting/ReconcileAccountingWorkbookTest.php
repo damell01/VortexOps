@@ -6,6 +6,7 @@ use App\Models\Business;
 use App\Models\Payout;
 use App\Models\Show;
 use App\Models\Streamer;
+use App\Models\User;
 use App\Models\WeeklyPayoutBatch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -45,6 +46,7 @@ class ReconcileAccountingWorkbookTest extends TestCase
         DB::table('accounting_monthly_expenses')->insert([
             'business_id' => $business->id, 'month' => '2025-01-01', 'covered_salaries' => 60,
             'other_salaries' => 80, 'covered_expenses' => 25, 'other_expenses' => 15,
+            'notes' => 'Synthetic workbook fixture', 'updated_by' => User::factory()->create()->id,
         ]);
         $payoutBefore = $payout->fresh()->getRawOriginal();
         $expenses = fn () => (array) DB::table('accounting_monthly_expenses')->where('business_id', $business->id)->sole();

@@ -13,6 +13,7 @@ class AccountingReportsAccessTest extends TestCase
 
     public function test_owner_expenses_are_not_grantable_to_an_administrator(): void
     {
+        $this->withoutVite();
         config(['app.owner_email' => 'accounting-owner@example.test']);
         $this->enableAdminModules();
         $owner = User::factory()->create(['email' => config('app.owner_email')]);

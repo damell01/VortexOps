@@ -37,6 +37,7 @@ class AccountingExpenseController extends Controller
                 activity('accounting')->causedBy($request->user())->withProperties(['schedule_id'=>$id,'schedule'=>$data])->log('Recurring expense created');
             }
         });
+        if ($request->expectsJson()) return response()->json(['message'=>'Recurring expense updated.']);
         return back()->with('status','Recurring expense updated.');
     }
     public function store(Request $request) {
@@ -91,6 +92,7 @@ class AccountingExpenseController extends Controller
                 if ($inserted) activity('accounting')->causedBy($request->user())->withProperties(['key'=>$next,'after'=>$data])->log('Recurring monthly expense totals created');
             }
         });
+        if ($request->expectsJson()) return response()->json(['message'=>'Monthly expenses saved.']);
         if ($request->boolean('return_to_report')) {
             $params = ['report'=>'profit','business'=>$key['business_id']];
             $return = validator($request->only(['return_from','return_until','return_view','return_compare']),[

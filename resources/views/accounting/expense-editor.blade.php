@@ -7,9 +7,40 @@
     $expenseMapping = json_decode($expenseRecord?->payroll_selection ?? '{}',true) ?? [];
     $returnParams = ['report'=>'profit','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until'],'view'=>request('view','dashboard'),'compare'=>$filters['compare']??'none'];
 @endphp
-<section class="workbook-panel inline-expenses" id="expense-editor" aria-labelledby="expense-editor-heading">
+<section class="workbook-panel inline-expenses" id="expense-editor" aria-labelledby=&quot;expense-editor-heading&quot; x-data=&quot;{busy:false, message:'', failed:false, async save(event) {
+        const form=event.target;
+        if (!(form instanceof HTMLFormElement) || this.busy) return;
+        event.preventDefault();
+        if (this.busy) return;
+        this.busy=true; this.message='Saving…'; this.failed=false;
+        try {
+            const response=await fetch(form.action,{method:'POST',body:new FormData(form),headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'},credentials:'same-origin'});
+            const data=await response.json();
+            if (!response.ok) throw new Error(Object.values(data.errors || {}).flat().join(' ') || data.message || 'Unable to save expense.');
+            const fresh=await fetch(window.location.href,{headers:{Accept:'text/html'},credentials:'same-origin',cache:'no-store'});
+            if (!fresh.ok) throw new Error('Saved, but report refresh failed. Refresh manually to see new totals.');
+            const parsed=new DOMParser().parseFromString(await fresh.text(),'text/html');
+            const current=document.querySelector('.vx-accounting');
+            const next=parsed.querySelector('.vx-accounting');
+            if (!current || !next) throw new Error('Saved, but report refresh failed. Refresh manually to see new totals.');
+            const editor=parsed.querySelector('#expense-editor');
+            const liveEditor=document.querySelector('#expense-editor');
+            if (!editor || !liveEditor) throw new Error('Saved, but expense editor could not refresh.');
+            const recurring=liveEditor.querySelector('[data-recurring-list]');
+            const newRecurring=editor.querySelector('[data-recurring-list]');
+            if(recurring && newRecurring) recurring.innerHTML=newRecurring.innerHTML;
+            for (const selector of ['.dashboard', '[aria-label=\x22Monthly revenue totals\x22]', '[aria-label=\x22Monthly expense reconciliation\x22]']) {
+                const before=current.querySelector(selector), after=next.querySelector(selector);
+                if(before && after) before.innerHTML=after.innerHTML;
+            }
+            if(form.hasAttribute('data-new-recurring')) form.reset();
+            this.message=data.message || 'Saved.';
+        } catch(error) { this.failed=true; this.message=error.message || 'Unable to save expense.'; }
+        finally { this.busy=false; }
+    }}&quot; @submit=&quot;save($event)&quot;>
     <div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-pencil-square" class="h-5 w-5" /></span><div><h2 id="expense-editor-heading">{{ $expenseRecord ? 'Edit' : 'Add' }} Monthly Expenses</h2><small>{{ $businesses->get($businessId) }} · {{ \Illuminate\Support\Carbon::parse($expenseMonth.'-01')->format('F Y') }}</small></div></div>
-    <p class="report-note">Enter one-time expenses here, excluding recurring items listed below. Salary settings are only needed if wages must be added from payroll.</p>
+    <div class="expense-feedback" role="status" aria-live="polite" x-show="message" x-text="message" :class="failed ? 'error' : 'success'" x-cloak></div>
+    <p class="report-note">Add one-time expenses or manage recurring monthly costs. The report updates when you save.</p>
     <form method="post" action="{{ route('accounting.expenses.store') }}" x-data="{ mode: @js($expenseMode), entries: @js(array_values($expenseItems)) }">
         @csrf
         <input type="hidden" name="business_id" value="{{ $businessId }}">
@@ -18,10 +49,10 @@
         @foreach(['from','until','view','compare'] as $field)
             <input type="hidden" name="return_{{ $field }}" value="{{ $returnParams[$field] }}">
         @endforeach
-        <label>Entry method <select name="mode" x-model="mode"><option value="totals">Monthly totals</option><option value="items">Individual expenses</option></select></label>
+        <div class="expense-mode" role="group" aria-label="Expense entry method"><button type="button" class="secondary" :aria-pressed="mode==='totals'" @click="mode='totals'">Monthly totals</button><button type="button" class="secondary" :aria-pressed="mode==='items'" @click="mode='items'">Individual expenses</button></div><input type="hidden" name="mode" :value="mode">
         <div class="inline-expense-grid" x-show="mode==='totals'">
             @foreach($expenseCategories as $key=>$label)
-                <label>{{ $label }}<input type="number" step=".01" min="0" max="99999999999.99" name="{{ $key }}" value="{{ old($key,$expenseRecord?->$key) }}" :disabled="mode!=='totals'" :required="mode==='totals'" placeholder="0.00"></label>
+                <label>{{ $label }}<input type="number" step=".01" min="0" max="99999999999.99" name="{{ $key }}" value="{{ old($key,$expenseRecord?->$key ?? 0) }}" :disabled="mode!=='totals'" :required="mode==='totals'" placeholder="0.00"></label>
             @endforeach
         </div>
         <div x-show="mode==='items'" class="expense-items">
@@ -44,17 +75,17 @@
             </div>
 
         </details>
-        <label>Notes / reason<input name="notes" value="{{ old('notes',$expenseRecord?->notes) }}" required maxlength="2000" placeholder="Monthly expense entry"></label>
-        <div class="expense-actions"><button type="submit">Save Expenses</button><a href="{{ route('filament.admin.pages.accounting-reports',$returnParams) }}">Cancel</a></div>
+        <label>Notes / reason<input name="notes" value="{{ old('notes',$expenseRecord?->notes ?? 'Monthly expense entry') }}" required maxlength="2000" placeholder="Monthly expense entry"></label>
+        <div class="expense-actions"><button type="submit" :disabled="busy">Save Expenses</button><a href="{{ route('filament.admin.pages.accounting-reports',$returnParams) }}">Cancel</a></div>
     </form>
-    <div class="expense-advanced">
-        <h3>Recurring monthly expenses</h3>
+    <div class="expense-advanced recurring-panel">
+        <h3>Recurring Expenses</h3>
         <p class="report-note">Set up regular expenses once. Stop a recurring item from the selected month onward; earlier months retain their amounts. Monthly totals must still be reviewed and saved.</p>
-        <div class="table"><table><thead><tr><th>Description</th><th>Category</th><th>Monthly amount</th><th>Starts</th><th>Ends before</th><th>Action</th></tr></thead><tbody>
+        <div class="table" data-recurring-list><table><thead><tr><th class="text-heading">Description</th><th>Category</th><th>Monthly amount</th><th>Starts</th><th>Ends before</th><th>Action</th></tr></thead><tbody>
         @forelse($expenseEditor['recurring'] as $schedule)
             <tr><td>{{ $schedule->description }}</td><td>{{ $expenseCategories[$schedule->category] ?? $schedule->category }}</td><td class="amount">{{ '$'.number_format($schedule->amount,2) }}</td><td>{{ $schedule->starts_on }}</td><td>{{ $schedule->ends_before ?? 'Ongoing' }}</td><td>
             @if($schedule->ends_before===null && $schedule->starts_on <= $expenseMonth.'-01')
-                <form method="post" action="{{ route('accounting.expenses.recurring') }}">@csrf<input type="hidden" name="business_id" value="{{ $businessId }}"><input type="hidden" name="month" value="{{ $expenseMonth }}"><input type="hidden" name="schedule_id" value="{{ $schedule->id }}"><button class="secondary" type="submit">Stop from {{ $expenseMonth }}</button></form>
+                <form method="post" action="{{ route('accounting.expenses.recurring') }}">@csrf<input type="hidden" name="business_id" value="{{ $businessId }}"><input type="hidden" name="month" value="{{ $expenseMonth }}"><input type="hidden" name="schedule_id" value="{{ $schedule->id }}"><button class="secondary" type="submit" :disabled="busy">Stop from {{ $expenseMonth }}</button></form>
             @else
                 <span>{{ $schedule->ends_before ? 'Stopped' : 'Scheduled' }}</span>
             @endif
@@ -63,14 +94,14 @@
             <tr><td colspan="6">No recurring expenses set up.</td></tr>
         @endforelse
         </tbody></table></div>
-        <form method="post" action="{{ route('accounting.expenses.recurring') }}">@csrf
+        <form data-new-recurring method="post" action="{{ route('accounting.expenses.recurring') }}">@csrf
             <input type="hidden" name="business_id" value="{{ $businessId }}"><input type="hidden" name="month" value="{{ $expenseMonth }}">
             <div class="inline-expense-grid">
                 <label>Expense name<input name="description" required maxlength="250" placeholder="Rent, internet, software"></label>
-                <label>Category<select name="category">@foreach($expenseCategories as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select></label>
+                <label>Category<select name="category">@foreach($expenseCategories as $key=>$label)<option value="{{ $key }}" @selected($key==='other_expenses')>{{ $label }}</option>@endforeach</select></label>
                 <label>Monthly amount<input type="number" name="amount" required min="0" step=".01" max="99999999999.99"></label>
             </div>
-            <button type="submit">+ Add recurring expense</button>
+            <button type="submit" :disabled="busy">+ Add recurring expense</button>
         </form>
     </div>
 </section>

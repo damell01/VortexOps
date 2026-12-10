@@ -112,7 +112,7 @@ class CustomRoleGrantsAreObeyedTest extends TestCase
             // payout is admin-only, like Payroll.
             'MarketplaceReconciliation', 'MyLedgerCharges', 'NavigationManager', 'NoShowCleanup', 'OwnerMessageAudit', 'OwnerTools', 'PayChangedSincePaid', 'PayRunBackfill', 'PaymentStructures',
             'PayrollOverview', 'PayrollSimulator', 'RoleResource', 'ShipmentOverview', 'ShowDataAudit', 'StreamerLoanResource', 'TimeAttendance',
-            'Timekeeping', 'WhatnotApiChanges', 'WhatnotApiDashboard', 'WhatnotScraperPage', 'WhatnotSheetCheck', 'WhatnotSyncMonitor', 'WhatnotSyncPage', 'YearEndPay',
+            'Timekeeping', 'UnchargedLedgers', 'WhatnotApiChanges', 'WhatnotApiDashboard', 'WhatnotScraperPage', 'WhatnotSheetCheck', 'WhatnotSyncMonitor', 'WhatnotSyncPage', 'YearEndPay',
         ], $denied);
     }
 

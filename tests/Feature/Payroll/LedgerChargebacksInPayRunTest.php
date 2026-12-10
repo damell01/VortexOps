@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Payroll;
 
+use App\Filament\Pages\UnchargedLedgers;
 use App\Filament\Resources\WeeklyPayoutBatchResource\Pages\ViewWeeklyPayoutBatch;
 use App\Livewire\LedgerCharges;
 use App\Models\Business;
@@ -13,6 +14,7 @@ use App\Models\Streamer;
 use App\Models\User;
 use App\Models\WeeklyPayoutBatch;
 use App\Models\WhatnotChannel;
+use App\Services\LedgerChargeReport;
 use App\Services\PayoutService;
 use App\Services\PayRunLedgerChargeService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -241,6 +243,12 @@ class LedgerChargebacksInPayRunTest extends TestCase
         $this->assertEqualsWithDelta(10, (float) $payout->calculated_payout, 0.001);
         $this->assertEqualsWithDelta(20, (float) $payout->ledger_charges_deducted, 0.001);
 
+        $uncharged = app(LedgerChargeReport::class)
+            ->uncharged($run->week_start->toDateString(), $run->week_end->toDateString(), $ed->id)->sole();
+        $this->assertEquals($second, $uncharged->id);
+        $this->assertSame('Carried forward', $uncharged->report_status);
+        $this->assertSame(-25.0, $uncharged->remaining_amount);
+
         // The next run picks up the one that did not fit — and not the one already taken.
         $next = WeeklyPayoutBatch::create(['business_id' => $this->estill->id, 'week_start' => now()->addDay()->toDateString(),
             'week_end' => now()->addDays(7)->toDateString(), 'status' => 'draft']);
@@ -299,6 +307,69 @@ class LedgerChargebacksInPayRunTest extends TestCase
         $this->assertEmpty($titles->filter(fn ($t) => str_starts_with($t, 'Pay line') || str_starts_with($t, 'Pay changed')));
     }
 
+    public function test_uncharged_report_tracks_finalized_partial_deductions_and_exports_only_matching_rows(): void
+    {
+        $this->freezeTime();
+        $ed = $this->member('  =LedgerFixture', $this->estill);
+        $run = $this->runWithPay($ed, 100);
+        $date = $run->week_end->toDateString();
+        $timestamp = $date.' 11:30:00';
+        $partial = $this->ledger(-40, $ed, when: $timestamp);
+        $settled = $this->ledger(-10, $ed, when: $timestamp);
+        $waived = $this->ledger(-15, $ed, when: $timestamp);
+        $credit = $this->ledger(5, $ed, when: $timestamp);
+        $this->charges->sync($run);
+        PayRunLedgerCharge::where('whatnot_ledger_entry_id', $partial)->firstOrFail()
+            ->update(['amount' => 25, 'edited' => true, 'reason' => 'House split']);
+        PayRunLedgerCharge::where('whatnot_ledger_entry_id', $waived)->firstOrFail()
+            ->update(['status' => 'removed', 'reason' => 'Waived']);
+
+        $report = app(LedgerChargeReport::class);
+        $draft = $report->uncharged($date, $date, $ed->id)->keyBy('id');
+        $this->assertSame('Pending draft', $draft[$partial]->report_status);
+        $this->assertSame(0.0, $draft[$partial]->deducted_amount);
+        $this->assertSame(-40.0, $draft[$partial]->remaining_amount);
+
+        app(PayoutService::class)->finalizeBatch($run, force: true);
+        $final = $report->uncharged($date, $date, $ed->id)->keyBy('id');
+        $this->assertArrayNotHasKey($settled, $final->all());
+        $this->assertArrayNotHasKey($credit, $final->all());
+        $this->assertSame('Waived', $final[$waived]->report_status);
+        $this->assertSame('Partially deducted', $final[$partial]->report_status);
+        $this->assertSame(25.0, $final[$partial]->deducted_amount);
+        $this->assertSame(-15.0, $final[$partial]->remaining_amount);
+
+        $track = $this->member('Tracked fixture', $this->vcx);
+        $track->update(['ledger_charge_policy' => 'track']);
+        $this->ledger(-50, $track, when: $timestamp);
+        $this->ledger(-60, $ed, when: $run->week_end->copy()->addDay()->toDateString().' 11:30:00');
+        $this->channel->update(['name' => '+Channel, Inc']);
+
+        $page = Livewire::test(UnchargedLedgers::class)
+            ->set('from', $date)
+            ->set('until', $date)
+            ->set('streamer', (string) $ed->id)
+            ->assertSee('Partially deducted')
+            ->set('status', 'Partially deducted');
+
+        $expected = 'Ledger ID,Date (UTC),Streamer,Channel,Show,Status,Signed ledger amount,Finalized payroll deduction,Signed undeducted amount';
+        $csv = fopen('php://temp', 'w+');
+        fputcsv($csv, explode(',', $expected), escape: '');
+        fputcsv($csv, [$partial, $timestamp, "'  =LedgerFixture", "'+Channel, Inc", '',
+            'Partially deducted', '-40.00', '25.00', '-15.00'], escape: '');
+        rewind($csv);
+        $page->call('export')->assertFileDownloaded('uncharged-ledgers.csv', stream_get_contents($csv));
+        fclose($csv);
+
+        $page->set('status', 'unknown')->assertHasErrors('status')->call('export')->assertNoFileDownloaded();
+        $page->set('status', '')->set('until', 'invalid')->assertHasErrors('until')->call('export')->assertNoFileDownloaded();
+
+        $ed->update(['business_id' => $this->vcx->id]);
+        $historical = $report->uncharged($date, $date, $ed->id)->keyBy('id');
+        $this->assertSame(-15.0, $historical[$partial]->remaining_amount);
+        $this->assertSame('Partially deducted', $historical[$partial]->report_status);
+    }
+
     public function test_track_only_keeps_an_approved_ledger_visible_without_deducting_it(): void
     {
         $host = $this->member('Track-only fixture', $this->vcx);
@@ -317,6 +388,11 @@ class LedgerChargebacksInPayRunTest extends TestCase
         $reported = $report->lines($run->week_start->toDateString(), $run->week_end->toDateString(), $host->id, null, 1, 10)->sole();
         $this->assertNull($reported->pay_status);
         $this->assertNull($reported->pay_run_id);
+        $uncharged = $report->uncharged($run->week_start->toDateString(), $run->week_end->toDateString(), $host->id)->sole();
+        $this->assertSame($line, (int) $uncharged->id);
+        $this->assertSame('Track only', $uncharged->report_status);
+        $this->assertSame(0.0, $uncharged->deducted_amount);
+        $this->assertSame(-15.0, $uncharged->remaining_amount);
         $this->assertEqualsWithDelta(100, app(PayoutService::class)->previewFinalization($run)['net'], 0.001);
     }
 

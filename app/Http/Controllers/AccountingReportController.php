@@ -126,7 +126,7 @@ class AccountingReportController extends Controller
                     }
                     $sheet->getStyle('A2:'.$sheet->getHighestColumn().'2')->getFont()->setBold(true);
                     $sheet->freezePane('A3');
-                    $sheet->getStyle('A2:'.$sheet->getHighestColumn().'2')->getFill()->setFillType(\PhpOffice\\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('EEE8F8');
+                    $sheet->getStyle('A2:'.$sheet->getHighestColumn().'2')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('EEE8F8');
                     foreach (range(1,count($section['headings'])) as $j) $sheet->getColumnDimension(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($j))->setAutoSize(true);
                 }
                 return response()->streamDownload(function () use ($book) {

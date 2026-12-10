@@ -9,7 +9,8 @@ class AccountingExpenseController extends Controller
         abort_unless($request->user()->isOwner() && !$request->user()->isAccounting(),403);
         $businesses = Business::orderBy('name')->pluck('name','id');
         $rows = DB::table('accounting_monthly_expenses')->orderByDesc('month')->get();
-        return response()->view('accounting.expenses',compact('businesses','rows'),200,['Cache-Control'=>'private, no-store']);
+        $edit = $rows->first(fn ($r)=>(string)$r->business_id === (string)$request->query('business') && substr($r->month,0,7) === $request->query('month'));
+        return response()->view('accounting.expenses',compact('businesses','rows','edit'),200,['Cache-Control'=>'private, no-store']);
     }
     public function store(Request $request) {
         abort_unless($request->user()->isOwner() && !$request->user()->isAccounting(),403);
@@ -31,7 +32,7 @@ class AccountingExpenseController extends Controller
         ]);
         $selection = $data['payroll_selection'] ?? [];
         // Only clearly wage-like lines may be added to the existing share-scope report.
-        $allowed = ['show_hours','hourly','pwe_labels','package','flat_rate'];
+        $allowed = ['show_hours','hourly','pwe_labels','package','flat_rate','run_adjustment'];
         $selection = array_intersect_key($selection,array_flip($allowed));
         $data['payroll_selection'] = $selection ? json_encode($selection,JSON_THROW_ON_ERROR) : null;
         $through = $data['repeat_through'] ?? $data['month'];

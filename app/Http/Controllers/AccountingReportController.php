@@ -105,7 +105,7 @@ class AccountingReportController extends Controller
                     $sections[] = ['title'=>'Payroll summary','headings'=>['Compensation type','Net pay','Pay before loan/ledger deductions','Included tips','Loan deductions','Ledger deductions'],'rows'=>$summary->map(fn ($row)=>array_values($row))->all()];
                 }
                 if ($businessProfit->isNotEmpty()) {
-                    $sections[] = ['title'=>'Monthly reconciliation (profit-share scope)','headings'=>['Month','Business revenue','Burden','Covered salaries','Covered expenses','Other salaries','Other expenses','Burden balance','Profit','Status'],'rows'=>$businessProfit->map(fn ($row)=>array_values((array) $row))->all()];
+                    $sections[] = ['title'=>'Monthly reconciliation (profit-share scope)','headings'=>['Month','Business revenue','Burden','Covered salaries','Covered expenses','Other salaries','Other expenses','Burden balance','Profit','Recorded payroll before deductions','Status'],'rows'=>$businessProfit->map(fn ($row)=>array_values((array) $row))->all()];
                 }
                 $metadata = [$businesses->get($businessId), $filters['from'].' through '.$filters['until']];
                 if ($format === 'pdf') {
@@ -151,7 +151,7 @@ class AccountingReportController extends Controller
                 }
                 if ($businessProfit->isNotEmpty()) {
                     fputcsv($out, [], escape:'');
-                    fputcsv($out, ['Month','Business revenue','Burden','Covered salaries','Covered expenses','Other salaries','Other expenses','Burden balance','Profit (share scope)','Status'], escape:'');
+                    fputcsv($out, ['Month','Business revenue','Burden','Covered salaries','Covered expenses','Other salaries','Other expenses','Burden balance','Profit (share scope)','Recorded payroll before deductions','Status'], escape:'');
                     foreach ($businessProfit as $item) {
                         fputcsv($out, array_values((array) $item), escape:'');
                     }

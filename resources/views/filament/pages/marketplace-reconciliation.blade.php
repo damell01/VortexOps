@@ -27,7 +27,12 @@
                         @php($amount = $earnings[$order->id][$field])
                         <td>{{ $amount === null ? '—' : '$'.number_format($amount, 2) }}</td>
                     @endforeach
-                    <td>{{ $earnings[$order->id]['state'] }}</td>
+                    <td>
+                        {{ $earnings[$order->id]['state'] }}
+                        @if($order->streamer_id === null && $earnings[$order->id]['ownership_evidence'])
+                            <p>{{ $earnings[$order->id]['ownership_evidence'] }}. Review the owner before assigning.</p>
+                        @endif
+                    </td>
                     <td>{{ $order->status }}</td>
                     <td>{{ $order->streamer ?? 'Unassigned' }}</td>
                     <td><x-filament::button size="sm" wire:click="selectOrder({{ $order->id }})">Assign</x-filament::button></td>

@@ -62,6 +62,7 @@ class MarketplaceEarningsViewTest extends TestCase
 
         $result = $service->forOrders([$order]);
         $this->assertEqualsWithDelta(81, $result[1]['net'], 0.001);
+        $this->assertSame('No listing ID on matched ledger activity', $result[1]['ownership_evidence']);
         $this->assertEqualsWithDelta(5, $result[1]['tips'], 0.001);
         $this->assertEqualsWithDelta(-7, $result[1]['corrections'], 0.001);
         $this->assertSame($result, $service->forOrders([$order]));
@@ -74,6 +75,7 @@ class MarketplaceEarningsViewTest extends TestCase
         $conflict = $service->forOrders([$order])[1];
         $this->assertSame('Ledger attribution conflict', $conflict['state']);
         $this->assertNull($conflict['net']);
+        $this->assertNull($conflict['ownership_evidence']);
 
         $show = Show::withoutEvents(fn () => Show::create([
             'whatnot_channel_id' => $channel->id,
@@ -85,6 +87,7 @@ class MarketplaceEarningsViewTest extends TestCase
         $conflict = $service->forOrders([$order])[1];
         $this->assertSame('Show conflict', $conflict['state']);
         $this->assertNull($conflict['net']);
+        $this->assertNull($conflict['ownership_evidence']);
     }
 
     public function test_marketplace_earnings_batch_keeps_order_ids_separate_by_channel(): void
@@ -127,9 +130,34 @@ class MarketplaceEarningsViewTest extends TestCase
             'status' => 'completed', 'subtotal' => '50.00', 'ordered_at' => now(),
         ]);
 
+        foreach (['listing-123', 'listing-123', ' listing-123 '] as $listingId) {
+            WhatnotLedgerEntry::create([
+                'whatnot_channel_id' => $channel->id,
+                'whatnot_order_id' => 'fixture-marketplace-ui',
+                'transaction_type' => 'Sales',
+                'amount' => 10,
+                'completed_date' => now(),
+                'listing_id' => $listingId,
+            ]);
+        }
+
+        Livewire::test(MarketplaceReconciliation::class)
+            ->assertSee('Listing ID listing-123 has no verified streamer mapping')
+            ->assertSee('Unassigned');
+        $this->assertDatabaseCount('marketplace_assignment_history', 0);
+
+        WhatnotLedgerEntry::create([
+            'whatnot_channel_id' => $channel->id,
+            'whatnot_order_id' => 'fixture-marketplace-ui',
+            'transaction_type' => 'Sales',
+            'amount' => 10,
+            'completed_date' => now(),
+            'listing_id' => 'listing-456',
+        ]);
+
         $stale = Livewire::test(MarketplaceReconciliation::class)->call('selectOrder', $orderId);
         $page = Livewire::test(MarketplaceReconciliation::class)
-            ->assertSee('Sample marketplace item')->assertSee('Waiting for ledger')
+            ->assertSee('Sample marketplace item')->assertSee('Multiple listing IDs on matched ledger activity')
             ->call('selectOrder', $orderId)->assertSee('Save assignment')
             ->set('streamerId', $streamer->id)->set('reason', 'Identified on synthetic item')
             ->call('assign')->assertHasNoErrors()->assertSee('No matching orders.')

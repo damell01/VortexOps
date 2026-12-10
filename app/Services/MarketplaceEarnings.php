@@ -47,7 +47,7 @@ final class MarketplaceEarnings
 
     private function summarize(object $order, bool $showConflict, iterable $entries): array
     {
-        $empty = ['net' => null, 'tips' => null, 'corrections' => null, 'state' => 'Waiting for ledger'];
+        $empty = ['net' => null, 'tips' => null, 'corrections' => null, 'state' => 'Waiting for ledger', 'ownership_evidence' => null];
         if ($showConflict) {
             return array_replace($empty, ['state' => 'Show conflict']);
         }
@@ -57,6 +57,7 @@ final class MarketplaceEarnings
 
         $categories = app(LedgerAttributionService::class);
         $matched = false;
+        $listingIds = [];
         $net = $tips = $corrections = 0;
         foreach ($entries as $entry) {
             if ($entry->existing_attribution_id !== null) {
@@ -68,6 +69,10 @@ final class MarketplaceEarnings
             }
 
             $matched = true;
+            $listingId = trim((string) $entry->listing_id);
+            if ($listingId !== '') {
+                $listingIds[$listingId] = true;
+            }
             $cents = (int) round((float) $entry->amount * 100);
             if ($category === 'tips') {
                 $tips += $cents;
@@ -80,8 +85,20 @@ final class MarketplaceEarnings
             }
         }
 
-        return $matched
-            ? ['net' => $net / 100, 'tips' => $tips / 100, 'corrections' => $corrections / 100, 'state' => 'Ledger matched — provisional']
-            : $empty;
+        if (! $matched) {
+            return $empty;
+        }
+
+        return [
+            'net' => $net / 100,
+            'tips' => $tips / 100,
+            'corrections' => $corrections / 100,
+            'state' => 'Ledger matched — provisional',
+            'ownership_evidence' => match (count($listingIds)) {
+                0 => 'No listing ID on matched ledger activity',
+                1 => 'Listing ID '.array_key_first($listingIds).' has no verified streamer mapping',
+                default => 'Multiple listing IDs on matched ledger activity',
+            },
+        ];
     }
 }

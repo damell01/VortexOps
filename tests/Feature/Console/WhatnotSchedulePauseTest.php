@@ -3,6 +3,7 @@
 namespace Tests\Feature\Console;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 /**
@@ -12,10 +13,21 @@ use Tests\TestCase;
  */
 class WhatnotSchedulePauseTest extends TestCase
 {
+    public function createApplication()
+    {
+        // Laravel's unlessBetween() captures now while registering events at
+        // application boot. Freezing time only inside the test comes too late.
+        $time = $this->name() === 'test_the_enabled_recent_scrapers_respect_overnight_central_quiet_hours'
+            ? '01:30'
+            : '12:30';
+        Carbon::setTestNow(Carbon::parse("2026-11-24 {$time}", 'America/Chicago'));
+
+        return parent::createApplication();
+    }
+
     /** @return array<int, \Illuminate\Console\Scheduling\Event> */
     private function events(): array
     {
-        // Resolved fresh so the closure reads the config set by each test.
         return app(Schedule::class)->events();
     }
 
@@ -83,6 +95,19 @@ class WhatnotSchedulePauseTest extends TestCase
 
         foreach ($this->whatnotEvents() as $event) {
             $this->assertTrue($event->filtersPass($this->app), "{$event->command} was skipped while enabled");
+        }
+    }
+
+    public function test_the_enabled_recent_scrapers_respect_overnight_central_quiet_hours(): void
+    {
+        config(['vortex.whatnot.schedule_enabled' => true, 'vortex.whatnot.scraper_schedule' => true]);
+
+        $events = array_filter($this->whatnotEvents(), fn ($e) => in_array($e->description, [
+            'whatnot-recent-analytics-refresh', 'whatnot-recent-show-discovery',
+        ], true));
+        $this->assertCount(2, $events);
+        foreach ($events as $event) {
+            $this->assertFalse($event->filtersPass($this->app), "{$event->command} ran during Central quiet hours");
         }
     }
 

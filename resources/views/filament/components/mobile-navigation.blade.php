@@ -25,7 +25,14 @@
         && ! collect($groups['Shows'] ?? [])->contains(fn ($link) => $link[0] === 'Stream Review')) {
         $groups['Shows'][] = ['Stream Review', \App\Filament\Resources\ShowResource::getUrl('stream-review')];
     }
-    // Hide the Fulfillment navigation section for now without changing route permissions.\n    if (! ($fulfillmentOnly ?? false)) {\n        unset($groups['Fulfillment']);\n    }\n    $navLogo = $navLogo ?? null;
+    // Hide the Fulfillment navigation section for now without changing route permissions.\n    if (! ($fulfillmentOnly ?? false)) {\n        unset($groups['Fulfillment']);\n    }\n    if ($user?->isOwner() && !$user?->isAccounting()) {
+        foreach (['Monthly Operating Expenses'=>route('accounting.expenses.manage'),'Totals / Profit Report'=>route('accounting.reports',['report'=>'profit'])] as $label=>$url) {
+            if (!collect($groups)->flatten(1)->contains(fn ($link) => is_array($link) && ($link[0] ?? null) === $label)) {
+                $groups['Reports'][] = [$label,$url];
+            }
+        }
+    }
+    $navLogo = $navLogo ?? null;
     $homeUrl = $homeUrl ?? \App\Filament\Pages\DashboardImproved::getUrl(panel: 'admin');
     $homeLabel = $homeLabel ?? 'Dashboard';
     $icons = ['Shows' => 'heroicon-o-tv', 'Streamer Directory' => 'heroicon-o-identification', 'Inventory' => 'heroicon-o-cube', 'Fulfillment' => 'heroicon-o-truck', 'Finance' => 'heroicon-o-wallet', 'Payroll' => 'heroicon-o-wallet', 'Reports' => 'heroicon-o-chart-bar', 'Admin' => 'heroicon-o-cog-6-tooth', 'Settings' => 'heroicon-o-cog-6-tooth'];

@@ -33,7 +33,7 @@
         </form>
     </header>
     <main>
-        <nav aria-label="Accounting reports" style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem"><a href="{{ route('accounting.reports', ['report'=>'sales']) }}">Sales</a><a href="{{ route('accounting.reports', ['report'=>'payroll']) }}">Payroll</a><a href="{{ route('accounting.loans') }}">Loans</a><a href="{{ route('accounting.reports', ['report'=>'profit']) }}">Totals / Profit</a></nav>
+        <nav aria-label="Accounting reports" style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem"><a href="{{ route('accounting.reports', ['report'=>'sales']) }}">Sales</a><a href="{{ route('accounting.reports', ['report'=>'payroll']) }}">Payroll</a>@if(auth()->user()->isAccounting())<a href="{{ route('accounting.loans') }}">Loans</a>@endif @if(auth()->user()->isOwner() && !auth()->user()->isAccounting())<a href="{{ route('accounting.expenses.manage') }}">Manage expenses</a><a href="{{ url('/admin') }}">Admin dashboard</a>@endif<a href="{{ route('accounting.reports', ['report'=>'profit']) }}">Totals / Profit</a></nav>
         <h1>{{ $report === 'profit' ? 'Totals / Profit' : ucfirst($report) }} report</h1>
         @if($report === 'profit')
         <p>Monthly streamer totals from finalized profit-share payout snapshots, by show date. Business revenue excludes tips and adds back loan and ledger deductions to recover recorded compensation before those deductions. Monthly expense reconciliation is shown below when complete inputs exist. It covers profit-share activity only, not a complete company P&L. Mixed compensation types are excluded.</p>

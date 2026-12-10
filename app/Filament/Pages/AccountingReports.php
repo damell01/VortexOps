@@ -27,6 +27,7 @@ class AccountingReports extends Page
     {
         $request = request();
         $report = $request->query('report','profit');
+        if ($report === 'loans') return app(\App\Http\Controllers\AccountingLoanReportController::class)->adminViewData($request) + ['report'=>'loans'];
         abort_unless(in_array($report,['sales','payroll','profit'],true),404);
         return app(\App\Http\Controllers\AccountingReportController::class)->adminViewData($request,$report);
     }

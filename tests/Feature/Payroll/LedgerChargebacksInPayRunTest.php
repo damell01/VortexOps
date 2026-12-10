@@ -336,6 +336,14 @@ class LedgerChargebacksInPayRunTest extends TestCase
         $this->assertEqualsWithDelta(0, $preview['ledger'], 0.001);
         $this->assertEqualsWithDelta(100, $preview['net'], 0.001);
 
+        $page = Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])
+            ->assertSee('Not deducted')
+            ->assertDontSee('Will deduct')
+            ->mountAction('runChargebacks', ['streamer' => $host->name])->assertHasNoErrors();
+        $modal = implode('', $page->effects['partials'] ?? []);
+        $this->assertStringContainsString('Not deducted', $modal);
+        $this->assertStringNotContainsString('Will deduct', $modal);
+
         app(PayoutService::class)->finalizeBatch($run, force: true);
         $payout = $run->payouts()->firstOrFail();
         $this->assertEqualsWithDelta(100, (float) $payout->calculated_payout, 0.001);

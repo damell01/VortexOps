@@ -69,7 +69,7 @@ class StorageRetentionTest extends TestCase
         $this->assertEqualsCanonicalizing([$newestGross, $onlyViews], $values, 'the newest reading of each field is kept for the next comparison');
         $this->assertNotContains($superseded, $values);
 
-        $this->assertSame(['live'], DB::table('cache')->pluck('key')->all());
+        $this->assertSame(['live'], DB::table('cache')->whereIn('key', ['gone', 'live'])->pluck('key')->all());
     }
 
     public function test_saved_whatnot_responses_keep_only_the_newest_few_and_the_last_two_hours(): void

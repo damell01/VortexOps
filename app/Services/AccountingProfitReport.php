@@ -29,7 +29,7 @@ final class AccountingProfitReport
             ->get(['p.streamer_id','s.name','sh.show_date','p.gross_show_revenue','p.product_cost','p.net_revenue_basis','p.hours_worked','p.burden_amount','p.calculated_payout','p.tips_included','p.loan_repayment_deducted','p.ledger_charges_deducted']);
         $detail = $lines->groupBy(fn ($p) => substr($p->show_date,0,7).':'.$p->streamer_id)
             ->map(function ($group) {
-                $valid = $group->filter(fn ($p) => $p->net_revenue_basis !== null && $p->product_cost !== null && $p->burden_amount !== null && $p->hours_worked !== null);
+                $valid = $group->filter(fn ($p) => $p->gross_show_revenue !== null && $p->calculated_payout !== null && $p->net_revenue_basis !== null && $p->product_cost !== null && $p->burden_amount !== null && $p->hours_worked !== null);
                 $gross = (float) $valid->sum('gross_show_revenue');
                 $hours = (float) $valid->sum('hours_worked');
                 $basis = (float) $valid->sum('net_revenue_basis');

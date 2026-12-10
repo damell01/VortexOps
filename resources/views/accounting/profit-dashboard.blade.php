@@ -7,13 +7,13 @@
 @endphp
 <section class="dashboard" aria-label="Profit dashboard">
     <h2>Financial overview</h2>
-    <p>Recorded finalized profit-share activity. Missing data is not treated as zero. Full operating profit is not yet available for mixed compensation.</p>
+    <p>Recorded show and eligible marketplace activity. Missing data is not treated as zero; operating profit requires complete payroll and monthly expense inputs.</p>
     <div class="kpis">
         @foreach(['Gross revenue'=>$complete?$months->sum('gross'):null,'Business revenue'=>$complete?$months->sum('business'):null,'Burden collected'=>$complete?$months->sum('burden'):null,'Profit after expenses'=>$profitComplete?$periods->sum('profit'):null] as $label=>$value)
             <div class="kpi"><span>{{ $label }}</span><strong>{{ $money($value) }}</strong></div>
         @endforeach
     </div>
-    @foreach(['gross'=>'Revenue after Whatnot fees','business'=>'Business revenue after profit share','profit'=>'Profit after monthly expenses'] as $metric=>$label)
+    @foreach(['gross'=>'Revenue after Whatnot fees','business'=>'Business revenue after direct compensation','profit'=>'Profit after monthly expenses'] as $metric=>$label)
         @php
             $values = $periods->map(fn($r)=>['month'=>$r->month,'value'=>$metric==='profit'?$r->profit:($months->get($r->month)?->$metric)]);
             $scale = max(1,$values->max(fn($r)=>abs($r['value']??0)));
@@ -53,7 +53,7 @@
     </section>
     <section class="chart-panel" aria-label="Streamer profitability comparison">
         <h3>Business revenue by streamer</h3>
-        <p>Finalized profit-share records only; grouped by recorded streamer name.</p>
+        <p>Recorded activity grouped by primary streamer or assigned marketplace streamer.</p>
         @forelse($streamers as $name=>$value)
             <div style="margin:.8rem 0">
                 <div style="display:flex;justify-content:space-between;gap:1rem"><span>{{ $name }}</span><strong>{{ $money($value) }}</strong></div>

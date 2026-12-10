@@ -67,12 +67,19 @@ for (const width of [320, 390, 430, 768, 1440]) {
                     await page.keyboard.press('Escape');
                     await expect(menu).toBeHidden();
                     await expect(custom).toHaveAttribute('aria-expanded', 'false');
+                    await expect(custom).toBeFocused();
                     await expect.poll(() => page.evaluate(() => [document.body, document.documentElement].every(el => el.style.overflow !== 'hidden' && el.style.overflowY !== 'hidden'))).toBe(true);
                     await custom.click();
                     await expect(menu).toBeVisible();
                     await page.screenshot({ path: `tests/Browser/output/mobile-menu-${testInfo.project.name}-${width}.png` });
-                    await menu.getByRole('button', { name: 'Close navigation', exact: true }).click();
+                    const closeNav = menu.getByRole('button', { name: 'Close navigation', exact: true });
+                    await expect(closeNav).toBeVisible();
+                    await closeNav.click();
                     await expect(menu).toBeHidden();
+                    await expect(custom).toHaveAttribute('aria-expanded', 'false');
+                    await expect(custom).toBeFocused();
+                    await expect.poll(() => page.evaluate(() => [document.body, document.documentElement].every(el => el.style.overflow !== 'hidden' && el.style.overflowY !== 'hidden'))).toBe(true);
+                    await expect(page.getByRole('button', { name: 'Table', exact: true })).toBeEnabled();
                 } else {
                     await page.locator('.fi-topbar-open-sidebar-btn').click();
                     await expect(page.locator('.fi-sidebar')).toBeVisible();
@@ -100,8 +107,10 @@ test('table selection survives resizing and cards remain available', async ({ pa
 test('phone resource tables start with a compact page', async ({ page }) => {
     await page.setViewportSize({ width:390, height:844 });
     await page.setExtraHTTPHeaders({ 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile' });
-    await page.goto('/admin/shows');
-    await page.waitForLoadState('networkidle');
+    const response = await page.goto('/admin/shows', { waitUntil: 'domcontentloaded' });
+    expect(response?.status()).toBe(200);
+    await expect(page).toHaveURL(/\/admin\/shows(?:\?|$)/);
+    // Ongoing Livewire traffic is unrelated to a rendered first page.
     const rows = page.locator('.fi-ta-table tbody tr.fi-ta-row');
     await expect(rows.first()).toBeVisible();
     expect(await rows.count()).toBeLessThanOrEqual(10);

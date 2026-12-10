@@ -50,6 +50,11 @@ function aModalIsOpen() {
         for (const id of mountedActionModals) if (! liveIds.has(id)) mountedActionModals.delete(id);
     }
     if (mountedActionModals.size > 0 || document.querySelector('.fi-modal.fi-modal-open')) return true;
+
+    // The mobile trigger reflects Alpine's intent before WebKit has a drawer
+    // layout box. An opening drawer must not receive the orphan cleanup Escape.
+    if (window.matchMedia('(max-width: 1023px)').matches &&
+        document.querySelector('.vx-mobile-menu-trigger[aria-controls="vx-mobile-navigation"][aria-expanded="true"]')) return true;
     return [...document.querySelectorAll(OPEN_MODAL)].some(
         (el) => el.offsetParent !== null || el.getClientRects().length > 0,
     );

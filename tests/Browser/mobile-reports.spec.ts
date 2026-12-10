@@ -25,7 +25,9 @@ for (const width of [320, 390, 430, 768, 1440]) {
         for (const path of pages) {
             const response = await page.goto(`/admin/${path}`);
             expect(response?.status(), path).toBe(200);
-            await page.waitForLoadState('networkidle');
+            // Navigation has loaded its CSS. Wait for the actual page and
+            // fonts before measuring layout; background requests are unrelated.
+            await page.evaluate(() => document.fonts.ready.then(() => undefined));
             await expect(page.locator('.fi-main')).toBeVisible();
             const overflow = await page.evaluate(() => {
                 const viewport = document.documentElement.clientWidth;
@@ -41,7 +43,7 @@ for (const width of [320, 390, 430, 768, 1440]) {
             const clippedValues = await page.locator('.vx-kpi-value, .vx-an-kpi-value, .vx-metric-value').evaluateAll((elements) => elements.filter((el) => el.getBoundingClientRect().width && el.scrollWidth > el.clientWidth + 2).map((el) => el.textContent));
             expect(clippedValues, `${path} KPI values at ${width}`).toEqual([]);
             if (path === 'inventory-items' && width < 1024) {
-                await expect(page.getByRole('button', { name: 'Table', exact: true })).toBeHidden();
+                await expect(page.getByRole('button', { name: 'Table', exact: true })).toBeVisible();
                 await expect(page.locator('.vx-catalog-view')).toBeVisible();
                 if (width < 640) {
                     const columns = await page.locator('.vx-catalog-grid').evaluate((el) => getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length);
@@ -49,26 +51,59 @@ for (const width of [320, 390, 430, 768, 1440]) {
                 }
                 const custom = page.getByRole('button', { name: 'Open navigation', exact: true });
                 if (await custom.count()) {
-                    await custom.click();
-                    const menu = page.getByRole('dialog', { name: 'Main navigation' });
-                    await expect(menu).toBeVisible();
-                    // Exercise the cleanup module even when it arrives after the
-                    // drawer opens (the Safari timing that previously closed it).
-                    await page.waitForFunction(() => performance.getEntriesByType('resource').some((entry) => /modal-lifecycle-.*\.js/.test(entry.name)));
-                    await page.evaluate(async () => {
-                        const url = performance.getEntriesByType('resource').find((entry) => /modal-lifecycle-.*\.js/.test(entry.name))!.name;
-                        const cleanup = await import(url);
-                        cleanup.reconcile();
+                    const drawerSignals = await page.evaluateHandle(() => {
+                        const signals: Array<Record<string, string | boolean | number>> = [];
+                        const collect = (event: Event) => {
+                            if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
+                            const target = event.target instanceof Element ? event.target : null;
+                            signals.push({
+                                type: event.type,
+                                trusted: event.isTrusted,
+                                source: target?.closest('.vx-mobile-menu-backdrop') ? 'backdrop'
+                                    : target?.closest('#vx-mobile-navigation') ? 'drawer'
+                                        : event.target === document ? 'document' : 'outside',
+                                at: performance.now(),
+                            });
+                            if (signals.length > 40) signals.shift();
+                        };
+                        for (const name of ['keydown', 'click', 'focusin', 'livewire:navigate', 'livewire:navigating', 'vx-open-mobile-menu']) {
+                            window.addEventListener(name, collect, { capture: true });
+                        }
+                        return signals;
                     });
-                    await expect(menu).toBeVisible();
-                    await menu.getByRole('button', { name: /Inventory/ }).first().click();
-                    await expect(menu.locator('a[href$="/admin/inventory-items"]')).toBeVisible();
-                    await page.keyboard.press('Escape');
-                    await expect(menu).toBeHidden();
-                    if (await page.getByRole('button', { name: 'Open full menu' }).count()) { await page.getByRole('button', { name: 'Open full menu' }).click(); } else { await custom.click(); }
-                    await expect(menu).toBeVisible();
-                    await page.screenshot({ path: `tests/Browser/output/mobile-menu-${testInfo.project.name}-${width}.png` });
-                    await menu.getByRole('button', { name: 'Close navigation' }).click();
+                    try {
+                        await custom.click();
+                        const menu = page.getByRole('dialog', { name: 'Main navigation' });
+                        await expect(menu).toBeVisible();
+                        // Exercise the cleanup module even when it arrives after the
+                        // drawer opens (the Safari timing that previously closed it).
+                        await page.waitForFunction(() => performance.getEntriesByType('resource').some((entry) => /modal-lifecycle-.*\.js/.test(entry.name)));
+                        await page.evaluate(async () => {
+                            const url = performance.getEntriesByType('resource').find((entry) => /modal-lifecycle-.*\.js/.test(entry.name))!.name;
+                            const cleanup = await import(url);
+                            cleanup.reconcile();
+                        });
+                        await expect(menu).toBeVisible();
+                        await menu.getByRole('button', { name: /Inventory/ }).first().click();
+                        await expect(menu.locator('a[href$="/admin/inventory-items"]')).toBeVisible();
+                        await page.keyboard.press('Escape');
+                        await expect(menu).toBeHidden();
+                        await expect(page.locator('.vx-mobile-menu-overlay')).toBeHidden();
+                        const more = page.getByRole('button', { name: 'Open full menu' });
+                        await ((await more.count()) ? more : custom).click();
+                        await expect(menu, 'Drawer reopens after Escape').toBeVisible();
+                        const close = menu.getByRole('button', { name: 'Close navigation', exact: true });
+                        await expect(close).toBeVisible();
+                        await page.screenshot({ path: `tests/Browser/output/mobile-menu-${testInfo.project.name}-${width}.png` });
+                        await close.click();
+                        await expect(menu, 'Close button dismisses the reopened drawer').toBeHidden();
+                    } catch (error) {
+                        await testInfo.attach('mobile-drawer-event-order', {
+                            body: JSON.stringify(await drawerSignals.jsonValue(), null, 2),
+                            contentType: 'application/json',
+                        });
+                        throw error;
+                    }
                 } else {
                     await page.locator('.fi-topbar-open-sidebar-btn').click();
                     await expect(page.locator('.fi-sidebar')).toBeVisible();
@@ -80,15 +115,17 @@ for (const width of [320, 390, 430, 768, 1440]) {
     });
 }
 
-test('desktop table selection recovers cards when resized to mobile', async ({ page }, testInfo) => {
+test('inventory table remains selectable when resized to mobile', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/admin/inventory-items');
     await page.getByRole('button', { name: 'Table', exact: true }).click();
     await expect(page.locator('.vx-inventory-items-panel')).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('.vx-inventory-items-panel')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Table', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Cards', exact: true }).click();
     await expect(page.locator('.vx-inventory-items-panel')).toBeHidden();
     await expect(page.locator('.vx-catalog-view')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Table', exact: true })).toBeHidden();
 });
 
 test('phone resource tables start with a compact page', async ({ page }) => {

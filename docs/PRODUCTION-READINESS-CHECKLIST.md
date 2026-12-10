@@ -10,8 +10,8 @@ Baseline reviewed December 10, 2026 at Production commit `c6b0276`. The [deploym
 | 3. Marketplace | #571 adds Marketplace ingestion and reconciliation. Verify ownership, late corrections, conversion to show-linked orders, finalized payroll handling and duplicate imports before enabling payroll integration. |
 | 4. Cross-channel payouts | Review #577 and overlapping #574. Reconcile saved payout amounts, tips, and unallocated deductions before release. |
 | 5–6. Accounting | #578 covers the loan-report foundation. Verify server-side role restrictions and export permissions, then validate sales, payroll and loan balances against recorded sources. |
-| 7. Totals & Profit | Verify treatment of transfers, loan principal, Marketplace earnings and missing COGS. |
-| 8. Inventory | Compare #557 and #543/#546/#548/#564. Exercise single-location resets, historical cost, FIFO, barcode lookup, and mobile dialogs. |
+| 7. Totals & Profit | Workbook rules mapped below. The readiness branch excludes collected loan principal from show profit. Verify Marketplace earnings, expense coverage, transfers and monthly totals. |
+| 8. Inventory | Compare #557 and #543/#546/#548/#564. Production has one-location reset and confirmation without a phrase for selected products. Focused reset and costing tests pass. Verify historical cost, scanner workflows and mobile dialogs. |
 | 9. Portal and messaging | Supervisor changes merged via #563. Verify portal boundaries, owner message audit, announcement targeting and delivery. Review #537/#539/#558. |
 | 10. UI and emails | Compare #542/#557/#559/#560/#562. Verify responsive forms and keyboard access. Check rendered email in Apple Mail, Gmail and Outlook. |
 | 11–12. Reliability and tests | Focused SQLite payroll and ledger tests pass. The existing MySQL job refused the runner database at bootstrap. The readiness branch adds a dedicated loopback opt-in. Inventory browser logs show scanner and Quick Add timeouts. Verify the full matrix against the exact release head. |
@@ -36,3 +36,23 @@ Use the assigned shows and their recorded Whatnot net to check the expected post
 - Review a draft and a finalized pay run with a partial charge, a waived charge and a loan repayment against saved payroll records.
 - In a test warehouse, verify that a location reset leaves stock elsewhere intact. Receive two lots at different costs and confirm the remaining stock drives average cost after depletion.
 - Verify announcement banners and notification delivery with eligible test accounts. Open forms and dialogs with the keyboard visible on a phone.
+
+## Totals / Profit workbook mapping
+
+Reviewed the supplied workbook's `TotalsProfit Report` worksheet, including the note in A1 and the November and December totals.
+
+| Workbook measure | Interpretation and app source |
+| --- | --- |
+| Gross Rev | The worksheet labels this **after Whatnot fees**. Use recorded post-fee Whatnot earnings and display pre-fee sales as a separately named measure. |
+| Product Cost | Historical approved cost on the report or recorded deduction lines. Missing cost makes the result provisional. |
+| Net Rev | Pre-profit-share amount after product cost and burden, as recorded in workbook column D. Use recorded cost and burden sources. |
+| Hours Streamed | Clocked streaming hours. Do not use scheduled duration as a substitute. |
+| Business Revenue | Operating result after profit-share compensation. Reconcile the workbook with saved compensation and historic product costs. |
+| Burden Rate | The amount collected from streamers. Keep it separate from unpaid deductions and use a payout snapshot where available. |
+| Sales per hour | Post-fee earnings divided by clocked streaming hours, following the workbook's labels. A zero-hour period has no ratio. |
+| Profit per hour and margin | The note and current monthly totals use business revenue as the numerator. Some detail rows and the annual summary use pre-share net revenue. Show the pre-share metric separately if needed and verify which basis the client wants in the headline. |
+| Burden balance and consolidated profit | Burden collected less covered salaries and expenses. Add the balance to business revenue and subtract other recorded salaries and expenses. Identify duplicate expenses, exclude intercompany transfers and exclude loan principal. |
+
+The December summary references row 48, while the December detail totals are on row 322. The December profit section also leaves some expense subtotals blank. Use the dated detail and verified application sources to reconcile before publishing annual totals. Keep expense coverage visible when confirmed records are missing.
+
+The workbook's only explicit Butler reference is a July fulfillment entry. It does not substantiate the November 24–30 post-fee estimate.

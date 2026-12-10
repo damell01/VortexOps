@@ -15,6 +15,6 @@ class AccountingExpenses extends Page
     public function mount(): void { abort_unless(static::canAccess(),403); }
     protected function getViewData(): array
     {
-        return app(\App\Http\Controllers\AccountingExpenseController::class)->show(request())->original->getData();
+        return app(\App\Http\Controllers\AccountingExpenseController::class)->adminViewData(request());
     }
 }

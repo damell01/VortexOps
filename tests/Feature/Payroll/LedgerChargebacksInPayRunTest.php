@@ -299,6 +299,50 @@ class LedgerChargebacksInPayRunTest extends TestCase
         $this->assertEmpty($titles->filter(fn ($t) => str_starts_with($t, 'Pay line') || str_starts_with($t, 'Pay changed')));
     }
 
+    public function test_track_only_keeps_an_approved_ledger_visible_without_deducting_it(): void
+    {
+        $host = $this->member('Track-only fixture', $this->vcx);
+        $host->forceFill(['ledger_charge_policy' => 'track'])->save();
+        $run = $this->runWithPay($host, 100);
+        $line = $this->ledger(-15, $host);
+        $this->ledger(-50, $host, 'shipping', 'pending');
+
+        $this->charges->sync($run);
+        $this->charges->sync($run);
+
+        $this->assertSame(0, $this->charges->rows($run)->count());
+        $report = app(\App\Services\LedgerChargeReport::class);
+        $entries = $report->query($run->week_start->toDateString(), $run->week_end->toDateString(), $host->id)->pluck('le.id')->map(fn ($id) => (int) $id)->all();
+        $this->assertSame([$line], $entries);
+        $reported = $report->lines($run->week_start->toDateString(), $run->week_end->toDateString(), $host->id, null, 1, 10)->sole();
+        $this->assertNull($reported->pay_status);
+        $this->assertNull($reported->pay_run_id);
+        $this->assertEqualsWithDelta(100, app(PayoutService::class)->previewFinalization($run)['net'], 0.001);
+    }
+
+    public function test_switching_to_track_only_prevents_an_edited_pending_charge_from_reducing_pay(): void
+    {
+        $host = $this->member('Previously charged fixture', $this->estill);
+        $run = $this->runWithPay($host, 100);
+        $line = $this->ledger(-15, $host);
+        $this->charges->sync($run);
+        $charge = PayRunLedgerCharge::where('whatnot_ledger_entry_id', $line)->firstOrFail();
+        $this->charges->edit($charge, 10, 'Synthetic manual edit');
+
+        $host->forceFill(['ledger_charge_policy' => 'track'])->save();
+        $this->charges->sync($run);
+        $this->assertTrue($charge->fresh()->edited);
+        $preview = app(PayoutService::class)->previewFinalization($run);
+        $this->assertEqualsWithDelta(0, $preview['ledger'], 0.001);
+        $this->assertEqualsWithDelta(100, $preview['net'], 0.001);
+
+        app(PayoutService::class)->finalizeBatch($run, force: true);
+        $payout = $run->payouts()->firstOrFail();
+        $this->assertEqualsWithDelta(100, (float) $payout->calculated_payout, 0.001);
+        $this->assertEqualsWithDelta(0, (float) $payout->ledger_charges_deducted, 0.001);
+        $this->assertNotSame('deducted', $charge->fresh()->status);
+    }
+
     public function test_the_streamer_sees_where_each_charge_stands_on_their_own_page(): void
     {
         $user = User::factory()->create();

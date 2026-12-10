@@ -8,7 +8,8 @@ test('assistant dashboard only clocks time and displays paid own payroll', async
     await page.locator('input[type=password]').fill('inventory-audit-local');
     await page.locator('button[type=submit]').click();
     await expect(page.locator('input[type=password]')).toHaveCount(0);
-    await page.waitForLoadState('networkidle');
+    // Background polling can keep the network busy; rely on the explicit UI and Livewire readiness checks.
+    await page.waitForLoadState('domcontentloaded');
     await page.goto(fixture.dashboardPath);
     await expect(page.locator('[data-vx-page="assistant-dashboard"]')).toBeVisible();
     const pay = page.getByRole('region', { name: 'Paid pay runs' });

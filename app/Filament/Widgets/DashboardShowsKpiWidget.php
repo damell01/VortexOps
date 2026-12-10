@@ -20,11 +20,12 @@ class DashboardShowsKpiWidget extends BaseWidget
     protected function getStats(): array
     {
         $channel = ChannelContext::currentId() ?? 'all';
+        $local = now()->timezone(auth()->user()?->timezone ?: config('app.timezone'));
 
         [$value, $items, $units, $monthGross, $monthNet, $monthHours, $valueTrend, $salesTrend] = Cache::remember(
-            "widget:dashboard_business_kpi:v3:{$channel}",
+            "widget:dashboard_business_kpi:v5:{$channel}:{$local->toDateString()}",
             120,
-            function () {
+            function () use ($local) {
                 // Aggregate stock in SQL rather than hydrating every active product
                 // and its stock rows for six small dashboard KPI cards.
                 $inventory = Product::query()
@@ -49,9 +50,10 @@ class DashboardShowsKpiWidget extends BaseWidget
 
                 $monthShows = Show::query()
                     ->inChannelContext()
-                    ->whereBetween('show_date', [now()->startOfMonth(), now()->endOfMonth()]);
+                    ->whereNotIn('status', ['cancelled'])
+                    ->whereBetween('show_date', [$local->copy()->startOfMonth()->toDateString(), $local->copy()->endOfDay()->toDateTimeString()]);
 
-                $monthTotals = $monthShows->selectRaw('COALESCE(SUM(gross_revenue), 0) as gross, COALESCE(SUM(completed_earnings), 0) as net, COALESCE(SUM(show_duration), 0) as minutes')->first();
+                $monthTotals = $monthShows->selectRaw('COALESCE(SUM(gross_revenue), 0) as gross, COALESCE(SUM(COALESCE(completed_earnings, whatnot_net, 0)), 0) as net, COALESCE(SUM(show_duration), 0) as minutes')->first();
                 $monthGross = (float) $monthTotals->gross;
                 $monthNet = (float) $monthTotals->net;
                 $monthHours = (float) $monthTotals->minutes / 60;
@@ -93,7 +95,7 @@ class DashboardShowsKpiWidget extends BaseWidget
             Stat::make('Whatnot Gross', '$'.number_format($monthGross, 2))
                 ->description('Gross revenue this month')->icon('heroicon-o-banknotes')->chart($salesTrend)->color('warning'),
             Stat::make('Whatnot Net', '$'.number_format($monthNet, 2))
-                ->description('Completed earnings this month')->icon('heroicon-o-currency-dollar')->color('success'),
+                ->description('Net earnings this month (settled or estimated)')->icon('heroicon-o-currency-dollar')->color('success'),
             Stat::make('Stream Hours', number_format($monthHours, 1))
                 ->description('Whatnot show duration this month')->icon('heroicon-o-clock')->color('primary'),
         ];

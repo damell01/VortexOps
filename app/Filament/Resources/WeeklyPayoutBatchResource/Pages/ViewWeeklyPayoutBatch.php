@@ -78,8 +78,7 @@ class ViewWeeklyPayoutBatch extends ViewRecord
         }
 
         return \App\Models\Show::query()
-            ->where('show_date', '>=', $run->week_start->toDateString())
-            ->where('show_date', '<', $run->week_end->copy()->addDay()->toDateString())
+            ->inPayrollPeriod($run->week_start, $run->week_end)
             ->where('status', '!=', 'cancelled')
             ->whereHas('streamers', fn ($q) => $q->when($run->business_id, fn ($q) => $q->where('business_id', $run->business_id)))
             ->with(['streamers' => fn ($q) => $q->when($run->business_id, fn ($q) => $q->where('business_id', $run->business_id)), 'streamerLogEntry', 'channel'])

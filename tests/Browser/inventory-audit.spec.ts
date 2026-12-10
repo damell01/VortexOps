@@ -20,7 +20,8 @@ async function settle(page:Page) {
     if (traffic) await expect.poll(() => traffic.pending.size === 0
         && Date.now() - traffic.lastActivity >= 500,
         { message: 'Livewire requests and deferred event responses settled', timeout: 10000 }).toBe(true);
-    await page.waitForLoadState('networkidle');
+    // Background polling can keep the network busy; rely on the explicit UI and Livewire readiness checks.
+    await page.waitForLoadState('domcontentloaded');
 }
 
 async function visit(page:Page, url:string) {

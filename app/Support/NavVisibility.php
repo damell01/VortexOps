@@ -70,6 +70,7 @@ class NavVisibility
      * (which checks isShowSupervisor()/canManageShows()) could run.
      */
     public const SUPERVISOR_PAGES = [
+        \App\Filament\Pages\InventoryImporter::class,
         \App\Filament\Pages\StreamerDirectory::class,
         \App\Filament\Pages\WhatnotSheetCheck::class,
     ];

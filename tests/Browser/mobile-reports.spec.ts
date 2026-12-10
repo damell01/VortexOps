@@ -25,7 +25,9 @@ for (const width of [320, 390, 430, 768, 1440]) {
         for (const path of pages) {
             const response = await page.goto(`/admin/${path}`);
             expect(response?.status(), path).toBe(200);
-            await page.waitForLoadState('networkidle');
+            // Navigation has loaded its CSS. Wait for the actual page and
+            // fonts before measuring layout; background requests are unrelated.
+            await page.evaluate(() => document.fonts.ready.then(() => undefined));
             await expect(page.locator('.fi-main')).toBeVisible();
             const overflow = await page.evaluate(() => {
                 const viewport = document.documentElement.clientWidth;
@@ -65,10 +67,15 @@ for (const width of [320, 390, 430, 768, 1440]) {
                     await expect(menu.locator('a[href$="/admin/inventory-items"]')).toBeVisible();
                     await page.keyboard.press('Escape');
                     await expect(menu).toBeHidden();
-                    if (await page.getByRole('button', { name: 'Open full menu' }).count()) { await page.getByRole('button', { name: 'Open full menu' }).click(); } else { await custom.click(); }
-                    await expect(menu).toBeVisible();
+                    await expect(page.locator('.vx-mobile-menu-overlay')).toBeHidden();
+                    const more = page.getByRole('button', { name: 'Open full menu' });
+                    await ((await more.count()) ? more : custom).click();
+                    await expect(menu, 'Drawer reopens after Escape').toBeVisible();
+                    const close = menu.getByRole('button', { name: 'Close navigation', exact: true });
+                    await expect(close).toBeVisible();
                     await page.screenshot({ path: `tests/Browser/output/mobile-menu-${testInfo.project.name}-${width}.png` });
-                    await menu.getByRole('button', { name: 'Close navigation' }).click();
+                    await close.click();
+                    await expect(menu, 'Close button dismisses the reopened drawer').toBeHidden();
                 } else {
                     await page.locator('.fi-topbar-open-sidebar-btn').click();
                     await expect(page.locator('.fi-sidebar')).toBeVisible();

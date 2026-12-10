@@ -17,8 +17,16 @@ Payroll payment dates reflect the finalization date. For a payroll-period or cas
 
 The application began writing payroll payment history with the change that created that history workflow. Older deductions can exist without per-loan payment rows. Editable principal and remaining balance can also create differences. The signed unreconciled difference is a review signal. It can be zero even if offsetting adjustments or gaps exist. Deleted loans cascade-delete payment history. Period-end balances, historical business ownership, and the original funding date require additional historical records.
 
-## Accounting access and report gaps
+## Accounting access
 
-- The loan service has no page, route, or export. The existing loan resource uses separate view and mutation permissions and supports balance editing, payment entry and deletion for authorized staff.
-- The codebase has no dedicated Accounting role or approved business scope for it. The payroll overview requires admin access. A report-only login needs explicit permissions on pages, direct routes and downloads, with business scope enforced server-side and tests for denied access and mutations.
-- Reports exports show-level sales by date and channel, so marketplace-only orders need their own coverage check. Profit & Loss also exports CSV. Accounting still needs a defined export for dated sales and reconciled payroll separated into sales-based pay, tips, profit share, and other adjustments, alongside the loan snapshot and recorded payment activity. Confirm period and business attribution for each source before presenting a combined total.
+1. As the owner, create or edit a dedicated login in **Admin → Users**.
+2. Select **Accounting** in **Role & access** and select the businesses the login may review. Save the account.
+3. The user lands on **Loan report** after signing in. They can also bookmark `/accounting/loans`.
+
+Accounting access is read-only and takes precedence over other roles assigned to the same non-owner account. The owner account keeps its existing access. The report and its CSV use the same business assignments and date filter. Accounts with no assignments see an empty landing page, and downloads are unavailable. Remove businesses in **Users** to revoke their report access. To retire the access entirely, clear the business assignments before removing the role.
+
+Choose a business and inclusive payment dates, then use **Apply filters** or **Download CSV**. The default dates run from the first day of the current month through today in U.S. Central time. The CSV includes the selected business and reporting dates on each row. Loans without a current business assignment are outside the Accounting report's scope. Users who can manage loans can continue to do so through the existing admin resource.
+
+## Remaining reporting scope
+
+Reports exports show-level sales by date and channel, so marketplace-only orders need their own coverage check. Profit & Loss also exports CSV. Accounting still needs a defined export for dated sales and reconciled payroll separated into sales-based pay, tips, profit share, and other adjustments, alongside the loan snapshot and recorded payment activity. Confirm period and business attribution for each source before presenting a combined total.

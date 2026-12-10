@@ -24,6 +24,11 @@ Route::get('/', function () {
     return redirect('/admin');
 });
 
+Route::middleware(['auth', 'auth.session'])->prefix('accounting')->name('accounting.')->group(function () {
+    Route::get('loans', [\App\Http\Controllers\AccountingLoanReportController::class, 'show'])->name('loans');
+    Route::get('loans.csv', [\App\Http\Controllers\AccountingLoanReportController::class, 'download'])->name('loans.download');
+});
+
 Route::get('/offline', function () {
     return response()->file(public_path('offline.html'));
 })->name('offline');

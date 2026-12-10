@@ -30,14 +30,26 @@ class AccountingReportController extends Controller
         abort_if($businessId && !$businesses->has($businessId), 403);
         $rows = collect();
         if ($report === 'sales') {
-            $columns = ['date'=>'Show date','channel'=>'Channel','title'=>'Show','status'=>'Status','gross'=>'Customer gross','fees'=>'Whatnot fees','net'=>'Estimated Whatnot net','settled'=>'Completed earnings','tips'=>'Recorded tips'];
+            $columns = ['date'=>'Activity date','source'=>'Source','channel'=>'Channel','title'=>'Show','status'=>'Status','gross'=>'Customer gross','fees'=>'Whatnot fees','net'=>'Estimated Whatnot net','settled'=>'Completed earnings','tips'=>'Recorded tips','corrections'=>'Marketplace shipping/refunds/corrections','refunds'=>'Marketplace refunds (signed)'];
             if ($businessId) {
                 $rows = DB::table('shows as sh')->leftJoin('whatnot_channels as c','c.id','=','sh.whatnot_channel_id')
                     ->whereDate('sh.show_date','>=',$filters['from'])->whereDate('sh.show_date','<=',$filters['until'])
-                    ->where('sh.status','!=','cancelled')
+                    ->where('sh.status','!=','cancelled')->where('sh.is_operational',true)
                     ->whereExists(fn ($q) => $q->from('show_streamer as ss')->join('streamers as s','s.id','=','ss.streamer_id')->whereColumn('ss.show_id','sh.id')->where('ss.is_primary',true)->where('s.business_id',$businessId))
                     ->orderBy('sh.show_date')->orderBy('sh.id')
-                    ->get(['sh.show_date as date','c.name as channel','sh.title','sh.status','sh.gross_revenue as gross','sh.whatnot_fees as fees','sh.whatnot_net as net','sh.completed_earnings as settled','sh.tips']);
+                    ->get(['sh.show_date as date','c.name as channel','sh.title','sh.status','sh.gross_revenue as gross','sh.whatnot_fees as fees','sh.whatnot_net as net','sh.completed_earnings as settled','sh.tips'])
+                    ->map(fn ($row) => (object) ((array) $row + ['source'=>'Livestream','corrections'=>null,'refunds'=>null]));
+                $orders = DB::table('marketplace_orders as m')->join('streamers as s','s.id','=','m.streamer_id')
+                    ->leftJoin('whatnot_channels as c','c.id','=','m.whatnot_channel_id')
+                    ->where('s.business_id',$businessId)->whereDate('m.ordered_at','>=',$filters['from'])->whereDate('m.ordered_at','<=',$filters['until'])
+                    ->get(['m.*','c.name as channel']);
+                $earnings = app(\App\Services\MarketplaceEarnings::class)->forOrders($orders);
+                $rows = $rows->concat($orders->map(function ($order) use ($earnings) {
+                    $e = $earnings[$order->id];
+                    return (object) ['date'=>substr($order->ordered_at,0,10),'source'=>'Marketplace (provisional)','channel'=>$order->channel,
+                        'title'=>$order->item_name ?? $order->whatnot_order_id,'status'=>$e['state'],'gross'=>$order->subtotal,
+                        'fees'=>null,'net'=>$e['net'],'settled'=>null,'tips'=>$e['tips'],'corrections'=>$e['corrections'],'refunds'=>$e['refunds']];
+                }))->sortBy('date')->values();
             }
         } elseif ($report === 'profit') {
             $columns = \App\Services\AccountingProfitReport::COLUMNS;

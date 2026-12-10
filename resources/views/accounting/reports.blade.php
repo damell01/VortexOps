@@ -38,7 +38,7 @@
         @if($report === 'profit')
         <p>Monthly streamer totals from finalized profit-share payout snapshots, by show date. Business revenue excludes tips and adds back loan and ledger deductions to recover recorded compensation before those deductions. Monthly expense reconciliation is shown below when complete inputs exist. It covers profit-share activity only, not a complete company P&L. Mixed compensation types are excluded.</p>
         @else
-        <p>{{ $report === 'sales' ? 'Livestream sales by show date and current primary host business. Estimated and completed earnings are separate; Marketplace sales are not included.' : 'Finalized payroll lines by pay period end date and recorded run business. Tips are already included where applicable; do not add them again.' }}</p>
+        <p>{{ $report === 'sales' ? 'Livestream sales by show date and current primary host business. Estimated and completed earnings are separate; Assigned Marketplace orders are listed separately as provisional, based on current streamer business. Conflicting or unmatched ledger earnings remain blank. Marketplace refunds are already included in corrections and net; do not subtract them again.' : 'Finalized payroll lines by pay period end date and recorded run business. Tips are already included where applicable; do not add them again.' }}</p>
         @endif
 
         @if ($errors->any())

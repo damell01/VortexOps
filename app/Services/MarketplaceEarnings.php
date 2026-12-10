@@ -47,7 +47,7 @@ final class MarketplaceEarnings
 
     private function summarize(object $order, bool $showConflict, iterable $entries): array
     {
-        $empty = ['net' => null, 'tips' => null, 'corrections' => null, 'state' => 'Waiting for ledger', 'ownership_evidence' => null];
+        $empty = ['net' => null, 'tips' => null, 'corrections' => null, 'refunds' => null, 'state' => 'Waiting for ledger', 'ownership_evidence' => null];
         if ($showConflict) {
             return array_replace($empty, ['state' => 'Show conflict']);
         }
@@ -58,7 +58,7 @@ final class MarketplaceEarnings
         $categories = app(LedgerAttributionService::class);
         $matched = false;
         $listingIds = [];
-        $net = $tips = $corrections = 0;
+        $net = $tips = $corrections = $refunds = 0;
         foreach ($entries as $entry) {
             if ($entry->existing_attribution_id !== null) {
                 return array_replace($empty, ['state' => 'Ledger attribution conflict']);
@@ -80,6 +80,7 @@ final class MarketplaceEarnings
                 continue;
             }
             $net += $cents;
+            if ($category === 'refunds') { $refunds += $cents; }
             if (in_array($category, ['shipping', 'refunds', 'correction'], true)) {
                 $corrections += $cents;
             }
@@ -93,6 +94,7 @@ final class MarketplaceEarnings
             'net' => $net / 100,
             'tips' => $tips / 100,
             'corrections' => $corrections / 100,
+            'refunds' => $refunds / 100,
             'state' => 'Ledger matched — provisional',
             'ownership_evidence' => match (count($listingIds)) {
                 0 => 'No listing ID on matched ledger activity',

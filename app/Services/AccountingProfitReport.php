@@ -36,7 +36,7 @@ final class AccountingProfitReport
         $lines = $shows->map(function ($show) use ($payouts,$businessId) {
             $all = $payouts->get($show->id,collect());
             $primary = $show->streamers->firstWhere('pivot.is_primary',true) ?? $show->streamers->first();
-            $main = $all->filter(fn ($p)=>!in_array($p->payout_type,['show_hours','show_tips','other_payment'],true));
+            $main = $all->filter(fn ($p)=>!in_array($p->payout_type,['show_hours','show_tips','other_payment','run_adjustment'],true));
             $primaryLines = $main->where('streamer_id',$primary?->id);
             $snapshot = $primaryLines->count() === 1 ? $primaryLines->first() : null;
             // Do not assign the full revenue to multiple businesses.

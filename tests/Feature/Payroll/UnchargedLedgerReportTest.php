@@ -25,11 +25,11 @@ class UnchargedLedgerReportTest extends TestCase
         $business = Business::where('short_name', 'Estill')->firstOrFail();
         $other = Business::where('short_name', 'VCX')->firstOrFail();
         $channel = WhatnotChannel::create(['name' => 'Uncharged audit fixture', 'status' => 'active']);
-        $makeStreamer = fn ($name, $businessId, $policy) => Streamer::create([
-            'name' => $name, 'business_id' => $businessId, 'ledger_charge_policy' => $policy,
+        $makeStreamer = fn ($name, $businessId, $policy) => tap(Streamer::create([
+            'name' => $name, 'business_id' => $businessId,
             'member_type' => 'streamer', 'streamer_type' => 'in_house', 'status' => 'active',
             'payout_type' => 'flat_rate',
-        ]);
+        ]), fn (Streamer $streamer) => $streamer->forceFill(['ledger_charge_policy' => $policy])->save());
         $regular = $makeStreamer('Default fixture streamer', $business->id, 'default');
         $tracking = $makeStreamer('Track-only fixture streamer', $other->id, 'track');
         $draft = WeeklyPayoutBatch::create([

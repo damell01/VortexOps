@@ -71,30 +71,30 @@ for (const width of [320, 390, 430, 768, 1440]) {
                         }
                         return signals;
                     });
-                    await custom.click();
-                    const menu = page.getByRole('dialog', { name: 'Main navigation' });
-                    await expect(menu).toBeVisible();
-                    // Exercise the cleanup module even when it arrives after the
-                    // drawer opens (the Safari timing that previously closed it).
-                    await page.waitForFunction(() => performance.getEntriesByType('resource').some((entry) => /modal-lifecycle-.*\.js/.test(entry.name)));
-                    await page.evaluate(async () => {
-                        const url = performance.getEntriesByType('resource').find((entry) => /modal-lifecycle-.*\.js/.test(entry.name))!.name;
-                        const cleanup = await import(url);
-                        cleanup.reconcile();
-                    });
-                    await expect(menu).toBeVisible();
-                    await menu.getByRole('button', { name: /Inventory/ }).first().click();
-                    await expect(menu.locator('a[href$="/admin/inventory-items"]')).toBeVisible();
-                    await page.keyboard.press('Escape');
-                    await expect(menu).toBeHidden();
-                    await expect(page.locator('.vx-mobile-menu-overlay')).toBeHidden();
-                    const more = page.getByRole('button', { name: 'Open full menu' });
-                    await ((await more.count()) ? more : custom).click();
-                    await expect(menu, 'Drawer reopens after Escape').toBeVisible();
-                    const close = menu.getByRole('button', { name: 'Close navigation', exact: true });
-                    await expect(close).toBeVisible();
-                    await page.screenshot({ path: `tests/Browser/output/mobile-menu-${testInfo.project.name}-${width}.png` });
                     try {
+                        await custom.click();
+                        const menu = page.getByRole('dialog', { name: 'Main navigation' });
+                        await expect(menu).toBeVisible();
+                        // Exercise the cleanup module even when it arrives after the
+                        // drawer opens (the Safari timing that previously closed it).
+                        await page.waitForFunction(() => performance.getEntriesByType('resource').some((entry) => /modal-lifecycle-.*\.js/.test(entry.name)));
+                        await page.evaluate(async () => {
+                            const url = performance.getEntriesByType('resource').find((entry) => /modal-lifecycle-.*\.js/.test(entry.name))!.name;
+                            const cleanup = await import(url);
+                            cleanup.reconcile();
+                        });
+                        await expect(menu).toBeVisible();
+                        await menu.getByRole('button', { name: /Inventory/ }).first().click();
+                        await expect(menu.locator('a[href$="/admin/inventory-items"]')).toBeVisible();
+                        await page.keyboard.press('Escape');
+                        await expect(menu).toBeHidden();
+                        await expect(page.locator('.vx-mobile-menu-overlay')).toBeHidden();
+                        const more = page.getByRole('button', { name: 'Open full menu' });
+                        await ((await more.count()) ? more : custom).click();
+                        await expect(menu, 'Drawer reopens after Escape').toBeVisible();
+                        const close = menu.getByRole('button', { name: 'Close navigation', exact: true });
+                        await expect(close).toBeVisible();
+                        await page.screenshot({ path: `tests/Browser/output/mobile-menu-${testInfo.project.name}-${width}.png` });
                         await close.click();
                         await expect(menu, 'Close button dismisses the reopened drawer').toBeHidden();
                     } catch (error) {

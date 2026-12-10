@@ -30,15 +30,25 @@ class AccountingReportController extends Controller
         abort_if($businessId && !$businesses->has($businessId), 403);
         $rows = collect();
         if ($report === 'sales') {
-            $columns = ['date'=>'Activity date','source'=>'Source','channel'=>'Channel','title'=>'Show','status'=>'Status','gross'=>'Customer gross','fees'=>'Whatnot fees','net'=>'Estimated Whatnot net','settled'=>'Completed earnings','tips'=>'Recorded tips','corrections'=>'Marketplace shipping/refunds/corrections','refunds'=>'Marketplace refunds (signed)'];
+            $columns = ['date'=>'Activity date','source'=>'Source','channel'=>'Channel','title'=>'Show','status'=>'Status','gross'=>'Customer gross','fees'=>'Whatnot fees','net'=>'Estimated Whatnot net','settled'=>'Completed earnings','tips'=>'Recorded tips','corrections'=>'Marketplace shipping/refunds/corrections','refunds'=>'Refunds (signed)'];
             if ($businessId) {
                 $rows = DB::table('shows as sh')->leftJoin('whatnot_channels as c','c.id','=','sh.whatnot_channel_id')
                     ->whereDate('sh.show_date','>=',$filters['from'])->whereDate('sh.show_date','<=',$filters['until'])
                     ->where('sh.status','!=','cancelled')->where('sh.is_operational',true)
                     ->whereExists(fn ($q) => $q->from('show_streamer as ss')->join('streamers as s','s.id','=','ss.streamer_id')->whereColumn('ss.show_id','sh.id')->where('ss.is_primary',true)->where('s.business_id',$businessId))
                     ->orderBy('sh.show_date')->orderBy('sh.id')
-                    ->get(['sh.show_date as date','c.name as channel','sh.title','sh.status','sh.gross_revenue as gross','sh.whatnot_fees as fees','sh.whatnot_net as net','sh.completed_earnings as settled','sh.tips'])
+                    ->get(['sh.id as show_id','sh.show_date as date','c.name as channel','sh.title','sh.status','sh.gross_revenue as gross','sh.whatnot_fees as fees','sh.whatnot_net as net','sh.completed_earnings as settled','sh.tips'])
                     ->map(fn ($row) => (object) ((array) $row + ['source'=>'Livestream','corrections'=>null,'refunds'=>null]));
+                $refunds = DB::table('ledger_attributions as a')->join('whatnot_ledger_entries as le','le.id','=','a.whatnot_ledger_entry_id')
+                    ->join('shows as sh','sh.id','=','a.show_id')
+                    ->where('a.status','approved')->where('a.category','refunds')
+                    ->whereDate('sh.show_date','>=',$filters['from'])->whereDate('sh.show_date','<=',$filters['until'])
+                    ->whereExists(fn ($q) => $q->from('show_streamer as ss')->join('streamers as s','s.id','=','ss.streamer_id')->whereColumn('ss.show_id','sh.id')->where('ss.is_primary',true)->where('s.business_id',$businessId))
+                    ->selectRaw('a.show_id, SUM(le.amount) as amount')->groupBy('a.show_id')->pluck('amount','a.show_id');
+                $rows = $rows->map(function ($row) use ($refunds) {
+                    $row->refunds = $refunds->get($row->show_id);
+                    return $row;
+                });
                 $orders = DB::table('marketplace_orders as m')->join('streamers as s','s.id','=','m.streamer_id')
                     ->leftJoin('whatnot_channels as c','c.id','=','m.whatnot_channel_id')
                     ->where('s.business_id',$businessId)->whereDate('m.ordered_at','>=',$filters['from'])->whereDate('m.ordered_at','<=',$filters['until'])

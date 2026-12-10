@@ -30,7 +30,7 @@ class MarketplaceEarningsViewTest extends TestCase
         $this->assertNotEmpty(token_get_all($compiled, TOKEN_PARSE));
         $this->assertSame(1, substr_count($template, '</x-filament-panels::page>'));
         $this->assertSame(1, substr_count($template, 'No matching orders.'));
-        $this->assertStringContainsString('colspan="12"', $template);
+        $this->assertStringContainsString('colspan="13"', $template);
     }
 
     public function test_marketplace_earnings_come_from_completed_channel_ledger_and_not_a_show_order(): void

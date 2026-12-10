@@ -99,9 +99,9 @@
                 <h2>Monthly burden and operating expense reconciliation</h2>
                 <p>Partial months and missing inputs do not produce a profit figure. Results cover recorded profit-share activity only.</p>
                 <div class="table" role="region" aria-label="Monthly expense reconciliation" tabindex="0"><table><thead><tr>
-                @foreach(['Month','Business revenue','Burden','Covered salaries','Covered expenses','Other salaries','Other expenses','Burden balance','Profit (share scope)','Status'] as $heading)<th scope="col">{{ $heading }}</th>@endforeach
+                @foreach(['Month','Business revenue','Burden','Covered salaries','Covered expenses','Other salaries','Other expenses','Burden balance','Profit (share scope)','Recorded payroll before deductions','Status'] as $heading)<th scope="col">{{ $heading }}</th>@endforeach
                 </tr></thead><tbody>@foreach($businessProfit as $item)<tr><th scope="row">{{ $item->month }} @if(preg_match('/^\d{4}-\d{2}$/', $item->month)) @php($monthFrom = max($filters['from'], $item->month.'-01')) @php($monthUntil = min($filters['until'], \Illuminate\Support\Carbon::parse($item->month.'-01')->endOfMonth()->toDateString())) <div style="font-size:.8rem"><a href="{{ route('accounting.reports', ['report'=>'sales','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Sales detail</a> · <a href="{{ route('accounting.reports', ['report'=>'payroll','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Payroll detail</a></div> @endif</th>
-                @foreach(['business_revenue','burden','covered_salaries','covered_expenses','other_salaries','other_expenses','burden_balance','profit'] as $key)<td class="amount">{{ $item->$key === null ? '—' : number_format($item->$key,2) }}</td>@endforeach<td>{{ $item->status }}</td></tr>@endforeach</tbody></table></div>
+                @foreach(['business_revenue','burden','covered_salaries','covered_expenses','other_salaries','other_expenses','burden_balance','profit','recorded_compensation'] as $key)<td class="amount">{{ $item->$key === null ? '—' : number_format($item->$key,2) }}</td>@endforeach<td>{{ $item->status }}</td></tr>@endforeach</tbody></table></div>
             @endif
             @if($summary->isNotEmpty())
                 <h2>Payroll by compensation type</h2>

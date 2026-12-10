@@ -31,16 +31,31 @@ test('payroll workspace, full-width creation and persistent clock reminder', asy
     await expect(page.getByRole('heading', { name: 'New Pay Run', exact: true })).toBeVisible();
     await expect(page.getByText('Set up the run', { exact: true })).toBeVisible();
     await expect(banner.getByText('You are clocked in', { exact: true })).toBeVisible();
-    // Business-scoped payroll requires an explicit business before advancing.
-    const business = page.locator('select[id="data.business_id"]');
-    if (await business.isVisible() && !(await business.inputValue())) {
-        const options = await business.locator('option').evaluateAll(nodes => nodes.map(node => (node as HTMLOptionElement).value).filter(Boolean));
+    // Select the required business on both desktop and mobile.
+    const business = page.locator('main select[id$="business_id"]');
+    console.log('Initial wizard fields:', await page.locator('main').innerText());
+    await expect(business).toBeVisible();
+    if (!(await business.inputValue())) {
+        const options = await business.locator('option:not(:disabled)').evaluateAll(nodes => nodes.map(node => (node as HTMLOptionElement).value).filter(Boolean));
         expect(options.length).toBeGreaterThan(0);
-        await business.selectOption(options[0]);
+        if (options.length) {
+            await Promise.all([
+                page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/livewire') && response.ok()),
+                business.selectOption(options[0]),
+            ]);
+        }
     }
-    await page.getByRole('button', { name: 'Next', exact: true }).click();
-    await expect(page.getByText('Choose the dates', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(business).not.toHaveValue('');
+    const next = page.getByRole('button', { name: 'Next', exact: true });
+    await next.click();
+    try {
+        await expect(page.getByText('Choose the dates', { exact: true })).toBeVisible({ timeout: 15000 });
+    } catch (error) {
+        console.log('Wizard diagnostic:', await page.locator('main').innerText());
+        console.log('Wizard fields:', await page.locator('main select, main input').evaluateAll(nodes => nodes.map(node => ({ id: node.id, value: (node as HTMLInputElement).value, required: (node as HTMLInputElement).required, visible: !!node.getClientRects().length }))));
+        throw error;
+    }
+    await next.click();
     // Other-payment types include an additional recipient step.
     const recipients = page.getByText('Recipients and payment amounts', { exact: true });
     await expect(page.getByText('Add a note', { exact: true }).or(recipients).filter({ visible: true })).toBeVisible();

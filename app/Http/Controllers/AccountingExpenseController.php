@@ -7,10 +7,14 @@ class AccountingExpenseController extends Controller
 {
     public function show(Request $request) {
         abort_unless($request->user()->isOwner() && !$request->user()->isAccounting(),403);
+        return redirect()->route('filament.admin.pages.accounting-expenses',$request->query());
+    }
+    public function adminViewData(Request $request): array {
+        abort_unless($request->user()->isOwner() && !$request->user()->isAccounting(),403);
         $businesses = Business::orderBy('name')->pluck('name','id');
         $rows = DB::table('accounting_monthly_expenses')->orderByDesc('month')->get();
         $edit = $rows->first(fn ($r)=>(string)$r->business_id === (string)$request->query('business') && substr($r->month,0,7) === $request->query('month'));
-        return response()->view('accounting.expenses',compact('businesses','rows','edit'),200,['Cache-Control'=>'private, no-store']);
+        return compact('businesses','rows','edit');
     }
     public function store(Request $request) {
         abort_unless($request->user()->isOwner() && !$request->user()->isAccounting(),403);
@@ -64,6 +68,6 @@ class AccountingExpenseController extends Controller
                 if ($inserted) activity('accounting')->causedBy($request->user())->withProperties(['key'=>$next,'after'=>$data])->log('Recurring monthly expense totals created');
             }
         });
-        return redirect()->route('accounting.expenses.manage')->with('status','Monthly expense totals saved.');
+        return redirect()->route('filament.admin.pages.accounting-expenses')->with('status','Monthly expense totals saved.');
     }
 }

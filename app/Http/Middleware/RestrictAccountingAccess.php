@@ -1,0 +1,32 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use Closure;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+class RestrictAccountingAccess
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        if (! $request->user()?->isAccounting()) {
+            return $next($request);
+        }
+
+        if ($request->routeIs('filament.admin.pages.dashboard-improved', 'filament.admin.auth.login') && $request->isMethodSafe()) {
+            return redirect()->route('accounting.loans');
+        }
+
+        abort_unless($request->routeIs(
+            'accounting.loans',
+            'accounting.loans.download',
+            'account.password.edit',
+            'account.password.update',
+            'filament.admin.auth.logout',
+            'impersonation.stop',
+        ), 403);
+
+        return $next($request);
+    }
+}

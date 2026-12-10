@@ -35,11 +35,17 @@ class AccountingLoanReportController extends Controller
         return $this->respond($request, $report, download: true);
     }
 
+    public function adminViewData(Request $request): array
+    {
+        abort_unless(\App\Filament\Pages\AccountingReports::canAccess(),403);
+        return $this->respond($request,app(AccountingLoanReport::class),false)->original->getData();
+    }
+
     private function respond(Request $request, AccountingLoanReport $report, bool $download)
     {
-        abort_unless($request->user()->isAccounting(), 403);
+        abort_unless($request->user()->isAccounting() || \App\Filament\Pages\AccountingReports::canAccess(), 403);
 
-        $businesses = $request->user()->accountingBusinesses()->orderBy('name')->pluck('name', 'businesses.id');
+        $businesses = $request->user()->isAccounting() ? $request->user()->accountingBusinesses()->orderBy('name')->pluck('name', 'businesses.id') : \App\Models\Business::orderBy('name')->pluck('name','id');
         $today = now('America/Chicago');
         $validator = Validator::make($request->query() + [
             'business' => $businesses->keys()->first(),
@@ -52,6 +58,7 @@ class AccountingLoanReportController extends Controller
         ]);
 
         if ($validator->fails()) {
+            if (!$request->user()->isAccounting()) abort(422,'Invalid loan report filters.');
             return redirect()->route('accounting.loans')->withErrors($validator)->withInput();
         }
 

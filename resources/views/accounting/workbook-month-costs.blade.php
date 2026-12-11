@@ -2,7 +2,7 @@
     $paid = $monthPay->groupBy('streamer_id');
     $shareTypes = ['profit_share','hybrid','shift_share','sales_split','custom_formula','show_tips'];
     $paidAmount = fn($lines)=>$lines->contains(fn($p)=>$p->calculated_payout===null) ? null : $lines->sum(fn($p)=>(float)$p->calculated_payout+(float)$p->loan_repayment_deducted+(float)$p->ledger_charges_deducted);
-    $moneyCell = fn($v)=>$v===null?'—':'$'.number_format($v,2);
+    $moneyCell = fn($v)=>$v===null?'—':\App\Support\AccountingDisplay::money($v);
     $categories = ['covered_salaries'=>'Salaries Included','other_salaries'=>'Other Salaries','covered_expenses'=>'Burden Rate Covered','other_expenses'=>'Other Expenses'];
     $items = collect(json_decode($expenseRecord?->items ?? '[]',true) ?: []);
     if($expenseRecord && $expenseRecord->items===null) {

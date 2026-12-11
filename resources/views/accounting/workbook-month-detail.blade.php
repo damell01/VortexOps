@@ -18,7 +18,9 @@
         @endforeach
     </nav>
     @foreach($monthGroups as $month=>$group)
-        @php($subtotal = $rows->firstWhere('month',$month.' subtotal'))
+        @php
+$subtotal = $rows->firstWhere('month',$month.' subtotal');
+@endphp
         <section class="workbook-panel workbook-month-sheet" id="workbook-{{ $month }}">
             <div class="workbook-month-title">
                 <h3>{{ \Illuminate\Support\Carbon::parse($month.'-01')->format('F Y') }}</h3>

@@ -103,7 +103,7 @@ if(\App\Support\AdminModules::isEnabled('reporting') && \App\Filament\Pages\Repo
  ['Whatnot Losses',\App\Filament\Pages\WhatnotLosses::getUrl(panel:'admin'),'Financial','heroicon-o-arrow-trending-down'],
  ...($user?->canSeeBusinessFinancials() ? [['Business Profitability',\App\Filament\Pages\ProfitLoss::getUrl(panel:'admin'),'Financial','heroicon-o-currency-dollar']] : []),
  ...($user?->isOwner() && !$user?->isAccounting() ? [['Monthly Operating Expenses',route('accounting.expenses.manage'),'Financial','heroicon-o-document-text']] : []),
- ...($user?->isAdmin() && $user?->canSeeBusinessFinancials() && !$user?->isAccounting() ? [['Totals / Profit Report',route('accounting.reports',['report'=>'profit']),'Financial','heroicon-o-chart-bar']] : []),
+ ...($user?->isAdmin() && $user?->canSeeBusinessFinancials() && !$user?->isAccounting() ? [['Accounting Reports',route('filament.admin.pages.accounting-reports',['report'=>'profit']),'Financial','heroicon-o-chart-bar']] : []),
  ...(\App\Filament\Pages\ShowPerformance::canAccess() ? [['Show Performance',\App\Filament\Pages\ShowPerformance::getUrl(panel:'admin'),'Financial','heroicon-o-fire']] : []),
                 ...(\App\Filament\Pages\Goals::canAccess() ? [['Goals',\App\Filament\Pages\Goals::getUrl(panel:'admin'),'Financial','heroicon-o-flag']] : []),
  ...\App\Support\LedgerNav::links(),

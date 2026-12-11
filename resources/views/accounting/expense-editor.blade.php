@@ -9,6 +9,7 @@
 @endphp
 <section class="workbook-panel inline-expenses" id="expense-editor" aria-labelledby="expense-editor-heading" x-data="{frequency:'once', busy:false, message:'', failed:false, async save(event) {
         const form=event.target;
+        if (form instanceof HTMLFormElement && form.elements.namedItem('notes') && !form.elements.namedItem('notes').value.trim()) form.elements.namedItem('notes').value='Monthly expense entry';
         if (!(form instanceof HTMLFormElement)) return;
         event.preventDefault();
         if (this.busy) return;
@@ -42,11 +43,11 @@
     }}" @submit.prevent="save($event)">
     <div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-pencil-square" class="h-5 w-5" /></span><div><h2 id="expense-editor-heading">{{ $expenseRecord ? 'Edit' : 'Add' }} Monthly Expenses</h2><small>{{ $businesses->get($businessId) }} · {{ \Illuminate\Support\Carbon::parse($expenseMonth.'-01')->format('F Y') }}</small></div></div>
     <div class="expense-feedback" role="status" aria-live="polite" x-show="message" x-text="message" :class="failed ? 'error' : 'success'" x-cloak></div>
-    <div class="expense-mode" role="group" aria-label="Expense frequency">
-        <button type="button" class="secondary" :aria-pressed="frequency==='once'" @click="frequency='once'">This month only</button>
-        <button type="button" class="secondary" :aria-pressed="frequency==='monthly'" @click="frequency='monthly'">Repeat monthly</button>
+    <div class="expense-mode expense-frequency" role="group" aria-label="Expense frequency">
+        <button type="button" class="secondary" :aria-pressed="frequency==='once'" @click="frequency='once'">Monthly entry</button>
+        <button type="button" class="secondary" :aria-pressed="frequency==='monthly'" @click="frequency='monthly'">Recurring expenses</button>
     </div>
-    <form method="post" action="{{ route('accounting.expenses.store') }}" x-show="frequency==='once'" x-data="{ mode: @js($expenseMode), entries: @js(array_values($expenseItems)) }">
+    <form method="post" action="{{ route('accounting.expenses.store') }}" x-show="frequency==='once'" x-data="{ mode: @js($expenseMode), entries: @js(array_values($expenseItems)), amounts: @js(collect($expenseCategories)->mapWithKeys(fn($label,$key)=>[$key=>old($key,$expenseRecord?->$key ?? 0)])->all()), get total() { return this.mode==='items' ? this.entries.reduce((sum,row)=>sum+Math.round((Number(row.amount)||0)*100),0)/100 : Object.values(this.amounts).reduce((sum,value)=>sum+Math.round((Number(value)||0)*100),0)/100 } }">
         @csrf
         <input type="hidden" name="business_id" value="{{ $businessId }}">
         <input type="hidden" name="month" value="{{ $expenseMonth }}">
@@ -54,10 +55,11 @@
         @foreach(['from','until','view','compare'] as $field)
             <input type="hidden" name="return_{{ $field }}" value="{{ $returnParams[$field] }}">
         @endforeach
-        <div class="expense-mode" role="group" aria-label="Expense entry method"><button type="button" class="secondary" :aria-pressed="mode==='totals'" @click="mode='totals'">Monthly totals</button><button type="button" class="secondary" :aria-pressed="mode==='items'" @click="mode='items'">Individual expenses</button></div><input type="hidden" name="mode" :value="mode">
+        <div class="expense-entry-toolbar"><p class="report-note">Enter the monthly amounts from the workbook. Use zero if a category does not apply; do not enter the same payroll twice.</p><label>Entry method <select name="mode" x-model="mode"><option value="totals">Monthly totals</option><option value="items">Individual expenses</option></select></label></div>
+        <div x-show="mode==='items' && entries.length===0" class="report-note">Add each expense below, or select Monthly totals to enter category amounts.</div>
         <div class="inline-expense-grid" x-show="mode==='totals'">
             @foreach($expenseCategories as $key=>$label)
-                <label>{{ $label }}<input type="number" step=".01" min="0" max="99999999999.99" name="{{ $key }}" value="{{ old($key,$expenseRecord?->$key ?? 0) }}" :disabled="mode!=='totals'" :required="mode==='totals'" placeholder="0.00"></label>
+                <label class="expense-amount-row"><span>{{ $label }}</span><span class="expense-currency"><span aria-hidden="true">$</span><input type="number" inputmode="decimal" step=".01" min="0" max="99999999999.99" name="{{ $key }}" x-model="amounts['{{ $key }}']" value="{{ old($key,$expenseRecord?->$key ?? 0) }}" :disabled="mode!=='totals'" :required="mode==='totals'" placeholder="0.00"></span></label>
             @endforeach
         </div>
         <div x-show="mode==='items'" class="expense-items">
@@ -75,8 +77,9 @@
         @foreach($expenseMapping as $type=>$category)
             <input type="hidden" name="payroll_selection[{{ $type }}]" value="{{ $category }}">
         @endforeach
-        <label>Notes / reason<input name="notes" value="{{ old('notes',$expenseRecord?->notes ?? 'Monthly expense entry') }}" required maxlength="2000" placeholder="Monthly expense entry"></label>
-        <div class="expense-actions"><button type="submit" :disabled="busy">Save Expenses</button><a href="{{ route('filament.admin.pages.accounting-reports',$returnParams) }}">Cancel</a></div>
+        <div class="expense-entry-total"><span>Entered monthly total</span><strong x-text="total.toLocaleString('en-US',{style:'currency',currency:'USD'})"></strong></div>
+        <details class="expense-notes"><summary>Notes (optional)</summary><label>Notes / reason<input name="notes" value="{{ old('notes',$expenseRecord?->notes ?? 'Monthly expense entry') }}" maxlength="2000" placeholder="Monthly expense entry" @blur="if(!$el.value.trim()) $el.value='Monthly expense entry'"></label></details>
+        <div class="expense-actions"><button type="submit" :disabled="busy">Save monthly expenses</button><a href="{{ route('filament.admin.pages.accounting-reports',$returnParams) }}">Cancel</a></div>
     </form>
     <div class="expense-advanced recurring-panel" x-show="frequency==='monthly'" x-cloak>
         <h3>Recurring Expenses</h3>

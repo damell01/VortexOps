@@ -152,6 +152,21 @@
 .vxr.vx-accounting>.expense-edit-link{justify-self:start;margin:0;padding:8px 10px}
 .vxr.vx-accounting>.inline-expenses{width:min(100%,1100px)}
 @media(max-width:600px){.vxr.vx-accounting .accounting-export-actions{margin-left:0;width:100%}.vxr.vx-accounting .accounting-export-actions button{flex:1}}
+
+/* Accounting overview: consistent compact cards, readable full-width workbook tables. */
+.vxr.vx-accounting .accounting-visuals{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.vxr.vx-accounting .accounting-visuals .chart-panel{height:100%;margin:0;padding:14px}
+.vxr.vx-accounting .accounting-visuals .monthly-chart{border:0;padding:0;margin:6px 0 0}
+.vxr.vx-accounting .accounting-visuals .chart-scroll svg{min-width:0!important;max-height:210px}
+.vxr.vx-accounting .accounting-visuals .table{max-height:220px}
+.vxr.vx-accounting .accounting-stats{margin-bottom:2px}
+.vxr.vx-accounting .workbook-panel .table{max-height:36rem}
+.vxr.vx-accounting .export-label{font-size:12px;font-weight:600;color:var(--report-muted)}
+.vxr.vx-accounting .accounting-export-actions button{min-width:68px}
+.vxr.vx-accounting .table tbody tr.subtotal>*{font-weight:750}
+.vxr.vx-accounting .report-switch a[aria-current=page]{background:var(--report-tint);border-radius:5px 5px 0 0}
+@media(max-width:900px){.vxr.vx-accounting .accounting-visuals{grid-template-columns:1fr}}
+@media print{.fi-topbar,.vxrs-topnav,.vx-accounting nav,.vx-accounting .filters,.vx-accounting .accounting-quick-tools,.vx-accounting .expense-edit-link{display:none!important}.vx-accounting .table{max-height:none;overflow:visible!important;contain:none}.vx-accounting .chart-panel{break-inside:avoid}}
 </style>
 <div class="vxr vx-accounting">@if($report==='loans')
     @include('accounting.native-loans')

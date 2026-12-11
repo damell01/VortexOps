@@ -209,7 +209,11 @@ class MarketplaceReconciliation extends Page
                 $state = app(MarketplaceEarnings::class)->forOrders([$order])[$order->id]['state'];
                 // An existing show attribution is expected when documenting an already included sale.
                 // Do not permit a second independent payout or house revenue entry for conflicted orders.
-                if (in_array($state,MarketplaceEarnings::BLOCKED_STATES,true) && !($show !== null && $state === 'Show conflict')) {
+                $sameShowConflict = $show !== null && $state === 'Show conflict'
+                    && DB::table('whatnot_show_orders')->where('whatnot_order_id',$order->whatnot_order_id)->where('show_id',$show)->exists()
+                    && !DB::table('whatnot_show_orders')->where('whatnot_order_id',$order->whatnot_order_id)->where('show_id','!=',$show)->exists()
+                    && !in_array(strtolower(trim($order->status ?? '')),['cancelled','canceled','failed'],true);
+                if (in_array($state,MarketplaceEarnings::BLOCKED_STATES,true) && !$sameShowConflict) {
                     throw ValidationException::withMessages(['orderId'=>'Resolve the reconciliation status before assigning: '.$state.'.']);
                 }
             }

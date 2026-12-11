@@ -137,12 +137,12 @@
                     </div>
                     @php
                         $gross = (float) ($show->gross_revenue ?? 0);
-                        $net = $show->completed_earnings ?? $show->whatnot_net;
+                        $net = \App\Support\ProfitShareFormula::earningsForShow($show);
                     @endphp
                     {{-- What the show made on Whatnot, then what the report holds. --}}
                     <dl class="vsh-figs vsh-figs--money">
                         <div><dt>Sales</dt><dd>{{ $gross > 0 ? $money($gross) : '—' }}</dd></div>
-                        <div><dt>Whatnot net</dt><dd>{{ $net !== null && ($gross > 0 || (float) $net != 0) ? $money($net) : '—' }}</dd></div>
+                        <div><dt>Whatnot net</dt><dd>{{ $net !== null ? $money($net) : '—' }}</dd></div>
                         @if ($pay->isNotEmpty())
                             @php $paidShowPayouts = $pay->filter(fn ($p) => $p->status === 'paid' || $p->batch?->status === 'paid'); @endphp
                             @if ($paidShowPayouts->isNotEmpty())
@@ -225,6 +225,7 @@
                 ['heroicon-o-calendar-days', 'violet', 'Shows', number_format($n['shows']), 'Shows you hosted or cohosted that have started in this period. Upcoming and cancelled shows are excluded.'],
                 ['heroicon-o-video-camera', 'blue', 'Streaming hours', number_format($n['hours'], 1).'h', 'Imported show duration, using your reported hours when duration is unavailable. This is not payroll hours worked.'],
                 ['heroicon-o-arrow-trending-up', 'green', 'Sales / streaming hour', $n['gross_per_hour'] === null ? '—' : $money($n['gross_per_hour']), 'Combined sales divided by matching streaming hours. Shows with no duration are excluded from both sides.'],
+                ['heroicon-o-chart-bar', 'green', 'Gross profit / streaming hour', $n['profit_per_hour'] === null ? '—' : $money($n['profit_per_hour']), 'Whatnot earnings minus approved product costs, divided by matching streaming hours. Before payroll and overhead. Missing costs are excluded.'],
                 ['heroicon-o-banknotes', 'amber', 'Whatnot earnings', $n['earnings'] === null ? 'Pending' : $money($n['earnings']), 'Settled earnings where available, otherwise the Whatnot estimate, before product costs and pay. This is not your personal payout.'],
             ] as [$icon, $tone, $label, $value, $tip])
                 <div class="vsh-stat">
@@ -241,7 +242,7 @@
             <span><small>Net units sold</small><b>{{ number_format($n['units']) }}</b></span>
             <span class="vsh-performance-best"><small>Top show by sales</small><b>{{ $n['best_show'] ?? 'No shows yet' }}</b>@if ($n['best_gross'] !== null)<small>{{ $money($n['best_gross']) }}</small>@endif</span>
         </div>
-        <p class="vsh-performance-note">Show sales and earnings include your cohosted shows. Paid pay totals include only your own payouts marked paid, grouped by show date. {{ $n['timed_shows'] }} of {{ $n['shows'] }} shows have streaming hours.@if ($n['earnings_pending']) {{ $n['earnings_pending'] }} shows are awaiting Whatnot earnings and excluded from the earnings total.@endif</p>
+        <p class="vsh-performance-note">Show sales and earnings include your cohosted shows. Paid pay totals include only your own payouts marked paid, grouped by show date. {{ $n['timed_shows'] }} of {{ $n['shows'] }} shows have streaming hours. Gross profit/hour includes {{ $n['profit_timed_shows'] }} shows with recorded costs and hours.@if ($n['earnings_pending']) {{ $n['earnings_pending'] }} shows are awaiting Whatnot earnings and excluded from the earnings total.@endif</p>
         <p class="vsh-performance-note" wire:loading wire:target="period" role="status">Updating your performance…</p>
     </section>
 

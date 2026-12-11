@@ -52,6 +52,6 @@
             <button class="secondary" type="submit">Sign out</button>
         </form>
     </header>
-    <main>@include('accounting.report-content',['nativeAccounting'=>false])</main>
+    <main class="accounting-portal" data-vx-no-pagination>@include('accounting.report-content',['nativeAccounting'=>false])</main>
 </body>
 </html>

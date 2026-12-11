@@ -8,7 +8,7 @@
         ->where('b.business_id',$businessId)->whereIn('b.status',['finalized','submitted_to_adp','paid'])->whereDate('b.week_end','>=',$filters['from'])->whereDate('b.week_end','<=',$filters['until'])
         ->get(['b.week_end','s.name','p.streamer_id','p.payout_type','p.calculated_payout','p.loan_repayment_deducted','p.ledger_charges_deducted','p.tips_included'])->groupBy(fn($r)=>substr($r->week_end,0,7));
 
-    $formatWorkbookValue = fn($value,$key)=>$value===null?'—':($key==='margin'?number_format($value,2).'%':($key==='hours'?number_format($value,2):'$'.number_format($value,2)));
+    $formatWorkbookValue = fn($value,$key)=>$value===null?'—':($key==='margin'?number_format($value,2).'%':($key==='hours'?number_format($value,2):\App\Support\AccountingDisplay::money($value)));
 @endphp
 <section class="accounting-workbook-months" aria-label="Monthly streamer worksheets">
     <div class="accounting-detail-heading"><h2>Monthly streamer breakdown</h2><span>{{ $monthGroups->count() }} months</span></div>

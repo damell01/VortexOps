@@ -35,7 +35,7 @@
             <button class="secondary" type="submit">Sign out</button>
         </form>
     </header>
-    <main>
+    <main class="accounting-portal">
         <nav class="accounting-tabs" aria-label="Accounting reports">
             @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll'] as $tab=>$label)
                 <a href="{{ route('accounting.reports',['report'=>$tab,'business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']]) }}">{{ $label }}</a>
@@ -94,7 +94,7 @@
                             @foreach ($rows as $row)
                                 <tr>
                                     @foreach ($columns as $key => $heading)
-                                        <td @class(['amount' => $loop->index >= 5])>{{ $key === 'current_status' ? str($row[$key])->replace('_', ' ')->headline() : $row[$key] }}</td>
+                                        <td @class(['amount' => $loop->index >= 5])>{{ $key === 'current_status' ? str($row[$key])->replace('_', ' ')->headline() : ($loop->index>=5 ? \App\Support\AccountingDisplay::money($row[$key] ?? null) : ($row[$key] ?? '—')) }}</td>
                                     @endforeach
                                 </tr>
                             @endforeach

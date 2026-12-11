@@ -22,7 +22,7 @@
     <p class="report-note">Balances reflect current records. Dates filter payments, not historical balances.</p>
     <div class="table" role="region" aria-label="Loan results" tabindex="0"><table><thead><tr>@foreach($columns as $heading)<th scope="col">{{ $heading }}</th>@endforeach</tr></thead><tbody>
     @forelse($rows as $row)
-        <tr>@foreach($columns as $key=>$heading)<td @class(['amount'=>$loop->index>=5])>{{ $key==='current_status' ? str($row[$key])->headline() : ($row[$key] ?? '—') }}</td>@endforeach</tr>
+        <tr>@foreach($columns as $key=>$heading)<td @class(['amount'=>$loop->index>=5])>{{ $key==='current_status' ? str($row[$key])->headline() : ($loop->index>=5 ? \App\Support\AccountingDisplay::money($row[$key] ?? null) : ($row[$key] ?? '—')) }}</td>@endforeach</tr>
     @empty
         <tr><td colspan="{{ count($columns) }}">No loans found for this business.</td></tr>
     @endforelse

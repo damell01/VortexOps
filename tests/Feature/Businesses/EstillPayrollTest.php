@@ -259,10 +259,10 @@ class EstillPayrollTest extends TestCase
 
         $transfer = BusinessTransfer::forRun($run->fresh());
 
-        // $300 product + ($1,000 net − $800 paid) = $500.
+        // $300 product + ($1,000 net − $300 cost − $800 paid) = $200.
         $this->assertEqualsWithDelta(300.00, $transfer['product_cost'], 0.001);
-        $this->assertEqualsWithDelta(200.00, $transfer['business_revenue'], 0.001);
-        $this->assertEqualsWithDelta(500.00, $transfer['transfer'], 0.001);
+        $this->assertEqualsWithDelta(-100.00, $transfer['business_revenue'], 0.001);
+        $this->assertEqualsWithDelta(200.00, $transfer['transfer'], 0.001);
     }
 
     public function test_the_profile_pay_section_sets_up_an_hourly_streamer(): void

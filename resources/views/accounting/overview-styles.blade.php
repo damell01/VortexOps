@@ -56,3 +56,29 @@
 @media(max-width:1450px){.workbook-month-grid{grid-template-columns:minmax(0,1fr)}.workbook-month-financials{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);align-items:start}.workbook-month-financials>.workbook-cell-note{grid-column:1/-1}}
 @media(max-width:850px){.workbook-month-financials,.workbook-expense-grid{grid-template-columns:minmax(0,1fr)}}
 @media print{.workbook-month-grid,.workbook-month-financials{display:block}.workbook-expense-grid{display:grid;grid-template-columns:1fr 1fr}.workbook-month-grid .workbook-table{margin-bottom:8px}}
+
+/* Accounting worksheets use normal table flow, never generic floating headers. */
+:is(.vx-accounting,.accounting-portal) .table{max-height:none!important;height:auto!important;overflow-x:auto!important;overflow-y:hidden!important;min-width:0;max-width:100%;margin-bottom:0}
+:is(.vx-accounting,.accounting-portal) .table table{display:table!important;width:100%!important;border-collapse:separate;border-spacing:0;table-layout:auto}
+:is(.vx-accounting,.accounting-portal) .table thead{display:table-header-group!important;position:static!important;inset:auto!important;transform:none!important}
+:is(.vx-accounting,.accounting-portal) .table tbody{display:table-row-group!important}
+:is(.vx-accounting,.accounting-portal) .table tr{display:table-row!important;position:static!important;inset:auto!important;transform:none!important}
+:is(.vx-accounting,.accounting-portal) .table thead th{display:table-cell!important;position:static!important;inset:auto!important;top:auto!important;bottom:auto!important;transform:none!important;box-shadow:none!important;background:var(--report-tint,#eee8f8);color:inherit;white-space:normal;line-height:1.3;font-weight:650;font-size:12px;padding:9px 10px;vertical-align:middle}
+.vxr.vx-accounting .workbook-panel .workbook-table thead th:first-child{position:static!important;inset:auto!important}
+:is(.vx-accounting,.accounting-portal) .table tbody td,:is(.vx-accounting,.accounting-portal) .table tbody th{display:table-cell!important;padding:7px 10px;font-size:13px;border-bottom:1px solid var(--report-border,#e3ddeb);vertical-align:middle}
+:is(.vx-accounting,.accounting-portal) .table tbody tr:nth-child(even){background:color-mix(in srgb,var(--report-panel,#fff) 96%,#6941b5)}
+:is(.vx-accounting,.accounting-portal) .table .amount{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+:is(.vx-accounting,.accounting-portal) .vx-mobile-pages{display:none!important}
+:is(.vx-accounting,.accounting-portal) tbody tr.vx-mobile-page-hidden{display:table-row!important}
+:is(.vx-accounting,.accounting-portal) .workbook-month-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+:is(.vx-accounting,.accounting-portal) .workbook-month-financials{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:12px;align-items:start}
+:is(.vx-accounting,.accounting-portal) .workbook-month-financials>.workbook-cell-note{grid-column:1/-1}
+:is(.vx-accounting,.accounting-portal) .workbook-month-sheet .workbook-table{width:100%;max-width:100%}
+:is(.vx-accounting,.accounting-portal) .accounting-results-panel{padding:14px;background:var(--report-panel,#fff)}
+:is(.vx-accounting,.accounting-portal) .accounting-results-panel .accounting-detail-heading{margin:0 0 12px}
+:is(.vx-accounting,.accounting-portal) .accounting-results-table td:not(.amount){white-space:normal;overflow-wrap:anywhere;min-width:74px}
+:is(.vx-accounting,.accounting-portal) .accounting-results-table th{min-width:72px}
+:is(.vx-accounting,.accounting-portal) .accounting-status-pill{display:inline-block;font-size:12px;line-height:1.35;padding:3px 8px;border-radius:20px;background:var(--report-tint,#eee8f8);font-weight:550;white-space:normal}
+:is(.vx-accounting,.accounting-portal) .workbook-month-title{padding:10px 12px;margin-bottom:12px}
+@media(max-width:1100px){:is(.vx-accounting,.accounting-portal) .workbook-month-financials{grid-template-columns:minmax(0,1fr)}}
+@media print{:is(.vx-accounting,.accounting-portal) .table{overflow:visible!important;contain:none!important}:is(.vx-accounting,.accounting-portal) .workbook-month-financials{display:block}}

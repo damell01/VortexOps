@@ -1,7 +1,7 @@
 <x-filament-panels::page>
 @assets
 <link rel="stylesheet" href="/css/payout-formula-builder.css?v=1">
-<script src="/js/payout-formula-builder.js?v=1"></script>
+<script src="/js/payout-formula-builder.js?v=2"></script>
 @endassets
 @php
     $pct=(float)($streamer['payout_percentage']??0);

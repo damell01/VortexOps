@@ -1,39 +1,49 @@
+/* Shared by the admin workspace and read-only Accounting reports. */
 .accounting-report-heading {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
-    margin: .8rem 0 1rem;
-    padding: clamp(1rem, 3vw, 1.75rem);
-    border: 1px solid #664891;
-    border-radius: 1rem;
-    background: linear-gradient(120deg, #25143f, #4b2775);
-    color: #fff;
+    gap: .4rem 1rem;
+    margin: .25rem 0 .65rem;
+    padding: .5rem .75rem;
+    border-inline-start: 3px solid var(--vxw-accent, #7c3aed);
+    border-radius: .4rem;
+    background: var(--report-tint, #f3edfc);
 }
 .accounting-report-heading h1,
 .accounting-report-heading h2 {
     margin: 0;
     color: inherit;
-    font-size: clamp(1.45rem, 3vw, 2rem);
-    font-weight: 750;
-    line-height: 1.16;
-    letter-spacing: -.025em;
+    font-size: 1.05rem;
+    font-weight: 700;
+    line-height: 1.25;
 }
 .accounting-report-heading p,
 .accounting-report-heading span {
-    margin: .4rem 0 0;
-    color: #eee4fa;
-    line-height: 1.5;
+    margin: .15rem 0 0;
+    color: var(--report-muted, #625975);
+    font-size: .8rem;
+    line-height: 1.4;
 }
 .accounting-report-period {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .15rem .6rem;
     min-width: 0;
-    border-left: 2px solid #ceb1ef;
-    padding-inline-start: .8rem;
+    font-size: .8rem;
 }
 .accounting-report-period strong,
-.accounting-report-period span { display: block; overflow-wrap: anywhere; }
-.accounting-report-period span { font-size: .82rem; }
+.accounting-report-period span { overflow-wrap: anywhere; }
+.accounting-report-period span { margin: 0; }
+.accounting-report-heading a:focus-visible,
+.accounting-tabs a:focus-visible,
+.report-switch a:focus-visible {
+    outline: 2px solid var(--vxw-accent, #7c3aed);
+    outline-offset: 2px;
+}
+
 .accounting-report-notes {
     margin: 0 0 1rem;
     border: 1px solid var(--report-border, #ded8ed);

@@ -5,8 +5,7 @@
             @endforeach
             <a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.loans', ['report'=>'loans','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']]) }}">Loans</a>
         </nav>
-        @unless($nativeAccounting)<h1>{{ $report === 'profit' ? 'Accounting Reports' : ucfirst($report).' report' }}</h1>@endunless
-        @include('accounting.report-heading')
+        @include('accounting.report-heading', ['headingLevel' => $nativeAccounting ? 'h2' : 'h1'])
         @if($report !== 'profit')
             <details class="accounting-report-notes">
                 <summary>How these figures are counted</summary>

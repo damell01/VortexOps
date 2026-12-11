@@ -135,11 +135,13 @@ test('owner can enter labeled monthly expenses and see all four workbook totals 
 
         await add.click();
         await rows.nth(0).getByLabel('Expense label').fill('Warehouse test entry');
-        await rows.nth(0).getByLabel('Workbook category').selectOption('covered_expenses');
+        await rows.nth(0).getByRole('button', { name: /^Workbook category:/ }).click();
+        await page.locator('.vx-compact-picker, .vx-picker-overlay').getByRole('button', { name: 'Expenses Included', exact: true }).click();
         await rows.nth(0).getByLabel('Amount ($)', { exact: true }).fill('125.50');
         await add.click();
         await rows.nth(1).getByLabel('Expense label').fill('Software test entry');
-        await rows.nth(1).getByLabel('Workbook category').selectOption('other_expenses');
+        await rows.nth(1).getByRole('button', { name: /^Workbook category:/ }).click();
+        await page.locator('.vx-compact-picker, .vx-picker-overlay').getByRole('button', { name: 'Other Expenses', exact: true }).click();
         await rows.nth(1).getByLabel('Amount ($)', { exact: true }).fill('24.50');
 
         const totals = editor.locator('.expense-category-summary');

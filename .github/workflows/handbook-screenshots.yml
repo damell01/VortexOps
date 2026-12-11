@@ -1,5 +1,9 @@
 name: Handbook UI Screenshots
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   push:
@@ -62,6 +66,10 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}-chromium
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 

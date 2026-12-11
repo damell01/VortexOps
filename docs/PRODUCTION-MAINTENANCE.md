@@ -32,15 +32,11 @@ Status: acceptance gates are not yet all verified. Record test results, restore 
 
 ## Release evidence checklist
 
-Run after deploying the intended commit:
+Run `php artisan maintenance:readiness --strict --verify-backup` in the approved deployed checkout to read health and local backup integrity. If a mirror is configured, use `--verify-mirror` to compare its checksum too. This does not establish physical off-server storage, encryption, or restoration.
 
-```bash
-php artisan maintenance:readiness --strict --verify-backup
-composer audit --locked --no-dev
-bash scripts/maintenance-regression.sh
-```
+Run `composer audit --locked --no-dev` and `bash scripts/maintenance-regression.sh` from a separate checkout of the same SHA. The regression runner needs development dependencies and compiled test assets. Do not install development dependencies, run PHPUnit, or seed the live checkout to satisfy this gate.
 
-Record the commit, date, exit status and private regression log location. Automated readiness is not equivalent to business sign-off. SQLite tests do not establish MySQL-specific behavior or browser performance.
+Record the commit, date, exit status and private regression log location. Automated readiness is not business sign-off. SQLite, MySQL, and browser results establish different things.
 
 ### Manual acceptance checks
 Use an isolated demonstration environment for actions that change data.
@@ -75,9 +71,20 @@ Verify that a synthetic streamer set to **Track only** keeps attributed charges 
 
 ### Current evidence and open gates
 
-- [Production deployment](https://github.com/damell01/VortexOps/actions/runs/48453152737/job/148837200996) completed for `c6b02762`, including the per-streamer ledger policy migration. [SQLite](https://github.com/damell01/VortexOps/actions/runs/48453152737/job/148834209816) passed with 14,663 assertions. The general MySQL PHPUnit lane did not pass; the intentional test-isolation guard must stay in place.
-- [Earlier 16 Help Center browser checks](https://github.com/damell01/VortexOps/actions/runs/47674246167/job/146160213822) passed on a prior draft. That is not signed-in staging or production acceptance; repeat against the intended release. Recent browser report/inventory runs still need review.
-- The deployment verified local backup integrity. Confirm an encrypted off-server copy independently, then restore into a disposable isolated database with no production credentials, application jobs, scheduler or webhooks. Record the backup timestamp, restore result and read-only schema/data sanity checks. A local checksum, mirror or successful migration does not prove recovery.
+| Gate | Evidence verified | What is still required |
+| --- | --- | --- |
+| Production revision | [VPS deployment log](https://github.com/damell01/VortexOps/actions/runs/48559688698/job/149211525910) recorded `6e5f62ef` on the server. | Capture a fresh readiness result and sign-off for the exact intended release; the deployment log does not establish other gates. |
+| Help & Guides | [Production-based draft](https://github.com/damell01/VortexOps/pull/545) at `f19fb863` passed [16 desktop Chromium checks](https://github.com/damell01/VortexOps/actions/runs/48716828050/job/149753297618), with [screenshots](https://github.com/damell01/VortexOps/actions/runs/48716828050/artifacts/16489165349) and [14,663 SQLite assertions](https://github.com/damell01/VortexOps/actions/runs/48716828132/job/149753298114). | No release or authenticated staging/production sign-off from CI. Use the approved Admin, Streamer, and Supervisor staging sessions above; record expected and actual access. |
+| Payroll and accounting | Draft test data verified the [accounting navigation fix](https://github.com/damell01/VortexOps/pull/595) and [strict workbook month check](https://github.com/damell01/VortexOps/pull/594). | Compare the requested closed VCX months with the matching, approved read-only dataset. Record matched, different and skipped months separately. Do not accept a partial match as financial sign-off or publish amounts in GitHub. |
+| Recovery | [MySQL drill](https://github.com/damell01/VortexOps/actions/runs/48550813540/job/149167008211) restored synthetic backup data to a second, disposable server. | Prove a recoverable copy of the actual backup exists encrypted off-server and restore that copy in an approved isolated environment. Synthetic CI and a matching local mirror are not substitutes. |
+| Whatnot sync | The database lease in [draft #597](https://github.com/damell01/VortexOps/pull/597) passed both SQLite and targeted MySQL tests. | If this change is in the intended release, verify that scheduled sync, manual Shows sync, and financial backfill use the same lock connection, table, and cache prefix. Pause these entry points, let old workers finish, and avoid mixed versions during the switch. Verify contention in staging before resuming and observe a normal sync cycle. Do not force-release locks. |
+
+### Recovery evidence to keep privately
+
+- Identify the exact backup timestamp, verification checksum, and independent storage location. Confirm encryption and recovery-key access without recording keys or credentials in evidence.
+- Retrieve the off-server copy for the drill, verify its integrity, and restore only to a disposable database with no production credentials, mail, queues, scheduler or webhooks. Verify the target identity before importing.
+- Record the restore date and duration, migration/schema and sampled read-only data checks, and any discrepancies. Compare the measured recovery point and time with the owner's agreed targets; leave the gate open if either target or result is unknown.
+- Keep the evidence reference, actual dump and any operator credentials in their authorized private destinations. Do not attach dumps or private records to a pull request.
 
 ### Release decision
 Do not mark critical tests, isolated recovery or financial reconciliation as passed without evidence. Document unresolved exceptions and owner approval. Keep sensitive logs and database dumps outside public storage. Do not use artisan down as part of routine maintenance.

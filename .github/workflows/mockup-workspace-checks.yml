@@ -1,4 +1,8 @@
 name: Mockup workspace checks
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
     branches: [Production, Dev]
@@ -12,7 +16,7 @@ on:
       - 'tests/Browser/mockup-fixtures.php'
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -33,6 +37,10 @@ jobs:
           APP_ENV: testing
           DB_CONNECTION: sqlite
           DB_DATABASE: ':memory:'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}-chromium
       - run: npx playwright install --with-deps chromium
       - name: Prepare browser fixtures
         run: touch /tmp/vortex-mockup.sqlite && php artisan migrate:fresh --force && php tests/Browser/mockup-fixtures.php

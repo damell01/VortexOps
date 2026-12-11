@@ -136,6 +136,15 @@
  .vxr.vx-accounting .expense-currency{width:125px}
  .vxr.vx-accounting .expense-currency input{min-height:44px}
 }
+
+.vxr.vx-accounting .inline-expenses{width:min(100%,960px)}
+.vxr.vx-accounting .inline-expense-item{grid-template-columns:minmax(0,2fr) minmax(0,1.35fr) minmax(100px,.8fr) auto;gap:8px;margin:6px 0}
+.vxr.vx-accounting .inline-expense-item input,.vxr.vx-accounting .inline-expense-item select{min-height:36px;padding:6px 8px}
+.vxr.vx-accounting .expense-items>button{margin:8px 0 12px;color:var(--vxw-accent,#6941b5);border-color:var(--report-border)}
+.vxr.vx-accounting .expense-category-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;border:1px solid var(--report-border);border-radius:8px;padding:6px 12px;margin:6px 0 8px}
+.vxr.vx-accounting .expense-category-summary>div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;font-size:13px}
+.vxr.vx-accounting .expense-category-summary strong{font-variant-numeric:tabular-nums}
+@media(max-width:700px){.vxr.vx-accounting .inline-expense-item{grid-template-columns:1fr 1fr}.vxr.vx-accounting .expense-category-summary{grid-template-columns:1fr}.vxr.vx-accounting .inline-expense-item input,.vxr.vx-accounting .inline-expense-item select{min-height:44px}}
 </style>
 <div class="vxr vx-accounting">@if($report==='loans')
     @include('accounting.native-loans')

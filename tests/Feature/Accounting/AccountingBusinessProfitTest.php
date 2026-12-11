@@ -25,4 +25,20 @@ class AccountingBusinessProfitTest extends TestCase
         $foreign = Business::create(['name'=>'Other']);
         $this->assertNull($service->monthly($foreign->id,'2026-11-01','2026-11-30',$rows)->first()->profit);
     }
+
+    public function test_missing_expenses_do_not_hide_complete_revenue_totals(): void
+    {
+        $business = Business::create(['name'=>'VCX']);
+        $rows = collect([
+            (object)['month'=>'2026-10 subtotal','business'=>1000,'burden'=>300],
+            (object)['month'=>'2026-11 subtotal','business'=>2000,'burden'=>600],
+        ]);
+        $result = app(AccountingBusinessProfit::class)->monthly($business->id,'2026-10-01','2026-11-30',$rows);
+        $this->assertEquals(1000,$result->first()->business_revenue);
+        $this->assertEquals(3000,$result->last()->business_revenue);
+        $this->assertEquals(900,$result->last()->burden);
+        $this->assertNull($result->last()->covered_expenses);
+        $this->assertNull($result->last()->profit);
+        $this->assertEquals('Incomplete selected period',$result->last()->status);
+    }
 }

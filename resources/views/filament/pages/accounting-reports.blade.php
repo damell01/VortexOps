@@ -167,6 +167,19 @@
 .vxr.vx-accounting .report-switch a[aria-current=page]{background:var(--report-tint);border-radius:5px 5px 0 0}
 @media(max-width:900px){.vxr.vx-accounting .accounting-visuals{grid-template-columns:1fr}}
 @media print{.fi-topbar,.vxrs-topnav,.vx-accounting nav,.vx-accounting .filters,.vx-accounting .accounting-quick-tools,.vx-accounting .expense-edit-link{display:none!important}.vx-accounting .table{max-height:none;overflow:visible!important;contain:none}.vx-accounting .chart-panel{break-inside:avoid}}
+
+/* Monthly reports have at most 13 rows per year: avoid nested vertical scrolling.
+   Explicit table layout overrides generic workspace sticky/pagination styles. */
+.vxr.vx-accounting .workbook-panel .workbook-table{max-height:none;overflow-x:auto!important;overflow-y:hidden!important}
+.vxr.vx-accounting .table table{display:table!important}
+.vxr.vx-accounting .table thead{display:table-header-group!important;position:static!important;inset:auto!important}
+.vxr.vx-accounting .table thead tr{display:table-row!important;position:static!important;inset:auto!important}
+.vxr.vx-accounting .table thead th{top:0!important;bottom:auto!important;z-index:4;background:var(--report-panel);background:color-mix(in srgb,var(--report-panel) 93%,#6941b5)}
+.vxr.vx-accounting .workbook-panel .workbook-table thead th{position:static!important}
+.vxr.vx-accounting .workbook-panel .workbook-table thead th:first-child{position:sticky!important;left:0;top:auto!important;z-index:5}
+.vxr.vx-accounting .month-detail-links{display:flex;flex-wrap:wrap;gap:3px 8px;font-size:11px;font-weight:400;line-height:1.35;margin-top:3px}
+.vxr.vx-accounting .month-detail-links a{margin:0;padding:0;background:transparent;text-decoration:underline}
+.vxr.vx-accounting .workbook-table tbody th:first-child{min-width:145px}
 </style>
 <div class="vxr vx-accounting">@if($report==='loans')
     @include('accounting.native-loans')

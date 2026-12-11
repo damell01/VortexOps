@@ -13,7 +13,7 @@ final class MarketplacePayroll
         if ($batch->status !== 'draft' || !$batch->business_id || !in_array($batch->kind,[null,'wages','share','tips'],true)) return [];
         $warnings = [];
         $orders = DB::table('marketplace_orders as m')->join('streamers as s','s.id','=','m.streamer_id')
-            ->where('s.business_id',$batch->business_id)->whereDate('m.ordered_at','>=',$batch->week_start->toDateString())
+            ->whereNull('m.house_business_id')->whereNull('m.included_show_id')->where('s.business_id',$batch->business_id)->whereDate('m.ordered_at','>=',$batch->week_start->toDateString())
             ->whereDate('m.ordered_at','<=',$batch->week_end->toDateString())->get(['m.*']);
         $earnings = app(MarketplaceEarnings::class)->forOrders($orders);
         $keep = [];

@@ -55,7 +55,7 @@ final class AccountingBusinessProfit
             }
             $unclassified = $pay->contains(fn ($p)=>!in_array($p->payout_type,['profit_share','hybrid','shift_share','sales_split','custom_formula','show_tips'],true) && !array_key_exists($p->payout_type,$selection));
             $ready = $ready && $selectedComplete && !$pending && !$unclassified && $payComplete;
-            $balance = $ready ? round($subtotal->burden - $covered - $expense->covered_expenses,2) : null;
+            $balance = $fullMonth && $expense && $selectedComplete && $subtotal?->burden !== null && !$pending && !$unclassified && $payComplete ? round($subtotal->burden - $covered - $expense->covered_expenses,2) : null;
             $result->push((object)['month'=>$month,'business_revenue'=>$subtotal?->business,'burden'=>$subtotal?->burden,
                 'covered_salaries'=>$fullMonth && $selectedComplete ? $covered : null,'covered_expenses'=>$fullMonth ? $expense?->covered_expenses : null,
                 'other_salaries'=>$fullMonth && $selectedComplete ? $other : null,'other_expenses'=>$fullMonth ? $expense?->other_expenses : null,
@@ -67,7 +67,8 @@ final class AccountingBusinessProfit
             $complete = $months->every(fn ($r) => $r->profit !== null);
             $total = ['month'=>$year.' selected-period total'];
             foreach (['business_revenue','burden','covered_salaries','covered_expenses','other_salaries','other_expenses','burden_balance','profit','recorded_compensation'] as $key) {
-                $total[$key] = $complete ? round($months->sum($key),2) : null;
+                // Each column has its own completeness requirement; missing expenses must not hide known revenue.
+                $total[$key] = $months->every(fn ($m) => $m->$key !== null) ? round($months->sum($key),2) : null;
             }
             $total['recorded_compensation'] = $months->contains(fn ($m)=>$m->recorded_compensation === null) ? null : round($months->sum('recorded_compensation'),2);
             $total['status'] = $complete ? 'Recorded inputs complete' : 'Incomplete selected period';

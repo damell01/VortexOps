@@ -41,6 +41,7 @@
         .workbook-panel{background:white;border:1px solid #dcd6e6;border-radius:8px;padding:12px;margin:10px 0;min-width:0}.panel-heading{display:flex;align-items:center;gap:8px}.panel-heading h2,.panel-heading h3{margin:0;font-size:16px}.report-icon{display:inline-flex;width:24px;height:24px;color:#6941b5;flex-shrink:0}.report-icon svg{width:24px;height:24px}.report-note{font-size:13px;color:#625975}.workbook-split{min-width:0}.table{max-width:100%;max-height:34rem}th,td{padding:8px 10px;font-size:13px}thead th{position:sticky;top:0;background:#eee8f8}.report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:10px}.expense-line{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center}.chart-scroll{overflow:auto}.chart-scroll svg{max-width:100%}.chart-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px}.report-status{font-size:12px}.report-switch{margin:8px 0}.report-switch a{padding:6px 10px}.dashboard{margin:10px 0}main{padding-top:12px}header{padding-block:10px}
         @media(max-width:600px){.accounting-export-actions{margin-left:0;width:100%}.accounting-export-actions button{flex:1}}
         @media print{.quick-filters,.accounting-export-actions,.accounting-report-notes{display:none!important}.table{max-height:none;overflow:visible}}
+@include('accounting.overview-styles')
 </style>
 </head>
 <body>

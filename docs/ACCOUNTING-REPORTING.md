@@ -34,3 +34,22 @@ The Accounting workspace includes Sales, Payroll, Loans, and Profit reports. Fin
 Review Sales for recorded show earnings and assigned Marketplace activity. Use Payroll to reconcile finalized compensation and its recorded pay types, tips, and deductions. Loans displays current balances and recorded payment activity. Profit follows the workbook measures and highlights incomplete inputs. Available download formats depend on the report.
 
 Marketplace imports preserve the seller channel and order ID. Assign ambiguous orders in Marketplace Reconciliation using verified evidence. Eligible orders can join draft payroll through their order-linked compensation records. A linked finalized payout remains historical evidence. Confirm ownership and any required cost inputs before accepting the totals.
+## VCX 2026 workbook parity contract
+
+Source: Copy of VCX 2026(2).xlsx, TotalsProfit Report cells B9:R21 and Streamer Template columns H:P. Use actual cell formulas, not contradictory prose in A1.
+
+- Gross revenue is after Whatnot fees (not customer gross).
+- Net revenue = gross revenue minus product cost and burden.
+- Business revenue = net revenue minus profit share.
+- Hourly GMV = gross revenue / streamed hours.
+- Profit per hour = net revenue / streamed hours (I9 = D9/E9).
+- Net profit margin = net revenue / gross revenue (J9 = D9/B9).
+- Burden balance = burden collected minus included salaries and included expenses.
+- Profit/loss = business revenue + burden balance minus other salaries and other expenses.
+- Annual ratios use annual numerator and denominator, not averages of monthly ratios.
+- Preserve historical burden rates and payout snapshots rather than recomputing using current settings.
+- December has missing inputs and division errors in this copy; do not treat it as a completed month.
+- Salary and fulfillment sheets feed operating expenses; do not add them a second time when manual monthly totals already include them.
+- Special Events is a separate sheet; do not assume events are incremental revenue without checking existing show records.
+
+The workbook is the reconciliation reference, not a second live accounting ledger. A matching formula alone does not establish matching historical data.

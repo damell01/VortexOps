@@ -1,6 +1,8 @@
 @php
     $months = $rows->filter(fn($r)=>str_ends_with($r->month,' subtotal'))->keyBy(fn($r)=>substr($r->month,0,7));
     $periods = $businessProfit->filter(fn($r)=>preg_match('/^\d{4}-\d{2}$/',$r->month));
+    $completePeriods = $periods->filter(fn($period) => $period->profit !== null)->count();
+    $incompletePeriods = $periods->count() - $completePeriods;
     $sumKnown = fn($group,$key)=>$group->isNotEmpty() && $group->every(fn($r)=>$r->$key!==null) ? $group->sum($key) : null;
     $money = fn($v)=>$v===null?'—':('$'.number_format($v,2));
     $expenseKeys = ['covered_salaries'=>'Salaries Included','covered_expenses'=>'Expenses Included','other_salaries'=>'Other Salaries','other_expenses'=>'Other Expenses'];
@@ -28,6 +30,15 @@
             <x-vxr.stat :label="$label" :value="$money($value)" :icon="$icon" :tone="$tone==='green'?'ok':'accent'" :delta="$delta" :invert="$cardIndex===2 || $cardIndex===3" delta-note="vs previous period" :note="$value===null?'Awaiting complete data':($comparison?'Comparison unavailable':'Selected period')" :value-class="$value===null?'vxr-val-muted':($cardIndex===4?($value<0?'vxr-val-bad':'vxr-val-ok'):'')" />
         @endforeach
     </div>
+    @if($incompletePeriods > 0)
+        <div class="accounting-profit-review">
+            <div>
+                <strong>{{ trans_choice('{1} :count month needs review|[2,*] :count months need review', $incompletePeriods, ['count' => $incompletePeriods]) }}</strong>
+                <p>{{ $completePeriods }} of {{ $periods->count() }} months have a recorded profit or loss. Open the monthly breakdown to see which inputs are missing.</p>
+            </div>
+            <a href="#monthly-profit-loss">Review monthly profit</a>
+        </div>
+    @endif
     <div class="report-grid">
         <section class="chart-panel vxr-card">
             <div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-square-3-stack-3d" class="h-5 w-5" /></span><div><h3>Operating Expense Breakdown</h3><small>Monthly salaries and operating expenses</small></div><div class="expense-total"><small>Total expenses</small><strong>{{ $money($expenseTotal) }}</strong></div></div>

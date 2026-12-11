@@ -42,3 +42,20 @@
 }
 .accounting-report-notes summary { cursor: pointer; font-weight: 650; }
 .accounting-report-notes p { margin: .55rem 0 0; max-width: 75ch; }
+
+.accounting-profit-review {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .75rem 1.5rem;
+    margin: 0 0 1rem;
+    padding: .9rem 1rem;
+    border: 1px solid var(--report-border, #ded8ed);
+    border-inline-start: 4px solid #a56811;
+    border-radius: .75rem;
+    background: var(--report-panel, #fff);
+}
+.accounting-profit-review p { margin: .2rem 0 0; color: var(--report-muted, #625975); }
+.accounting-profit-review a { font-weight: 650; text-decoration: underline; }
+#monthly-profit-loss { scroll-margin-top: 6rem; }

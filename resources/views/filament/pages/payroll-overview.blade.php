@@ -72,6 +72,7 @@
     <div class="vx-payroll-head">
         <div class="vx-payroll-period"><button type="button" wire:click="changePeriod(-1)" wire:loading.attr="disabled" wire:target="changePeriod" aria-label="Previous pay period">‹</button><div><p class="vxw-meta">Pay period · {{ $runStatus }}</p><strong>{{ $periodStart->format('M j') }} – {{ $periodEnd->format('M j, Y') }}</strong></div><input type="date" wire:model.live="period_date" aria-label="Choose pay period"><button type="button" wire:click="changePeriod(1)" wire:loading.attr="disabled" wire:target="changePeriod" aria-label="Next pay period">›</button></div>
         <div class="flex flex-wrap items-center gap-2">
+            @if(\App\Filament\Pages\MarketplaceReconciliation::canAccess())<a class="vxw-btn" href="{{ \App\Filament\Pages\MarketplaceReconciliation::getUrl(panel:'admin') }}"><x-filament::icon icon="heroicon-o-shopping-bag" /> Marketplace Sales</a>@endif
             <a class="vxw-btn" href="{{ \App\Filament\Resources\WeeklyPayoutBatchResource::getUrl('index') }}">History</a>
             @if($current)
                 <a class="vxw-btn" href="{{ $this->newPayRunUrl() }}">+ Another Pay Run</a>

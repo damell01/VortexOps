@@ -36,6 +36,13 @@
 </style>
 @php $ids = $page->unassignedShows->pluck('id')->map(fn ($id) => (string) $id)->values(); @endphp
 <div class="vx-ua" x-data="{ ids: @js($ids) }">
+    @if(\App\Filament\Pages\MarketplaceReconciliation::canAccess())
+        <section class="vx-ua-bar">
+            <div class="flex-1"><strong>Marketplace sales</strong><p class="vx-ua-hint">Assign Marketplace orders to streamers for regular payroll. No show report required.</p></div>
+            <a class="vx-ua-btn ghost inline-flex items-center gap-2" href="{{ \App\Filament\Pages\MarketplaceReconciliation::getUrl(panel:'admin') }}"><x-filament::icon icon="heroicon-o-shopping-bag" class="h-5 w-5"/> Review Marketplace sales</a>
+        </section>
+    @endif
+
     @if($page->detectedHostGroups->isNotEmpty())
         <section>
             <p class="text-sm font-semibold">Detected streamer groups</p>

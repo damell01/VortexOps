@@ -1,21 +1,20 @@
 <x-filament-panels::page>
     <x-filament::section>
-        <p>Assign marketplace orders to the correct streamer. Subtotal is before fees; assignment does not create payroll or change inventory.</p>
+        <p>Assign each Marketplace sale like an unassigned stream. Assigned sales enter the regular draft pay run when earnings and required inputs are available. No streamer show report is required; assignment does not change inventory.</p>
         <label>Orders <select wire:model.live="filter"><option value="unassigned">Unassigned</option><option value="assigned">Assigned</option><option value="all">All</option></select></label>
     </x-filament::section>
     @if($orderId)
         <x-filament::section heading="Assign marketplace order">
             <form wire:submit="assign" class="space-y-4">
                 <label>Streamer <select wire:model="streamerId"><option value="">Unassigned</option>@foreach($this->streamers as $id=>$name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select></label>
-                <label class="block">Reason or confirmation <textarea class="w-full" wire:model="reason" required maxlength="1000"></textarea></label>
+                <label class="block">Reason (optional) <textarea class="w-full" wire:model="reason" maxlength="1000"></textarea></label>
                 @foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach
                 <x-filament::button type="submit">Save assignment</x-filament::button>
             </form>
-            @if(auth()->user()->isOwner())
+            @if(auth()->user()->isOwner() && $this->orders->getCollection()->contains(fn($order)=>(int)$order->id===$orderId && $order->streamer_id !== null))
                 <form wire:submit="saveAccounting" class="space-y-4">
-                    <p>For the currently saved assignment, enter verified product cost, direct compensation excluding tips and payroll deductions, and burden. Use explicit zero if none applies. These are reporting inputs only; they do not issue payroll or adjust stock. Do not duplicate amounts already recorded elsewhere.</p>
+                    <p>For profit-share sales, confirm product cost and burden only when needed. VortexOps calculates compensation from the streamer's regular pay settings. Enter zero only if verified. No show report is needed.</p>
                     <label class="block">Product cost <input type="number" min="0" step=".01" wire:model="productCost" required></label>
-                    <label class="block">Direct compensation <input type="number" min="0" step=".01" wire:model="compensation" required></label>
                     <label class="block">Burden <input type="number" min="0" step=".01" wire:model="burden" required></label>
                     <label class="block">Accounting source / reason <textarea wire:model="reason" required maxlength="1000"></textarea></label>
                     <x-filament::button type="submit">Save accounting inputs</x-filament::button>
@@ -45,8 +44,8 @@
                     </td>
                     <td>{{ $order->status }}</td>
                     <td>{{ $order->streamer ?? 'Unassigned' }}</td>
-                    <td>{{ $order->accounting_product_cost === null || $order->accounting_compensation === null || $order->accounting_burden === null ? 'Missing' : 'Recorded' }}</td>
-                    <td><x-filament::button size="sm" wire:click="selectOrder({{ $order->id }})">Assign</x-filament::button></td>
+                    <td>{{ $order->accounting_product_cost === null || $order->accounting_burden === null ? 'Review if required by pay rule' : 'Recorded' }}</td>
+                    <td><x-filament::button size="sm" wire:click="selectOrder({{ $order->id }})">{{ $order->streamer_id ? 'Review' : 'Assign' }}</x-filament::button></td>
                 </tr>
             @empty
                 <tr><td colspan="13" class="p-3">No matching orders.</td></tr>

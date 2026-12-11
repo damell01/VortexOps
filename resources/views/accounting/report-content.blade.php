@@ -57,7 +57,7 @@
                     <label>Compare to<select name="compare"><option value="none" @selected(($filters['compare']??'none')==='none')>No comparison</option><option value="previous" @selected(($filters['compare']??'none')==='previous')>Previous period</option></select></label>
                 @endif
                 <button type="submit">Apply filters</button>
-                <div class="accounting-export-actions" role="group" aria-label="Export report">
+                <div class="accounting-export-actions" role="group" aria-label="Export report"><span class="export-label">Export report</span>
                     @foreach(['csv'=>'CSV','xlsx'=>'Excel','pdf'=>'PDF'] as $format=>$label)
                         <button class="secondary" type="submit" formaction="{{ route('accounting.reports.download',['report'=>$report]) }}" name="format" value="{{ $format }}">{{ $label }}</button>
                     @endforeach
@@ -95,8 +95,8 @@
 
             @if($report === 'profit')
                 <nav class="report-switch" aria-label="Report presentation">
-                    <a href="{{ request()->fullUrlWithQuery(['view'=>'dashboard']) }}" @if(request('view','table')==='dashboard') aria-current="page" @endif>Chart view</a>
-                    <a href="{{ request()->fullUrlWithQuery(['view'=>'table']) }}" @if(request('view','table')==='table') aria-current="page" @endif>Report view</a>
+                    <a href="{{ request()->fullUrlWithQuery(['view'=>'dashboard']) }}" @if(request('view','table')==='dashboard') aria-current="page" @endif>Overview</a>
+                    <a href="{{ request()->fullUrlWithQuery(['view'=>'table']) }}" @if(request('view','table')==='table') aria-current="page" @endif>Spreadsheet view</a>
                     <a href="{{ request()->fullUrlWithQuery(['from'=>substr($filters['from'],0,4).'-01-01','until'=>substr($filters['from'],0,4).'-12-31']) }}">Full year</a>
                 </nav>
                 @if(request('view','table') !== 'table')
@@ -106,10 +106,8 @@
             @if($businessProfit->isNotEmpty())
                 <section class="workbook-panel"><div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-calendar-days" class="h-5 w-5" /></span><div><h2>Monthly Totals</h2><small>Revenue and streamer performance</small></div></div>
                 <p class="report-note">Gross Rev is after Whatnot fees. Net Rev is after burden, before profit share. Profit Per Hour and Net Profit Margin use Net Rev, as in the workbook formulas.</p>
-                <div @class(['workbook-split','with-chart'=>request('view','table')!=='table'])>
-                @if(request('view','table')!=='table')
-                    @include('accounting.monthly-chart',['chartKind'=>'revenue'])
-                @endif
+                <div class="workbook-split">
+
                 <div class="table workbook-table" role="region" aria-label="Monthly revenue totals" tabindex="0"><table><thead><tr><th scope="col">Month</th>@foreach(\App\Services\AccountingProfitReport::WORKBOOK_COLUMNS as $label)<th scope="col">{{ $label }}</th>@endforeach</tr></thead><tbody>
                 @foreach($businessProfit as $item)
                     @php
@@ -127,10 +125,8 @@
                 </tbody></table></div></div>
                 </section><section id="monthly-profit-loss" class="workbook-panel"><div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-arrow-trending-up" class="h-5 w-5" /></span><div><h2>Profit / Loss</h2><small>Monthly salaries, expenses and profitability</small></div></div>
                 <p>Final profit is available once the month, payroll and expenses are complete. @if($nativeAccounting && auth()->user()->isOwner() && !auth()->user()->isAccounting())<a class="expense-edit-link" href="{{ request()->fullUrlWithQuery(['business'=>$businessId,'expense_month'=>substr($filters['until'],0,7)]) }}#expense-editor">+ Add / edit expenses</a>@endif</p>
-                <div @class(['workbook-split','with-chart'=>request('view','table')!=='table'])>
-                @if(request('view','table')!=='table')
-                    @include('accounting.monthly-chart',['chartKind'=>'profit'])
-                @endif
+                <div class="workbook-split">
+
                 <div class="table workbook-table" role="region" aria-label="Monthly expense reconciliation" tabindex="0"><table><thead><tr>
                 @foreach(['Month','Bus Rev','Burden Rate','Salaries Included','Other Salaries','Expenses Included','Other Expenses','Burden Rate Balance','Profit/Loss','Payroll Before Deductions','Status'] as $heading)<th scope="col" @class(['text-heading'=>in_array($heading,['Month','Status'],true)])>{{ $heading }}</th>@endforeach
                 </tr></thead><tbody>@foreach($businessProfit as $item)<tr @class(['subtotal'=>str_contains($item->month,'total')])><th scope="row">{{ preg_match('/^\d{4}-\d{2}$/',$item->month) ? \Illuminate\Support\Carbon::parse($item->month.'-01')->format('M Y') : str_replace('selected-period total','Total',$item->month) }} @if(preg_match('/^\d{4}-\d{2}$/', $item->month)) @php

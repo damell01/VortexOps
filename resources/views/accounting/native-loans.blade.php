@@ -16,11 +16,7 @@
         @endforeach
     </div>
 </form>
-<div class="vxr-stats" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
-    <x-vxr.stat label="Current balance" :value="'$'.number_format($rows->sum('current_balance'),2)" icon="heroicon-o-banknotes"/>
-    <x-vxr.stat label="Period payments" :value="'$'.number_format($rows->sum('period_total_payments'),2)" icon="heroicon-o-currency-dollar"/>
-    <x-vxr.stat label="Payroll deductions" :value="'$'.number_format($rows->sum('period_payroll_payments'),2)" icon="heroicon-o-users"/>
-</div>
+@include('accounting.activity-overview',['report'=>'loans'])
 <section class="workbook-panel">
     <h2>Loan details</h2>
     <p class="report-note">Balances reflect current records. Dates filter payments, not historical balances.</p>

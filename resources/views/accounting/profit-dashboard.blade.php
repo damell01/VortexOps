@@ -12,12 +12,15 @@
     $priorMonths = collect($comparison['rows'] ?? [])->filter(fn($r)=>str_ends_with($r->month,' subtotal'));
     $priorPeriods = collect($comparison['profit'] ?? [])->filter(fn($r)=>preg_match('/^\d{4}-\d{2}$/',$r->month));
     $previousValues = [$sumKnown($priorMonths,'gross'),$sumKnown($priorMonths,'basis'),$sumKnown($priorMonths,'cost'),$sumKnown($priorPeriods,'recorded_compensation'),$sumKnown($priorPeriods,'profit')];
+    $priorExpenseValues = collect($expenseKeys)->map(fn($label,$key)=>$sumKnown($priorPeriods,$key));
+    $previousValues[] = $priorExpenseValues->contains(fn($value)=>$value===null) ? null : $priorExpenseValues->sum();
     $cards = [
         ['Gross Revenue',$sumKnown($months,'gross'),'heroicon-o-chart-bar','violet'],
         ['Net Revenue',$sumKnown($months,'basis'),'heroicon-o-currency-dollar','violet'],
         ['Product Cost',$sumKnown($months,'cost'),'heroicon-o-cube','blue'],
         ['Payroll Before Deductions',$sumKnown($periods,'recorded_compensation'),'heroicon-o-users','violet'],
         ['Profit / Loss',$sumKnown($periods,'profit'),'heroicon-o-arrow-trending-up','green'],
+        ['Operating Expenses',$expenseTotal,'heroicon-o-receipt-percent','violet'],
     ];
 @endphp
 <section class="dashboard" aria-label="Financial overview">
@@ -27,7 +30,7 @@
                 $prior = $previousValues[$cardIndex];
                 $delta = $value !== null && $prior !== null && $prior != 0 ? 100*($value-$prior)/abs($prior) : null;
             @endphp
-            <x-vxr.stat :label="$label" :value="$money($value)" :icon="$icon" :tone="$tone==='green'?'ok':'accent'" :delta="$delta" :invert="$cardIndex===2 || $cardIndex===3" delta-note="vs previous period" :note="$value===null?'Awaiting complete data':($comparison?'Comparison unavailable':'Selected period')" :value-class="$value===null?'vxr-val-muted':($cardIndex===4?($value<0?'vxr-val-bad':'vxr-val-ok'):'')" />
+            <x-vxr.stat :label="$label" :value="$money($value)" :icon="$icon" :tone="$tone==='green'?'ok':'accent'" :delta="$delta" :invert="in_array($cardIndex,[2,3,5],true)" delta-note="vs previous period" :note="$value===null?'Awaiting complete data':($comparison?'Comparison unavailable':'Selected period')" :value-class="$value===null?'vxr-val-muted':($cardIndex===4?($value<0?'vxr-val-bad':'vxr-val-ok'):'')" />
         @endforeach
     </div>
     @if($incompletePeriods > 0)

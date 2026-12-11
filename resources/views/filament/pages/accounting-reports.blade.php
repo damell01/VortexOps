@@ -180,6 +180,7 @@
 .vxr.vx-accounting .month-detail-links{display:flex;flex-wrap:wrap;gap:3px 8px;font-size:11px;font-weight:400;line-height:1.35;margin-top:3px}
 .vxr.vx-accounting .month-detail-links a{margin:0;padding:0;background:transparent;text-decoration:underline}
 .vxr.vx-accounting .workbook-table tbody th:first-child{min-width:145px}
+@include('accounting.overview-styles')
 </style>
 <div class="vxr vx-accounting">@if($report==='loans')
     @include('accounting.native-loans')

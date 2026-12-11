@@ -24,7 +24,8 @@
         .errors { color: #8b1930; }
         @include('accounting.report-heading-styles')
         .accounting-tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid #dcd6e6;margin-bottom:8px}.accounting-tabs a{padding:8px 12px;color:#452178;text-decoration:none}.accounting-tabs a[aria-current=page]{border-bottom:3px solid #6941b5;font-weight:650}.accounting-export-actions{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}.filters{gap:10px;padding:10px;background:white;border:1px solid #dcd6e6;border-radius:8px;margin-bottom:12px}th,td{padding:8px 10px;font-size:13px}thead th{position:sticky;top:0;background:#eee8f8}main{padding-top:12px}header{padding-block:10px}
-    </style>
+    @include('accounting.overview-styles')
+</style>
 </head>
 <body>
     <header>
@@ -77,6 +78,7 @@
                 </div>
             </form>
 
+            @include('accounting.activity-overview',['report'=>'loans'])
             @if ($rows->isEmpty())
                 <p>No loans found for the selected business.</p>
             @else

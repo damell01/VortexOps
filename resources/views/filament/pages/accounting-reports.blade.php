@@ -67,6 +67,106 @@
 .vxr.vx-accounting .panel-heading{margin-bottom:.6rem}
 .vxr.vx-accounting .panel-heading .report-icon{width:2rem;height:2rem;flex-basis:2rem}
 @include('accounting.report-heading-styles')
+
+/* Compact accounting workspace only; retain shared site palette and focus styles. */
+.fi-page:has(.vx-accounting) .fi-page-content{gap:12px}
+.fi-page:has(.vx-accounting) .vxrs{gap:8px}
+.fi-page:has(.vx-accounting) .vxrs-library-header{padding-block:4px}
+.vxr.vx-accounting{gap:8px}
+.vxr.vx-accounting .accounting-report-heading{margin:0;padding:5px 10px;background:transparent;border-inline-start:0}
+.vxr.vx-accounting .accounting-report-heading>div:first-child{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.vxr.vx-accounting .accounting-report-heading p{margin:0}
+.vxr.vx-accounting .accounting-report-notes{margin:0;padding:6px 10px}
+.vxr.vx-accounting .accounting-tabs a,.vxr.vx-accounting .report-switch a{padding:7px 11px;min-height:36px}
+.vxr.vx-accounting .filters{padding:8px 10px;gap:8px 12px}
+.vxr.vx-accounting .filters label{gap:3px;font-size:12px}
+.vxr.vx-accounting .filters input,.vxr.vx-accounting .filters select,.vxr.vx-accounting .filters button,.vxr.vx-accounting .export-menu summary{min-height:36px;padding:6px 10px}
+.vxr.vx-accounting .accounting-quick-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.vxr.vx-accounting .accounting-quick-tools .quick-filters{flex:1}
+.vxr.vx-accounting .quick-filters a{padding:5px 9px;min-height:30px}
+.vxr.vx-accounting .accounting-quick-tools .expense-month-picker{padding:0;border:0;background:transparent;align-items:center}
+.vxr.vx-accounting .expense-month-picker label{display:flex;align-items:center;gap:6px}
+.vxr.vx-accounting .expense-month-picker input{width:auto}
+.vxr.vx-accounting .dashboard,.vxr.vx-accounting .report-grid{gap:8px}
+.vxr.vx-accounting .accounting-stats{gap:8px}
+.vxr.vx-accounting .workbook-panel,.vxr.vx-accounting .chart-panel{padding:10px;border-radius:8px}
+.vxr.vx-accounting .panel-heading{gap:8px;margin-bottom:5px}
+.vxr.vx-accounting .panel-heading h2,.vxr.vx-accounting .panel-heading h3{font-size:15px}
+.vxr.vx-accounting .workbook-panel>h2{margin:0 0 5px;font-size:15px}
+.vxr.vx-accounting .workbook-panel p,.vxr.vx-accounting .report-note{margin:4px 0 8px}
+.vxr.vx-accounting .table thead th{padding:6px 8px;min-width:3.5rem}
+.vxr.vx-accounting .table tbody td,.vxr.vx-accounting .table tbody th{padding:6px 8px}
+.vxr.vx-accounting .table .report-status{padding:3px 6px}
+.vxr.vx-accounting .expense-line{padding:5px 0}
+.vxr.vx-accounting .accounting-profit-review{margin:0;padding:7px 10px;gap:5px 12px}
+.vxr.vx-accounting .streamer-detail{margin-top:0}
+.vxr.vx-accounting .inline-expense-grid{gap:8px;margin:8px 0}
+.vxr.vx-accounting .expense-mode{margin:6px 0}
+.vxr.vx-accounting .expense-actions{margin-top:8px;padding-top:8px}
+@media(min-width:1100px){
+ .vxr.vx-accounting .workbook-split.with-chart{grid-template-columns:minmax(260px,1fr) minmax(0,2fr);gap:10px}
+ .vxr.vx-accounting .workbook-split.with-chart .chart-scroll svg{min-width:0!important;max-height:175px}
+}
+@media(max-width:600px){
+ .vxr.vx-accounting .filters input,.vxr.vx-accounting .filters select,.vxr.vx-accounting .filters button,.vxr.vx-accounting .export-menu summary{min-height:44px}
+ .vxr.vx-accounting .accounting-quick-tools .expense-month-picker{width:100%;flex-wrap:wrap}
+ .vxr.vx-accounting .accounting-report-heading>div:first-child{display:block}
+}
+
+/* Monthly expense entry: compact, workbook-style form, without full-width fields. */
+.vxr.vx-accounting .inline-expenses{width:min(100%,760px);justify-self:start;padding:12px 16px}
+.vxr.vx-accounting .inline-expenses .expense-frequency{margin:8px 0}
+.vxr.vx-accounting .expense-entry-toolbar{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:6px 0}
+.vxr.vx-accounting .expense-entry-toolbar p{max-width:38ch;margin:0}
+.vxr.vx-accounting .expense-entry-toolbar label{min-width:170px}
+.vxr.vx-accounting .inline-expenses form>.inline-expense-grid{display:grid;grid-template-columns:1fr;gap:0;margin:8px 0;border:1px solid var(--report-border);border-radius:8px;overflow:hidden}
+.vxr.vx-accounting .expense-amount-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 10px;border-bottom:1px solid var(--report-border)}
+.vxr.vx-accounting .expense-amount-row:last-child{border-bottom:0}
+.vxr.vx-accounting .expense-currency{display:flex;align-items:center;gap:6px;width:150px;flex-shrink:0;color:var(--report-muted)}
+.vxr.vx-accounting .expense-currency input{text-align:right;font-variant-numeric:tabular-nums;padding:5px 8px;min-height:34px}
+.vxr.vx-accounting .expense-entry-total{display:flex;justify-content:space-between;align-items:center;background:var(--report-tint);border-radius:6px;padding:9px 10px;font-weight:600}
+.vxr.vx-accounting .expense-entry-total strong{font-size:16px;font-variant-numeric:tabular-nums}
+.vxr.vx-accounting .expense-notes{margin:8px 0}
+.vxr.vx-accounting .expense-notes summary{cursor:pointer;font-size:13px;font-weight:600;padding:4px 0}
+.vxr.vx-accounting .expense-notes label{margin-top:5px}
+.vxr.vx-accounting .expense-actions{justify-content:flex-end}
+@media(max-width:600px){
+ .vxr.vx-accounting .inline-expenses{padding:10px}
+ .vxr.vx-accounting .expense-entry-toolbar{align-items:stretch;flex-direction:column}
+ .vxr.vx-accounting .expense-currency{width:125px}
+ .vxr.vx-accounting .expense-currency input{min-height:44px}
+}
+
+.vxr.vx-accounting .inline-expenses{width:min(100%,960px)}
+.vxr.vx-accounting .inline-expense-item{grid-template-columns:minmax(0,2fr) minmax(0,1.35fr) minmax(100px,.8fr) auto;gap:8px;margin:6px 0}
+.vxr.vx-accounting .inline-expense-item input,.vxr.vx-accounting .inline-expense-item select{min-height:36px;padding:6px 8px}
+.vxr.vx-accounting .expense-items>button{margin:8px 0 12px;color:var(--vxw-accent,#6941b5);border-color:var(--report-border)}
+.vxr.vx-accounting .expense-category-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;border:1px solid var(--report-border);border-radius:8px;padding:6px 12px;margin:6px 0 8px}
+.vxr.vx-accounting .expense-category-summary>div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;font-size:13px}
+.vxr.vx-accounting .expense-category-summary strong{font-variant-numeric:tabular-nums}
+@media(max-width:700px){.vxr.vx-accounting .inline-expense-item{grid-template-columns:1fr 1fr}.vxr.vx-accounting .expense-category-summary{grid-template-columns:1fr}.vxr.vx-accounting .inline-expense-item input,.vxr.vx-accounting .inline-expense-item select{min-height:44px}}
+
+.vxr.vx-accounting .accounting-export-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
+.vxr.vx-accounting .accounting-export-actions button{background:var(--report-panel);color:var(--vxw-accent,#6941b5);border-color:var(--report-border);font-weight:650;min-width:64px}
+.vxr.vx-accounting .accounting-export-actions button:hover{background:var(--report-tint)}
+.vxr.vx-accounting>.expense-edit-link{justify-self:start;margin:0;padding:8px 10px}
+.vxr.vx-accounting>.inline-expenses{width:min(100%,1100px)}
+@media(max-width:600px){.vxr.vx-accounting .accounting-export-actions{margin-left:0;width:100%}.vxr.vx-accounting .accounting-export-actions button{flex:1}}
+
+/* Accounting overview: consistent compact cards, readable full-width workbook tables. */
+.vxr.vx-accounting .accounting-visuals{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.vxr.vx-accounting .accounting-visuals .chart-panel{height:100%;margin:0;padding:14px}
+.vxr.vx-accounting .accounting-visuals .monthly-chart{border:0;padding:0;margin:6px 0 0}
+.vxr.vx-accounting .accounting-visuals .chart-scroll svg{min-width:0!important;max-height:210px}
+.vxr.vx-accounting .accounting-visuals .table{max-height:220px}
+.vxr.vx-accounting .accounting-stats{margin-bottom:2px}
+.vxr.vx-accounting .workbook-panel .table{max-height:36rem}
+.vxr.vx-accounting .export-label{font-size:12px;font-weight:600;color:var(--report-muted)}
+.vxr.vx-accounting .accounting-export-actions button{min-width:68px}
+.vxr.vx-accounting .table tbody tr.subtotal>*{font-weight:750}
+.vxr.vx-accounting .report-switch a[aria-current=page]{background:var(--report-tint);border-radius:5px 5px 0 0}
+@media(max-width:900px){.vxr.vx-accounting .accounting-visuals{grid-template-columns:1fr}}
+@media print{.fi-topbar,.vxrs-topnav,.vx-accounting nav,.vx-accounting .filters,.vx-accounting .accounting-quick-tools,.vx-accounting .expense-edit-link{display:none!important}.vx-accounting .table{max-height:none;overflow:visible!important;contain:none}.vx-accounting .chart-panel{break-inside:avoid}}
 </style>
 <div class="vxr vx-accounting">@if($report==='loans')
     @include('accounting.native-loans')

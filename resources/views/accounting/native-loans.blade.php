@@ -10,7 +10,11 @@
     <label>From<input type="date" name="from" value="{{ $filters['from'] }}" required></label>
     <label>Through<input type="date" name="until" value="{{ $filters['until'] }}" required></label>
     <button type="submit">Apply filters</button>
-    <button type="submit" class="secondary" formaction="{{ route('accounting.loans.download') }}">Download CSV</button>
+    <div class="accounting-export-actions" role="group" aria-label="Export loan report">
+        @foreach(['csv'=>'CSV','xlsx'=>'Excel','pdf'=>'PDF'] as $format=>$label)
+            <button type="submit" class="secondary" formaction="{{ route('accounting.loans.download') }}" name="format" value="{{ $format }}">{{ $label }}</button>
+        @endforeach
+    </div>
 </form>
 <div class="vxr-stats" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
     <x-vxr.stat label="Current balance" :value="'$'.number_format($rows->sum('current_balance'),2)" icon="heroicon-o-banknotes"/>

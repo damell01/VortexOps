@@ -1,4 +1,8 @@
 
+        @if($nativeAccounting && $report === 'profit' && !empty($expenseEditor) && auth()->user()->isOwner() && !auth()->user()->isAccounting())
+            <a class="expense-edit-link" href="{{ route('filament.admin.pages.accounting-reports',['report'=>'profit','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until'],'view'=>request('view','table'),'compare'=>$filters['compare']??'none']) }}">← Back to Accounting Reports</a>
+            @include('accounting.expense-editor')
+        @else
         <nav class="accounting-tabs" aria-label="Accounting reports">
             @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll'] as $tab=>$label)
                 <a @if($report===$tab) aria-current="page" @endif href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>$tab,'business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']]) }}">{{ $label }}</a>
@@ -24,6 +28,7 @@
         @if ($businesses->isEmpty())
             <p>No businesses are assigned to your Accounting account. Contact the owner for access.</p>
         @else
+            @unless($nativeAccounting)
             <div class="business-switch" role="group" aria-label="Quick business selection">
                 @foreach($businesses as $id=>$name)
                     @if(in_array(preg_replace('/[^a-z]/','',strtolower($name)),['vcx','vortexcollects','estilldistribution'],true))
@@ -31,9 +36,10 @@
                     @endif
                 @endforeach
             </div>
+            @endunless
             <form class="filters" method="get" action="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>$report]) }}">
                 @if($nativeAccounting)<input type="hidden" name="report" value="{{ $report }}">@endif
-                @if($report === 'profit')<input type="hidden" name="view" value="{{ request('view','dashboard') }}">@endif
+                @if($report === 'profit')<input type="hidden" name="view" value="{{ request('view','table') }}">@endif
                 <label>Business
                     <select name="business" required>
                         @foreach ($businesses as $id => $name)
@@ -51,13 +57,14 @@
                     <label>Compare to<select name="compare"><option value="none" @selected(($filters['compare']??'none')==='none')>No comparison</option><option value="previous" @selected(($filters['compare']??'none')==='previous')>Previous period</option></select></label>
                 @endif
                 <button type="submit">Apply filters</button>
-                <details class="export-menu"><summary>Export <span aria-hidden="true">⌄</span></summary><div class="export-options">
-                    @foreach(['csv'=>'Download CSV','xlsx'=>'Download Excel','pdf'=>'Download PDF'] as $format=>$label)
+                <div class="accounting-export-actions" role="group" aria-label="Export report"><span class="export-label">Export report</span>
+                    @foreach(['csv'=>'CSV','xlsx'=>'Excel','pdf'=>'PDF'] as $format=>$label)
                         <button class="secondary" type="submit" formaction="{{ route('accounting.reports.download',['report'=>$report]) }}" name="format" value="{{ $format }}">{{ $label }}</button>
                     @endforeach
-                </div></details>
+                </div>
             </form>
             @if($report==='profit')
+                <div class="accounting-quick-tools">
                 <div class="quick-filters" aria-label="Quick date ranges">
                     @php
                         $today = now('America/Chicago');
@@ -69,41 +76,38 @@
                 </div>
             @endif
 
-            @if($report === 'profit' && auth()->user()->isOwner() && !auth()->user()->isAccounting())
+            @if($nativeAccounting && $report === 'profit' && auth()->user()->isOwner() && !auth()->user()->isAccounting())
                 <form class="filters expense-month-picker" method="get" action="{{ route('filament.admin.pages.accounting-reports') }}#expense-editor">
                     <input type="hidden" name="report" value="profit">
                     <input type="hidden" name="business" value="{{ $businessId }}">
                     <input type="hidden" name="from" value="{{ $filters['from'] }}">
                     <input type="hidden" name="until" value="{{ $filters['until'] }}">
-                    <input type="hidden" name="view" value="{{ request('view','dashboard') }}">
+                    <input type="hidden" name="view" value="{{ request('view','table') }}">
                     <input type="hidden" name="compare" value="{{ $filters['compare'] ?? 'none' }}">
                     <label>Expense month
                         <input type="month" name="expense_month" value="{{ $expenseEditor['month'] ?? substr($filters['until'],0,7) }}" required>
                     </label>
-                    <button type="submit">Manage monthly expenses</button>
+                    <button type="submit">Monthly expenses</button>
                 </form>
-                @if(!empty($expenseEditor))
-                    @include('accounting.expense-editor')
-                @endif
             @endif
+            @if($report==='profit')</div>@endif
+
 
             @if($report === 'profit')
                 <nav class="report-switch" aria-label="Report presentation">
-                    <a href="{{ request()->fullUrlWithQuery(['view'=>'dashboard']) }}" @if(request('view','dashboard')==='dashboard') aria-current="page" @endif>Dashboard</a>
-                    <a href="{{ request()->fullUrlWithQuery(['view'=>'table']) }}" @if(request('view')==='table') aria-current="page" @endif>Spreadsheet view</a>
+                    <a href="{{ request()->fullUrlWithQuery(['view'=>'dashboard']) }}" @if(request('view','table')==='dashboard') aria-current="page" @endif>Overview</a>
+                    <a href="{{ request()->fullUrlWithQuery(['view'=>'table']) }}" @if(request('view','table')==='table') aria-current="page" @endif>Spreadsheet view</a>
                     <a href="{{ request()->fullUrlWithQuery(['from'=>substr($filters['from'],0,4).'-01-01','until'=>substr($filters['from'],0,4).'-12-31']) }}">Full year</a>
                 </nav>
-                @if(request('view','dashboard') !== 'table')
+                @if(request('view','table') !== 'table')
                     @include('accounting.profit-dashboard')
                 @endif
             @endif
             @if($businessProfit->isNotEmpty())
                 <section class="workbook-panel"><div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-calendar-days" class="h-5 w-5" /></span><div><h2>Monthly Totals</h2><small>Revenue and streamer performance</small></div></div>
                 <p class="report-note">Gross Rev is after Whatnot fees. Net Rev is after burden, before profit share. Profit Per Hour and Net Profit Margin use Net Rev, as in the workbook formulas.</p>
-                <div @class(['workbook-split','with-chart'=>request('view','dashboard')!=='table'])>
-                @if(request('view','dashboard')!=='table')
-                    @include('accounting.monthly-chart',['chartKind'=>'revenue'])
-                @endif
+                <div class="workbook-split">
+
                 <div class="table workbook-table" role="region" aria-label="Monthly revenue totals" tabindex="0"><table><thead><tr><th scope="col">Month</th>@foreach(\App\Services\AccountingProfitReport::WORKBOOK_COLUMNS as $label)<th scope="col">{{ $label }}</th>@endforeach</tr></thead><tbody>
                 @foreach($businessProfit as $item)
                     @php
@@ -120,17 +124,15 @@
                 @endforeach
                 </tbody></table></div></div>
                 </section><section id="monthly-profit-loss" class="workbook-panel"><div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-arrow-trending-up" class="h-5 w-5" /></span><div><h2>Profit / Loss</h2><small>Monthly salaries, expenses and profitability</small></div></div>
-                <p>Final profit is available once the month, payroll and expenses are complete. @if(auth()->user()->isOwner() && !auth()->user()->isAccounting())<a class="expense-edit-link" href="{{ request()->fullUrlWithQuery(['business'=>$businessId,'expense_month'=>substr($filters['until'],0,7)]) }}#expense-editor">+ Add / edit expenses</a>@endif</p>
-                <div @class(['workbook-split','with-chart'=>request('view','dashboard')!=='table'])>
-                @if(request('view','dashboard')!=='table')
-                    @include('accounting.monthly-chart',['chartKind'=>'profit'])
-                @endif
+                <p>Final profit is available once the month, payroll and expenses are complete. @if($nativeAccounting && auth()->user()->isOwner() && !auth()->user()->isAccounting())<a class="expense-edit-link" href="{{ request()->fullUrlWithQuery(['business'=>$businessId,'expense_month'=>substr($filters['until'],0,7)]) }}#expense-editor">+ Add / edit expenses</a>@endif</p>
+                <div class="workbook-split">
+
                 <div class="table workbook-table" role="region" aria-label="Monthly expense reconciliation" tabindex="0"><table><thead><tr>
                 @foreach(['Month','Bus Rev','Burden Rate','Salaries Included','Other Salaries','Expenses Included','Other Expenses','Burden Rate Balance','Profit/Loss','Payroll Before Deductions','Status'] as $heading)<th scope="col" @class(['text-heading'=>in_array($heading,['Month','Status'],true)])>{{ $heading }}</th>@endforeach
                 </tr></thead><tbody>@foreach($businessProfit as $item)<tr @class(['subtotal'=>str_contains($item->month,'total')])><th scope="row">{{ preg_match('/^\d{4}-\d{2}$/',$item->month) ? \Illuminate\Support\Carbon::parse($item->month.'-01')->format('M Y') : str_replace('selected-period total','Total',$item->month) }} @if(preg_match('/^\d{4}-\d{2}$/', $item->month)) @php
                     $monthFrom = max($filters['from'], $item->month.'-01');
                     $monthUntil = min($filters['until'], \Illuminate\Support\Carbon::parse($item->month.'-01')->endOfMonth()->toDateString());
-                @endphp <div style="font-size:.8rem"><a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>'sales','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Sales detail</a> · <a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>'payroll','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Payroll detail</a> @if(auth()->user()->isOwner() && !auth()->user()->isAccounting())<a class="expense-edit-link" href="{{ request()->fullUrlWithQuery(['business'=>$businessId,'expense_month'=>$item->month]) }}#expense-editor">Edit expenses</a>@endif</div> @endif</th>
+                @endphp <div style="font-size:.8rem"><a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>'sales','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Sales detail</a> · <a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>'payroll','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Payroll detail</a> @if($nativeAccounting && auth()->user()->isOwner() && !auth()->user()->isAccounting())<a class="expense-edit-link" href="{{ request()->fullUrlWithQuery(['business'=>$businessId,'expense_month'=>$item->month]) }}#expense-editor">Edit expenses</a>@endif</div> @endif</th>
                 @foreach(['business_revenue','burden','covered_salaries','other_salaries','covered_expenses','other_expenses','burden_balance','profit','recorded_compensation'] as $key)<td class="amount">{{ $item->$key === null ? '—' : ('$'.number_format($item->$key,2)) }}</td>@endforeach<td><span @class(['report-status','complete'=>$item->status==='Recorded inputs complete'])>{{ $item->status==='Recorded inputs complete'?'Complete':$item->status }}</span></td></tr>@endforeach</tbody></table></div></div></section>
             @endif
             @if($summary->isNotEmpty())
@@ -168,4 +170,6 @@
                     </table>
                 </div>
             @endif
+        @endif
+
         @endif

@@ -23,6 +23,7 @@
         .amount { text-align: right; font-variant-numeric: tabular-nums; }
         .errors { color: #8b1930; }
         @include('accounting.report-heading-styles')
+        .accounting-tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid #dcd6e6;margin-bottom:8px}.accounting-tabs a{padding:8px 12px;color:#452178;text-decoration:none}.accounting-tabs a[aria-current=page]{border-bottom:3px solid #6941b5;font-weight:650}.accounting-export-actions{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}.filters{gap:10px;padding:10px;background:white;border:1px solid #dcd6e6;border-radius:8px;margin-bottom:12px}th,td{padding:8px 10px;font-size:13px}thead th{position:sticky;top:0;background:#eee8f8}main{padding-top:12px}header{padding-block:10px}
     </style>
 </head>
 <body>
@@ -34,7 +35,12 @@
         </form>
     </header>
     <main>
-        <nav aria-label="Accounting reports" style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem"><a href="{{ route('accounting.reports', ['report'=>'sales']) }}">Sales</a><a href="{{ route('accounting.reports', ['report'=>'payroll']) }}">Payroll</a><a href="{{ route('accounting.loans') }}">Loans</a><a href="{{ route('accounting.reports', ['report'=>'profit']) }}">Totals / Profit</a></nav>
+        <nav class="accounting-tabs" aria-label="Accounting reports">
+            @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll'] as $tab=>$label)
+                <a href="{{ route('accounting.reports',['report'=>$tab,'business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']]) }}">{{ $label }}</a>
+            @endforeach
+            <a aria-current="page" href="{{ route('accounting.loans',['business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']]) }}">Loans</a>
+        </nav>
         @include('accounting.report-heading', ['report' => 'loans', 'headingLevel' => 'h1'])
         <p>Balances and business assignments are current. The dates filter recorded payments only.</p>
 
@@ -64,7 +70,11 @@
                     <input type="date" name="until" value="{{ $filters['until'] }}" required>
                 </label>
                 <button type="submit">Apply filters</button>
-                <button class="secondary" type="submit" formaction="{{ route('accounting.loans.download') }}">Download CSV</button>
+                <div class="accounting-export-actions" role="group" aria-label="Export loan report">
+                    @foreach(['csv'=>'CSV','xlsx'=>'Excel','pdf'=>'PDF'] as $format=>$label)
+                        <button class="secondary" type="submit" formaction="{{ route('accounting.loans.download') }}" name="format" value="{{ $format }}">{{ $label }}</button>
+                    @endforeach
+                </div>
             </form>
 
             @if ($rows->isEmpty())

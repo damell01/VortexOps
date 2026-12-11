@@ -94,6 +94,10 @@ class WhatnotApiSyncTest extends TestCase
                 ->expectsOutputToContain('sync lock busy')->assertSuccessful();
             $this->artisan('whatnot:api-financial-backfill', ['--channel' => $channelId, '--from' => '2026-11-01', '--to' => '2026-11-02'])
                 ->expectsOutputToContain('Channel sync is already active')->assertFailed();
+            $this->actingAs(User::factory()->create(['email' => config('app.owner_email')]));
+            filament()->setCurrentPanel(filament()->getPanel('admin'));
+            \Livewire\Livewire::test(\App\Filament\Pages\Shows::class)
+                ->call('syncTodaysWhatnotShows')->assertNotified('Whatnot sync completed with issues');
             Http::assertNothingSent();
         } finally {
             $duringOutage->release();
@@ -108,7 +112,9 @@ class WhatnotApiSyncTest extends TestCase
         config()->set('services.whatnot_seller.sync_scheduler_enabled', true);
         Http::fake();
         Http::preventStrayRequests();
-        Cache::shouldReceive('store')->with('database')->once()->andThrow(new \RuntimeException('Synthetic lock store outage'));
+        // Break only the database lock connection, not ordinary framework caching.
+        config()->set('cache.stores.database.lock_connection', 'missing_whatnot_lock_fixture_connection');
+        Cache::purge('database');
 
         $this->artisan('whatnot:api-sync-tick', ['--channel' => $this->channel->id, '--mode' => 'fresh', '--wait' => 0])
             ->expectsOutputToContain('sync lock unavailable; no sync started')->assertFailed();

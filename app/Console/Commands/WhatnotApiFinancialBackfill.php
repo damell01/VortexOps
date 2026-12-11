@@ -9,7 +9,7 @@ use App\Services\WhatnotApiOrderApplier;
 use App\Services\WhatnotApiReports;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
+use App\Support\WhatnotApiChannelLock;
 use Throwable;
 
 /**
@@ -60,8 +60,15 @@ final class WhatnotApiFinancialBackfill extends Command
             $this->error('Channel API connection is not enabled for syncing.');
             return self::FAILURE;
         }
-        $lock = Cache::lock('whatnot-api-sync:'.$channel, 1800);
-        if (! $lock->get()) {
+        try {
+            $lock = WhatnotApiChannelLock::forChannel($channel);
+            $acquired = $lock->get();
+        } catch (Throwable $e) {
+            report($e);
+            $this->warn('Channel sync lock unavailable; no backfill started.');
+            return self::FAILURE;
+        }
+        if (! $acquired) {
             $this->warn('Channel sync is already active; retry later.');
             return self::FAILURE;
         }

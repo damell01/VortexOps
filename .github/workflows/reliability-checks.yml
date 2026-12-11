@@ -2,6 +2,13 @@ name: Reliability checks
 on:
   push:
     branches: [Production, Dev, reliability-pass]
+  pull_request:
+    branches: [Dev, Production]
+    paths:
+      - 'app/Support/WhatnotApiChannelLock.php'
+      - 'app/Console/Commands/WhatnotApiSyncTick.php'
+      - 'app/Console/Commands/WhatnotApiFinancialBackfill.php'
+      - 'tests/Feature/WhatnotApiSyncTest.php'
   workflow_dispatch:
 jobs:
   checks:
@@ -32,7 +39,7 @@ jobs:
           php artisan key:generate
           php artisan view:cache
       - name: Regression tests
-        run: php artisan test tests/Feature/Reliability tests/Feature/Reports/ReportPagesRenderTest.php tests/Feature/Payouts/PayRunLifecycleHardeningTest.php
+        run: php artisan test tests/Feature/Reliability tests/Feature/Reports/ReportPagesRenderTest.php tests/Feature/Payouts/PayRunLifecycleHardeningTest.php tests/Feature/WhatnotApiSyncTest.php
         env:
           APP_ENV: testing
           DB_CONNECTION: sqlite

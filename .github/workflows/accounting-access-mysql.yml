@@ -20,6 +20,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Exercise the same complete test matrix used by Deploy, without ever
+  # invoking the deploy workflow or accessing a deployment environment.
+  release-validation:
+    uses: ./.github/workflows/ci.yml
+
+  # The general MySQL lane is advisory; these focused access checks still
+  # fail the workflow if a role boundary or accounting page regresses.
   checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

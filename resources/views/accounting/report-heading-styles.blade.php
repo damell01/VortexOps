@@ -58,4 +58,4 @@
 }
 .accounting-profit-review p { margin: .2rem 0 0; color: var(--report-muted, #625975); }
 .accounting-profit-review a { font-weight: 650; text-decoration: underline; }
-#monthly-profit-loss { scroll-margin-top: 6rem; }
+#monthly-profit-loss, #expense-editor { scroll-margin-top: 6rem; }

@@ -39,10 +39,10 @@
 .vx-accounting .inline-expenses{background:var(--report-panel);border-color:#bca5df;padding:1.15rem}.vx-accounting .expense-mode{display:flex;gap:.3rem;width:fit-content;padding:.25rem;background:var(--report-tint);border-radius:.65rem;margin:.75rem 0}.vx-accounting .expense-mode button{border:0;font-weight:600}.vx-accounting .expense-mode button[aria-pressed=true]{background:#6941b5;color:white;box-shadow:0 2px 4px #0001}.vx-accounting .inline-expenses input,.vx-accounting .inline-expenses select{background:var(--report-panel);padding:.65rem;border-color:var(--report-border)}.vx-accounting .inline-expenses button:disabled{opacity:.55;cursor:wait}.vx-accounting .expense-feedback{padding:.75rem 1rem;border-radius:.5rem;margin:.75rem 0;background:#e8f7ed;color:#166534}.vx-accounting .expense-feedback.error{background:#fce7eb;color:#9f1239}.dark .vx-accounting .expense-feedback{background:#173326;color:#86efac}.dark .vx-accounting .expense-feedback.error{background:#431c28;color:#fecdd3}.vx-accounting .recurring-panel{background:var(--report-tint);padding:1rem;margin-top:1.25rem}.vx-accounting .recurring-panel h3{font-weight:700;font-size:1rem}.vx-accounting .recurring-panel .table{background:var(--report-panel)}.vx-accounting .recurring-panel .table th{text-align:left}.vx-accounting .recurring-panel .table th:nth-child(3){text-align:right}.vx-accounting .expense-actions{padding-top:.75rem;border-top:1px solid var(--report-border)}.vx-accounting [x-cloak]{display:none!important}
 
 /* Adopt the shared report workspace surfaces and type scale. */
-.vxr.vx-accounting{--report-panel:var(--vxw-surface,#fff);--report-border:var(--vxw-border,#dfe5ef);--report-muted:var(--vxw-muted,#64748b);--report-tint:color-mix(in srgb,var(--vxw-accent,#7c3aed) 7%,var(--report-panel));font-size:14px;display:grid;gap:14px}
-.vxr.vx-accounting .filters,.vxr.vx-accounting .workbook-panel,.vxr.vx-accounting .chart-panel{border-radius:12px;border-color:var(--report-border);box-shadow:none;padding:20px;margin:0}
-.vxr.vx-accounting .accounting-tabs,.vxr.vx-accounting .report-switch{border:0;border-bottom:1px solid var(--report-border);border-radius:0;width:100%;margin:0;padding:0;gap:12px}
-.vxr.vx-accounting .accounting-tabs a,.vxr.vx-accounting .report-switch a{background:transparent;color:inherit;border-radius:0;border-bottom:3px solid transparent;padding:12px 14px;font-size:13px}
+.vxr.vx-accounting{--report-panel:var(--vxw-surface,#fff);--report-border:var(--vxw-border,#dfe5ef);--report-muted:var(--vxw-muted,#64748b);--report-tint:color-mix(in srgb,var(--vxw-accent,#7c3aed) 7%,var(--report-panel));font-size:14px;display:grid;gap:10px}
+.vxr.vx-accounting .filters,.vxr.vx-accounting .workbook-panel,.vxr.vx-accounting .chart-panel{border-radius:12px;border-color:var(--report-border);box-shadow:none;padding:14px;margin:0}
+.vxr.vx-accounting .accounting-tabs,.vxr.vx-accounting .report-switch{border:0;border-bottom:1px solid var(--report-border);border-radius:0;width:100%;margin:0;padding:0;gap:4px}
+.vxr.vx-accounting .accounting-tabs a,.vxr.vx-accounting .report-switch a{background:transparent;color:inherit;border-radius:0;border-bottom:3px solid transparent;padding:9px 11px;font-size:13px}
 .vxr.vx-accounting .accounting-tabs a[aria-current=page],.vxr.vx-accounting .report-switch a[aria-current=page]{color:var(--vxw-accent,#7c3aed);border-bottom-color:var(--vxw-accent,#7c3aed)}
 .vxr.vx-accounting .report-intro{font-size:14px;margin:0}
 .vxr.vx-accounting .filters{gap:12px;align-items:end}
@@ -52,15 +52,20 @@
 .vxr.vx-accounting .quick-filters a,.vxr.vx-accounting .business-switch a{font-size:13px;padding:8px 12px}
 .vxr.vx-accounting .dashboard{display:grid;gap:16px}
 .vxr.vx-accounting .report-grid{align-items:start;gap:16px}
-.vxr.vx-accounting .panel-heading h2,.vxr.vx-accounting .panel-heading h3{font-size:18px}
+.vxr.vx-accounting .panel-heading h2,.vxr.vx-accounting .panel-heading h3{font-size:16px}
 .vxr.vx-accounting .panel-heading small,.vxr.vx-accounting .report-note{font-size:13px}
-.vxr.vx-accounting .table thead th{background:var(--report-tint);color:inherit;font-size:12px;padding:12px 10px}
-.vxr.vx-accounting .table tbody td,.vxr.vx-accounting .table tbody th{font-size:13px;padding:12px 10px}
+.vxr.vx-accounting .table thead th{background:var(--report-tint);color:inherit;font-size:12px;padding:8px 10px}
+.vxr.vx-accounting .table tbody td,.vxr.vx-accounting .table tbody th{font-size:13px;padding:9px 10px}
 .vxr.vx-accounting .table tbody tr.subtotal>*{background:var(--report-tint)}
 .vxr.vx-accounting .accounting-stats{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
 @media(max-width:1250px){.vxr.vx-accounting .accounting-stats{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}}
 @media(max-width:600px){.vxr.vx-accounting .filters,.vxr.vx-accounting .workbook-panel,.vxr.vx-accounting .chart-panel{padding:14px}.vxr.vx-accounting .accounting-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .vx-accounting .recurring-actions{display:flex;align-items:flex-start;gap:.5rem;flex-wrap:wrap}.vx-accounting .recurring-actions details{min-width:5rem}.vx-accounting .recurring-actions details[open]{min-width:13rem;white-space:normal}.vx-accounting .recurring-actions summary{cursor:pointer;padding:.5rem;font-weight:600}.vx-accounting .recurring-actions label{margin:.5rem 0}
+/* Compact title and controls for this report workspace. */
+.fi-page:has(.vx-accounting) .fi-header-heading{font-size:clamp(1.2rem, 2vw, 1.55rem);line-height:1.25}
+.vxr.vx-accounting .filters{padding:10px 14px}
+.vxr.vx-accounting .panel-heading{margin-bottom:.6rem}
+.vxr.vx-accounting .panel-heading .report-icon{width:2rem;height:2rem;flex-basis:2rem}
 @include('accounting.report-heading-styles')
 </style>
 <div class="vxr vx-accounting">@if($report==='loans')

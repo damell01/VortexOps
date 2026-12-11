@@ -29,8 +29,11 @@ Choose a business and inclusive payment dates, then use **Apply filters** or **D
 
 ## Remaining reporting scope
 
-Reports exports show-level sales by date and channel, so marketplace-only orders need their own coverage check. Profit & Loss also exports CSV. Accounting still needs a defined export for dated sales and reconciled payroll separated into sales-based pay, tips, profit share, and other adjustments, alongside the loan snapshot and recorded payment activity. Confirm period and business attribution for each source before presenting a combined total.
+The Accounting workspace includes Sales, Payroll, Loans, and Profit reports. Financial administrators open **Accounting Reports** in the admin panel. Accounting users use the separate read-only workspace scoped to their approved businesses. Report and export requests enforce the same business scope.
 
+Review Sales for recorded show earnings and assigned Marketplace activity. Use Payroll to reconcile finalized compensation and its recorded pay types, tips, and deductions. Loans displays current balances and recorded payment activity. Profit follows the workbook measures and highlights incomplete inputs. Available download formats depend on the report.
+
+Marketplace imports preserve the seller channel and order ID. Assign ambiguous orders in Marketplace Reconciliation using verified evidence. Eligible orders can join draft payroll through their order-linked compensation records. A linked finalized payout remains historical evidence. Confirm ownership and any required cost inputs before accepting the totals.
 ## VCX 2026 workbook parity contract
 
 Source: Copy of VCX 2026(2).xlsx, TotalsProfit Report cells B9:R21 and Streamer Template columns H:P. Use actual cell formulas, not contradictory prose in A1.

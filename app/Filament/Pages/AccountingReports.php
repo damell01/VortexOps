@@ -12,6 +12,11 @@ class AccountingReports extends Page
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-chart-bar';
     protected string $view = 'filament.pages.accounting-reports';
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return static::canAccess();
+    }
+
     public static function canAccess(): bool
     {
         $user = auth()->user();

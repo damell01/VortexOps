@@ -6,10 +6,12 @@
             <a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.loans', ['report'=>'loans','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']]) }}">Loans</a>
         </nav>
         @unless($nativeAccounting)<h1>{{ $report === 'profit' ? 'Accounting Reports' : ucfirst($report).' report' }}</h1>@endunless
-        @if($report === 'profit')
-        <p class="report-intro">Revenue, expenses and profitability across your business.</p>
-        @else
-        <p>{{ $report === 'sales' ? 'Livestream sales by show date and current primary host business. Estimated and completed earnings are separate; Assigned Marketplace orders are listed separately as provisional, based on current streamer business. Conflicting or unmatched ledger earnings remain blank. Marketplace refunds are already included in corrections and net; do not subtract them again. Livestream refunds show approved ledger attributions by show date for reference only; they are not subtracted from recorded earnings.' : 'Finalized payroll lines by pay period end date and recorded run business. Tips are already included where applicable; do not add them again.' }}</p>
+        @include('accounting.report-heading')
+        @if($report !== 'profit')
+            <details class="accounting-report-notes">
+                <summary>How these figures are counted</summary>
+            <p>{{ $report === 'sales' ? 'Livestream sales by show date and current primary host business. Estimated and completed earnings are separate; Assigned Marketplace orders are listed separately as provisional, based on current streamer business. Conflicting or unmatched ledger earnings remain blank. Marketplace refunds are already included in corrections and net; do not subtract them again. Livestream refunds show approved ledger attributions by show date for reference only; they are not subtracted from recorded earnings.' : 'Finalized payroll lines by pay period end date and recorded run business. Tips are already included where applicable; do not add them again.' }}</p>
+            </details>
         @endif
 
         @if ($errors->any())
@@ -36,7 +38,7 @@
                 <label>Business
                     <select name="business" required>
                         @foreach ($businesses as $id => $name)
-                            <option value="{{ $id }}" @selected($businessId === $id)>{{ $name }}</option>
+                            <option value="{{ $id }}" @selected($businessId === (int) $id)>{{ $name }}</option>
                         @endforeach
                     </select>
                 </label>
@@ -68,6 +70,24 @@
                 </div>
             @endif
 
+            @if($report === 'profit' && auth()->user()->isOwner() && !auth()->user()->isAccounting())
+                <form class="filters expense-month-picker" method="get" action="{{ route('filament.admin.pages.accounting-reports') }}#expense-editor">
+                    <input type="hidden" name="report" value="profit">
+                    <input type="hidden" name="business" value="{{ $businessId }}">
+                    <input type="hidden" name="from" value="{{ $filters['from'] }}">
+                    <input type="hidden" name="until" value="{{ $filters['until'] }}">
+                    <input type="hidden" name="view" value="{{ request('view','dashboard') }}">
+                    <input type="hidden" name="compare" value="{{ $filters['compare'] ?? 'none' }}">
+                    <label>Expense month
+                        <input type="month" name="expense_month" value="{{ $expenseEditor['month'] ?? substr($filters['until'],0,7) }}" required>
+                    </label>
+                    <button type="submit">Manage monthly expenses</button>
+                </form>
+                @if(!empty($expenseEditor))
+                    @include('accounting.expense-editor')
+                @endif
+            @endif
+
             @if($report === 'profit')
                 <nav class="report-switch" aria-label="Report presentation">
                     <a href="{{ request()->fullUrlWithQuery(['view'=>'dashboard']) }}" @if(request('view','dashboard')==='dashboard') aria-current="page" @endif>Dashboard</a>
@@ -96,11 +116,8 @@
                     </tr>
                 @endforeach
                 </tbody></table></div></div>
-                </section><section class="workbook-panel"><div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-arrow-trending-up" class="h-5 w-5" /></span><div><h2>Profit / Loss</h2><small>Monthly salaries, expenses and profitability</small></div></div>
+                </section><section id="monthly-profit-loss" class="workbook-panel"><div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-arrow-trending-up" class="h-5 w-5" /></span><div><h2>Profit / Loss</h2><small>Monthly salaries, expenses and profitability</small></div></div>
                 <p>Final profit is available once the month, payroll and expenses are complete. @if(auth()->user()->isOwner() && !auth()->user()->isAccounting())<a class="expense-edit-link" href="{{ request()->fullUrlWithQuery(['business'=>$businessId,'expense_month'=>substr($filters['until'],0,7)]) }}#expense-editor">+ Add / edit expenses</a>@endif</p>
-                @if(!empty($expenseEditor))
-                    @include('accounting.expense-editor')
-                @endif
                 <div @class(['workbook-split','with-chart'=>request('view','dashboard')!=='table'])>
                 @if(request('view','dashboard')!=='table')
                     @include('accounting.monthly-chart',['chartKind'=>'profit'])

@@ -3,11 +3,11 @@
     $expenseMonth = $expenseEditor['month'];
     $expenseCategories = ['covered_salaries'=>'Salaries Included','other_salaries'=>'Other Salaries','covered_expenses'=>'Expenses Included','other_expenses'=>'Other Expenses'];
     $expenseItems = old('items',json_decode($expenseRecord?->items ?? '[]',true) ?? []);
-    $expenseMode = old('mode',$expenseRecord?->items !== null ? 'items' : 'totals');
+    $expenseMode = old('mode', !$expenseRecord || $expenseRecord->items !== null ? 'items' : 'totals');
     $expenseMapping = json_decode($expenseRecord?->payroll_selection ?? '{}',true) ?? [];
     $returnParams = ['report'=>'profit','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until'],'view'=>request('view','dashboard'),'compare'=>$filters['compare']??'none'];
 @endphp
-<section class="workbook-panel inline-expenses" id="expense-editor" aria-labelledby="expense-editor-heading" x-data="{busy:false, message:'', failed:false, async save(event) {
+<section class="workbook-panel inline-expenses" id="expense-editor" aria-labelledby="expense-editor-heading" x-data="{frequency:'once', busy:false, message:'', failed:false, async save(event) {
         const form=event.target;
         if (!(form instanceof HTMLFormElement)) return;
         event.preventDefault();
@@ -30,8 +30,10 @@
             const newRecurring=editor.querySelector('[data-recurring-list]');
             if(recurring && newRecurring) recurring.innerHTML=newRecurring.innerHTML;
             for (const selector of ['.dashboard', '[aria-label=\x22Monthly revenue totals\x22]', '[aria-label=\x22Monthly expense reconciliation\x22]', '.workbook-panel .monthly-chart']) {
-                const before=current.querySelector(selector), after=next.querySelector(selector);
-                if(before && after) before.innerHTML=after.innerHTML;
+                const refreshed=next.querySelectorAll(selector);
+                current.querySelectorAll(selector).forEach((section,index)=>{
+                    if(refreshed[index]) section.innerHTML=refreshed[index].innerHTML;
+                });
             }
             if(form.hasAttribute('data-new-recurring')) form.reset();
             this.message=data.message || 'Saved.';
@@ -40,8 +42,11 @@
     }}" @submit.prevent="save($event)">
     <div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-pencil-square" class="h-5 w-5" /></span><div><h2 id="expense-editor-heading">{{ $expenseRecord ? 'Edit' : 'Add' }} Monthly Expenses</h2><small>{{ $businesses->get($businessId) }} · {{ \Illuminate\Support\Carbon::parse($expenseMonth.'-01')->format('F Y') }}</small></div></div>
     <div class="expense-feedback" role="status" aria-live="polite" x-show="message" x-text="message" :class="failed ? 'error' : 'success'" x-cloak></div>
-    <p class="report-note">Add one-time expenses or manage recurring monthly costs. The report updates when you save.</p>
-    <form method="post" action="{{ route('accounting.expenses.store') }}" x-data="{ mode: @js($expenseMode), entries: @js(array_values($expenseItems)) }">
+    <div class="expense-mode" role="group" aria-label="Expense frequency">
+        <button type="button" class="secondary" :aria-pressed="frequency==='once'" @click="frequency='once'">This month only</button>
+        <button type="button" class="secondary" :aria-pressed="frequency==='monthly'" @click="frequency='monthly'">Repeat monthly</button>
+    </div>
+    <form method="post" action="{{ route('accounting.expenses.store') }}" x-show="frequency==='once'" x-data="{ mode: @js($expenseMode), entries: @js(array_values($expenseItems)) }">
         @csrf
         <input type="hidden" name="business_id" value="{{ $businessId }}">
         <input type="hidden" name="month" value="{{ $expenseMonth }}">
@@ -78,9 +83,18 @@
         <label>Notes / reason<input name="notes" value="{{ old('notes',$expenseRecord?->notes ?? 'Monthly expense entry') }}" required maxlength="2000" placeholder="Monthly expense entry"></label>
         <div class="expense-actions"><button type="submit" :disabled="busy">Save Expenses</button><a href="{{ route('filament.admin.pages.accounting-reports',$returnParams) }}">Cancel</a></div>
     </form>
-    <div class="expense-advanced recurring-panel">
+    <div class="expense-advanced recurring-panel" x-show="frequency==='monthly'" x-cloak>
         <h3>Recurring Expenses</h3>
-        <p class="report-note">Set up regular expenses once. Stop a recurring item from the selected month onward; earlier months retain their amounts. Monthly totals must still be reviewed and saved.</p>
+        <p class="report-note">Schedules start in the selected month. Edits and stops apply from that month onward. Review and save each month’s totals when ready.</p>
+        <form data-new-recurring method="post" action="{{ route('accounting.expenses.recurring') }}">@csrf
+            <input type="hidden" name="business_id" value="{{ $businessId }}"><input type="hidden" name="month" value="{{ $expenseMonth }}">
+            <div class="inline-expense-grid">
+                <label>Expense name<input name="description" required maxlength="250" placeholder="Rent, internet, software"></label>
+                <label>Category<select name="category">@foreach($expenseCategories as $key=>$label)<option value="{{ $key }}" @selected($key==='other_expenses')>{{ $label }}</option>@endforeach</select></label>
+                <label>Monthly amount<input type="number" name="amount" required min="0" step=".01" max="99999999999.99"></label>
+            </div>
+            <button type="submit" :disabled="busy">Save monthly expense</button>
+        </form>
         <div class="table" data-recurring-list><table><thead><tr><th class="text-heading">Description</th><th>Category</th><th>Monthly amount</th><th>Starts</th><th>Ends before</th><th>Action</th></tr></thead><tbody>
         @forelse($expenseEditor['recurring'] as $schedule)
             <tr><td>{{ $schedule->description }}</td><td>{{ $expenseCategories[$schedule->category] ?? $schedule->category }}</td><td class="amount">{{ '$'.number_format($schedule->amount,2) }}</td><td>{{ $schedule->starts_on }}</td><td>{{ $schedule->ends_before ?? 'Ongoing' }}</td><td>
@@ -106,14 +120,6 @@
             <tr><td colspan="6">No recurring expenses set up.</td></tr>
         @endforelse
         </tbody></table></div>
-        <form data-new-recurring method="post" action="{{ route('accounting.expenses.recurring') }}">@csrf
-            <input type="hidden" name="business_id" value="{{ $businessId }}"><input type="hidden" name="month" value="{{ $expenseMonth }}">
-            <div class="inline-expense-grid">
-                <label>Expense name<input name="description" required maxlength="250" placeholder="Rent, internet, software"></label>
-                <label>Category<select name="category">@foreach($expenseCategories as $key=>$label)<option value="{{ $key }}" @selected($key==='other_expenses')>{{ $label }}</option>@endforeach</select></label>
-                <label>Monthly amount<input type="number" name="amount" required min="0" step=".01" max="99999999999.99"></label>
-            </div>
-            <button type="submit" :disabled="busy">+ Add recurring expense</button>
-        </form>
+
     </div>
 </section>

@@ -22,6 +22,7 @@
         thead { background: #eee8f8; }
         .amount { text-align: right; font-variant-numeric: tabular-nums; }
         .errors { color: #8b1930; }
+        @include('accounting.report-heading-styles')
     </style>
 </head>
 <body>
@@ -34,7 +35,7 @@
     </header>
     <main>
         <nav aria-label="Accounting reports" style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem"><a href="{{ route('accounting.reports', ['report'=>'sales']) }}">Sales</a><a href="{{ route('accounting.reports', ['report'=>'payroll']) }}">Payroll</a><a href="{{ route('accounting.loans') }}">Loans</a><a href="{{ route('accounting.reports', ['report'=>'profit']) }}">Totals / Profit</a></nav>
-        <h1>Loan report</h1>
+        @include('accounting.report-heading', ['report' => 'loans', 'headingLevel' => 'h1'])
         <p>Balances and business assignments are current. The dates filter recorded payments only.</p>
 
         @if ($errors->any())
@@ -52,7 +53,7 @@
                 <label>Business
                     <select name="business" required>
                         @foreach ($businesses as $id => $name)
-                            <option value="{{ $id }}" @selected($businessId === $id)>{{ $name }}</option>
+                            <option value="{{ $id }}" @selected($businessId === (int) $id)>{{ $name }}</option>
                         @endforeach
                     </select>
                 </label>

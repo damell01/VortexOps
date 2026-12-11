@@ -34,7 +34,8 @@
         .report-switch { display:flex;gap:1rem;margin:1rem 0; }
         .report-switch a { color:#452178; }
         @media print { header,nav,.filters,.report-switch {display:none!important} .chart-panel,.kpi {break-inside:avoid} }
-    </style>
+    @include('accounting.report-heading-styles')
+</style>
 </head>
 <body>
     <header>

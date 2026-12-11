@@ -145,6 +145,7 @@ class RolesScreenRoundTripTest extends TestCase
             \App\Filament\Pages\WhatnotApiChanges::class,
             \App\Filament\Pages\OwnerTools::class,
             \App\Filament\Pages\OwnerMessageAudit::class,
+            \App\Filament\Pages\AccountingExpenses::class,
             \App\Filament\Pages\YearEndPay::class,
             \App\Filament\Pages\WhatnotSyncMonitor::class,
             \App\Filament\Pages\WhatnotBackfill::class,

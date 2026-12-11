@@ -1,6 +1,6 @@
 
         @if($nativeAccounting && $report === 'profit' && !empty($expenseEditor) && auth()->user()->isOwner() && !auth()->user()->isAccounting())
-            <a class="expense-edit-link" href="{{ route('filament.admin.pages.accounting-reports',['report'=>'profit','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until'],'view'=>request('view','table'),'compare'=>$filters['compare']??'none']) }}">← Back to Accounting Reports</a>
+            <a class="expense-edit-link" href="{{ route('filament.admin.pages.accounting-reports',['report'=>'profit','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until'],'view'=>request('view','dashboard'),'compare'=>$filters['compare']??'none']) }}">← Back to Accounting Reports</a>
             @include('accounting.expense-editor')
         @else
         <nav class="accounting-tabs" aria-label="Accounting reports">
@@ -39,7 +39,7 @@
             @endunless
             <form class="filters" method="get" action="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>$report]) }}">
                 @if($nativeAccounting)<input type="hidden" name="report" value="{{ $report }}">@endif
-                @if($report === 'profit')<input type="hidden" name="view" value="{{ request('view','table') }}">@endif
+                @if($report === 'profit')<input type="hidden" name="view" value="{{ request('view','dashboard') }}">@endif
                 <label>Business
                     <select name="business" required>
                         @foreach ($businesses as $id => $name)
@@ -82,7 +82,7 @@
                     <input type="hidden" name="business" value="{{ $businessId }}">
                     <input type="hidden" name="from" value="{{ $filters['from'] }}">
                     <input type="hidden" name="until" value="{{ $filters['until'] }}">
-                    <input type="hidden" name="view" value="{{ request('view','table') }}">
+                    <input type="hidden" name="view" value="{{ request('view','dashboard') }}">
                     <input type="hidden" name="compare" value="{{ $filters['compare'] ?? 'none' }}">
                     <label>Expense month
                         <input type="month" name="expense_month" value="{{ $expenseEditor['month'] ?? substr($filters['until'],0,7) }}" required>
@@ -95,13 +95,16 @@
 
             @if($report === 'profit')
                 <nav class="report-switch" aria-label="Report presentation">
-                    <a href="{{ request()->fullUrlWithQuery(['view'=>'dashboard']) }}" @if(request('view','table')==='dashboard') aria-current="page" @endif>Overview</a>
-                    <a href="{{ request()->fullUrlWithQuery(['view'=>'table']) }}" @if(request('view','table')==='table') aria-current="page" @endif>Spreadsheet view</a>
+                    <a href="{{ request()->fullUrlWithQuery(['view'=>'dashboard']) }}" @if(request('view','dashboard')==='dashboard') aria-current="page" @endif>Overview</a>
+                    <a href="{{ request()->fullUrlWithQuery(['view'=>'table']) }}" @if(request('view','dashboard')==='table') aria-current="page" @endif>Spreadsheet view</a>
                     <a href="{{ request()->fullUrlWithQuery(['from'=>substr($filters['from'],0,4).'-01-01','until'=>substr($filters['from'],0,4).'-12-31']) }}">Full year</a>
                 </nav>
-                @if(request('view','table') !== 'table')
+                @if(request('view','dashboard') !== 'table')
                     @include('accounting.profit-dashboard')
                 @endif
+            @endif
+            @if(in_array($report,['sales','payroll'],true))
+                @include('accounting.activity-overview')
             @endif
             @if($businessProfit->isNotEmpty())
                 <section class="workbook-panel"><div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-calendar-days" class="h-5 w-5" /></span><div><h2>Monthly Totals</h2><small>Revenue and streamer performance</small></div></div>
@@ -132,7 +135,7 @@
                 </tr></thead><tbody>@foreach($businessProfit as $item)<tr @class(['subtotal'=>str_contains($item->month,'total')])><th scope="row">{{ preg_match('/^\d{4}-\d{2}$/',$item->month) ? \Illuminate\Support\Carbon::parse($item->month.'-01')->format('M Y') : str_replace('selected-period total','Total',$item->month) }} @if(preg_match('/^\d{4}-\d{2}$/', $item->month)) @php
                     $monthFrom = max($filters['from'], $item->month.'-01');
                     $monthUntil = min($filters['until'], \Illuminate\Support\Carbon::parse($item->month.'-01')->endOfMonth()->toDateString());
-                @endphp <div style="font-size:.8rem"><a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>'sales','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Sales detail</a> · <a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>'payroll','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Payroll detail</a> @if($nativeAccounting && auth()->user()->isOwner() && !auth()->user()->isAccounting())<a class="expense-edit-link" href="{{ request()->fullUrlWithQuery(['business'=>$businessId,'expense_month'=>$item->month]) }}#expense-editor">Edit expenses</a>@endif</div> @endif</th>
+                @endphp <div class="month-detail-links"><a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>'sales','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Sales detail</a> · <a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>'payroll','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Payroll detail</a> @if($nativeAccounting && auth()->user()->isOwner() && !auth()->user()->isAccounting())<a class="expense-edit-link" href="{{ request()->fullUrlWithQuery(['business'=>$businessId,'expense_month'=>$item->month]) }}#expense-editor">Edit expenses</a>@endif</div> @endif</th>
                 @foreach(['business_revenue','burden','covered_salaries','other_salaries','covered_expenses','other_expenses','burden_balance','profit','recorded_compensation'] as $key)<td class="amount">{{ $item->$key === null ? '—' : ('$'.number_format($item->$key,2)) }}</td>@endforeach<td><span @class(['report-status','complete'=>$item->status==='Recorded inputs complete'])>{{ $item->status==='Recorded inputs complete'?'Complete':$item->status }}</span></td></tr>@endforeach</tbody></table></div></div></section>
             @endif
             @if($summary->isNotEmpty())
@@ -150,7 +153,7 @@
             @if ($rows->isEmpty())
                 <p>No records found for the selected business.</p>
             @else
-                @if($report==='profit')<h2>Streamer detail</h2>@else<p>{{ $rows->count() }} recorded lines.</p>@endif
+                <div class="accounting-detail-heading"><h2>{{ $report==='profit'?'Streamer detail':($report==='sales'?'Sales activity':'Payroll detail') }}</h2><span>{{ number_format($report==='profit'?$rows->where('streamer','!=','Total')->count():$rows->count()) }} records</span></div>
                 <div class="table" role="region" aria-label="Report results" tabindex="0">
                     <table>
                         <thead><tr>

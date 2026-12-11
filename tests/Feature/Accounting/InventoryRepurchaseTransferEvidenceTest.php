@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Feature\Payouts;
+namespace Tests\Feature\Accounting;
 
 use App\Models\Payout;
 use App\Models\Setting;

@@ -6,10 +6,12 @@
             <a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.loans', ['report'=>'loans','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']]) }}">Loans</a>
         </nav>
         @unless($nativeAccounting)<h1>{{ $report === 'profit' ? 'Accounting Reports' : ucfirst($report).' report' }}</h1>@endunless
-        @if($report === 'profit')
-        <p class="report-intro">Revenue, expenses and profitability across your business.</p>
-        @else
-        <p>{{ $report === 'sales' ? 'Livestream sales by show date and current primary host business. Estimated and completed earnings are separate; Assigned Marketplace orders are listed separately as provisional, based on current streamer business. Conflicting or unmatched ledger earnings remain blank. Marketplace refunds are already included in corrections and net; do not subtract them again. Livestream refunds show approved ledger attributions by show date for reference only; they are not subtracted from recorded earnings.' : 'Finalized payroll lines by pay period end date and recorded run business. Tips are already included where applicable; do not add them again.' }}</p>
+        @include('accounting.report-heading')
+        @if($report !== 'profit')
+            <details class="accounting-report-notes">
+                <summary>How these figures are counted</summary>
+            <p>{{ $report === 'sales' ? 'Livestream sales by show date and current primary host business. Estimated and completed earnings are separate; Assigned Marketplace orders are listed separately as provisional, based on current streamer business. Conflicting or unmatched ledger earnings remain blank. Marketplace refunds are already included in corrections and net; do not subtract them again. Livestream refunds show approved ledger attributions by show date for reference only; they are not subtracted from recorded earnings.' : 'Finalized payroll lines by pay period end date and recorded run business. Tips are already included where applicable; do not add them again.' }}</p>
+            </details>
         @endif
 
         @if ($errors->any())
@@ -36,7 +38,7 @@
                 <label>Business
                     <select name="business" required>
                         @foreach ($businesses as $id => $name)
-                            <option value="{{ $id }}" @selected($businessId === $id)>{{ $name }}</option>
+                            <option value="{{ $id }}" @selected($businessId === (int) $id)>{{ $name }}</option>
                         @endforeach
                     </select>
                 </label>

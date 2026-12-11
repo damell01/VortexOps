@@ -3,7 +3,7 @@
         <a @if($tab==='loans') aria-current="page" @endif href="{{ route('filament.admin.pages.accounting-reports',['report'=>$tab,'business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']]) }}">{{ $label }}</a>
     @endforeach
 </nav>
-<p class="report-intro">Current loan balances and repayments during the selected period.</p>
+@include('accounting.report-heading', ['report' => 'loans'])
 <form class="filters" method="get" action="{{ route('filament.admin.pages.accounting-reports') }}">
     <input type="hidden" name="report" value="loans">
     <label>Business<select name="business" required>@foreach($businesses as $id=>$name)<option value="{{ $id }}" @selected((int)$id===$businessId)>{{ $name }}</option>@endforeach</select></label>

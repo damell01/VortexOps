@@ -39,7 +39,15 @@
             <a href="#monthly-profit-loss">Review monthly profit</a>
         </div>
     @endif
-    <div class="report-grid">
+    <div class="report-grid accounting-visuals">
+        <section class="chart-panel vxr-card">
+            <div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-chart-bar" class="h-5 w-5" /></span><div><h3>Revenue Trend</h3><small>Monthly gross and net revenue</small></div></div>
+            @include('accounting.monthly-chart',['chartKind'=>'revenue'])
+        </section>
+        <section class="chart-panel vxr-card">
+            <div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-arrow-trending-up" class="h-5 w-5" /></span><div><h3>Profit / Loss Trend</h3><small>Completed monthly results</small></div></div>
+            @include('accounting.monthly-chart',['chartKind'=>'profit'])
+        </section>
         <section class="chart-panel vxr-card">
             <div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-square-3-stack-3d" class="h-5 w-5" /></span><div><h3>Operating Expense Breakdown</h3><small>Monthly salaries and operating expenses</small></div><div class="expense-total"><small>Total expenses</small><strong>{{ $money($expenseTotal) }}</strong></div></div>
             @if($expenseTotal===null)<p class="empty-note">Complete expense inputs are required for a final total.</p>@endif

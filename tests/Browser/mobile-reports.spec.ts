@@ -111,10 +111,12 @@ test('phone resource tables start with a compact page', async ({ page }) => {
 });
 
 test('owner can enter labeled monthly expenses and see all four workbook totals on a phone', async ({ browser }) => {
-    const context = await browser.newContext({ baseURL: 'http://127.0.0.1:8000', viewport: { width: 390, height: 844 } });
+    // This file normally reuses the signed-in non-owner session. Start clean.
+    const context = await browser.newContext({ storageState: undefined, baseURL: 'http://127.0.0.1:8000', viewport: { width: 390, height: 844 } });
     try {
         const page = await context.newPage();
         await page.goto('/admin/login');
+        await expect(page).toHaveURL(/\/admin\/login(?:[?#].*)?$/);
         await page.locator('input[type=email]').fill('finance-browser-owner@example.test');
         await page.locator('input[type=password]').fill('ci-expense-browser-only');
         await page.locator('button[type=submit]').click();

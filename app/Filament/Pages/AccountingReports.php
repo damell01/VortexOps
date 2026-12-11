@@ -18,6 +18,11 @@ class AccountingReports extends Page
         return AdminModules::isEnabled('reporting') && $user && !$user->isAccounting() && $user->isAdmin() && $user->canSeeBusinessFinancials() && !\App\Support\NavVisibility::isHiddenForUser(static::class,$user);
     }
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return static::canAccess();
+    }
+
     public function mount(): void
     {
         abort_unless(static::canAccess(),403);

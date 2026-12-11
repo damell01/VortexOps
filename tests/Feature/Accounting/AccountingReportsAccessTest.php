@@ -11,6 +11,37 @@ class AccountingReportsAccessTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_owner_expenses_are_not_grantable_to_an_administrator(): void
+    {
+        $this->withoutVite();
+        config(['app.owner_email' => 'accounting-owner@example.test']);
+        $this->enableAdminModules();
+        $owner = User::factory()->create(['email' => config('app.owner_email')]);
+        $owner->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+        $admin = User::factory()->create();
+        $admin->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+        $expensePage = \App\Filament\Pages\AccountingExpenses::class;
+        $reportPage = \App\Filament\Pages\AccountingReports::class;
+        $url = $expensePage::getUrl(panel: 'admin');
+
+        $this->actingAs($owner)->get($url)->assertOk();
+        filament()->setCurrentPanel(filament()->getPanel('admin'));
+        $this->assertNotContains($expensePage, \App\Filament\Resources\RoleResource::roleControlledPages());
+
+        // Existing role settings must not grant access, even if the saved list named it.
+        \App\Support\NavVisibility::setVisibleForRole('admin', [$expensePage, $reportPage]);
+        \App\Support\NavVisibility::flushMemo();
+        $this->actingAs($admin)->get($url)->assertForbidden();
+        $reportUrl = $reportPage::getUrl(panel: 'admin');
+        $this->get($reportUrl)->assertOk()->assertSee('Accounting Reports');
+        $this->assertTrue($reportPage::shouldRegisterNavigation());
+
+        \App\Support\NavVisibility::setHiddenForRole('admin', [$reportPage]);
+        \App\Support\NavVisibility::flushMemo();
+        $this->assertFalse($reportPage::shouldRegisterNavigation());
+        $this->get($reportUrl)->assertForbidden();
+    }
+
     public function test_report_routes_require_accounting_role_and_assigned_business(): void
     {
         $business = Business::create(['name'=>'Assigned']);

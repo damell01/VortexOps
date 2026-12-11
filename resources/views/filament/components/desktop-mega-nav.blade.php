@@ -87,7 +87,6 @@ if(\App\Support\AdminModules::isEnabled('payouts') && \App\Filament\Pages\Payrol
  ...(\App\Filament\Pages\PayChangedSincePaid::canAccess() ? [[\App\Support\LedgerNav::changedLabel(),\App\Filament\Pages\PayChangedSincePaid::getUrl(panel:'admin')]] : []),
  ...(\App\Filament\Resources\WhatnotLedgerResource::canAccess() ? [['Ledger Charges',\App\Filament\Resources\WhatnotLedgerResource::getUrl('charges')]] : []),
  ...(\App\Filament\Pages\UnchargedLedgers::canAccess() ? [['Uncharged Ledgers',\App\Filament\Pages\UnchargedLedgers::getUrl(panel:'admin')]] : []),
- ...(\App\Filament\Pages\MarketplaceReconciliation::canAccess() ? [['Marketplace Sales',\App\Filament\Pages\MarketplaceReconciliation::getUrl(panel:'admin')]] : []),
 ];
 // Timekeeping is one page — the clock, and for admins a dashboard that opens
 // Time & Attendance's lists — so it is a plain link, not a menu.

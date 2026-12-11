@@ -617,6 +617,9 @@
                     </details>
                 </div>
             </section>
+            @if(auth()->user()?->canSeeBusinessFinancials())
+                @include('accounting.inventory-repurchase-transfer',['repurchase'=>\App\Support\InventoryRepurchaseTransfer::forRun($run)])
+            @endif
             <?php if (auth()->user()?->canSeeBusinessFinancials() && ($transfer = \App\Support\BusinessTransfer::forRun($run))): ?>
             @php
                 $signed = fn ($v) => ((float) $v < 0 ? '−' : '') . '$' . number_format(abs((float) $v), 2);

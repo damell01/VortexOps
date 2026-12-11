@@ -41,10 +41,10 @@ final class MarketplacePayroll
                         continue;
                     }
                     $pay = round($basis*(100-$cut)/100,2);
-                } elseif ($type === 'profit_share') {
+                } elseif (in_array($type,['profit_share','hybrid'],true)) {
                     $pct = $member->compensationValue('payout_percentage');
                     $cost = $order->accounting_product_cost;
-                    $burden = $order->accounting_burden;
+                    $burden = $order->accounting_burden ?? (\App\Support\ProfitShareFormula::ratePerShipment() === null ? 0.0 : null);
                     if ($pct === null || $pct < 0 || $pct > 100 || $cost === null || $burden === null || (int)$order->accounting_streamer_id !== (int)$member->id || (int)$order->accounting_business_id !== (int)$batch->business_id) {
                         $warnings[] = "Marketplace order #{$order->id}: confirmed product cost, burden and profit share rate required.";
                         continue;
@@ -60,6 +60,15 @@ final class MarketplacePayroll
                     continue;
                 }
                 $pay = round($pay+($monthlyTips?0:$tips),2);
+                // Marketplace has no livestream hours. Only the sale-based hybrid
+                // component applies; hourly work remains on ordinary time records.
+                if ($type === 'hybrid' && $member->burden_rate_type && (float)$member->burden_rate_value > 0) {
+                    if ($member->burden_rate_type !== 'percentage') {
+                        $warnings[] = "Marketplace order #{$order->id}: fixed hybrid burden requires review.";
+                        continue;
+                    }
+                    $pay = round($pay + round(($pay+($monthlyTips?$tips:0))*(float)$member->burden_rate_value/100,4),2);
+                }
                 $feeType = $member->owner_fee_type ?: \App\Models\Setting::get('default_owner_fee_type','');
                 $feeValue = $member->owner_fee_type ? (float)$member->owner_fee_value : (float)\App\Models\Setting::get('default_owner_fee_value',0);
                 $deduct = $member->owner_fee_type ? $member->owner_fee_deduct_from_payout : (bool)\App\Models\Setting::get('default_owner_fee_deduct_from_payout',true);
@@ -81,7 +90,7 @@ final class MarketplacePayroll
                 $line->forceFill($values+[
                     'marketplace_order_id'=>$order->id,'marketplace_component'=>$component,'weekly_payout_batch_id'=>$batch->id,
                     'streamer_id'=>$member->id,'whatnot_channel_id'=>$order->whatnot_channel_id,'show_id'=>null,
-                    'gross_show_revenue'=>$component==='sale'?$entry['net']:0,'net_revenue_basis'=>$component==='sale'?$basis:null,
+                    'gross_show_revenue'=>$component==='sale'?$entry['net']:0,'hours_worked'=>0,'net_revenue_basis'=>$component==='sale'?$basis:null,
                     'owner_fee_deducted'=>0,'loan_repayment_deducted'=>0,'ledger_charges_deducted'=>0,
                     'calculation_notes'=>"Marketplace order #{$order->id}: matched ledger earnings, {$type}; corrections already included in net.",
                     'status'=>'draft',

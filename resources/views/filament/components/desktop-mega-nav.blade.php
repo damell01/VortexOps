@@ -98,8 +98,8 @@ $directGroups = ['Timekeeping', 'My Pay'];
 // Links may carry a section heading and an icon: [label, url, section, icon].
 if(\App\Support\AdminModules::isEnabled('reporting') && \App\Filament\Pages\Reports::canAccess()) $groups['Reports']=[
  ['Reports Overview',\App\Filament\Pages\ReportsOverview::getUrl(panel:'admin'),'Reports','heroicon-o-chart-bar'],
- ['Whatnot Performance',\App\Filament\Pages\Reports::getUrl(panel:'admin'),'Financial','heroicon-o-arrow-trending-up'],
  ...(\App\Filament\Pages\ReportCompare::canAccess() ? [['Compare',\App\Filament\Pages\ReportCompare::getUrl(panel:'admin'),'Reports','heroicon-o-arrows-right-left']] : []),
+ ['Whatnot Performance',\App\Filament\Pages\Reports::getUrl(panel:'admin'),'Financial','heroicon-o-arrow-trending-up'],
  ['Whatnot Losses',\App\Filament\Pages\WhatnotLosses::getUrl(panel:'admin'),'Financial','heroicon-o-arrow-trending-down'],
  ...($user?->canSeeBusinessFinancials() ? [['Business Profitability',\App\Filament\Pages\ProfitLoss::getUrl(panel:'admin'),'Financial','heroicon-o-currency-dollar']] : []),
  ...($user?->isOwner() && !$user?->isAccounting() ? [['Monthly Operating Expenses',route('accounting.expenses.manage'),'Financial','heroicon-o-document-text']] : []),
@@ -410,6 +410,7 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
   }
   .fi-topbar .vx-mega-menu--wide {display:grid;grid-template-columns:repeat(2,minmax(185px,1fr));gap:4px 12px;width:min(535px,calc(100vw - 40px))}
   .fi-topbar .vx-mega-menu--wide .vx-mega-menu-title,.fi-topbar .vx-mega-menu--wide .vx-owner-tools {grid-column:1/-1}
+  .fi-topbar .vx-mega-menu a.has-icon .vx-mega-link-icon {width:20px!important;height:20px!important;min-width:20px;flex:0 0 20px}
   /* Sectioned menus: one column per section, side by side, no scrolling. */
   .fi-topbar .vx-mega-menu--cols {display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 18px;width:max-content;max-width:calc(100vw - 32px);max-height:none!important;overflow:visible!important;padding:16px 18px!important}
   .fi-topbar .vx-mega-menu--cols .vx-mega-col {display:flex;flex-direction:column;gap:2px;min-width:200px;max-width:250px}

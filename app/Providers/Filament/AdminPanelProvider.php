@@ -554,7 +554,10 @@ class AdminPanelProvider extends PanelProvider
                 // Shared inline scripts/styles become cached files (see the class).
                 \App\Http\Middleware\ExternalizeInlineAssets::class,
             ])
-            ->middleware([\App\Http\Middleware\RequirePasswordChange::class], isPersistent: true)
+            ->middleware([
+                \App\Http\Middleware\RestrictAccountingAccess::class,
+                \App\Http\Middleware\RequirePasswordChange::class,
+            ], isPersistent: true)
             ->plugins([
                 FilamentShieldPlugin::make(),
             ])

@@ -33,7 +33,7 @@ class UserResource extends Resource
     use HasAdminNavVisibility;
 
     /** Roles only the owner may grant/revoke. */
-    public const PRIVILEGED_ROLES = ['admin', 'super_admin', 'fulfillment_admin', User::SHOW_SUPERVISOR_ROLE];
+    public const PRIVILEGED_ROLES = ['admin', 'super_admin', 'fulfillment_admin', User::SHOW_SUPERVISOR_ROLE, User::ACCOUNTING_ROLE];
 
     /**
      * Roles nobody may grant from the UI — not even the owner. The owner
@@ -266,6 +266,15 @@ class UserResource extends Resource
                     })
                     ->preload()
                     ->helperText('Admin — full access. Streamer — scoped to their own inventory locations. Fulfillment — scoped to their assigned shows. Fulfillment Admin — sees every channel\'s fulfillment work. Streamer Supervisor — add with Streamer: sees and edits every show and show report, but no pay, rates or profit.'),
+
+                Select::make('accountingBusinesses')
+                    ->label('Accounting businesses')
+                    ->multiple()
+                    ->relationship('accountingBusinesses', 'name')
+                    ->preload()
+                    ->visible(fn (Get $get): bool => (auth()->user()?->isOwner() ?? false)
+                        && Role::query()->where('name', User::ACCOUNTING_ROLE)->whereIn('id', $get('roles') ?? [])->exists())
+                    ->helperText('The Accounting account can only see loans for these businesses. Leave blank to grant no report access.'),
 
                 TagsInput::make('streamer_aliases')
                     ->label('Streamer Aliases')

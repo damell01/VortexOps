@@ -77,6 +77,7 @@ if(isset($groups['Inventory']) && $groups['Inventory'] === []) unset($groups['In
 
 if(\App\Support\AdminModules::isEnabled('payouts') && \App\Filament\Pages\PayrollOverview::canAccess()) $groups['Payroll']=[
  ['Payroll Overview',\App\Filament\Pages\PayrollOverview::getUrl(panel:'admin')],
+ ...(\App\Filament\Pages\CrossChannelPayouts::canAccess() ? [['Payouts',\App\Filament\Pages\CrossChannelPayouts::getUrl(panel:'admin')]] : []),
  ['Pay Run History',\App\Filament\Resources\WeeklyPayoutBatchResource::getUrl('index')],
  ...(($user?->isAdmin() || $user?->isOwner()) && \App\Support\AdminModules::isEnabled('payouts') ? [['Streamer Loans',\App\Filament\Resources\StreamerLoanResource::getUrl('index')]] : []),
  ['Payment Structures',\App\Filament\Pages\PaymentStructures::getUrl(panel:'admin')],
@@ -85,6 +86,7 @@ if(\App\Support\AdminModules::isEnabled('payouts') && \App\Filament\Pages\Payrol
  ...(\App\Filament\Pages\YearEndPay::canAccess() ? [['Year-end pay (1099)',\App\Filament\Pages\YearEndPay::getUrl(panel:'admin')]] : []),
  ...(\App\Filament\Pages\PayChangedSincePaid::canAccess() ? [[\App\Support\LedgerNav::changedLabel(),\App\Filament\Pages\PayChangedSincePaid::getUrl(panel:'admin')]] : []),
  ...(\App\Filament\Resources\WhatnotLedgerResource::canAccess() ? [['Ledger Charges',\App\Filament\Resources\WhatnotLedgerResource::getUrl('charges')]] : []),
+ ...(\App\Filament\Pages\UnchargedLedgers::canAccess() ? [['Uncharged Ledgers',\App\Filament\Pages\UnchargedLedgers::getUrl(panel:'admin')]] : []),
 ];
 // Timekeeping is one page — the clock, and for admins a dashboard that opens
 // Time & Attendance's lists — so it is a plain link, not a menu.
@@ -100,6 +102,8 @@ if(\App\Support\AdminModules::isEnabled('reporting') && \App\Filament\Pages\Repo
  ...(\App\Filament\Pages\ReportCompare::canAccess() ? [['Compare',\App\Filament\Pages\ReportCompare::getUrl(panel:'admin'),'Reports','heroicon-o-arrows-right-left']] : []),
  ['Whatnot Losses',\App\Filament\Pages\WhatnotLosses::getUrl(panel:'admin'),'Financial','heroicon-o-arrow-trending-down'],
  ...($user?->canSeeBusinessFinancials() ? [['Business Profitability',\App\Filament\Pages\ProfitLoss::getUrl(panel:'admin'),'Financial','heroicon-o-currency-dollar']] : []),
+ ...($user?->isOwner() && !$user?->isAccounting() ? [['Monthly Operating Expenses',route('accounting.expenses.manage'),'Financial','heroicon-o-calculator']] : []),
+ ...($user?->isAdmin() && $user?->canSeeBusinessFinancials() && !$user?->isAccounting() ? [['Totals / Profit Report',route('accounting.reports',['report'=>'profit']),'Financial','heroicon-o-chart-bar']] : []),
  ...(\App\Filament\Pages\ShowPerformance::canAccess() ? [['Show Performance',\App\Filament\Pages\ShowPerformance::getUrl(panel:'admin'),'Financial','heroicon-o-fire']] : []),
                 ...(\App\Filament\Pages\Goals::canAccess() ? [['Goals',\App\Filament\Pages\Goals::getUrl(panel:'admin'),'Financial','heroicon-o-flag']] : []),
  ...\App\Support\LedgerNav::links(),

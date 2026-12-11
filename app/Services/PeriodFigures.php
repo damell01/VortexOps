@@ -40,7 +40,7 @@ class PeriodFigures
             ->whereBetween('show_date', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])
             ->when($channelId, fn ($q) => $q->where('whatnot_channel_id', $channelId))
             ->with(['channel:id,name', 'latestDeductionRequest.lines'])
-            ->withSum('payouts', 'calculated_payout')
+            ->withPayoutCost()
             ->get();
     }
 

@@ -1,0 +1,96 @@
+<?php
+namespace App\Services;
+
+use App\Models\Payout;
+use App\Models\Streamer;
+use App\Models\WeeklyPayoutBatch;
+use Illuminate\Support\Facades\DB;
+
+final class MarketplacePayroll
+{
+    public function sync(WeeklyPayoutBatch $batch): array
+    {
+        if ($batch->status !== 'draft' || !$batch->business_id || !in_array($batch->kind,[null,'wages','share','tips'],true)) return [];
+        $warnings = [];
+        $orders = DB::table('marketplace_orders as m')->join('streamers as s','s.id','=','m.streamer_id')
+            ->where('s.business_id',$batch->business_id)->whereDate('m.ordered_at','>=',$batch->week_start->toDateString())
+            ->whereDate('m.ordered_at','<=',$batch->week_end->toDateString())->get(['m.*']);
+        $earnings = app(MarketplaceEarnings::class)->forOrders($orders);
+        $keep = [];
+        foreach ($orders as $order) {
+            $member = Streamer::find($order->streamer_id);
+            $entry = $earnings[$order->id];
+            if (!$member || $entry['net'] === null || in_array($entry['state'],MarketplaceEarnings::BLOCKED_STATES,true)) {
+                $warnings[] = "Marketplace order #{$order->id}: earnings unavailable or conflicting.";
+                continue;
+            }
+            $type = $member->compensationValue('payout_type');
+            $monthlyTips = (bool) DB::table('businesses')->where('id',$batch->business_id)->value('tips_monthly');
+            $tips = $member->compensationValue('include_tips',false) ? (float)$entry['tips'] : 0.0;
+            $kind = \App\Support\PayRunSchedules::kindOfType($type);
+            $components = [];
+            $basis = null;
+            $cost = null;
+            $burden = null;
+            if ($batch->kind === null || $batch->kind === $kind) {
+                if ($type === 'sales_split') {
+                    $cut = $member->compensationValue('house_cut_percentage');
+                    $basis = $member->compensationValue('sales_split_basis') === 'gross' ? $order->subtotal : $entry['net'];
+                    if ($cut === null || $cut < 0 || $cut > 100 || $basis === null || $basis < 0) {
+                        $warnings[] = "Marketplace order #{$order->id}: invalid sales split inputs.";
+                        continue;
+                    }
+                    $pay = round($basis*(100-$cut)/100,2);
+                } elseif ($type === 'profit_share') {
+                    $pct = $member->compensationValue('payout_percentage');
+                    $cost = $order->accounting_product_cost;
+                    $burden = $order->accounting_burden;
+                    if ($pct === null || $pct < 0 || $pct > 100 || $cost === null || $burden === null || (int)$order->accounting_streamer_id !== (int)$member->id || (int)$order->accounting_business_id !== (int)$batch->business_id) {
+                        $warnings[] = "Marketplace order #{$order->id}: confirmed product cost, burden and profit share rate required.";
+                        continue;
+                    }
+                    $basis = \App\Support\ProfitShareFormula::netRevenue((float)$entry['net'],(float)$cost,(float)$burden);
+                    if ($basis < 0) {
+                        $warnings[] = "Marketplace order #{$order->id}: negative profit requires review.";
+                        continue;
+                    }
+                    $pay = round($basis*$pct/100,2);
+                } else {
+                    $warnings[] = "Marketplace order #{$order->id}: {$type} compensation requires verified non-sale inputs.";
+                    continue;
+                }
+                $pay = round($pay+($monthlyTips?0:$tips),2);
+                $feeType = $member->owner_fee_type ?: \App\Models\Setting::get('default_owner_fee_type','');
+                $feeValue = $member->owner_fee_type ? (float)$member->owner_fee_value : (float)\App\Models\Setting::get('default_owner_fee_value',0);
+                $deduct = $member->owner_fee_type ? $member->owner_fee_deduct_from_payout : (bool)\App\Models\Setting::get('default_owner_fee_deduct_from_payout',true);
+                if ($tips < 0 || ($feeValue > 0 && $feeType !== 'percentage')) {
+                    $warnings[] = "Marketplace order #{$order->id}: negative tips or fixed owner fee require review.";
+                    continue;
+                }
+                $fee = $feeType==='percentage' && $feeValue>0 ? round($pay*$feeValue/100,2) : 0;
+                $components['sale'] = ['payout_type'=>$type,'calculated_payout'=>$deduct?max(0,round($pay-$fee,2)):$pay,'tips_included'=>$monthlyTips?0:$tips,'owner_fee_deducted'=>$fee,'product_cost'=>$cost,'burden_amount'=>$burden];
+            }
+            if ($monthlyTips && $tips>0 && in_array($batch->kind,[null,'tips'],true)) $components['tips'] = ['payout_type'=>'show_tips','calculated_payout'=>$tips,'tips_included'=>$tips];
+            foreach ($components as $component=>$values) {
+                $line = Payout::where('marketplace_order_id',$order->id)->where('marketplace_component',$component)->lockForUpdate()->first();
+                if ($line && ($line->status !== 'draft' || ($line->weekly_payout_batch_id !== null && (int)$line->weekly_payout_batch_id !== (int)$batch->id))) {
+                    $warnings[] = "Marketplace order #{$order->id}: {$component} already belongs to another or closed payout.";
+                    continue;
+                }
+                $line ??= new Payout;
+                $line->forceFill($values+[
+                    'marketplace_order_id'=>$order->id,'marketplace_component'=>$component,'weekly_payout_batch_id'=>$batch->id,
+                    'streamer_id'=>$member->id,'whatnot_channel_id'=>$order->whatnot_channel_id,'show_id'=>null,
+                    'gross_show_revenue'=>$component==='sale'?$entry['net']:0,'net_revenue_basis'=>$component==='sale'?$basis:null,
+                    'owner_fee_deducted'=>0,'loan_repayment_deducted'=>0,'ledger_charges_deducted'=>0,
+                    'calculation_notes'=>"Marketplace order #{$order->id}: matched ledger earnings, {$type}; corrections already included in net.",
+                    'status'=>'draft',
+                ])->save();
+                $keep[]=$line->id;
+            }
+        }
+        // Only refresh our own draft rows; finalized payments are immutable.
+        Payout::where('weekly_payout_batch_id',$batch->id)->whereNotNull('marketplace_order_id')->where('status','draft')->whereNotIn('id',$keep ?: [0])->delete();
+        return array_values(array_unique($warnings));
+    }
+}

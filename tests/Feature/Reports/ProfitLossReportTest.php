@@ -115,6 +115,19 @@ class ProfitLossReportTest extends TestCase
         $this->assertContains('Earnings not in yet', $rows->first(fn ($r) => $r['sales'] == 300)['incomplete']);
     }
 
+    public function test_pending_cost_request_keeps_profit_provisional(): void
+    {
+        $show = $this->show($this->alex, '2026-10-13', 1000, 300, 200);
+        $show->latestDeductionRequest()->firstOrFail()->update(['status' => 'pending']);
+
+        $report = app(ProfitLossReport::class);
+        $rows = $report->rows(Carbon::parse('2026-10-12'), Carbon::parse('2026-10-18'));
+
+        $this->assertFalse($rows->sole()['cogs_recorded']);
+        $this->assertContains('COGS not approved yet', $rows->sole()['incomplete']);
+        $this->assertSame(0, $report->totals($rows)['finalized']);
+    }
+
     public function test_the_page_shows_each_view_and_filters_by_channel(): void
     {
         $this->show($this->alex, '2026-10-13', 1000, 300, 200);

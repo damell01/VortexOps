@@ -42,3 +42,17 @@
 .workbook-month-sheet{scroll-margin-top:130px}
 @media(min-width:1900px){.accounting-workbook-summary{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
 @media print{.accounting-workbook-summary{display:block}.workbook-month-index,.workbook-month-title a{display:none!important}.accounting-workbook-summary .workbook-table,.accounting-workbook-months .workbook-table{overflow:visible!important}.workbook-month-title{break-after:avoid}}
+
+/* Monthly workbook: streams on the left, monthly paid and expenses alongside. */
+.workbook-month-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start;gap:10px}
+.workbook-month-financials{display:grid;gap:10px;min-width:0}
+.workbook-expense-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start}
+.workbook-month-grid .workbook-table{min-width:0;border:1px solid var(--report-border,#ded8ed);border-radius:4px}
+.workbook-month-grid .workbook-table th,.workbook-month-grid .workbook-table td{font-size:12px;padding:5px 7px}
+.workbook-month-financials .workbook-table tbody th{white-space:normal;overflow-wrap:anywhere}
+.workbook-cell-note{font-size:11px;line-height:1.35;margin:5px 7px;color:var(--report-muted,#625975)}
+.workbook-month-title{background:var(--report-tint,#eee8f8);border-bottom:1px solid var(--report-border,#ded8ed);padding:8px 10px;margin-bottom:8px}
+@media(min-width:1450px){.accounting-workbook-summary{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}}
+@media(max-width:1450px){.workbook-month-grid{grid-template-columns:minmax(0,1fr)}.workbook-month-financials{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);align-items:start}.workbook-month-financials>.workbook-cell-note{grid-column:1/-1}}
+@media(max-width:850px){.workbook-month-financials,.workbook-expense-grid{grid-template-columns:minmax(0,1fr)}}
+@media print{.workbook-month-grid,.workbook-month-financials{display:block}.workbook-expense-grid{display:grid;grid-template-columns:1fr 1fr}.workbook-month-grid .workbook-table{margin-bottom:8px}}

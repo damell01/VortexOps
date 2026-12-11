@@ -3,7 +3,7 @@
     $expenseMonth = $expenseEditor['month'];
     $expenseCategories = ['covered_salaries'=>'Salaries Included','other_salaries'=>'Other Salaries','covered_expenses'=>'Expenses Included','other_expenses'=>'Other Expenses'];
     $expenseItems = old('items',json_decode($expenseRecord?->items ?? '[]',true) ?? []);
-    $expenseMode = old('mode', !$expenseRecord || $expenseRecord->items !== null ? 'items' : 'totals');
+    $expenseMode = old('mode', $expenseRecord && $expenseRecord->items !== null ? 'items' : 'totals');
     $expenseMapping = json_decode($expenseRecord?->payroll_selection ?? '{}',true) ?? [];
     $returnParams = ['report'=>'profit','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until'],'view'=>request('view','dashboard'),'compare'=>$filters['compare']??'none'];
 @endphp
@@ -71,15 +71,10 @@
             </template>
             <button type="button" class="secondary" @click="entries.push({category:'other_expenses',description:'',amount:''})">+ Add expense</button>
         </div>
-        <details class="expense-advanced"><summary>Salary settings (advanced)</summary>
-            <p class="report-note">Choose which salary category receives finalized wages. Avoid entering the same wages manually.</p>
-            <div class="inline-expense-grid">
-                @foreach(['show_hours'=>'Show wages','hourly'=>'Hourly wages','pwe_labels'=>'Packing / labels','package'=>'Package pay','flat_rate'=>'Flat rate','run_adjustment'=>'Other pay adjustments'] as $type=>$label)
-                    <label>{{ $label }}<select name="payroll_selection[{{ $type }}]"><option value="external" @selected(old('payroll_selection.'.$type,$expenseMapping[$type]??'external')==='external')>Not added automatically</option><option value="covered_salaries" @selected(old('payroll_selection.'.$type,$expenseMapping[$type]??'external')==='covered_salaries')>Salaries Included</option><option value="other_salaries" @selected(old('payroll_selection.'.$type,$expenseMapping[$type]??'external')==='other_salaries')>Other Salaries</option></select></label>
-                @endforeach
-            </div>
-
-        </details>
+        {{-- Preserve existing payroll treatment without exposing allocation settings in monthly entry. --}}
+        @foreach($expenseMapping as $type=>$category)
+            <input type="hidden" name="payroll_selection[{{ $type }}]" value="{{ $category }}">
+        @endforeach
         <label>Notes / reason<input name="notes" value="{{ old('notes',$expenseRecord?->notes ?? 'Monthly expense entry') }}" required maxlength="2000" placeholder="Monthly expense entry"></label>
         <div class="expense-actions"><button type="submit" :disabled="busy">Save Expenses</button><a href="{{ route('filament.admin.pages.accounting-reports',$returnParams) }}">Cancel</a></div>
     </form>

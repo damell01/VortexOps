@@ -7,7 +7,7 @@
         'loans' => ['current_balance'=>'Current Balance','period_total_payments'=>'Period Payments','period_payroll_payments'=>'Payroll Deductions','period_manual_payments'=>'Manual Payments','lifetime_recorded_payments'=>'Lifetime Payments'],
     };
     $known = fn($group,$key) => $group->filter(fn($row)=>data_get($row,$key)!==null);
-    $format = fn($value)=>$value===null?'—':'$'.number_format($value,2);
+    $format = fn($value)=>$value===null?'—':\App\Support\AccountingDisplay::money($value);
     $groupKey = $report==='sales'?'source':($report==='payroll'?'type':'current_status');
     $groups = $records->groupBy(fn($row)=>data_get($row,$groupKey) ?? 'Unknown');
     $primaryMetric = array_key_first($metrics);

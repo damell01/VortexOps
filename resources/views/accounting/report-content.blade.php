@@ -1,4 +1,8 @@
 
+        @if($nativeAccounting && $report === 'profit' && !empty($expenseEditor) && auth()->user()->isOwner() && !auth()->user()->isAccounting())
+            <a class="expense-edit-link" href="{{ route('filament.admin.pages.accounting-reports',['report'=>'profit','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until'],'view'=>request('view','table'),'compare'=>$filters['compare']??'none']) }}">← Back to Accounting Reports</a>
+            @include('accounting.expense-editor')
+        @else
         <nav class="accounting-tabs" aria-label="Accounting reports">
             @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll'] as $tab=>$label)
                 <a @if($report===$tab) aria-current="page" @endif href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>$tab,'business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']]) }}">{{ $label }}</a>
@@ -53,11 +57,11 @@
                     <label>Compare to<select name="compare"><option value="none" @selected(($filters['compare']??'none')==='none')>No comparison</option><option value="previous" @selected(($filters['compare']??'none')==='previous')>Previous period</option></select></label>
                 @endif
                 <button type="submit">Apply filters</button>
-                <details class="export-menu"><summary>Export <span aria-hidden="true">⌄</span></summary><div class="export-options">
-                    @foreach(['csv'=>'Download CSV','xlsx'=>'Download Excel','pdf'=>'Download PDF'] as $format=>$label)
+                <div class="accounting-export-actions" role="group" aria-label="Export report">
+                    @foreach(['csv'=>'CSV','xlsx'=>'Excel','pdf'=>'PDF'] as $format=>$label)
                         <button class="secondary" type="submit" formaction="{{ route('accounting.reports.download',['report'=>$report]) }}" name="format" value="{{ $format }}">{{ $label }}</button>
                     @endforeach
-                </div></details>
+                </div>
             </form>
             @if($report==='profit')
                 <div class="accounting-quick-tools">
@@ -87,14 +91,12 @@
                 </form>
             @endif
             @if($report==='profit')</div>@endif
-            @if($report === 'profit' && auth()->user()->isOwner() && !auth()->user()->isAccounting() && !empty($expenseEditor))
-                @include('accounting.expense-editor')
-            @endif
+
 
             @if($report === 'profit')
                 <nav class="report-switch" aria-label="Report presentation">
-                    <a href="{{ request()->fullUrlWithQuery(['view'=>'dashboard']) }}" @if(request('view','dashboard')==='dashboard') aria-current="page" @endif>Report view</a>
-                    <a href="{{ request()->fullUrlWithQuery(['view'=>'table']) }}" @if(request('view')==='table') aria-current="page" @endif>Spreadsheet view</a>
+                    <a href="{{ request()->fullUrlWithQuery(['view'=>'dashboard']) }}" @if(request('view','dashboard')==='dashboard') aria-current="page" @endif>Chart view</a>
+                    <a href="{{ request()->fullUrlWithQuery(['view'=>'table']) }}" @if(request('view')==='table') aria-current="page" @endif>Report view</a>
                     <a href="{{ request()->fullUrlWithQuery(['from'=>substr($filters['from'],0,4).'-01-01','until'=>substr($filters['from'],0,4).'-12-31']) }}">Full year</a>
                 </nav>
                 @if(request('view','dashboard') !== 'table')
@@ -172,4 +174,6 @@
                     </table>
                 </div>
             @endif
+        @endif
+
         @endif

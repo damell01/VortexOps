@@ -112,6 +112,30 @@
  .vxr.vx-accounting .accounting-quick-tools .expense-month-picker{width:100%;flex-wrap:wrap}
  .vxr.vx-accounting .accounting-report-heading>div:first-child{display:block}
 }
+
+/* Monthly expense entry: compact, workbook-style form, without full-width fields. */
+.vxr.vx-accounting .inline-expenses{width:min(100%,760px);justify-self:start;padding:12px 16px}
+.vxr.vx-accounting .inline-expenses .expense-frequency{margin:8px 0}
+.vxr.vx-accounting .expense-entry-toolbar{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:6px 0}
+.vxr.vx-accounting .expense-entry-toolbar p{max-width:38ch;margin:0}
+.vxr.vx-accounting .expense-entry-toolbar label{min-width:170px}
+.vxr.vx-accounting .inline-expenses form>.inline-expense-grid{display:grid;grid-template-columns:1fr;gap:0;margin:8px 0;border:1px solid var(--report-border);border-radius:8px;overflow:hidden}
+.vxr.vx-accounting .expense-amount-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 10px;border-bottom:1px solid var(--report-border)}
+.vxr.vx-accounting .expense-amount-row:last-child{border-bottom:0}
+.vxr.vx-accounting .expense-currency{display:flex;align-items:center;gap:6px;width:150px;flex-shrink:0;color:var(--report-muted)}
+.vxr.vx-accounting .expense-currency input{text-align:right;font-variant-numeric:tabular-nums;padding:5px 8px;min-height:34px}
+.vxr.vx-accounting .expense-entry-total{display:flex;justify-content:space-between;align-items:center;background:var(--report-tint);border-radius:6px;padding:9px 10px;font-weight:600}
+.vxr.vx-accounting .expense-entry-total strong{font-size:16px;font-variant-numeric:tabular-nums}
+.vxr.vx-accounting .expense-notes{margin:8px 0}
+.vxr.vx-accounting .expense-notes summary{cursor:pointer;font-size:13px;font-weight:600;padding:4px 0}
+.vxr.vx-accounting .expense-notes label{margin-top:5px}
+.vxr.vx-accounting .expense-actions{justify-content:flex-end}
+@media(max-width:600px){
+ .vxr.vx-accounting .inline-expenses{padding:10px}
+ .vxr.vx-accounting .expense-entry-toolbar{align-items:stretch;flex-direction:column}
+ .vxr.vx-accounting .expense-currency{width:125px}
+ .vxr.vx-accounting .expense-currency input{min-height:44px}
+}
 </style>
 <div class="vxr vx-accounting">@if($report==='loans')
     @include('accounting.native-loans')

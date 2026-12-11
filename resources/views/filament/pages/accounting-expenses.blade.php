@@ -8,16 +8,11 @@
 @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
 @foreach($errors->all() as $error)<p role="alert">{{ $error }}</p>@endforeach
 <form method="post" action="{{ route('accounting.expenses.store') }}">@csrf
-<fieldset><legend>Reporting period</legend><div class="period-grid"><label>Entry method <select name="mode" id="entry-mode"><option value="totals">Monthly totals</option><option value="items" @selected(old('mode', $edit && $edit->items !== null ? 'items' : 'totals')==='items')>Itemized expenses and salaries</option></select></label>
-<label>Business <select name="business_id" required>@foreach($businesses as $id=>$name)<option value="{{ $id }}" @selected(old('business_id',$edit?->business_id) == $id)>{{ $name }}</option>@endforeach</select></label>
+<input type="hidden" name="mode" value="items" id="entry-mode"><fieldset><legend>Reporting period</legend><div class="period-grid"><label>Business <select name="business_id" required>@foreach($businesses as $id=>$name)<option value="{{ $id }}" @selected(old('business_id',$edit?->business_id) == $id)>{{ $name }}</option>@endforeach</select></label>
 <label>Month <input type="month" name="month" required value="{{ old('month',$edit ? substr($edit->month,0,7) : now()->format('Y-m')) }}"></label>
-</div></fieldset><fieldset id="monthly-totals"><legend>Expense totals</legend><div class="expense-grid">
-@foreach(['covered_salaries'=>'Salaries Included','other_salaries'=>'Other Salaries','covered_expenses'=>'Expenses Included','other_expenses'=>'Other Expenses'] as $key=>$label)
-<label>{{ $label }} <input name="{{ $key }}" type="number" step=".01" min="0" required value="{{ old($key,$edit?->$key) }}"></label>@endforeach
-</div></fieldset>
-<fieldset id="expense-items" hidden><legend>Itemized expenses</legend><p>Enter external expenses only. Do not duplicate recorded profit-share payments. Empty itemization confirms zero expenses.</p>
+</div></fieldset><fieldset id="expense-items"><legend>Monthly expenses</legend><p>Enter external expenses only. Do not duplicate recorded profit-share payments. Empty itemization confirms zero expenses.</p>
 <div id="item-list"></div><button type="button" id="add-item">Add expense or salary</button>
-<template id="item-template"><div style="border:1px solid #ccc;padding:.75rem;margin:.5rem 0"><label>Category <select data-field="category"><option value="covered_salaries">Salaries Included</option><option value="covered_expenses">Expenses Included</option><option value="other_salaries">Other salary</option><option value="other_expenses">Other expense</option></select></label><label>Description <input data-field="description" maxlength="250" required></label><label>Amount <input data-field="amount" type="number" step=".01" min="0" max="999999999.99" required></label><button type="button" data-remove>Remove item</button></div></template>
+<template id="item-template"><div style="border:1px solid #ccc;padding:.75rem;margin:.5rem 0"><label>Category <select data-field="category" required><option value="" disabled selected>Select category</option><option value="covered_salaries">Salaries Included</option><option value="covered_expenses">Expenses Included</option><option value="other_salaries">Other salary</option><option value="other_expenses">Other expense</option></select></label><label>Expense label <input data-field="description" maxlength="250" required></label><label>Amount <input data-field="amount" type="number" step=".01" min="0" max="999999999.99" required></label><button type="button" data-remove>Remove item</button></div></template>
 </fieldset>
 {{-- Preserve previously saved payroll mappings without requiring monthly configuration. --}}
 @foreach(json_decode($edit?->payroll_selection ?? '{}',true) ?: [] as $type=>$category)
@@ -26,14 +21,22 @@
 <fieldset><legend>Repeat and notes</legend><label>Repeat through (optional) <input type="month" name="repeat_through" value="{{ old('repeat_through') }}"></label><p>Copies the entered expenses and payroll mapping into missing months only, up to 24 months including the selected month. Existing later records are preserved. Enter only recurring amounts when using this option; review each month for changes.</p>
 <label>Source / revision reason <textarea name="notes" required maxlength="2000">{{ old('notes',$edit?->notes ?? 'Monthly expense entry') }}</textarea></label></fieldset><div class="actions"><button type="submit">Save Expenses</button><a href="{{ route('filament.admin.pages.accounting-reports',['report'=>'profit']) }}">Back to report</a></div></form>
 <h2>Recorded months</h2><div class="table"><table><thead><tr><th>Business</th><th>Month</th><th>Salaries Included</th><th>Expenses Included</th><th>Other Salaries</th><th>Other Expenses</th><th>Notes</th><th>Itemization</th><th>Action</th></tr></thead><tbody>@foreach($rows as $row)<tr><td>{{ $businesses[$row->business_id] ?? 'Unknown' }}</td><td>{{ $row->month }}</td>@foreach(['covered_salaries','covered_expenses','other_salaries','other_expenses','notes'] as $key)<td>{{ $row->$key }}</td>@endforeach<td>@if($row->items!==null)<details><summary>View items</summary>@foreach(json_decode($row->items,true) ?? [] as $item)<p>{{ $item['description'] }} · {{ str($item['category'])->headline() }} · {{ number_format($item['amount'],2) }}</p>@endforeach</details>@else Monthly totals @endif</td><td><a href="{{ route('filament.admin.pages.accounting-expenses',['business'=>$row->business_id,'month'=>substr($row->month,0,7)]) }}">Edit</a></td></tr>@endforeach</tbody></table></div><script>
-const mode=document.getElementById('entry-mode'), totals=document.getElementById('monthly-totals'), items=document.getElementById('expense-items'), list=document.getElementById('item-list');
+const list=document.getElementById('item-list');
 let index=0;
-function sync(){const itemMode=mode.value==='items';totals.hidden=itemMode;totals.disabled=itemMode;items.hidden=!itemMode;items.disabled=!itemMode;}
+
 function addItem(data={}){const fragment=document.getElementById('item-template').content.cloneNode(true);const row=fragment.firstElementChild;row.querySelectorAll('[data-field]').forEach(input=>{const field=input.dataset.field;input.name='items['+index+']['+field+']';if(data[field]!==undefined)input.value=data[field];});index++;row.querySelector('[data-remove]').addEventListener('click',()=>row.remove());list.appendChild(fragment);}
-document.getElementById('add-item').addEventListener('click',()=>addItem());mode.addEventListener('change',sync);
-@foreach(old('items',json_decode($edit?->items ?? '[]',true) ?? []) as $item)
+document.getElementById('add-item').addEventListener('click',()=>addItem());
+@php
+$initialItems = old('items',json_decode($edit?->items ?? '[]',true) ?? []);
+if ($edit && $edit->items === null && old('items') === null) {
+    foreach (['covered_salaries'=>'Salaries Included','other_salaries'=>'Other Salaries','covered_expenses'=>'Expenses Included','other_expenses'=>'Other Expenses'] as $key=>$label) {
+        if ((float) ($edit->$key ?? 0) !== 0.0) $initialItems[] = ['category'=>$key,'description'=>$label.' (previously recorded total)','amount'=>$edit->$key];
+    }
+}
+@endphp
+@foreach($initialItems as $item)
 addItem(@js($item));
 @endforeach
-sync();
+
 </script></div></x-filament::section>
 </x-filament-panels::page>

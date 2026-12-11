@@ -77,6 +77,7 @@
                 </div>
             </form>
 
+            @include('accounting.activity-overview',['report'=>'loans'])
             @if ($rows->isEmpty())
                 <p>No loans found for the selected business.</p>
             @else

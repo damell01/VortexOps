@@ -145,6 +145,13 @@
 .vxr.vx-accounting .expense-category-summary>div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;font-size:13px}
 .vxr.vx-accounting .expense-category-summary strong{font-variant-numeric:tabular-nums}
 @media(max-width:700px){.vxr.vx-accounting .inline-expense-item{grid-template-columns:1fr 1fr}.vxr.vx-accounting .expense-category-summary{grid-template-columns:1fr}.vxr.vx-accounting .inline-expense-item input,.vxr.vx-accounting .inline-expense-item select{min-height:44px}}
+
+.vxr.vx-accounting .accounting-export-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
+.vxr.vx-accounting .accounting-export-actions button{background:var(--report-panel);color:var(--vxw-accent,#6941b5);border-color:var(--report-border);font-weight:650;min-width:64px}
+.vxr.vx-accounting .accounting-export-actions button:hover{background:var(--report-tint)}
+.vxr.vx-accounting>.expense-edit-link{justify-self:start;margin:0;padding:8px 10px}
+.vxr.vx-accounting>.inline-expenses{width:min(100%,1100px)}
+@media(max-width:600px){.vxr.vx-accounting .accounting-export-actions{margin-left:0;width:100%}.vxr.vx-accounting .accounting-export-actions button{flex:1}}
 </style>
 <div class="vxr vx-accounting">@if($report==='loans')
     @include('accounting.native-loans')

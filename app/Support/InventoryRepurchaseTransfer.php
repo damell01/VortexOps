@@ -31,6 +31,7 @@ final class InventoryRepurchaseTransfer
         $problems = [];
         $net = $cost = $wages = $share = $other = 0.0;
         $included = 0;
+        $knownNet = $knownCost = $knownPay = 0;
         foreach ($shows as $show) {
             $primary = $show->streamers->firstWhere('pivot.is_primary',true) ?? $show->streamers->first();
             // Never attribute another team's entire show to this bank account.
@@ -52,20 +53,51 @@ final class InventoryRepurchaseTransfer
             $earnings = ProfitShareFormula::earningsForShow($show);
             $pl = $show->profitAndLoss();
             $main = $pay->where('streamer_id',$primary->id)->whereNotIn('payout_type',['show_hours'])->values();
-            $expected = $show->streamers->every(fn($s)=>$pay->where('streamer_id',$s->id)->whereNotIn('payout_type',['show_hours'])->count() === 1);
-            if ($earnings === null || !$pl['cogs_recorded'] || !$expected || $main->count() !== 1 || $pay->contains(fn($p)=>$p->calculated_payout === null)) {
-                $problems[] = $show->title.' — missing earnings, approved costs or pay lines.';
-                continue;
+            $snapshot = $main->count() === 1 ? $main->first() : null;
+            // Match AccountingProfitReport: a recorded payroll cost is valid
+            // evidence independently of the current inventory approval status.
+            // A draft zero without approved costs is not proof of zero cost.
+            $savedCost = $snapshot?->product_cost;
+            $closed = ['finalized','submitted_to_adp','paid'];
+            $costRecorded = $savedCost !== null && ((float)$savedCost != 0.0 || in_array($snapshot?->batch?->status,$closed,true));
+            $showCost = $costRecorded ? (float)$savedCost : ($pl['cogs_recorded'] ? $pl['cogs'] : null);
+            $issues = [];
+            if ($earnings === null) {
+                $issues[] = 'Whatnot net earnings not recorded';
+            } else {
+                $net += $earnings;
+                $knownNet++;
             }
-            // Use saved payout amounts, not today's compensation rates.
-            $showCost = $main->first()->product_cost ?? $pl['cogs'];
-            $net += $earnings;
-            $cost += (float)$showCost;
-            foreach ($pay as $p) {
+            if ($showCost === null) {
+                $issues[] = 'product cost not recorded in payroll or approved inventory';
+            } else {
+                $cost += $showCost;
+                $knownCost++;
+            }
+            $payIssues = [];
+            foreach ($show->streamers as $member) {
+                $memberLines = $pay->where('streamer_id',$member->id);
+                $mainCount = $memberLines->whereNotIn('payout_type',['show_hours'])->count();
+                if ($mainCount !== 1) $payIssues[] = $member->name.' has '.$mainCount.' main pay lines (expected one)';
+                if ($memberLines->where('payout_type','show_hours')->count() > 1) $payIssues[] = $member->name.' has duplicate wage lines';
+            }
+            if ($pay->contains(fn($p)=>$p->calculated_payout === null)) $payIssues[] = 'a compensation amount is missing';
+            if ($payIssues) $issues = array_merge($issues,$payIssues);
+            else $knownPay++;
+            // Display known, nonduplicated recorded compensation even when a
+            // different input is missing. Never calculate a bank total from it.
+            foreach ($pay->groupBy(fn($p)=>$p->streamer_id.':'.$p->payout_type) as $sameType) {
+                if ($sameType->count() !== 1) continue;
+                $p = $sameType->first();
+                if ($p->calculated_payout === null) continue;
                 $amount = (float)$p->calculated_payout + (float)$p->loan_repayment_deducted + (float)$p->ledger_charges_deducted - (float)$p->tips_included;
                 if (in_array($p->payout_type,PayRunSchedules::SHARE_TYPES,true)) $share += $amount;
                 elseif (in_array($p->payout_type,['show_hours','hourly','pwe_labels'],true)) $wages += $amount;
                 else $other += $amount;
+            }
+            if ($issues) {
+                $problems[] = $show->title.' — '.implode('; ',$issues).'.';
+                continue;
             }
             $included++;
         }
@@ -75,7 +107,8 @@ final class InventoryRepurchaseTransfer
         return [
             'label'=>trim((string)Setting::get(self::LABEL,'Inventory repurchase')) ?: 'Inventory repurchase',
             'shows'=>$included,'expected_shows'=>$showIds->count(),'problems'=>$problems,
-            'net'=>round($net,2),'product_cost'=>round($cost,2),'wages'=>round($wages,2),
+            'known_net'=>$knownNet,'known_cost'=>$knownCost,'known_pay'=>$knownPay,
+            'net'=>$knownNet ? round($net,2) : null,'product_cost'=>$knownCost ? round($cost,2) : null,'wages'=>round($wages,2),
             'share'=>round($share,2),'other'=>round($other,2),'pay'=>$pay,
             'business_revenue'=>$problems ? null : $revenue,
             'transfer'=>$problems ? null : round($cost+$revenue,2),

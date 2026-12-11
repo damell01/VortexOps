@@ -67,6 +67,51 @@
 .vxr.vx-accounting .panel-heading{margin-bottom:.6rem}
 .vxr.vx-accounting .panel-heading .report-icon{width:2rem;height:2rem;flex-basis:2rem}
 @include('accounting.report-heading-styles')
+
+/* Compact accounting workspace only; retain shared site palette and focus styles. */
+.fi-page:has(.vx-accounting) .fi-page-content{gap:12px}
+.fi-page:has(.vx-accounting) .vxrs{gap:8px}
+.fi-page:has(.vx-accounting) .vxrs-library-header{padding-block:4px}
+.vxr.vx-accounting{gap:8px}
+.vxr.vx-accounting .accounting-report-heading{margin:0;padding:5px 10px;background:transparent;border-inline-start:0}
+.vxr.vx-accounting .accounting-report-heading>div:first-child{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.vxr.vx-accounting .accounting-report-heading p{margin:0}
+.vxr.vx-accounting .accounting-report-notes{margin:0;padding:6px 10px}
+.vxr.vx-accounting .accounting-tabs a,.vxr.vx-accounting .report-switch a{padding:7px 11px;min-height:36px}
+.vxr.vx-accounting .filters{padding:8px 10px;gap:8px 12px}
+.vxr.vx-accounting .filters label{gap:3px;font-size:12px}
+.vxr.vx-accounting .filters input,.vxr.vx-accounting .filters select,.vxr.vx-accounting .filters button,.vxr.vx-accounting .export-menu summary{min-height:36px;padding:6px 10px}
+.vxr.vx-accounting .accounting-quick-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.vxr.vx-accounting .accounting-quick-tools .quick-filters{flex:1}
+.vxr.vx-accounting .quick-filters a{padding:5px 9px;min-height:30px}
+.vxr.vx-accounting .accounting-quick-tools .expense-month-picker{padding:0;border:0;background:transparent;align-items:center}
+.vxr.vx-accounting .expense-month-picker label{display:flex;align-items:center;gap:6px}
+.vxr.vx-accounting .expense-month-picker input{width:auto}
+.vxr.vx-accounting .dashboard,.vxr.vx-accounting .report-grid{gap:8px}
+.vxr.vx-accounting .accounting-stats{gap:8px}
+.vxr.vx-accounting .workbook-panel,.vxr.vx-accounting .chart-panel{padding:10px;border-radius:8px}
+.vxr.vx-accounting .panel-heading{gap:8px;margin-bottom:5px}
+.vxr.vx-accounting .panel-heading h2,.vxr.vx-accounting .panel-heading h3{font-size:15px}
+.vxr.vx-accounting .workbook-panel>h2{margin:0 0 5px;font-size:15px}
+.vxr.vx-accounting .workbook-panel p,.vxr.vx-accounting .report-note{margin:4px 0 8px}
+.vxr.vx-accounting .table thead th{padding:6px 8px;min-width:3.5rem}
+.vxr.vx-accounting .table tbody td,.vxr.vx-accounting .table tbody th{padding:6px 8px}
+.vxr.vx-accounting .table .report-status{padding:3px 6px}
+.vxr.vx-accounting .expense-line{padding:5px 0}
+.vxr.vx-accounting .accounting-profit-review{margin:0;padding:7px 10px;gap:5px 12px}
+.vxr.vx-accounting .streamer-detail{margin-top:0}
+.vxr.vx-accounting .inline-expense-grid{gap:8px;margin:8px 0}
+.vxr.vx-accounting .expense-mode{margin:6px 0}
+.vxr.vx-accounting .expense-actions{margin-top:8px;padding-top:8px}
+@media(min-width:1100px){
+ .vxr.vx-accounting .workbook-split.with-chart{grid-template-columns:minmax(260px,1fr) minmax(0,2fr);gap:10px}
+ .vxr.vx-accounting .workbook-split.with-chart .chart-scroll svg{min-width:0!important;max-height:175px}
+}
+@media(max-width:600px){
+ .vxr.vx-accounting .filters input,.vxr.vx-accounting .filters select,.vxr.vx-accounting .filters button,.vxr.vx-accounting .export-menu summary{min-height:44px}
+ .vxr.vx-accounting .accounting-quick-tools .expense-month-picker{width:100%;flex-wrap:wrap}
+ .vxr.vx-accounting .accounting-report-heading>div:first-child{display:block}
+}
 </style>
 <div class="vxr vx-accounting">@if($report==='loans')
     @include('accounting.native-loans')

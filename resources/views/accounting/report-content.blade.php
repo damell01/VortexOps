@@ -24,6 +24,7 @@
         @if ($businesses->isEmpty())
             <p>No businesses are assigned to your Accounting account. Contact the owner for access.</p>
         @else
+            @unless($nativeAccounting)
             <div class="business-switch" role="group" aria-label="Quick business selection">
                 @foreach($businesses as $id=>$name)
                     @if(in_array(preg_replace('/[^a-z]/','',strtolower($name)),['vcx','vortexcollects','estilldistribution'],true))
@@ -31,6 +32,7 @@
                     @endif
                 @endforeach
             </div>
+            @endunless
             <form class="filters" method="get" action="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>$report]) }}">
                 @if($nativeAccounting)<input type="hidden" name="report" value="{{ $report }}">@endif
                 @if($report === 'profit')<input type="hidden" name="view" value="{{ request('view','dashboard') }}">@endif
@@ -58,6 +60,7 @@
                 </div></details>
             </form>
             @if($report==='profit')
+                <div class="accounting-quick-tools">
                 <div class="quick-filters" aria-label="Quick date ranges">
                     @php
                         $today = now('America/Chicago');
@@ -80,16 +83,17 @@
                     <label>Expense month
                         <input type="month" name="expense_month" value="{{ $expenseEditor['month'] ?? substr($filters['until'],0,7) }}" required>
                     </label>
-                    <button type="submit">Manage monthly expenses</button>
+                    <button type="submit">Monthly expenses</button>
                 </form>
-                @if(!empty($expenseEditor))
-                    @include('accounting.expense-editor')
-                @endif
+            @endif
+            @if($report==='profit')</div>@endif
+            @if($report === 'profit' && auth()->user()->isOwner() && !auth()->user()->isAccounting() && !empty($expenseEditor))
+                @include('accounting.expense-editor')
             @endif
 
             @if($report === 'profit')
                 <nav class="report-switch" aria-label="Report presentation">
-                    <a href="{{ request()->fullUrlWithQuery(['view'=>'dashboard']) }}" @if(request('view','dashboard')==='dashboard') aria-current="page" @endif>Dashboard</a>
+                    <a href="{{ request()->fullUrlWithQuery(['view'=>'dashboard']) }}" @if(request('view','dashboard')==='dashboard') aria-current="page" @endif>Report view</a>
                     <a href="{{ request()->fullUrlWithQuery(['view'=>'table']) }}" @if(request('view')==='table') aria-current="page" @endif>Spreadsheet view</a>
                     <a href="{{ request()->fullUrlWithQuery(['from'=>substr($filters['from'],0,4).'-01-01','until'=>substr($filters['from'],0,4).'-12-31']) }}">Full year</a>
                 </nav>

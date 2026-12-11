@@ -5,6 +5,7 @@ on:
   pull_request:
     branches: [Dev, Production]
     paths:
+      - '.github/workflows/reliability-checks.yml'
       - 'app/Support/WhatnotApiChannelLock.php'
       - 'app/Console/Commands/WhatnotApiSyncTick.php'
       - 'app/Console/Commands/WhatnotApiFinancialBackfill.php'
@@ -44,3 +45,60 @@ jobs:
           APP_ENV: testing
           DB_CONNECTION: sqlite
           DB_DATABASE: ':memory:'
+  whatnot-mysql:
+    name: Whatnot channel locks (MySQL 8.4)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: vortexops_test
+          MYSQL_USER: vortexops
+          MYSQL_PASSWORD: secret
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath,exif,gd,intl,pcntl,pdo,pdo_mysql,zip
+          coverage: none
+      - uses: actions/cache@v4
+        with:
+          path: vendor
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci && npm run build
+      - run: cp .env.example .env && php artisan key:generate
+      - name: Check channel lock contention and fail-closed behavior
+        run: php artisan test tests/Feature/WhatnotApiSyncTest.php --filter='test_scheduled_sync_'
+        env:
+          APP_ENV: testing
+          VORTEX_TEST_MYSQL: '1'
+          DB_CONNECTION: mysql
+          DB_HOST: '127.0.0.1'
+          DB_PORT: '3306'
+          DB_DATABASE: vortexops_test
+          DB_USERNAME: vortexops
+          DB_PASSWORD: secret
+          DB_URL: ''
+          DB_SOCKET: ''
+          WHATNOT_SELLER_LIVE_REQUESTS_ENABLED: 'false'
+          WHATNOT_SELLER_SYNC_SCHEDULER_ENABLED: 'false'

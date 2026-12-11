@@ -5,6 +5,9 @@
         <span class="vxw-pill vxw-pill--accent">{{ $repurchase['problems'] ? 'Review required' : ($repurchase['provisional'] ? 'Provisional' : 'Recorded totals') }}</span>
     </div>
     <div class="vxw-card-body">
+        @if($repurchase['problems'])
+            <p class="vxw-meta mb-3">Available recorded amounts only (partial totals): earnings {{ $repurchase['known_net'] }}/{{ $repurchase['expected_shows'] }}, product costs {{ $repurchase['known_cost'] }}/{{ $repurchase['expected_shows'] }}, compensation {{ $repurchase['known_pay'] }}/{{ $repurchase['expected_shows'] }}. Missing values are not zero.</p>
+        @endif
         <div class="grid gap-3 sm:grid-cols-3">
             @foreach(['product_cost'=>'Product cost returned','business_revenue'=>'Business revenue','transfer'=>'Inventory account transfer'] as $key=>$label)
                 <div class="vxw-stat"><div class="vxw-stat-label">{{ $label }}</div><div class="vxw-stat-value">{{ \App\Support\AccountingDisplay::money($repurchase[$key]) }}</div></div>
@@ -12,7 +15,7 @@
         </div>
         <dl class="vxw-dl mt-3">
             @foreach(['net'=>'Whatnot net sales','cost'=>'Product cost','wages'=>'Hourly and shipment pay','share'=>'Profit share','other'=>'Other show compensation','pay'=>'Total show compensation'] as $key=>$label)
-                <div><dt>{{ $label }}</dt><dd>{{ \App\Support\AccountingDisplay::money($repurchase[$key==='cost'?'product_cost':$key]) }}</dd></div>
+                <div><dt>{{ $label }}</dt><dd>{{ \App\Support\AccountingDisplay::money(in_array($key,['wages','share','other','pay'],true) && !$repurchase['known_pay'] && !$repurchase['pay'] ? null : $repurchase[$key==='cost'?'product_cost':$key]) }}</dd></div>
             @endforeach
         </dl>
         @if($repurchase['problems'])

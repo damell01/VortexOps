@@ -1,0 +1,86 @@
+name: Accounting access checks (MySQL)
+on:
+  pull_request:
+    branches: [Dev, Production]
+    paths:
+      - '.github/workflows/accounting-access-mysql.yml'
+      - 'app/Filament/Pages/Accounting*.php'
+      - 'app/Http/Controllers/Accounting*.php'
+      - 'app/Http/Middleware/RestrictAccountingAccess.php'
+      - 'app/Filament/Resources/RoleResource.php'
+      - 'app/Support/NavVisibility.php'
+      - 'resources/views/accounting/**'
+      - 'tests/Feature/Accounting/AccountingReportsAccessTest.php'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: accounting-access-mysql-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: vortexops_test
+          MYSQL_USER: vortexops
+          MYSQL_PASSWORD: secret
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath,exif,gd,intl,pcntl,pdo,pdo_mysql,zip
+          coverage: none
+      - uses: actions/cache@v4
+        with:
+          path: vendor
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+      - run: composer install --no-interaction --prefer-dist --no-progress --optimize-autoloader
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci && npm run build
+      - run: cp .env.example .env && php artisan key:generate
+      - name: Compile views and exercise accounting routes, roles and navigation
+        run: |
+          php artisan view:cache
+          php artisan test \
+            tests/Feature/Accounting/AccountingReportsAccessTest.php \
+            tests/Feature/Admin/CustomRoleGrantsAreObeyedTest.php \
+            tests/Feature/Admin/DashboardStaysAvailableTest.php \
+            tests/Feature/Admin/EveryGrantedPageOpensTest.php \
+            tests/Feature/Admin/NavLinksRespectVisibilityTest.php \
+            tests/Feature/Admin/RolesScreenRoundTripTest.php \
+            tests/Feature/Admin/SidebarMatchesAccessTest.php \
+            tests/Feature/Ui/NoBrowserDialogsTest.php
+        env:
+          APP_ENV: testing
+          VORTEX_TEST_MYSQL: '1'
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: '3306'
+          DB_DATABASE: vortexops_test
+          DB_USERNAME: vortexops
+          DB_PASSWORD: secret
+          DB_URL: ''
+          DB_SOCKET: ''
+          WHATNOT_SELLER_LIVE_REQUESTS_ENABLED: 'false'
+          WHATNOT_SELLER_SYNC_SCHEDULER_ENABLED: 'false'
+          WHATNOT_SELLER_WEBHOOK_PROCESSING_ENABLED: 'false'

@@ -39,7 +39,9 @@ $available = $known($records,$key);
             @else
                 <div class="table" role="region" aria-label="Monthly recorded amounts" tabindex="0"><table><thead><tr><th>Month</th><th>{{ $metrics[$primaryMetric] }}</th><th>{{ $metrics['net'] }}</th></tr></thead><tbody>
                 @forelse($months as $month=>$group)
-                    <tr><th scope="row">{{ $month }}</th>@foreach([$primaryMetric,'net'] as $key)@php($available = $known($group,$key))<td class="amount">{{ $format($available->isEmpty()?null:$available->sum($key)) }} @if($available->count()<$group->count())<small>partial</small>@endif</td>@endforeach</tr>
+                    <tr><th scope="row">{{ $month }}</th>@foreach([$primaryMetric,'net'] as $key)@php
+$available = $known($group,$key);
+@endphp<td class="amount">{{ $format($available->isEmpty()?null:$available->sum($key)) }} @if($available->count()<$group->count())<small>partial</small>@endif</td>@endforeach</tr>
                 @empty<tr><td colspan="3">No recorded activity.</td></tr>@endforelse
                 </tbody></table></div>
             @endif

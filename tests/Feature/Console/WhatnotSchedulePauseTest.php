@@ -3,6 +3,7 @@
 namespace Tests\Feature\Console;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 /**
@@ -12,10 +13,29 @@ use Tests\TestCase;
  */
 class WhatnotSchedulePauseTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        // The overnight schedule filter captures the clock when the console
+        // routes are registered. Set daytime before the application boots
+        // so these switch tests do not depend on the CI runner's start time.
+        Carbon::setTestNow(Carbon::parse('2026-01-15 12:00:00', 'America/Chicago'));
+
+        parent::setUp();
+    }
+
+    protected function tearDown(): void
+    {
+        try {
+            parent::tearDown();
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     /** @return array<int, \Illuminate\Console\Scheduling\Event> */
     private function events(): array
     {
-        // Resolved fresh so the closure reads the config set by each test.
+        // Switch filters read the configuration set by each test.
         return app(Schedule::class)->events();
     }
 

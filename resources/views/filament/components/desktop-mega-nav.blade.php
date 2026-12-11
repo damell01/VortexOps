@@ -77,7 +77,7 @@ if(isset($groups['Inventory']) && $groups['Inventory'] === []) unset($groups['In
 
 if(\App\Support\AdminModules::isEnabled('payouts') && \App\Filament\Pages\PayrollOverview::canAccess()) $groups['Payroll']=[
  ['Payroll Overview',\App\Filament\Pages\PayrollOverview::getUrl(panel:'admin')],
- ...(\App\Filament\Pages\CrossChannelPayouts::canAccess() ? [['Collects cross-channel payouts',\App\Filament\Pages\CrossChannelPayouts::getUrl(panel:'admin')]] : []),
+ ...(\App\Filament\Pages\CrossChannelPayouts::canAccess() ? [['Payouts',\App\Filament\Pages\CrossChannelPayouts::getUrl(panel:'admin')]] : []),
  ['Pay Run History',\App\Filament\Resources\WeeklyPayoutBatchResource::getUrl('index')],
  ...(($user?->isAdmin() || $user?->isOwner()) && \App\Support\AdminModules::isEnabled('payouts') ? [['Streamer Loans',\App\Filament\Resources\StreamerLoanResource::getUrl('index')]] : []),
  ['Payment Structures',\App\Filament\Pages\PaymentStructures::getUrl(panel:'admin')],

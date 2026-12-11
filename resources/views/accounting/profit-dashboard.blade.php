@@ -44,7 +44,9 @@
             <div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-square-3-stack-3d" class="h-5 w-5" /></span><div><h3>Operating Expense Breakdown</h3><small>Monthly salaries and operating expenses</small></div><div class="expense-total"><small>Total expenses</small><strong>{{ $money($expenseTotal) }}</strong></div></div>
             @if($expenseTotal===null)<p class="empty-note">Complete expense inputs are required for a final total.</p>@endif
             @foreach($expenseKeys as $key=>$label)
-                @php($amount = $expenseTotals[$key])
+                @php
+                    $amount = $expenseTotals[$key];
+                @endphp
                 <div class="expense-line"><span>{{ $label }}</span><div class="track" aria-hidden="true">@if($amount!==null && $expenseTotal>0)<span style="width:{{ max(0,min(100,100*$amount/$expenseTotal)) }}%"></span>@endif</div><strong>{{ $money($amount) }}</strong></div>
             @endforeach
         </section>

@@ -107,6 +107,26 @@ class PayrollChecksTest extends TestCase
             ->assertSee('VCX streams · Whatnot net')->assertSee('Vortex Breaks + Vortex Cards')->assertSee('$950.50')->assertSee('$1,050.50');
     }
 
+    public function test_business_chargebacks_respect_individual_overrides(): void
+    {
+        $vcx = $this->member('Charged VCX', $this->vcx);
+        $vcx->forceFill(['ledger_charge_policy' => 'deduct'])->save();
+        $estill = $this->member('Tracked Estill', $this->estill);
+        $estill->forceFill(['ledger_charge_policy' => 'track'])->save();
+        $v = $this->show($vcx, $this->breaks, 100);
+        $e = $this->show($estill, $this->cards, 100);
+        $this->ledger('Refund', -15, $vcx, 'refunds', $v);
+        $this->ledger('Refund', -20, $estill, 'refunds', $e);
+        $from = now()->subDays(2)->toDateString();
+        $until = now()->toDateString();
+        $service = app(BusinessChannelNet::class);
+        $this->assertEquals(0, $service->between($this->vcx->id, $from, $until)['chargebacks']);
+        $this->assertEquals(20, $service->between($this->estill->id, $from, $until)['chargebacks']);
+        $this->assertCount(0, $service->chargebackLines($this->vcx->id, $from, $until));
+        $this->assertCount(1, $service->chargebackLines($this->estill->id, $from, $until));
+        $this->assertEquals(20, \App\Support\BusinessTransfer::chargebacksForShows([$v->id, $e->id]));
+    }
+
     public function test_a_pay_run_only_shows_tips_for_its_own_people_and_all_pay_includes_tip_lines(): void
     {
         $nat = $this->member('Natbat', $this->vcx);

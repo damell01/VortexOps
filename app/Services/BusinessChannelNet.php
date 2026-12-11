@@ -41,8 +41,7 @@ final class BusinessChannelNet
         // Ledger chargebacks on this business's shows come off the channel
         // they happened on — unless the business charges its streamers
         // (Estill), where they come off the streamer's pay instead.
-        $charged = \App\Services\LedgerChargeReport::chargedBusinessId() === (int) $business->id;
-        $chargebacks = $charged ? collect() : $this->chargebackQuery((int) $business->id, $from, $until)
+        $chargebacks = $this->chargebackQuery((int) $business->id, $from, $until)
             ->groupBy('whatnot_channels.name')
             ->selectRaw('whatnot_channels.name as channel, SUM(le.amount) as amount, COUNT(*) as entries')
             ->get()
@@ -78,7 +77,7 @@ final class BusinessChannelNet
      */
     public function chargebackLines(?int $businessId, string $from, string $until): array
     {
-        if (! $businessId || \App\Services\LedgerChargeReport::chargedBusinessId() === $businessId) return [];
+        if (! $businessId) return [];
 
         $lines = $this->chargebackQuery($businessId, $from, $until)
             ->orderByDesc('le.created_date')->orderByDesc('le.id')
@@ -110,6 +109,10 @@ final class BusinessChannelNet
         return DB::table('ledger_attributions as a')
             ->join('whatnot_ledger_entries as le', 'le.id', '=', 'a.whatnot_ledger_entry_id')
             ->join('shows', 'shows.id', '=', 'a.show_id')
+            ->leftJoin('streamers as s', 's.id', '=', 'a.streamer_id')
+            ->where(fn ($q) => $q->where('s.ledger_charge_policy', 'track')
+                ->orWhere(fn ($q) => $q->where(fn ($q) => $q->whereNull('s.ledger_charge_policy')->orWhereNotIn('s.ledger_charge_policy', ['track', 'deduct']))
+                    ->where(fn ($q) => $q->whereNull('s.business_id')->orWhere('s.business_id', '!=', \App\Services\LedgerChargeReport::chargedBusinessId() ?? -1))))
             ->leftJoin('whatnot_channels', 'whatnot_channels.id', '=', 'shows.whatnot_channel_id')
             ->where('a.status', 'approved')
             ->whereIn('a.category', \App\Services\LedgerChargeReport::CATEGORIES)

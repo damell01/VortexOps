@@ -109,3 +109,52 @@ test('phone resource tables start with a compact page', async ({ page }) => {
     expect(Math.max(...heights)).toBeLessThan(500);
     await page.screenshot({path:'tests/Browser/output/phone-compact-shows.png',fullPage:true});
 });
+
+test('owner can enter labeled monthly expenses and see all four workbook totals on a phone', async ({ browser }) => {
+    const context = await browser.newContext({ baseURL: 'http://127.0.0.1:8000', viewport: { width: 390, height: 844 } });
+    try {
+        const page = await context.newPage();
+        await page.goto('/admin/login');
+        await page.locator('input[type=email]').fill('finance-browser-owner@example.test');
+        await page.locator('input[type=password]').fill('ci-expense-browser-only');
+        await page.locator('button[type=submit]').click();
+        await expect(page.locator('input[type=password]')).toHaveCount(0, { timeout: 20000 });
+
+        await page.goto('/admin/accounting-reports?report=profit');
+        const business = await page.locator('select[name="business"] option[value]:not([value=""])').first().getAttribute('value');
+        expect(business).toMatch(/^\d+$/);
+        const report = await page.goto(`/admin/accounting-reports?report=profit&business=${business}&from=2024-10-01&until=2024-10-31&expense_month=2024-10#expense-editor`);
+        expect(report?.status()).toBe(200);
+        const editor = page.locator('#expense-editor');
+        await expect(editor).toBeVisible();
+        const add = editor.getByRole('button', { name: 'Add monthly expense' });
+        const rows = editor.locator('.inline-expense-item');
+        await expect(rows).toHaveCount(0);
+
+        await add.click();
+        await rows.nth(0).getByLabel('Expense label').fill('Warehouse test entry');
+        await rows.nth(0).getByLabel('Workbook category').selectOption('covered_expenses');
+        await rows.nth(0).getByLabel('Amount ($)', { exact: true }).fill('125.50');
+        await add.click();
+        await rows.nth(1).getByLabel('Expense label').fill('Software test entry');
+        await rows.nth(1).getByLabel('Workbook category').selectOption('other_expenses');
+        await rows.nth(1).getByLabel('Amount ($)', { exact: true }).fill('24.50');
+
+        const totals = editor.locator('.expense-category-summary');
+        await expect(totals.locator('div')).toHaveCount(4);
+        await expect(totals.locator('div').filter({ has: page.getByText('Expenses Included', { exact: true }) })).toContainText('$125.50');
+        await expect(totals.locator('div').filter({ has: page.getByText('Other Expenses', { exact: true }) })).toContainText('$24.50');
+        await expect(totals.locator('div').filter({ has: page.getByText('Salaries Included', { exact: true }) })).toContainText('$0.00');
+        await expect(totals.locator('div').filter({ has: page.getByText('Other Salaries', { exact: true }) })).toContainText('$0.00');
+        await expect(editor.locator('.expense-entry-total')).toContainText('$150.00');
+        await rows.nth(1).getByRole('button', { name: 'Remove', exact: true }).click();
+        await expect(editor.locator('.expense-entry-total')).toContainText('$125.50');
+
+        await editor.getByRole('button', { name: 'Recurring expenses', exact: true }).click();
+        await expect(editor.getByRole('heading', { name: 'Recurring Expenses', exact: true })).toBeVisible();
+        await expect(editor.getByRole('button', { name: 'Save monthly expenses', exact: true })).toBeHidden();
+        // No expense form is submitted; persistence is covered by the accounting feature suite.
+    } finally {
+        await context.close();
+    }
+});

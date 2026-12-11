@@ -86,6 +86,10 @@
     $run = $this->record;
     $run->loadMissing(['payouts.streamer','payouts.show.streamerLogEntry','createdBy','finalizedBy']);
     $payouts = $run->payouts;
+    $marketplaceRows = $payouts->whereNotNull('marketplace_order_id');
+    $marketplaceCount = $marketplaceRows->pluck('marketplace_order_id')->unique()->count();
+    $marketplaceOrders = \Illuminate\Support\Facades\DB::table('marketplace_orders')->whereIn('id',$marketplaceRows->pluck('marketplace_order_id')->unique())->get(['id','item_name','ordered_at','whatnot_order_id'])->keyBy('id');
+
     $loanPreview = $run->status === 'draft' ? app(\App\Services\PayoutService::class)->previewFinalization($run) : null;
     $loanTotal = $loanPreview !== null ? $loanPreview['loan'] : (float)$payouts->sum('loan_repayment_deducted');
     $netTotal = $loanPreview !== null ? $loanPreview['net'] : (float)$payouts->sum('calculated_payout');
@@ -233,6 +237,7 @@
         </div>
         <div class="vxw-stats">
             <div class="vxw-stat"><div class="vxw-stat-label">Total payroll</div><div class="vxw-stat-value">{{ $money($run->total_payout) }}</div></div>
+            <div class="vxw-stat"><div class="vxw-stat-label">Marketplace sales</div><div class="vxw-stat-value">{{ $marketplaceCount }}</div><div class="vxw-meta">Unique orders on this run</div>@if(\App\Filament\Pages\MarketplaceReconciliation::canAccess())<a class="vxw-meta" style="text-decoration:underline" href="{{ \App\Filament\Pages\MarketplaceReconciliation::getUrl(panel:'admin') }}">Review Marketplace Sales →</a>@endif</div>
             <div class="vxw-stat"><div class="vxw-stat-label">{{ $run->status === 'draft' ? 'Expected loan deductions' : 'Loan deductions' }}</div><div class="vxw-stat-value">{{ $money($loanTotal) }}</div></div>
             @if($ledgerTotal > 0 || $ledgerRowsByPerson->isNotEmpty())
                 <button type="button" class="vxw-stat" style="text-align:left;cursor:pointer" wire:click="mountAction('runChargebacks')" title="See every chargeback by streamer"><div class="vxw-stat-label">{{ $run->status === 'draft' ? 'Expected chargebacks' : 'Chargebacks withheld' }}</div><div class="vxw-stat-value">{{ $money($ledgerTotal) }}</div><div class="vxw-meta" style="font-size:.6875rem;text-decoration:underline;text-underline-offset:2px">View by streamer →</div></button>
@@ -326,6 +331,7 @@
                         $labels = (int) $rows->sum('label_count');
                         $pwe = (int) $rows->sum('pwe_count');
                         $personShows = $rows->pluck('show_id')->filter()->unique()->count();
+                        $personMarketplace = $rows->whereNotNull('marketplace_order_id')->pluck('marketplace_order_id')->unique()->count();
                     @endphp
                     <?php if ($role !== $lastRole): ?>
                         @php
@@ -345,6 +351,7 @@
                                 </div>
                                 <div class="vxw-row-line">
                                     <span>{{ $personShows }} {{ \Illuminate\Support\Str::plural('show', $personShows) }}</span>
+                                    @if($personMarketplace > 0)<span class="vxw-pill vxw-pill--accent" title="Unique Marketplace orders included in this pay run"><x-filament::icon icon="heroicon-o-shopping-bag" class="h-3 w-3"/> {{ $personMarketplace }} Marketplace {{ \Illuminate\Support\Str::plural('sale',$personMarketplace) }}</span>@endif
                                     @if($hours > 0)<span>{{ number_format($hours, 2) }} hrs</span>@endif
                                     @if($personTips != 0)<span>Tips: {{ $money($personTips) }}</span>@endif
                                     @if($personLoan > 0)<span class="vxw-pill vxw-pill--warn" title="{{ $loanPreview !== null ? 'Expected deduction at finalization' : 'Actual loan deduction' }}">Loan −{{ $money($personLoan) }}</span>@endif
@@ -390,8 +397,8 @@
                                 <details class="vxw-disclose vx-compact-pay-line" wire:key="pay-line-{{ $payout->id }}">
                                     <summary class="vxw-row">
                                         <div class="vxw-row-main">
-                                            <div class="vxw-row-title" style="white-space:normal;overflow-wrap:anywhere">{{ $payout->show?->title ?? 'General payroll line' }}</div>
-                                            <div class="vxw-meta">{{ $payout->show?->show_date?->format('M j') }} · {{ \App\Models\Streamer::payoutTypeLabels()[$payout->payout_type] ?? $payout->payout_type }}
+                                            <div class="vxw-row-title" style="white-space:normal;overflow-wrap:anywhere">{{ $payout->marketplace_order_id ? 'Marketplace · '.($marketplaceOrders->get($payout->marketplace_order_id)?->item_name ?? ('Order #'.$payout->marketplace_order_id)) : ($payout->show?->title ?? 'General payroll line') }}</div>
+                                            <div class="vxw-meta">{{ $payout->marketplace_order_id ? substr((string)$marketplaceOrders->get($payout->marketplace_order_id)?->ordered_at,0,10) : $payout->show?->show_date?->format('M j') }} · {{ \App\Models\Streamer::payoutTypeLabels()[$payout->payout_type] ?? $payout->payout_type }}
                                                 @if((float)$payout->tips_included !== 0.0) · Tips {{ $money($payout->tips_included) }} @endif
                                             </div>
                                         </div>
@@ -399,7 +406,7 @@
                                     </summary>
                                     <article class="vx-payroll-line-card">
                                     <div>
-                                        <div class="truncate font-semibold text-[var(--vxw-text)]">{{ $payout->show?->title ?? 'General payroll line' }}</div>
+                                        <div class="truncate font-semibold text-[var(--vxw-text)]">{{ $payout->marketplace_order_id ? 'Marketplace · '.($marketplaceOrders->get($payout->marketplace_order_id)?->item_name ?? ('Order #'.$payout->marketplace_order_id)) : ($payout->show?->title ?? 'General payroll line') }}</div>
                                     <?php if ($payout->show): ?>
                                         @php
                                             $recordedTip = max((float) ($payout->show->tips ?? 0), (float) ($approvedTipsByShow[$payout->show_id] ?? 0));

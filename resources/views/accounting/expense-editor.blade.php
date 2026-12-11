@@ -3,7 +3,15 @@
     $expenseMonth = $expenseEditor['month'];
     $expenseCategories = ['covered_salaries'=>'Salaries Included','other_salaries'=>'Other Salaries','covered_expenses'=>'Expenses Included','other_expenses'=>'Other Expenses'];
     $expenseItems = old('items',json_decode($expenseRecord?->items ?? '[]',true) ?? []);
-    $expenseMode = old('mode', $expenseRecord && $expenseRecord->items !== null ? 'items' : 'totals');
+    // Preserve previously recorded aggregate amounts when converting to labeled entries.
+    if ($expenseRecord && $expenseRecord->items === null && old('items') === null) {
+        foreach ($expenseCategories as $key => $label) {
+            if ((float) ($expenseRecord->$key ?? 0) !== 0.0) {
+                $expenseItems[] = ['category' => $key, 'description' => $label.' (previously recorded total)', 'amount' => $expenseRecord->$key];
+            }
+        }
+    }
+    $expenseMode = 'items';
     $expenseMapping = json_decode($expenseRecord?->payroll_selection ?? '{}',true) ?? [];
     $returnParams = ['report'=>'profit','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until'],'view'=>request('view','dashboard'),'compare'=>$filters['compare']??'none'];
 @endphp
@@ -47,7 +55,7 @@
         <button type="button" class="secondary" :aria-pressed="frequency==='once'" @click="frequency='once'">Monthly entry</button>
         <button type="button" class="secondary" :aria-pressed="frequency==='monthly'" @click="frequency='monthly'">Recurring expenses</button>
     </div>
-    <form method="post" action="{{ route('accounting.expenses.store') }}" x-show="frequency==='once'" x-data="{ mode: @js($expenseMode), entries: @js(array_values($expenseItems)), amounts: @js(collect($expenseCategories)->mapWithKeys(fn($label,$key)=>[$key=>old($key,$expenseRecord?->$key ?? 0)])->all()), get total() { return this.mode==='items' ? this.entries.reduce((sum,row)=>sum+Math.round((Number(row.amount)||0)*100),0)/100 : Object.values(this.amounts).reduce((sum,value)=>sum+Math.round((Number(value)||0)*100),0)/100 } }">
+    <form method="post" action="{{ route('accounting.expenses.store') }}" x-show="frequency==='once'" x-data="{ entries: @js(array_values($expenseItems)), get total() { return this.entries.reduce((sum,row)=>sum+Math.round((Number(row.amount)||0)*100),0)/100 } }">
         @csrf
         <input type="hidden" name="business_id" value="{{ $businessId }}">
         <input type="hidden" name="month" value="{{ $expenseMonth }}">
@@ -55,23 +63,19 @@
         @foreach(['from','until','view','compare'] as $field)
             <input type="hidden" name="return_{{ $field }}" value="{{ $returnParams[$field] }}">
         @endforeach
-        <div class="expense-entry-toolbar"><p class="report-note">Enter the monthly amounts from the workbook. Use zero if a category does not apply; do not enter the same payroll twice.</p><label>Entry method <select name="mode" x-model="mode"><option value="totals">Monthly totals</option><option value="items">Individual expenses</option></select></label></div>
-        <div x-show="mode==='items' && entries.length===0" class="report-note">Add each expense below, or select Monthly totals to enter category amounts.</div>
-        <div class="inline-expense-grid" x-show="mode==='totals'">
-            @foreach($expenseCategories as $key=>$label)
-                <label class="expense-amount-row"><span>{{ $label }}</span><span class="expense-currency"><span aria-hidden="true">$</span><input type="number" inputmode="decimal" step=".01" min="0" max="99999999999.99" name="{{ $key }}" x-model="amounts['{{ $key }}']" value="{{ old($key,$expenseRecord?->$key ?? 0) }}" :disabled="mode!=='totals'" :required="mode==='totals'" placeholder="0.00"></span></label>
-            @endforeach
-        </div>
-        <div x-show="mode==='items'" class="expense-items">
+        <input type="hidden" name="mode" value="items">
+        <p class="report-note">Add each monthly expense by label and amount. Select its workbook category so the profit report totals it correctly. Do not duplicate recorded payroll.</p>
+        <div class="expense-items">
+            <p class="empty-note" x-show="entries.length===0">No expenses entered for this month. Add an expense below, or save to confirm zero.</p>
             <template x-for="(entry,index) in entries" :key="index">
                 <div class="inline-expense-item">
-                    <label>Category<select x-model="entry.category" :name="'items['+index+'][category]'" :disabled="mode!=='items'">@foreach($expenseCategories as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select></label>
-                    <label>Description<input x-model="entry.description" :name="'items['+index+'][description]'" :disabled="mode!=='items'" :required="mode==='items'" maxlength="250"></label>
-                    <label>Amount<input type="number" min="0" step=".01" max="999999999.99" x-model="entry.amount" :name="'items['+index+'][amount]'" :disabled="mode!=='items'" :required="mode==='items'"></label>
+                    <label>Workbook category<select x-model="entry.category" :name="'items['+index+'][category]'" required><option value="" disabled>Select category</option>@foreach($expenseCategories as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select></label>
+                    <label>Expense label<input x-model="entry.description" :name="'items['+index+'][description]'" required maxlength="250" placeholder="e.g. Warehouse, Software"></label>
+                    <label>Amount ($)<input type="number" inputmode="decimal" min="0" step=".01" max="99999999999.99" x-model="entry.amount" :name="'items['+index+'][amount]'" required placeholder="0.00"></label>
                     <button class="secondary" type="button" @click="entries.splice(index,1)">Remove</button>
                 </div>
             </template>
-            <button type="button" class="secondary" @click="entries.push({category:'other_expenses',description:'',amount:''})">+ Add expense</button>
+            <button type="button" class="secondary" @click="entries.push({category:'',description:'',amount:''})">+ Add monthly expense</button>
         </div>
         {{-- Preserve existing payroll treatment without exposing allocation settings in monthly entry. --}}
         @foreach($expenseMapping as $type=>$category)

@@ -122,7 +122,7 @@
                         @php
                             $value = $revenue?->$key;
                         @endphp
-                        <td class="amount">{{ $value === null ? '—' : (in_array($key,['hours','margin'],true) ? number_format($value,2).($key==='margin'?'%':'') : ('$'.number_format($value,2))) }}</td>
+                        <td class="amount">{{ $value === null ? '—' : (in_array($key,['hours','margin'],true) ? number_format($value,2).($key==='margin'?'%':'') : \App\Support\AccountingDisplay::money($value)) }}</td>
                     @endforeach
                     </tr>
                 @endforeach
@@ -137,7 +137,7 @@
                     $monthFrom = max($filters['from'], $item->month.'-01');
                     $monthUntil = min($filters['until'], \Illuminate\Support\Carbon::parse($item->month.'-01')->endOfMonth()->toDateString());
                 @endphp <div class="month-detail-links"><a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>'sales','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Sales detail</a> · <a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>'payroll','business'=>$businessId,'from'=>$monthFrom,'until'=>$monthUntil]) }}">Payroll detail</a> @if($nativeAccounting && auth()->user()->isOwner() && !auth()->user()->isAccounting())<a class="expense-edit-link" href="{{ request()->fullUrlWithQuery(['business'=>$businessId,'expense_month'=>$item->month]) }}#expense-editor">Edit expenses</a>@endif</div> @endif</th>
-                @foreach(['business_revenue','burden','covered_salaries','other_salaries','covered_expenses','other_expenses','burden_balance','profit','recorded_compensation'] as $key)<td class="amount">{{ $item->$key === null ? '—' : ('$'.number_format($item->$key,2)) }}</td>@endforeach<td><span @class(['report-status','complete'=>$item->status==='Recorded inputs complete'])>{{ $item->status==='Recorded inputs complete'?'Complete':$item->status }}</span></td></tr>@endforeach</tbody></table></div></div></section>
+                @foreach(['business_revenue','burden','covered_salaries','other_salaries','covered_expenses','other_expenses','burden_balance','profit','recorded_compensation'] as $key)<td class="amount">{{ $item->$key === null ? '—' : \App\Support\AccountingDisplay::money($item->$key) }}</td>@endforeach<td><span @class(['report-status','complete'=>$item->status==='Recorded inputs complete'])>{{ $item->status==='Recorded inputs complete'?'Complete':$item->status }}</span></td></tr>@endforeach</tbody></table></div></div></section>
                 </div>
             @endif
             @if($summary->isNotEmpty())
@@ -146,9 +146,9 @@
                 <div class="table" role="region" aria-label="Payroll summary" tabindex="0">
                     <table><thead><tr><th scope="col">Type</th><th scope="col">Net pay</th><th scope="col">Pay before loan/ledger deductions</th><th scope="col">Included tips</th><th scope="col">Loan deductions</th><th scope="col">Ledger deductions</th></tr></thead>
                     <tbody>@foreach($summary as $item)
-                        <tr><th scope="row">{{ str($item['type'])->headline() }}</th>@foreach(['net','compensation','tips','loan','ledger'] as $key)<td class="amount">{{ $item[$key] === null ? '—' : number_format($item[$key],2) }}</td>@endforeach</tr>
+                        <tr><th scope="row">{{ str($item['type'])->headline() }}</th>@foreach(['net','compensation','tips','loan','ledger'] as $key)<td class="amount">{{ $item[$key] === null ? '—' : \App\Support\AccountingDisplay::money($item[$key]) }}</td>@endforeach</tr>
                     @endforeach
-                    <tr><th scope="row">Total</th>@foreach(['net','compensation','tips','loan','ledger'] as $key)<td class="amount">{{ $summary->contains(fn ($item) => $item[$key] === null) ? '—' : number_format($summary->sum($key),2) }}</td>@endforeach</tr>
+                    <tr><th scope="row">Total</th>@foreach(['net','compensation','tips','loan','ledger'] as $key)<td class="amount">{{ $summary->contains(fn ($item) => $item[$key] === null) ? '—' : \App\Support\AccountingDisplay::money($summary->sum($key)) }}</td>@endforeach</tr>
                     </tbody></table>
                 </div>
             @endif
@@ -157,8 +157,8 @@
             @elseif ($rows->isEmpty())
                 <p>No records found for the selected business.</p>
             @else
-                <div class="accounting-detail-heading"><h2>{{ $report==='profit'?'Streamer detail':($report==='sales'?'Sales activity':'Payroll detail') }}</h2><span>{{ number_format($report==='profit'?$rows->where('streamer','!=','Total')->count():$rows->count()) }} records</span></div>
-                <div class="table" role="region" aria-label="Report results" tabindex="0">
+                <section class="workbook-panel accounting-results-panel"><div class="accounting-detail-heading"><h2>{{ $report==='profit'?'Streamer detail':($report==='sales'?'Sales results':'Payroll detail') }}</h2><span>{{ number_format($report==='profit'?$rows->where('streamer','!=','Total')->count():$rows->count()) }} records</span></div>
+                <div class="table accounting-results-table" role="region" aria-label="Report results" tabindex="0">
                     <table>
                         <thead><tr>
                             @foreach ($columns as $key => $heading)
@@ -169,13 +169,13 @@
                             @foreach ($report==='profit' ? $rows->filter(fn($r)=>$r->streamer!=='Total') : $rows as $row)
                                 <tr @class(['subtotal' => $report === 'profit' && $row->streamer === 'Total'])>
                                     @foreach ($columns as $key => $heading)
-                                        <td @class(['amount' => in_array($key,['gross','fees','net','settled','tips','corrections','refunds','cost','basis','hours','business','burden','sales_hour','profit_hour','margin','compensation','loan','ledger','lines','missing'],true)])>{{ ($row->$key ?? null) === null ? '—' : (in_array($key,['gross','fees','net','settled','tips','corrections','refunds','cost','basis','hours','business','burden','sales_hour','profit_hour','margin','compensation','loan','ledger'],true) && is_numeric($row->$key) ? number_format($row->$key,2) : $row->$key) }}</td>
+                                        <td @class(['amount' => in_array($key,['gross','fees','net','settled','tips','corrections','refunds','cost','basis','hours','business','burden','sales_hour','profit_hour','margin','compensation','loan','ledger','lines','missing'],true)])>@if($key==='status')<span class="accounting-status-pill">{{ $row->$key ?? 'Unknown' }}</span>@else{{ ($row->$key ?? null) === null ? '—' : (in_array($key,['gross','fees','net','settled','tips','corrections','refunds','cost','basis','hours','business','burden','sales_hour','profit_hour','margin','compensation','loan','ledger'],true) && is_numeric($row->$key) ? ($key==='hours' ? number_format($row->$key,2) : ($key==='margin' ? number_format($row->$key,2).'%' : \App\Support\AccountingDisplay::money($row->$key))) : $row->$key) }}@endif</td>
                                     @endforeach
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
-                </div>
+                </div></section>
             @endif
         @endif
 

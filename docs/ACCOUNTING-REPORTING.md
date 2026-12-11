@@ -33,7 +33,7 @@ The Accounting workspace includes Sales, Payroll, Loans, and Profit reports. Fin
 
 Review Sales for recorded show earnings and assigned Marketplace activity. Use Payroll to reconcile finalized compensation and its recorded pay types, tips, and deductions. Loans displays current balances and recorded payment activity. Profit follows the workbook measures and highlights incomplete inputs. Available download formats depend on the report.
 
-Marketplace imports preserve the seller channel and order ID. Assign ambiguous orders in Marketplace Reconciliation using verified evidence. Eligible orders can join draft payroll through their order-linked compensation records. A linked finalized payout remains historical evidence. Confirm ownership and any required cost inputs before accepting the totals.
+Marketplace imports preserve the seller channel and order ID. In Marketplace Reconciliation, an owner can save an order assignment and choose to remember the listing on that channel. The next order or ledger sync applies the rule to matching unreviewed orders with a single listing confirmed by completed sales entries. Ambiguous orders and orders previously cleared by a reviewer stay in the queue. Open an order for the listing and turn off automatic assignment to stop future use of that rule. Eligible orders can join draft payroll through their order-linked compensation records. A linked finalized payout remains historical evidence. Confirm ownership and any required cost inputs before accepting the totals.
 ## VCX 2026 workbook parity contract
 
 Source: Copy of VCX 2026(2).xlsx, TotalsProfit Report cells B9:R21 and Streamer Template columns H:P. Use actual cell formulas, not contradictory prose in A1.

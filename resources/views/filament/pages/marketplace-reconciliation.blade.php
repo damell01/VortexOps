@@ -8,10 +8,14 @@
             <form wire:submit="assign" class="space-y-4">
                 <label>Streamer <select wire:model="streamerId"><option value="">Unassigned</option>@foreach($this->streamers as $id=>$name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select></label>
                 <label class="block">Reason or confirmation <textarea class="w-full" wire:model="reason" required maxlength="1000"></textarea></label>
+                @if(auth()->user()->isOwner())
+                    <label class="block"><input type="checkbox" wire:model="rememberListing"> Automatically assign matching unreviewed orders on this channel to this streamer</label>
+                @endif
                 @foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach
                 <x-filament::button type="submit">Save assignment</x-filament::button>
             </form>
             @if(auth()->user()->isOwner())
+                <x-filament::button type="button" color="gray" wire:click="revokeListingRule">Turn off automatic assignment for this listing</x-filament::button>
                 <form wire:submit="saveAccounting" class="space-y-4">
                     <p>For the currently saved assignment, enter verified product cost, direct compensation excluding tips and payroll deductions, and burden. Use explicit zero if none applies. These are reporting inputs only; they do not issue payroll or adjust stock. Do not duplicate amounts already recorded elsewhere.</p>
                     <label class="block">Product cost <input type="number" min="0" step=".01" wire:model="productCost" required></label>

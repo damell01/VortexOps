@@ -10,6 +10,7 @@ use App\Models\WhatnotChannel;
 use App\Models\WhatnotLedgerEntry;
 use App\Models\WhatnotShowOrder;
 use App\Services\MarketplaceEarnings;
+use App\Services\MarketplaceOwnership;
 use App\Support\ChannelContext;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -114,6 +115,69 @@ class MarketplaceEarningsViewTest extends TestCase
         $this->assertEquals(40, $batch[25]['net']);
     }
 
+    public function test_verified_listing_assigns_only_unreviewed_orders_on_the_same_channel(): void
+    {
+        $owner = User::factory()->create(['email' => 'dbellcreations@gmail.com']);
+        $this->actingAs($owner);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $channel = WhatnotChannel::create(['name' => 'Verified listings', 'status' => 'active']);
+        $other = WhatnotChannel::create(['name' => 'Other listings', 'status' => 'active']);
+        $streamer = Streamer::create([
+            'name' => 'Verified seller', 'member_type' => 'streamer', 'status' => 'active',
+            'streamer_type' => 'in_house', 'payout_type' => 'flat_rate',
+        ]);
+
+        $order = function (int $channelId, string $id, array $listings): int {
+            $orderId = DB::table('marketplace_orders')->insertGetId([
+                'whatnot_channel_id' => $channelId, 'whatnot_order_id' => $id,
+                'snapshot_id' => 1, 'status' => 'completed',
+            ]);
+            foreach ($listings as $listing) {
+                WhatnotLedgerEntry::create([
+                    'whatnot_channel_id' => $channelId, 'whatnot_order_id' => $id,
+                    'listing_id' => $listing, 'transaction_type' => 'Sales',
+                    'amount' => 40, 'completed_date' => now(),
+                ]);
+            }
+            return $orderId;
+        };
+
+        $verified = $order($channel->id, 'verified', ['listing-1']);
+        Livewire::test(MarketplaceReconciliation::class)
+            ->call('selectOrder', $verified)->set('streamerId', $streamer->id)
+            ->set('reason', 'Ownership confirmed by seller')->set('rememberListing', true)
+            ->call('assign')->assertHasNoErrors();
+
+        $eligible = $order($channel->id, 'eligible', ['listing-1']);
+        $ambiguous = $order($channel->id, 'ambiguous', ['listing-1', 'listing-2']);
+        $unidentified = $order($channel->id, 'missing', ['listing-1', null]);
+        $foreign = $order($other->id, 'foreign', ['listing-1']);
+        $manual = $order($channel->id, 'reviewed', ['listing-1']);
+        DB::table('marketplace_assignment_history')->insert([
+            'marketplace_order_id' => $manual, 'previous_streamer_id' => $streamer->id,
+            'streamer_id' => null, 'actor_id' => $owner->id, 'reason' => 'Manual removal', 'created_at' => now(),
+        ]);
+
+        $ownership = app(MarketplaceOwnership::class);
+        $this->assertSame(1, $ownership->assignForChannel($channel->id));
+        $this->assertSame(0, $ownership->assignForChannel($channel->id));
+        $this->assertSame(0, $ownership->assignForChannel($other->id));
+        $this->assertDatabaseHas('marketplace_orders', ['id' => $eligible, 'streamer_id' => $streamer->id]);
+        $this->assertDatabaseHas('marketplace_assignment_history', [
+            'marketplace_order_id' => $eligible, 'actor_id' => $owner->id,
+            'reason' => 'Automatically assigned using verified listing listing-1',
+        ]);
+        foreach ([$ambiguous, $unidentified, $foreign, $manual] as $id) {
+            $this->assertDatabaseHas('marketplace_orders', ['id' => $id, 'streamer_id' => null]);
+        }
+
+        Livewire::test(MarketplaceReconciliation::class)
+            ->call('selectOrder', $verified)->call('revokeListingRule')->assertHasNoErrors();
+        $future = $order($channel->id, 'future', ['listing-1']);
+        $this->assertSame(0, $ownership->assignForChannel($channel->id));
+        $this->assertDatabaseHas('marketplace_orders', ['id' => $future, 'streamer_id' => null]);
+    }
+
     public function test_marketplace_can_attribute_an_order_once_and_restore_it_to_the_unassigned_queue(): void
     {
         $owner = User::factory()->create(['email' => 'dbellcreations@gmail.com']);
@@ -142,7 +206,7 @@ class MarketplaceEarningsViewTest extends TestCase
         }
 
         Livewire::test(MarketplaceReconciliation::class)
-            ->assertSee('Listing ID listing-123 has no verified streamer mapping')
+            ->assertSee('Listing ID listing-123')
             ->assertSee('Unassigned');
         $this->assertDatabaseCount('marketplace_assignment_history', 0);
 

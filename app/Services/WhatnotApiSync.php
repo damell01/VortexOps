@@ -254,6 +254,15 @@ final class WhatnotApiSync
 
         }
 
+        if (! $dryRun && WhatnotApiOrderApplier::writesAllowed()
+            && ($only === null || array_intersect(['orders', 'ledger'], $only))) {
+            try {
+                $summary['marketplace_auto_assigned'] = app(MarketplaceOwnership::class)->assignForChannel($channelId);
+            } catch (\Throwable $error) {
+                $summary['errors'][] = 'marketplace ownership: '.$error->getMessage();
+            }
+        }
+
         WhatnotApiSyncAudit::create([
             'whatnot_channel_id' => $channelId,
             'resource' => 'sync',

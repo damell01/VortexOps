@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\Streamer;
 use App\Services\MarketplaceEarnings;
+use App\Services\MarketplaceOwnership;
 use App\Support\ChannelContext;
 use App\Support\NavVisibility;
 use Filament\Notifications\Notification;
@@ -36,6 +37,7 @@ class MarketplaceReconciliation extends Page
     public ?int $streamerId = null;
 
     public string $reason = '';
+    public bool $rememberListing = false;
     public ?string $productCost = null;
     public ?string $compensation = null;
     public ?string $burden = null;
@@ -114,6 +116,7 @@ class MarketplaceReconciliation extends Page
         $this->streamerId = $order->streamer_id;
         $this->assignmentRevision = $revision;
         $this->reason = '';
+        $this->rememberListing = false;
         $this->productCost = $order->accounting_product_cost;
         $this->compensation = $order->accounting_compensation;
         $this->burden = $order->accounting_burden;
@@ -139,9 +142,22 @@ class MarketplaceReconciliation extends Page
         Notification::make()->title('Marketplace accounting saved')->success()->send();
     }
 
+    public function revokeListingRule(): void
+    {
+        abort_unless(static::canAccess() && auth()->user()->isOwner(), 403);
+        DB::transaction(function () {
+            $order = $this->scopedOrders()->where('o.id', $this->orderId)->lockForUpdate()->first();
+            abort_unless($order, 404);
+            app(MarketplaceOwnership::class)->revoke($order);
+        });
+        $this->rememberListing = false;
+        Notification::make()->title('Automatic assignment turned off for this listing')->success()->send();
+    }
+
     public function assign(): void
     {
         abort_unless(static::canAccess(), 403);
+        abort_if($this->rememberListing && ! auth()->user()->isOwner(), 403);
         $this->reason = trim($this->reason);
         $this->validate(['orderId' => 'required|integer', 'streamerId' => 'nullable|integer', 'reason' => 'required|string|max:1000']);
         DB::transaction(function () {
@@ -153,7 +169,7 @@ class MarketplaceReconciliation extends Page
             if ((int) $order->streamer_id !== (int) $this->streamerId && DB::table('payouts')->where('marketplace_order_id',$order->id)->exists()) {
                 throw ValidationException::withMessages(['orderId'=>'This order is linked to payroll. Review the payout before changing its assignment.']);
             }
-            if ((int) $order->streamer_id === (int) $this->streamerId) {
+            if ((int) $order->streamer_id === (int) $this->streamerId && ! $this->rememberListing) {
                 return;
             }
             if ($this->streamerId !== null) {
@@ -165,6 +181,16 @@ class MarketplaceReconciliation extends Page
                     throw ValidationException::withMessages(['orderId' => 'Resolve the reconciliation status before assigning: '.$state.'.']);
                 }
             }
+            if ($this->rememberListing) {
+                if ($this->streamerId === null) {
+                    throw ValidationException::withMessages(['streamerId' => 'Select a streamer to remember this listing.']);
+                }
+                app(MarketplaceOwnership::class)->verify($order, $this->streamerId, (int) auth()->id());
+            }
+            if ((int) $order->streamer_id === (int) $this->streamerId) {
+                return;
+            }
+
             DB::table('marketplace_assignment_history')->insert([
                 'marketplace_order_id' => $order->id,
                 'previous_streamer_id' => $order->streamer_id,
@@ -182,7 +208,7 @@ class MarketplaceReconciliation extends Page
                 'updated_at' => now(),
             ]);
         });
-        $this->reset('orderId', 'assignmentRevision', 'streamerId', 'reason');
+        $this->reset('orderId', 'assignmentRevision', 'streamerId', 'reason', 'rememberListing');
         unset($this->orders);
         Notification::make()->title('Marketplace attribution saved')->success()->send();
     }

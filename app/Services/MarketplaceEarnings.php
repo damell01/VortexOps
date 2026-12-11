@@ -47,7 +47,7 @@ final class MarketplaceEarnings
 
     private function summarize(object $order, bool $showConflict, iterable $entries): array
     {
-        $empty = ['net' => null, 'tips' => null, 'corrections' => null, 'refunds' => null, 'state' => 'Waiting for ledger', 'ownership_evidence' => null];
+        $empty = ['net' => null, 'tips' => null, 'corrections' => null, 'refunds' => null, 'state' => 'Waiting for ledger', 'ownership_evidence' => null, 'ownership_listing_id' => null];
         if ($showConflict) {
             return array_replace($empty, ['state' => 'Show conflict']);
         }
@@ -58,6 +58,8 @@ final class MarketplaceEarnings
         $categories = app(LedgerAttributionService::class);
         $matched = false;
         $listingIds = [];
+        $saleListingIds = [];
+        $missingSaleListing = false;
         $net = $tips = $corrections = $refunds = 0;
         foreach ($entries as $entry) {
             if ($entry->existing_attribution_id !== null) {
@@ -72,6 +74,10 @@ final class MarketplaceEarnings
             $listingId = trim((string) $entry->listing_id);
             if ($listingId !== '') {
                 $listingIds[$listingId] = true;
+            }
+            if ($category === 'sales' && (float) $entry->amount > 0) {
+                if ($listingId === '') $missingSaleListing = true;
+                else $saleListingIds[$listingId] = true;
             }
             $cents = (int) round((float) $entry->amount * 100);
             if ($category === 'tips') {
@@ -96,9 +102,11 @@ final class MarketplaceEarnings
             'corrections' => $corrections / 100,
             'refunds' => $refunds / 100,
             'state' => 'Ledger matched — provisional',
+            'ownership_listing_id' => ! $missingSaleListing && count($listingIds) === 1 && count($saleListingIds) === 1
+                ? (string) array_key_first($saleListingIds) : null,
             'ownership_evidence' => match (count($listingIds)) {
                 0 => 'No listing ID on matched ledger activity',
-                1 => 'Listing ID '.array_key_first($listingIds).' has no verified streamer mapping',
+                1 => 'Listing ID '.array_key_first($listingIds),
                 default => 'Multiple listing IDs on matched ledger activity',
             },
         ];

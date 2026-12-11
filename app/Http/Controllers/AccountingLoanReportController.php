@@ -73,6 +73,33 @@ class AccountingLoanReportController extends Controller
         if ($download) {
             abort_if($business === null, 403);
 
+            $format = $request->validate(['format'=>['sometimes', Rule::in(['csv','xlsx','pdf'])]])['format'] ?? 'csv';
+            if ($format !== 'csv') {
+                $metadata = [$business, $filters['from'].' through '.$filters['until'], 'Balances are current; dates filter payments.'];
+                $sections = [['title'=>'Loan details','headings'=>array_values(self::COLUMNS),'rows'=>$rows->map(fn (array $row) => array_map(fn (string $key) => $row[$key] ?? null, array_keys(self::COLUMNS)))->all()]];
+                if ($format === 'pdf') {
+                    return \Barryvdh\DomPDF\Facade\Pdf::loadView('accounting.export',compact('sections','metadata'))->setPaper('a3','landscape')->download('accounting-loans.pdf')->withHeaders($headers);
+                }
+                $book = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+                $sheet = $book->getActiveSheet();
+                $sheet->setTitle('Loan details');
+                foreach ([$metadata, $sections[0]['headings'], ...$sections[0]['rows']] as $i=>$line) {
+                    foreach ($line as $j=>$value) {
+                        if ($value === null) continue;
+                        $cell = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($j+1).($i+1);
+                        if ($i >= 2 && $j >= 5 && is_numeric($value)) $sheet->setCellValue($cell,(float)$value);
+                        else $sheet->setCellValueExplicit($cell,(string)$value,\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                    }
+                }
+                $sheet->freezePane('A3');
+                $sheet->getStyle('A2:M2')->getFont()->setBold(true);
+                foreach (range(1,count(self::COLUMNS)) as $j) $sheet->getColumnDimension(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($j))->setAutoSize(true);
+                return response()->streamDownload(function () use ($book) {
+                    (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save('php://output');
+                    $book->disconnectWorksheets();
+                },'accounting-loans.xlsx',$headers + ['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+            }
+
             return response()->streamDownload(function () use ($rows, $business, $filters): void {
                 $output = fopen('php://output', 'w');
                 fputcsv($output, ['Business', 'From', 'Through', ...array_values(self::COLUMNS)], escape: '');

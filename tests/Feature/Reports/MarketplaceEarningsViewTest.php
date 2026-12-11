@@ -3,13 +3,17 @@
 namespace Tests\Feature\Reports;
 
 use App\Filament\Pages\MarketplaceReconciliation;
+use App\Models\Business;
+use App\Models\Payout;
 use App\Models\Show;
 use App\Models\Streamer;
 use App\Models\User;
+use App\Models\WeeklyPayoutBatch;
 use App\Models\WhatnotChannel;
 use App\Models\WhatnotLedgerEntry;
 use App\Models\WhatnotShowOrder;
 use App\Services\MarketplaceEarnings;
+use App\Services\MarketplacePayroll;
 use App\Support\ChannelContext;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -188,6 +192,64 @@ class MarketplaceEarningsViewTest extends TestCase
         ]);
         $this->assertDatabaseCount('marketplace_assignment_history', 2);
         $this->assertDatabaseCount('payouts', 0);
+    }
+
+    public function test_marketplace_payroll_reuses_its_draft_and_blocks_order_reassignment(): void
+    {
+        $this->actingAs(User::factory()->create(['email' => 'dbellcreations@gmail.com']));
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $channel = WhatnotChannel::create(['name' => 'Payroll fixture', 'status' => 'active']);
+        $home = Business::create(['name' => 'Original fixture business']);
+        $other = Business::create(['name' => 'Other fixture business']);
+        $member = fn (Business $business) => Streamer::create([
+            'name' => $business->name, 'business_id' => $business->id, 'member_type' => 'streamer',
+            'status' => 'active', 'streamer_type' => 'in_house', 'payout_type' => 'sales_split',
+            'house_cut_percentage' => 30, 'sales_split_basis' => 'net', 'include_tips' => false,
+        ]);
+        $original = $member($home);
+        $replacement = $member($other);
+        $batch = fn (Business $business) => WeeklyPayoutBatch::create([
+            'business_id' => $business->id, 'week_start' => '2026-11-09', 'week_end' => '2026-11-15',
+            'kind' => \App\Support\PayRunSchedules::kindOfType('sales_split'), 'status' => 'draft',
+        ]);
+        $originalRun = $batch($home);
+        $otherRun = $batch($other);
+        $orderId = DB::table('marketplace_orders')->insertGetId([
+            'whatnot_channel_id' => $channel->id, 'whatnot_order_id' => 'fixture-linked-payroll',
+            'snapshot_id' => 1, 'item_name' => 'Linked fixture item', 'status' => 'completed',
+            'subtotal' => '100.00', 'ordered_at' => '2026-11-10 12:00:00', 'streamer_id' => $original->id,
+        ]);
+        foreach (['Sales' => 100, 'Commission fee' => -20] as $type => $amount) {
+            WhatnotLedgerEntry::create([
+                'whatnot_channel_id' => $channel->id, 'whatnot_order_id' => 'fixture-linked-payroll',
+                'transaction_type' => $type, 'amount' => $amount, 'completed_date' => '2026-11-10 12:00:00',
+            ]);
+        }
+        $sync = fn (WeeklyPayoutBatch $run) => DB::transaction(fn () => app(MarketplacePayroll::class)->sync($run));
+        $this->assertSame([], $sync($originalRun));
+        $line = Payout::where('marketplace_order_id', $orderId)->sole();
+        $this->assertEquals(56, (float) $line->calculated_payout);
+        $this->assertEquals($originalRun->id, $line->weekly_payout_batch_id);
+        $this->assertSame([], $sync($originalRun));
+        $this->assertSame($line->id, Payout::where('marketplace_order_id', $orderId)->sole()->id);
+
+        foreach (['draft', 'paid'] as $status) {
+            if ($status === 'paid') {
+                // Represent a settled payout without sending it or exercising unrelated finalization side effects.
+                $line->forceFill(['status' => $status])->save();
+                $originalRun->update(['status' => $status]);
+            }
+            $before = $line->fresh()->getRawOriginal();
+            Livewire::test(MarketplaceReconciliation::class)->set('filter', 'assigned')
+                ->call('selectOrder', $orderId)->set('streamerId', $replacement->id)->set('reason', 'Synthetic reassign')
+                ->call('assign')->assertHasErrors(['orderId'])
+                ->assertSee('This order is linked to payroll');
+            $this->assertSame([], $sync($otherRun));
+            $this->assertDatabaseHas('marketplace_orders', ['id' => $orderId, 'streamer_id' => $original->id]);
+            $this->assertDatabaseCount('marketplace_assignment_history', 0);
+            $this->assertDatabaseCount('payouts', 1);
+            $this->assertSame($before, $line->fresh()->getRawOriginal());
+        }
     }
 
     public function test_marketplace_scope_and_cancelled_order_guard_apply_to_actions(): void

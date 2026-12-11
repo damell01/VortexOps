@@ -11,7 +11,6 @@
             }
         }
     }
-    $expenseMode = 'items';
     $expenseMapping = json_decode($expenseRecord?->payroll_selection ?? '{}',true) ?? [];
     $returnParams = ['report'=>'profit','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until'],'view'=>request('view','dashboard'),'compare'=>$filters['compare']??'none'];
 @endphp
@@ -64,13 +63,13 @@
             <input type="hidden" name="return_{{ $field }}" value="{{ $returnParams[$field] }}">
         @endforeach
         <input type="hidden" name="mode" value="items">
-        <p class="report-note">Add each monthly expense by label and amount. Select its workbook category so the profit report totals it correctly. Do not duplicate recorded payroll.</p>
+        <p class="report-note">Add each monthly expense by label and amount. Choose a category; the four totals update automatically. Do not duplicate recorded payroll.</p>
         <div class="expense-items">
             <p class="empty-note" x-show="entries.length===0">No expenses entered for this month. Add an expense below, or save to confirm zero.</p>
             <template x-for="(entry,index) in entries" :key="index">
                 <div class="inline-expense-item">
-                    <label>Workbook category<select x-model="entry.category" :name="'items['+index+'][category]'" required><option value="" disabled>Select category</option>@foreach($expenseCategories as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select></label>
                     <label>Expense label<input x-model="entry.description" :name="'items['+index+'][description]'" required maxlength="250" placeholder="e.g. Warehouse, Software"></label>
+                    <label>Workbook category<select x-model="entry.category" :name="'items['+index+'][category]'" required><option value="" disabled>Select category</option>@foreach($expenseCategories as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select></label>
                     <label>Amount ($)<input type="number" inputmode="decimal" min="0" step=".01" max="99999999999.99" x-model="entry.amount" :name="'items['+index+'][amount]'" required placeholder="0.00"></label>
                     <button class="secondary" type="button" @click="entries.splice(index,1)">Remove</button>
                 </div>
@@ -81,6 +80,11 @@
         @foreach($expenseMapping as $type=>$category)
             <input type="hidden" name="payroll_selection[{{ $type }}]" value="{{ $category }}">
         @endforeach
+        <div class="expense-category-summary" aria-label="Workbook category totals">
+            @foreach($expenseCategories as $key=>$label)
+                <div><span>{{ $label }}</span><strong x-text="entries.filter(row=>row.category==='{{ $key }}').reduce((sum,row)=>sum+Math.round((Number(row.amount)||0)*100),0)/100 === 0 ? '$0.00' : (entries.filter(row=>row.category==='{{ $key }}').reduce((sum,row)=>sum+Math.round((Number(row.amount)||0)*100),0)/100).toLocaleString('en-US',{style:'currency',currency:'USD'})"></strong></div>
+            @endforeach
+        </div>
         <div class="expense-entry-total"><span>Entered monthly total</span><strong x-text="total.toLocaleString('en-US',{style:'currency',currency:'USD'})"></strong></div>
         <details class="expense-notes"><summary>Notes (optional)</summary><label>Notes / reason<input name="notes" value="{{ old('notes',$expenseRecord?->notes ?? 'Monthly expense entry') }}" maxlength="2000" placeholder="Monthly expense entry" @blur="if(!$el.value.trim()) $el.value='Monthly expense entry'"></label></details>
         <div class="expense-actions"><button type="submit" :disabled="busy">Save monthly expenses</button><a href="{{ route('filament.admin.pages.accounting-reports',$returnParams) }}">Cancel</a></div>

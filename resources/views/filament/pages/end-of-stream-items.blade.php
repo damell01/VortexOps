@@ -20,8 +20,8 @@
             <section class="vxw-card">
                 <div class="vxw-card-body">
                     <div class="vxw-eyebrow">Log a show</div>
-                    <h2 class="vxw-h1">Which show did you just finish?</h2>
-                    <p class="vxw-sub">Select a past show to start or continue its report.</p>
+                    <h2 class="vxw-h1">Choose a show to log</h2>
+                    <p class="vxw-sub">{{ $this->showPickerTab === 'upcoming' ? 'You can start a report before the show begins.' : ($this->showPickerTab === 'all' ? 'Select a show to start or continue its report.' : 'Select a past show to start or continue its report.') }}</p>
                     <div class="flex flex-wrap items-center gap-2 mt-3">
                         @foreach(['past'=>'Past shows','upcoming'=>'Upcoming','all'=>'All shows'] as $key=>$label)
                             <button type="button" wire:click="$set('showPickerTab','{{ $key }}')" @class(['vxw-btn','vxw-btn--primary'=>$this->showPickerTab===$key]) aria-pressed="{{ $this->showPickerTab===$key?'true':'false' }}">{{ $label }}</button>

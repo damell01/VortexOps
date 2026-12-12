@@ -101,6 +101,8 @@ class AppSettings extends Page
 
     /** Streamer profile IDs requiring a post-show log (all others use Whatnot analytics). */
     public array $streamer_log_required_ids = [];
+    public array $inventory_repurchase_streamer_ids = [];
+    public string $inventory_repurchase_account_label = 'Ty & Luna';
 
     // ── Shipping Surcharge ───────────────────────────────────────────────────
 
@@ -181,6 +183,10 @@ class AppSettings extends Page
         $this->show_inventory_posting_policy = (string) Setting::get('show_inventory_posting_policy', 'on_submit');
         $this->show_report_review_policy     = (string) Setting::get('show_report_review_policy', 'required');
         $this->show_reports_required_from    = (string) Setting::get(\App\Support\ShowReportingGoLive::SETTING, '');
+        if (auth()->user()?->isOwner()) {
+            $this->inventory_repurchase_streamer_ids = \App\Support\InventoryRepurchaseTransfer::ids();
+            $this->inventory_repurchase_account_label = (string) Setting::get(\App\Support\InventoryRepurchaseTransfer::LABEL,'Ty & Luna');
+        }
         $configuredLogIds = json_decode((string) Setting::get('streamer_log_required_ids', '[]'), true);
         $this->streamer_log_required_ids = is_array($configuredLogIds) ? array_map('intval', $configuredLogIds) : [];
 
@@ -383,6 +389,17 @@ class AppSettings extends Page
 
         Setting::set('show_inventory_posting_policy', $this->show_inventory_posting_policy);
         Setting::set('show_report_review_policy',     $this->show_report_review_policy);
+        if ($isOwner) {
+            $this->validate([
+                'inventory_repurchase_streamer_ids'=>'array',
+                'inventory_repurchase_streamer_ids.*'=>'integer|distinct|exists:streamers,id',
+                'inventory_repurchase_account_label'=>'required|string|max:100',
+            ]);
+            $ids = array_values(array_unique(array_map('intval',$this->inventory_repurchase_streamer_ids)));
+            Setting::set(\App\Support\InventoryRepurchaseTransfer::IDS,json_encode($ids));
+            Setting::set(\App\Support\InventoryRepurchaseTransfer::LABEL,trim($this->inventory_repurchase_account_label));
+            activity('settings')->causedBy(auth()->user())->withProperties(['streamer_ids'=>$ids,'label'=>$this->inventory_repurchase_account_label])->log('Inventory repurchase account configuration saved');
+        }
         Setting::set('streamer_log_required_ids', json_encode(array_values(array_unique(array_map('intval', $this->streamer_log_required_ids)))));
         Setting::set(\App\Support\ShowReportingGoLive::SETTING, trim($this->show_reports_required_from));
 

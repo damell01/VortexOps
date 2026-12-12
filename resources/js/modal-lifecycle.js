@@ -50,6 +50,9 @@ function aModalIsOpen() {
         for (const id of mountedActionModals) if (! liveIds.has(id)) mountedActionModals.delete(id);
     }
     if (mountedActionModals.size > 0 || document.querySelector('.fi-modal.fi-modal-open')) return true;
+
+    // The drawer trigger updates before the teleported dialog becomes visible.
+    if (document.querySelector('[aria-controls="vx-mobile-navigation"][aria-expanded="true"]')) return true;
     return [...document.querySelectorAll(OPEN_MODAL)].some(
         (el) => el.offsetParent !== null || el.getClientRects().length > 0,
     );

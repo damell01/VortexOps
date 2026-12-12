@@ -1,6 +1,6 @@
-# Collects cross-channel payouts
+# Payouts
 
-Open **Payroll → Collects cross-channel payouts** as the configured VortexOps owner. The Payroll module must be enabled. The page and its CSV export require the same access.
+Open **Payroll → Payouts** as the configured VortexOps owner. The Payroll module must be enabled. The page and its CSV export require the same access.
 
 1. Enter the first and last dates of the pay periods you want to reconcile. Both boundaries of a run must fall within the selected dates. Include the entire monthly tips run to see its payout.
 2. Choose a pay run status. The default includes finalized, submitted, and paid runs. Select **Draft** to review provisional figures.

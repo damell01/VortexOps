@@ -62,14 +62,14 @@ class AccountingReportController extends Controller
                     $row->refunds = $refunds->get($row->show_id);
                     return $row;
                 });
-                $orders = DB::table('marketplace_orders as m')->join('streamers as s','s.id','=','m.streamer_id')
+                $orders = DB::table('marketplace_orders as m')->leftJoin('streamers as s','s.id','=','m.streamer_id')
                     ->leftJoin('whatnot_channels as c','c.id','=','m.whatnot_channel_id')
-                    ->where('s.business_id',$businessId)->whereDate('m.ordered_at','>=',$filters['from'])->whereDate('m.ordered_at','<=',$filters['until'])
+                    ->whereNull('m.included_show_id')->where(fn($q)=>$q->where('m.house_business_id',$businessId)->orWhere(fn($q)=>$q->whereNull('m.house_business_id')->where('s.business_id',$businessId)))->whereDate('m.ordered_at','>=',$filters['from'])->whereDate('m.ordered_at','<=',$filters['until'])
                     ->get(['m.*','c.name as channel']);
                 $earnings = app(\App\Services\MarketplaceEarnings::class)->forOrders($orders);
                 $rows = $rows->concat($orders->map(function ($order) use ($earnings) {
                     $e = $earnings[$order->id];
-                    return (object) ['date'=>substr($order->ordered_at,0,10),'source'=>'Marketplace (provisional)','channel'=>$order->channel,
+                    return (object) ['date'=>substr($order->ordered_at,0,10),'source'=>$order->house_business_id ? 'Marketplace house sale' : 'Marketplace (provisional)','channel'=>$order->channel,
                         'title'=>$order->item_name ?? $order->whatnot_order_id,'status'=>$e['state'],'gross'=>$order->subtotal,
                         'fees'=>null,'net'=>$e['net'],'settled'=>null,'tips'=>$e['tips'],'corrections'=>$e['corrections'],'refunds'=>$e['refunds']];
                 }))->sortBy('date')->values();

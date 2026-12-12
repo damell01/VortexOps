@@ -63,8 +63,8 @@ final class AccountingProfitReport
         })->filter()->values();
         // Assigned marketplace orders are visible in the workbook totals as
         // incomplete until their product cost and compensation are recorded.
-        $orders = DB::table('marketplace_orders as m')->join('streamers as s','s.id','=','m.streamer_id')
-            ->where(fn ($q)=>$q->where('m.accounting_business_id',$businessId)->orWhere(fn ($q)=>$q->whereNull('m.accounting_business_id')->where('s.business_id',$businessId)))->whereDate('m.ordered_at','>=',$from)->whereDate('m.ordered_at','<=',$until)
+        $orders = DB::table('marketplace_orders as m')->leftJoin('streamers as s','s.id','=','m.streamer_id')
+            ->whereNull('m.included_show_id')->where(fn($q)=>$q->where('m.house_business_id',$businessId)->orWhere(fn($q)=>$q->whereNull('m.house_business_id')->where(fn($q)=>$q->where('m.accounting_business_id',$businessId)->orWhere(fn($q)=>$q->whereNull('m.accounting_business_id')->where('s.business_id',$businessId)))))->whereDate('m.ordered_at','>=',$from)->whereDate('m.ordered_at','<=',$until)
             ->get(['m.*','s.name as streamer_name']);
         $earnings = app(MarketplaceEarnings::class)->forOrders($orders);
         foreach ($orders as $order) {
@@ -78,10 +78,10 @@ final class AccountingProfitReport
                 ->where('p.marketplace_order_id',$order->id)->where('p.marketplace_component','sale')
                 ->where('p.streamer_id',$order->streamer_id)->where('b.business_id',$businessId)
                 ->whereIn('b.status',['finalized','submitted_to_adp','paid'])->first(['p.calculated_payout','p.loan_repayment_deducted','p.ledger_charges_deducted','p.tips_included']);
-            $comp = $linked && $linked->calculated_payout !== null
+            $comp = $order->house_business_id ? 0.0 : ($linked && $linked->calculated_payout !== null
                 ? round((float)$linked->calculated_payout+(float)$linked->loan_repayment_deducted+(float)$linked->ledger_charges_deducted-(float)$linked->tips_included,2)
-                : null;
-            $lines->push((object)['streamer_id'=>$order->streamer_id,'name'=>$order->streamer_name,
+                : null);
+            $lines->push((object)['streamer_id'=>$order->streamer_id,'name'=>$order->house_business_id ? 'House sales' : $order->streamer_name,
                 'show_date'=>substr($order->ordered_at,0,10),'gross_show_revenue'=>$entry['net'],
                 'product_cost'=>$cost,'net_revenue_basis'=>$basis,'hours_worked'=>0,'burden_amount'=>$burden,
                 'calculated_payout'=>$comp,'tips_included'=>0,'loan_repayment_deducted'=>0,'ledger_charges_deducted'=>0]);

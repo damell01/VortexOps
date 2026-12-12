@@ -45,6 +45,7 @@ if($assistantOnly){
  ]));
 }elseif(\App\Support\AdminModules::isEnabled('streams') && \App\Filament\Pages\Shows::canAccess()) $groups['Shows']=[
  ['Shows Overview',\App\Filament\Pages\Shows::getUrl(panel:'admin')],
+ ...(\App\Filament\Pages\MarketplaceReconciliation::canAccess() ? [['Marketplace Sales',\App\Filament\Pages\MarketplaceReconciliation::getUrl(panel:'admin')]] : []),
  ...(\App\Filament\Pages\ShowLeaderboard::canAccess() ? [['Show Leaderboard',\App\Filament\Pages\ShowLeaderboard::getUrl(panel:'admin')]] : []),
  ...($user?->isAdmin() ? [['Channel Review',\App\Filament\Resources\ShowResource::getUrl('channel-review')]] : []),
  ...(\App\Filament\Resources\ShowResource\Pages\ReviewShowStreamers::canAccess() ? [['Stream Review',\App\Filament\Resources\ShowResource::getUrl('stream-review')]] : []),
@@ -77,7 +78,7 @@ if(isset($groups['Inventory']) && $groups['Inventory'] === []) unset($groups['In
 
 if(\App\Support\AdminModules::isEnabled('payouts') && \App\Filament\Pages\PayrollOverview::canAccess()) $groups['Payroll']=[
  ['Payroll Overview',\App\Filament\Pages\PayrollOverview::getUrl(panel:'admin')],
- ...(\App\Filament\Pages\CrossChannelPayouts::canAccess() ? [['Collects cross-channel payouts',\App\Filament\Pages\CrossChannelPayouts::getUrl(panel:'admin')]] : []),
+ ...(\App\Filament\Pages\CrossChannelPayouts::canAccess() ? [['Payouts',\App\Filament\Pages\CrossChannelPayouts::getUrl(panel:'admin')]] : []),
  ['Pay Run History',\App\Filament\Resources\WeeklyPayoutBatchResource::getUrl('index')],
  ...(($user?->isAdmin() || $user?->isOwner()) && \App\Support\AdminModules::isEnabled('payouts') ? [['Streamer Loans',\App\Filament\Resources\StreamerLoanResource::getUrl('index')]] : []),
  ['Payment Structures',\App\Filament\Pages\PaymentStructures::getUrl(panel:'admin')],
@@ -87,7 +88,6 @@ if(\App\Support\AdminModules::isEnabled('payouts') && \App\Filament\Pages\Payrol
  ...(\App\Filament\Pages\PayChangedSincePaid::canAccess() ? [[\App\Support\LedgerNav::changedLabel(),\App\Filament\Pages\PayChangedSincePaid::getUrl(panel:'admin')]] : []),
  ...(\App\Filament\Resources\WhatnotLedgerResource::canAccess() ? [['Ledger Charges',\App\Filament\Resources\WhatnotLedgerResource::getUrl('charges')]] : []),
  ...(\App\Filament\Pages\UnchargedLedgers::canAccess() ? [['Uncharged Ledgers',\App\Filament\Pages\UnchargedLedgers::getUrl(panel:'admin')]] : []),
- ...(\App\Filament\Pages\MarketplaceReconciliation::canAccess() ? [['Marketplace Sales',\App\Filament\Pages\MarketplaceReconciliation::getUrl(panel:'admin')]] : []),
 ];
 // Timekeeping is one page — the clock, and for admins a dashboard that opens
 // Time & Attendance's lists — so it is a plain link, not a menu.
@@ -99,12 +99,12 @@ $directGroups = ['Timekeeping', 'My Pay'];
 // Links may carry a section heading and an icon: [label, url, section, icon].
 if(\App\Support\AdminModules::isEnabled('reporting') && \App\Filament\Pages\Reports::canAccess()) $groups['Reports']=[
  ['Reports Overview',\App\Filament\Pages\ReportsOverview::getUrl(panel:'admin'),'Reports','heroicon-o-chart-bar'],
- ['Whatnot Performance',\App\Filament\Pages\Reports::getUrl(panel:'admin'),'Financial','heroicon-o-arrow-trending-up'],
  ...(\App\Filament\Pages\ReportCompare::canAccess() ? [['Compare',\App\Filament\Pages\ReportCompare::getUrl(panel:'admin'),'Reports','heroicon-o-arrows-right-left']] : []),
+ ['Whatnot Performance',\App\Filament\Pages\Reports::getUrl(panel:'admin'),'Financial','heroicon-o-arrow-trending-up'],
  ['Whatnot Losses',\App\Filament\Pages\WhatnotLosses::getUrl(panel:'admin'),'Financial','heroicon-o-arrow-trending-down'],
  ...($user?->canSeeBusinessFinancials() ? [['Business Profitability',\App\Filament\Pages\ProfitLoss::getUrl(panel:'admin'),'Financial','heroicon-o-currency-dollar']] : []),
- ...($user?->isOwner() && !$user?->isAccounting() ? [['Monthly Operating Expenses',route('accounting.expenses.manage'),'Financial','heroicon-o-calculator']] : []),
- ...($user?->isAdmin() && $user?->canSeeBusinessFinancials() && !$user?->isAccounting() ? [['Totals / Profit Report',route('accounting.reports',['report'=>'profit']),'Financial','heroicon-o-chart-bar']] : []),
+ ...($user?->isOwner() && !$user?->isAccounting() ? [['Monthly Operating Expenses',route('accounting.expenses.manage'),'Financial','heroicon-o-document-text']] : []),
+ ...($user?->isAdmin() && $user?->canSeeBusinessFinancials() && !$user?->isAccounting() ? [['Accounting Reports',route('filament.admin.pages.accounting-reports',['report'=>'profit']),'Financial','heroicon-o-chart-bar']] : []),
  ...(\App\Filament\Pages\ShowPerformance::canAccess() ? [['Show Performance',\App\Filament\Pages\ShowPerformance::getUrl(panel:'admin'),'Financial','heroicon-o-fire']] : []),
                 ...(\App\Filament\Pages\Goals::canAccess() ? [['Goals',\App\Filament\Pages\Goals::getUrl(panel:'admin'),'Financial','heroicon-o-flag']] : []),
  ...\App\Support\LedgerNav::links(),
@@ -411,6 +411,7 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
   }
   .fi-topbar .vx-mega-menu--wide {display:grid;grid-template-columns:repeat(2,minmax(185px,1fr));gap:4px 12px;width:min(535px,calc(100vw - 40px))}
   .fi-topbar .vx-mega-menu--wide .vx-mega-menu-title,.fi-topbar .vx-mega-menu--wide .vx-owner-tools {grid-column:1/-1}
+  .fi-topbar .vx-mega-menu a.has-icon .vx-mega-link-icon {width:20px!important;height:20px!important;min-width:20px;flex:0 0 20px}
   /* Sectioned menus: one column per section, side by side, no scrolling. */
   .fi-topbar .vx-mega-menu--cols {display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 18px;width:max-content;max-width:calc(100vw - 32px);max-height:none!important;overflow:visible!important;padding:16px 18px!important}
   .fi-topbar .vx-mega-menu--cols .vx-mega-col {display:flex;flex-direction:column;gap:2px;min-width:200px;max-width:250px}

@@ -98,24 +98,38 @@ class EndOfStreamForm extends Page implements HasForms
             ? max(1, min(3, (int) ($entry->draft_step ?: 1))) : 3;
     }
 
+    public string $showPickerTab = 'past';
+    public string $showPickerSearch = '';
+    public int $showPickerLimit = 30;
+
+    public function updatedShowPickerTab(): void { $this->showPickerLimit = 30; }
+    public function updatedShowPickerSearch(): void { $this->showPickerLimit = 30; }
+    public function loadMoreShows(): void { $this->showPickerLimit = min(300, $this->showPickerLimit + 30); }
+
     public function getShowsProperty()
     {
         $user = auth()->user();
-        $query = Show::query()->inChannelContext()->whereNotIn('status', ['closed', 'cancelled'])
-            ->orderByRaw('CASE WHEN show_date >= ? THEN 0 ELSE 1 END', [today()->toDateString()])
-            ->orderByRaw('CASE WHEN show_date >= ? THEN show_date END ASC', [today()->toDateString()])
-            ->orderByDesc('show_date')->orderByDesc('start_time');
-
+        $now = \App\Support\BusinessTime::local();
+        $date = $now->toDateString();
+        $time = $now->format('H:i:s');
+        $query = Show::query()->inChannelContext()->whereNotIn('status', ['closed', 'cancelled']);
         if ($user?->isStreamer() && ! $user?->isAdmin() && ! $user?->isOwner()) {
-            // Streamers are only asked about shows since reporting went live;
-            // older ones were reported the old way.
             \App\Support\ShowReportingGoLive::scope($query);
             $streamerId = Streamer::where('user_id', $user->id)->value('id');
             if (! $streamerId) return collect();
             $query->whereHas('streamers', fn ($q) => $q->where('streamers.id', $streamerId));
         }
-
-        return $query->limit(30)->get();
+        if ($this->showPickerTab === 'upcoming') {
+            $query->where(fn($q)=>$q->whereDate('show_date','>',$date)->orWhere(fn($q)=>$q->whereDate('show_date',$date)->whereNotNull('start_time')->whereTime('start_time','>',$time)))
+                ->orderBy('show_date')->orderBy('start_time');
+        } else {
+            if ($this->showPickerTab !== 'all') {
+                $query->where(fn($q)=>$q->whereDate('show_date','<',$date)->orWhere(fn($q)=>$q->whereDate('show_date',$date)->where(fn($q)=>$q->whereNull('start_time')->orWhereTime('start_time','<=',$time))));
+            }
+            $query->orderByDesc('show_date')->orderByDesc('start_time');
+        }
+        return $query->when(trim($this->showPickerSearch)!=='',fn($q)=>$q->where('title','like','%'.trim($this->showPickerSearch).'%'))
+            ->with(['channel','streamerLogEntry'])->limit(max(30,min(300,$this->showPickerLimit)))->get();
     }
 
     public function toggleBrowse(): void
@@ -410,7 +424,7 @@ class EndOfStreamForm extends Page implements HasForms
     public function getWhatnotReferenceProperty(): array
     {
         if (! $this->show) return [];
-        return ['orders' => $this->show->units_sold, 'sales' => $this->show->gross_revenue, 'earnings' => $this->show->completed_earnings,
+        return ['orders' => $this->show->units_sold, 'sales' => $this->show->gross_revenue, 'earnings' => \App\Support\ProfitShareFormula::earningsForShow($this->show),
             'buyers' => $this->show->buyers_count, 'giveaways' => $this->show->giveaways_count,
             'shipments' => $this->showShipmentCount(), 'analytics_synced_at' => $this->show->last_analytics_synced_at];
     }

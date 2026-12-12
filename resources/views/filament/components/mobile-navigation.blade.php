@@ -52,7 +52,7 @@
     $role = $user?->isOwner() ? 'Owner' : ($user?->isAdmin() ? 'Admin' : ucwords(str_replace('_', ' ', (string) ($user?->getRoleNames()->first() ?? 'Member'))));
     $initial = mb_strtoupper(mb_substr((string) ($user?->name ?? '?'), 0, 1));
 @endphp
-<div class="vx-mobile-menu" x-data="{open:false,section:@js($openIndex),query:'',matches(text){return text.toLowerCase().includes(this.query.trim().toLowerCase())}}" x-effect="if(!open) query=''" x-on:vx-open-mobile-menu.window="open=true" x-on:livewire:navigating.document="open=false" @keydown.escape.window="if(open){open=false;$nextTick(() => $refs.trigger.focus())}" x-cloak>
+<div class="vx-mobile-menu" x-data="{open:false,section:@js($openIndex),query:'',matches(text){return text.toLowerCase().includes(this.query.trim().toLowerCase())}}" x-effect="if(!open) query=''" x-on:vx-open-mobile-menu.window="open=true" x-on:livewire:navigating.document="open=false" @keydown.escape.window="if(open && $event.isTrusted){open=false;$nextTick(() => $refs.trigger.focus())}" x-cloak>
 <button type="button" class="vx-mobile-menu-trigger" x-ref="trigger" @click="open=true" :aria-expanded="open" aria-controls="vx-mobile-navigation" aria-label="Open navigation"><x-filament::icon icon="heroicon-o-bars-3"/></button>
 <template x-teleport="body"><div x-show="open" x-cloak class="vx-mobile-menu-overlay"><div class="vx-mobile-menu-backdrop" x-show="open" x-transition.opacity @click="open=false"></div>
 <aside x-trap.inert.noscroll.noreturn="open" tabindex="-1" role="dialog" aria-modal="true" aria-label="Main navigation" id="vx-mobile-navigation" class="vx-mobile-menu-sheet" x-show="open" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="-translate-x-full" x-transition:enter-end="translate-x-0">

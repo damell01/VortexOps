@@ -266,7 +266,7 @@ class StreamerHome extends Component
         $shows = $this->shows()->whereBetween('show_date', $between)
             ->whereDate('show_date', '<=', $now->toDateString())
             ->select(['id', 'title', 'show_date', 'start_time', 'end_time', 'show_duration', 'gross_revenue', 'whatnot_net', 'completed_earnings', 'analytics_sync_status', 'units_sold'])
-            ->with(['streamerLogEntry' => fn ($q) => $q->where('streamer_id', $streamerId)->select('id', 'show_id', 'streamer_id', 'hours_streamed')])
+            ->with(['streamerLogEntry' => fn ($q) => $q->select('id', 'show_id', 'streamer_id', 'hours_streamed','status','product_cost'), 'latestDeductionRequest.lines'])
             ->get()->filter($started);
         // Resolve ownership from the payout itself: old paid shows remain in a
         // person's pay totals even if their show assignment was later removed.
@@ -283,9 +283,17 @@ class StreamerHome extends Component
         $earnings = $shows->map(fn ($s) => \App\Support\ProfitShareFormula::earningsForShow($s));
         $timed = $shows->map(function ($show) {
             $hours = $show->show_duration > 0 ? (float) $show->show_duration / 60 : (float) ($show->streamerLogEntry?->hours_streamed ?? 0);
-            return ['hours' => $hours, 'gross' => (float) $show->gross_revenue];
+            $earnings = \App\Support\ProfitShareFormula::earningsForShow($show);
+            $deduction = $show->latestDeductionRequest;
+            $cost = $deduction && in_array($deduction->status,['approved','processed'],true)
+                ? (float)$deduction->lines->sum('line_total')
+                : ($show->streamerLogEntry?->status === 'admin_approved' ? $show->streamerLogEntry->product_cost : null);
+            return ['hours' => $hours, 'gross' => (float) $show->gross_revenue,
+                'profit' => $earnings !== null && $cost !== null ? round($earnings-(float)$cost,2) : null];
         })->filter(fn ($s) => $s['hours'] > 0);
         $hours = (float) $timed->sum('hours');
+        $profitTimed = $timed->whereNotNull('profit');
+        $profitHours = (float)$profitTimed->sum('hours');
         $gross = (float) $shows->sum('gross_revenue');
         $best = $shows->sortByDesc('gross_revenue')->first();
 
@@ -297,6 +305,8 @@ class StreamerHome extends Component
             'earnings_pending' => $earnings->filter(fn ($v) => $v === null)->count(),
             'hours' => round($hours, 2), 'timed_shows' => $timed->count(),
             'gross_per_hour' => $hours > 0 ? round($timed->sum('gross') / $hours, 2) : null,
+            'profit_per_hour' => $profitHours > 0 ? round($profitTimed->sum('profit')/$profitHours,2) : null,
+            'profit_timed_shows' => $profitTimed->count(),
             'gross_per_show' => $shows->isNotEmpty() ? round($gross / $shows->count(), 2) : null,
             'units' => (int) $shows->sum('units_sold'),
             'best_show' => $best?->title, 'best_gross' => $best ? (float) $best->gross_revenue : null,

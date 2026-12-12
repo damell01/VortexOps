@@ -9,6 +9,7 @@ on:
       - 'app/Support/WhatnotApiChannelLock.php'
       - 'app/Console/Commands/WhatnotApiSyncTick.php'
       - 'app/Console/Commands/WhatnotApiFinancialBackfill.php'
+      - 'app/Filament/Pages/Shows.php'
       - 'tests/Feature/WhatnotApiSyncTest.php'
   workflow_dispatch:
 jobs:

@@ -17,7 +17,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CrossChannelPayouts extends Page
 {
-    protected static ?string $title = 'Total Payouts';
+    protected static ?string $title = 'Payouts';
 
     protected static ?string $slug = 'cross-channel-payouts';
 

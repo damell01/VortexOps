@@ -107,7 +107,7 @@ class WhatnotApiSyncTest extends TestCase
         $available->release();
     }
 
-    public function test_scheduled_sync_fails_closed_without_its_database_lock(): void
+    public function test_scheduled_sync_backfill_and_manual_sync_fail_closed_without_the_database_lock(): void
     {
         config()->set('services.whatnot_seller.sync_scheduler_enabled', true);
         Http::fake();
@@ -116,8 +116,16 @@ class WhatnotApiSyncTest extends TestCase
         config()->set('cache.stores.database.lock_connection', 'missing_whatnot_lock_fixture_connection');
         Cache::purge('database');
 
-        $this->artisan('whatnot:api-sync-tick', ['--channel' => $this->channel->id, '--mode' => 'fresh', '--wait' => 0])
+        $channelId = $this->channel->id;
+        $this->artisan('whatnot:api-sync-tick', ['--channel' => $channelId, '--mode' => 'fresh', '--wait' => 0])
             ->expectsOutputToContain('sync lock unavailable; no sync started')->assertFailed();
+        $this->artisan('whatnot:api-financial-backfill', ['--channel' => $channelId, '--from' => '2026-11-01', '--to' => '2026-11-02'])
+            ->expectsOutputToContain('Channel sync lock unavailable; no backfill started')->assertFailed();
+
+        $this->actingAs(User::factory()->create(['email' => config('app.owner_email')]));
+        filament()->setCurrentPanel(filament()->getPanel('admin'));
+        \Livewire\Livewire::test(\App\Filament\Pages\Shows::class)
+            ->call('syncTodaysWhatnotShows')->assertNotified('Whatnot sync completed with issues');
         Http::assertNothingSent();
     }
 

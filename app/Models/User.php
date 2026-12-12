@@ -151,6 +151,18 @@ class User extends Authenticatable implements FilamentUser
         ];
     }
 
+    public const ACCOUNTING_ROLE = 'accounting';
+
+    public function isAccounting(): bool
+    {
+        return $this->hasRole(self::ACCOUNTING_ROLE) && ! $this->isOwner();
+    }
+
+    public function accountingBusinesses(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Business::class, 'accounting_business_user');
+    }
+
     public function canAccessPanel(Panel $panel): bool
     {
         return true;

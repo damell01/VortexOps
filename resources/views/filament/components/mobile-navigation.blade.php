@@ -25,7 +25,20 @@
         && ! collect($groups['Shows'] ?? [])->contains(fn ($link) => $link[0] === 'Stream Review')) {
         $groups['Shows'][] = ['Stream Review', \App\Filament\Resources\ShowResource::getUrl('stream-review')];
     }
-    // Hide the Fulfillment navigation section for now without changing route permissions.\n    if (! ($fulfillmentOnly ?? false)) {\n        unset($groups['Fulfillment']);\n    }\n    $navLogo = $navLogo ?? null;
+    // Hide the Fulfillment navigation section for now without changing route permissions.
+    if (! ($fulfillmentOnly ?? false)) {
+        unset($groups['Fulfillment']);
+    }
+    if ($user?->isAdmin() && $user?->canSeeBusinessFinancials() && !$user?->isAccounting()) {
+        $financialLinks = ['Totals / Profit Report'=>route('accounting.reports',['report'=>'profit'])];
+        if ($user->isOwner()) $financialLinks['Monthly Operating Expenses'] = route('accounting.expenses.manage');
+        foreach ($financialLinks as $label=>$url) {
+            if (!collect($groups)->flatten(1)->contains(fn ($link) => is_array($link) && ($link[0] ?? null) === $label)) {
+                $groups['Reports'][] = [$label,$url];
+            }
+        }
+    }
+    $navLogo = $navLogo ?? null;
     $homeUrl = $homeUrl ?? \App\Filament\Pages\DashboardImproved::getUrl(panel: 'admin');
     $homeLabel = $homeLabel ?? 'Dashboard';
     $icons = ['Shows' => 'heroicon-o-tv', 'Streamer Directory' => 'heroicon-o-identification', 'Inventory' => 'heroicon-o-cube', 'Fulfillment' => 'heroicon-o-truck', 'Finance' => 'heroicon-o-wallet', 'Payroll' => 'heroicon-o-wallet', 'Reports' => 'heroicon-o-chart-bar', 'Admin' => 'heroicon-o-cog-6-tooth', 'Settings' => 'heroicon-o-cog-6-tooth'];
@@ -39,11 +52,11 @@
     $role = $user?->isOwner() ? 'Owner' : ($user?->isAdmin() ? 'Admin' : ucwords(str_replace('_', ' ', (string) ($user?->getRoleNames()->first() ?? 'Member'))));
     $initial = mb_strtoupper(mb_substr((string) ($user?->name ?? '?'), 0, 1));
 @endphp
-<div class="vx-mobile-menu" x-data="{open:false,section:@js($openIndex),query:'',matches(text){return text.toLowerCase().includes(this.query.trim().toLowerCase())}}" x-effect="if(!open) query=''" x-on:vx-open-mobile-menu.window="open=true" x-on:livewire:navigating.document="open=false" @keydown.escape.window="open=false" x-cloak>
-<button type="button" class="vx-mobile-menu-trigger" @click="open=true" :aria-expanded="open" aria-controls="vx-mobile-navigation" aria-label="Open navigation"><x-filament::icon icon="heroicon-o-bars-3"/></button>
+<div class="vx-mobile-menu" x-data="{open:false,section:@js($openIndex),query:'',matches(text){return text.toLowerCase().includes(this.query.trim().toLowerCase())}}" x-effect="if(!open) query=''" x-on:vx-open-mobile-menu.window="open=true" x-on:livewire:navigating.document="open=false" @keydown.escape.window="if(open && $event.isTrusted){open=false;$nextTick(() => $refs.trigger.focus())}" x-cloak>
+<button type="button" class="vx-mobile-menu-trigger" x-ref="trigger" @click="open=true" :aria-expanded="open" aria-controls="vx-mobile-navigation" aria-label="Open navigation"><x-filament::icon icon="heroicon-o-bars-3"/></button>
 <template x-teleport="body"><div x-show="open" x-cloak class="vx-mobile-menu-overlay"><div class="vx-mobile-menu-backdrop" x-show="open" x-transition.opacity @click="open=false"></div>
-<aside x-trap.inert.noscroll="open" tabindex="-1" role="dialog" aria-modal="true" aria-label="Main navigation" id="vx-mobile-navigation" class="vx-mobile-menu-sheet" x-show="open" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="-translate-x-full" x-transition:enter-end="translate-x-0" @keydown.escape.window="open=false">
-<div class="vx-mobile-menu-head">@if($navLogo && str_ends_with($navLogo, 'images/vb-logo-sidebar.svg'))<span class="vx-mm-brand"><img class="vx-logo-on-light" src="{{ asset('images/vx-nav-logo-light.svg') }}" alt="Vortex Ops" style="height:32px;width:auto"><img class="vx-logo-on-dark" src="{{ asset('images/vx-nav-logo-dark.svg') }}" alt="" aria-hidden="true" style="height:32px;width:auto"></span>@elseif($navLogo)<img src="{{ $navLogo }}" alt="Vortex Ops">@else<span>VortexOps</span>@endif<button type="button" @click="open=false" aria-label="Close navigation"><x-filament::icon icon="heroicon-o-x-mark"/></button></div>
+<aside x-trap.inert.noscroll.noreturn="open" tabindex="-1" role="dialog" aria-modal="true" aria-label="Main navigation" id="vx-mobile-navigation" class="vx-mobile-menu-sheet" x-show="open" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="-translate-x-full" x-transition:enter-end="translate-x-0">
+<div class="vx-mobile-menu-head">@if($navLogo && str_ends_with($navLogo, 'images/vb-logo-sidebar.svg'))<span class="vx-mm-brand"><img class="vx-logo-on-light" src="{{ asset('images/vx-nav-logo-light.svg') }}" alt="Vortex Ops" style="height:32px;width:auto"><img class="vx-logo-on-dark" src="{{ asset('images/vx-nav-logo-dark.svg') }}" alt="" aria-hidden="true" style="height:32px;width:auto"></span>@elseif($navLogo)<img src="{{ $navLogo }}" alt="Vortex Ops">@else<span>VortexOps</span>@endif<button type="button" @click="open=false;$nextTick(() => $refs.trigger.focus())" aria-label="Close navigation"><x-filament::icon icon="heroicon-o-x-mark"/></button></div>
 @if($user)
 <div class="vx-mm-user"><span class="vx-mm-avatar">{{ $initial }}</span><span class="min-w-0"><span class="vx-mm-name">{{ $user->name }}</span><span class="vx-mm-role">{{ $role }}</span></span></div>
 @endif

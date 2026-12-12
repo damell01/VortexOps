@@ -586,7 +586,7 @@ class PayrollOverview extends Page
             ->inPayrollPeriod($start, $end)
             ->whereNotIn('status', ['cancelled'])
             ->with(['channel:id,name','streamers','streamerLogEntry.streamer','streamerLogEntry.items:id,streamer_log_entry_id,inventory_item_id,quantity,deducted_quantity,updated_at','payouts.batch','latestDeductionRequest.lines:id,deduction_request_id,inventory_item_id,quantity_approved,line_total,updated_at'])
-            ->withSum('payouts', 'calculated_payout')
+            ->withPayoutCost()
             ->orderByDesc('show_date')
             ->get()
             ->map(function (Show $show) use ($workflow, $payRunProblems) {

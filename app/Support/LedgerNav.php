@@ -21,6 +21,7 @@ final class LedgerNav
         return array_values(array_filter([
             ['Ledger', WhatnotLedgerResource::getUrl('index'), $section, 'heroicon-o-document-text'],
             ['Ledger Charges', WhatnotLedgerResource::getUrl('charges'), $section, 'heroicon-o-receipt-refund'],
+            \App\Filament\Pages\UnchargedLedgers::canAccess() ? ['Uncharged Ledgers', \App\Filament\Pages\UnchargedLedgers::getUrl(panel: 'admin'), $section, 'heroicon-o-clipboard-document-list'] : null,
             ['Streamer Tip Totals', WhatnotLedgerResource::getUrl('tips'), $section, 'heroicon-o-gift'],
             ['Tips Needing a Business', WhatnotLedgerResource::getUrl('index', ['review' => 'tips_needs_business', 'period' => 'all']), $section, 'heroicon-o-exclamation-triangle'],
             PayChangedSincePaid::canAccess() ? [self::changedLabel(), PayChangedSincePaid::getUrl(panel: 'admin'), $section, 'heroicon-o-bell-alert'] : null,

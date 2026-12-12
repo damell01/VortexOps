@@ -30,7 +30,7 @@
     <div class="vxr-head">
         <div>
             <h1 class="vxr-title">Business Profitability</h1>
-            <p class="vxr-subtitle">Profit &amp; loss: Whatnot earnings plus tips, minus COGS and recorded worker payouts.</p>
+            <p class="vxr-subtitle">Profit &amp; loss: Whatnot earnings plus tips, minus COGS and recorded worker compensation before loan repayments.</p>
         </div>
         <div class="vxr-actions">
             <x-report-toolbar />
@@ -75,7 +75,7 @@
         <x-vxr.stat label="Sales" :value="$money($t['sales'])" icon="heroicon-o-shopping-cart" :delta="$delta($t['sales'], $prev['sales'])" :delta-note="$vsPrev" :spark="$flow['spark_sales'] ?? null" />
         <x-vxr.stat label="Whatnot Earnings" :value="$money($t['earnings'])" icon="heroicon-o-banknotes" title="Whatnot's earnings after its fees, plus tips" featured :delta="$delta($t['earnings'], $prev['earnings'])" :delta-note="$vsPrev" :spark="$flow['spark_net'] ?? null" />
         <x-vxr.stat label="Recorded COGS" :value="$t['shows'] && $t['missing_cogs'] === $t['shows'] ? 'Missing' : $money($t['cogs'])" icon="heroicon-o-cube" :tone="$t['missing_cogs'] ? 'warn' : 'accent'" :value-class="$t['shows'] && $t['missing_cogs'] === $t['shows'] ? 'vxr-val-warn' : ''" :note="$t['missing_cogs'] ? $t['missing_cogs'].' '.\Illuminate\Support\Str::plural('show', $t['missing_cogs']).' missing' : null" />
-        <x-vxr.stat label="Worker Payouts" :value="$t['shows'] && $t['pay_pending'] === $t['shows'] && $t['payouts'] == 0 ? 'Pending' : $money($t['payouts'])" icon="heroicon-o-users" :tone="$t['pay_pending'] ? 'warn' : 'accent'" :value-class="$t['shows'] && $t['pay_pending'] === $t['shows'] && $t['payouts'] == 0 ? 'vxr-val-warn' : ''" :note="$t['pay_pending'] ? $t['pay_pending'].' not final' : null" />
+        <x-vxr.stat label="Worker Compensation" :value="$t['shows'] && $t['pay_pending'] === $t['shows'] && $t['payouts'] == 0 ? 'Pending' : $money($t['payouts'])" icon="heroicon-o-users" :tone="$t['pay_pending'] ? 'warn' : 'accent'" :value-class="$t['shows'] && $t['pay_pending'] === $t['shows'] && $t['payouts'] == 0 ? 'vxr-val-warn' : ''" :note="$t['pay_pending'] ? $t['pay_pending'].' not final' : null" />
         <x-vxr.stat :class="$t['finalized'] && $t['finalized_profit'] > 0 ? 'vx-zard-perch' : ''" label="Finalized Profit" :value="$t['finalized'] ? $money($t['finalized_profit']) : '—'" icon="heroicon-o-chart-bar" tone="ok" :value-class="$t['finalized'] ? ($t['finalized_profit'] < 0 ? 'vxr-val-bad' : 'vxr-val-ok') : 'vxr-val-muted'" :note="$t['finalized'].' finalized · '.$money($t['profit']).' incl. incomplete'" />
     </div>
 
@@ -104,7 +104,7 @@
                 <div class="vxr-card-body"><dl class="vxr-dl">
                     <div><dt>Whatnot earnings + tips</dt><dd>{{ $money($t['earnings'], 2) }}</dd></div>
                     <div><dt>COGS</dt><dd>{{ $money(-$t['cogs'], 2) }}</dd></div>
-                    <div><dt>Worker payouts</dt><dd>{{ $money(-$t['payouts'], 2) }}</dd></div>
+                    <div><dt>Worker compensation</dt><dd>{{ $money(-$t['payouts'], 2) }}</dd></div>
                     <div class="is-total"><dt>Profit after pay</dt><dd class="{{ $t['profit'] < 0 ? 'vxr-val-bad' : 'vxr-val-ok' }}">{{ $money($t['profit'], 2) }}</dd></div>
                 </dl></div>
             </section>
@@ -153,7 +153,7 @@
         <div class="vxr-table-wrap">
             <table class="vxr-table" style="min-width:980px">
                 <thead><tr>
-                    <th>Show</th><th>Channel</th><th>Streamer</th><th class="num">Sales</th><th class="num">Earnings</th><th class="num">COGS</th><th class="num">Worker Payouts</th><th class="num">Profit / Loss</th><th>Financial Status</th>
+                    <th>Show</th><th>Channel</th><th>Streamer</th><th class="num">Sales</th><th class="num">Earnings</th><th class="num">COGS</th><th class="num">Worker Compensation</th><th class="num">Profit / Loss</th><th>Financial Status</th>
                 </tr></thead>
                 <tbody>
                     @forelse ($shows->take($shown) as $r)
@@ -283,7 +283,7 @@
                     <div><dt>Whatnot earnings</dt><dd class="{{ $detail['whatnot_net'] < 0 ? 'vxr-val-bad' : '' }}">{{ $money($detail['whatnot_net'], 2) }}</dd></div>
                     @if ($detail['tips'] != 0)<div><dt>Tips</dt><dd>{{ $money($detail['tips'], 2) }}</dd></div>@endif
                     <div><dt>COGS</dt><dd>@if($detail['cogs_recorded']){{ $money($detail['cogs'], 2) }}@else<span class="vxr-val-warn">Missing</span>@endif</dd></div>
-                    <div><dt>Worker payouts</dt><dd>{{ $money($detail['payouts'], 2) }}</dd></div>
+                    <div><dt>Worker compensation</dt><dd>{{ $money($detail['payouts'], 2) }}</dd></div>
                     <div class="is-total"><dt>{{ $detail['profit'] < 0 ? 'Business loss' : 'Business profit' }}</dt><dd class="{{ $detail['profit'] < 0 ? 'vxr-val-bad' : 'vxr-val-ok' }}">{{ $money($detail['profit'], 2) }}</dd></div>
                 </dl>
                 <p class="vxr-foot-note" style="margin-top:10px"><x-filament::icon icon="heroicon-o-information-circle" /> Fees included in Whatnot earnings are not deducted twice.</p>

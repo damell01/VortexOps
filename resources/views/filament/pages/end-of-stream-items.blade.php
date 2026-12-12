@@ -16,12 +16,18 @@
     <div x-data x-on:barcode-scanned.window="$wire.scanIntoPicker($event.detail.value)"></div>
 
     @if (! $this->show)
-        <div class="vxw" style="max-width:960px">
+        <div class="vxw" style="width:100%;max-width:none" data-vx-show-picker>
             <section class="vxw-card">
                 <div class="vxw-card-body">
                     <div class="vxw-eyebrow">Log a show</div>
                     <h2 class="vxw-h1">Which show did you just finish?</h2>
-                    <p class="vxw-sub">Pick it below, then add the items you used — sold, given away, or promo.</p>
+                    <p class="vxw-sub">Select a past show to start or continue its report.</p>
+                    <div class="flex flex-wrap items-center gap-2 mt-3">
+                        @foreach(['past'=>'Past shows','upcoming'=>'Upcoming','all'=>'All shows'] as $key=>$label)
+                            <button type="button" wire:click="$set('showPickerTab','{{ $key }}')" @class(['vxw-btn','vxw-btn--primary'=>$this->showPickerTab===$key]) aria-pressed="{{ $this->showPickerTab===$key?'true':'false' }}">{{ $label }}</button>
+                        @endforeach
+                        <input type="search" wire:model.live.debounce.300ms="showPickerSearch" class="vxw-input" style="max-width:320px" placeholder="Search shows" aria-label="Search shows">
+                    </div>
                 </div>
             </section>
 
@@ -35,7 +41,7 @@
                             @if($show->units_sold !== null)<span>{{ number_format($show->units_sold) }} Whatnot orders</span>@endif
                         </span>
                         <span class="vxw-tile-foot">
-                            <span class="vxw-link text-[13px]">Start report</span>
+                            <span class="vxw-link text-[13px]">{{ $show->streamerLogEntry?->submitted_at ? 'View report' : ($show->streamerLogEntry?->draft_saved_at ? 'Continue report' : 'Start report') }}</span>
                             <x-filament::icon icon="heroicon-m-arrow-right" class="h-4 w-4 text-[var(--vxw-faint)]" />
                         </span>
                     </button>
@@ -44,11 +50,12 @@
                         <div class="vxw-empty">
                             <x-filament::icon icon="heroicon-o-check-circle" />
                             <div class="vxw-empty-title">Nothing to log right now</div>
-                            <div class="vxw-empty-text">No completed shows are waiting on a report from you.</div>
+                            <div class="vxw-empty-text">No matching shows. Try another tab or search.</div>
                         </div>
                     </div>
                 @endforelse
             </div>
+            @if($this->shows->count() >= $this->showPickerLimit && $this->showPickerLimit < 300)<button type="button" class="vxw-btn" wire:click="loadMoreShows">Load more shows</button>@endif
         </div>
     @else
         <div class="vxw" data-vx-eos-report>

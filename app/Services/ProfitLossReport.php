@@ -50,7 +50,7 @@ class ProfitLossReport
                 'payouts:id,show_id,streamer_id,status,calculated_payout,weekly_payout_batch_id',
                 'payouts.batch:id,status',
             ])
-            ->withSum('payouts', 'calculated_payout')
+            ->withPayoutCost()
             ->orderBy('show_date')->orderBy('start_time')
             ->get();
 
@@ -70,8 +70,8 @@ class ProfitLossReport
             if (\App\Support\ProfitShareFormula::earningsForShow($show) === null) {
                 $missing[] = 'Earnings not in yet';
             }
-            if (! $show->latestDeductionRequest) {
-                $missing[] = $entry?->submitted_at ? 'COGS not approved yet' : 'No show report yet';
+            if (! $pl['cogs_recorded']) {
+                $missing[] = ($show->latestDeductionRequest || $entry?->submitted_at) ? 'COGS not approved yet' : 'No show report yet';
             }
             if ($show->streamers->isNotEmpty() && $show->payouts->isEmpty()) {
                 $missing[] = 'Pay not calculated';
@@ -104,12 +104,12 @@ class ProfitLossReport
                 // ate the sales before any cost of ours.
                 'whatnot_net' => $pl['net'],
                 'tips' => $pl['tips'],
-                'cogs_recorded' => (bool) $show->latestDeductionRequest,
+                'cogs_recorded' => $pl['cogs_recorded'],
                 'pay_final' => $payFinal,
                 'pay_paid' => $payPaid,
                 'synced_at' => $show->last_analytics_synced_at ?? $show->last_synced_at,
                 'cogs' => $pl['cogs'],
-                'payouts' => $pl['payouts'],
+                'payouts' => $pl['payout_cost'],
                 'profit' => $pl['margin'],
                 'margin_pct' => $pl['margin_pct'],
                 'hours' => $entry?->hours_streamed !== null ? (float) $entry->hours_streamed : null,

@@ -147,6 +147,8 @@ test.describe('Current operational handbook screenshots', () => {
         await expect(reader.getByRole('heading', { name: 'Screen reference' })).toBeVisible();
         await shot(page, 'ops-interactive-manual');
 
+        await contents.getByRole('button', { name: 'Search', exact: true }).click();
+        await expect(search).toBeFocused();
         await search.fill('stock quantity or average cost looks wrong');
         const result = contents.getByRole('button', { name: 'Stock quantity or average cost looks wrong', exact: true });
         await expect(result).toBeVisible();
@@ -166,7 +168,7 @@ test.describe('Current operational handbook screenshots', () => {
         await expect(reader.getByRole('heading', { name: 'Receiving', exact: true })).toBeVisible();
 
         await page.setViewportSize({ width: 390, height: 844 });
-        await manual.getByRole('button', { name: 'Contents', exact: true }).click();
+        await manual.getByRole('button', { name: 'Hide contents', exact: true }).click();
         await expect(contents).toBeHidden();
         await expect(reader.getByRole('heading', { name: 'Receiving', exact: true })).toBeVisible();
         await manual.getByRole('button', { name: 'Contents', exact: true }).click();
@@ -351,7 +353,7 @@ test.describe('Current operational handbook screenshots', () => {
         await visit(page, '/admin/help-guides?article=page.my-dashboard');
         const manual = page.locator('#vx-manual');
         await expect(manual).toBeVisible();
-        await expect(manual.getByText('Streamer manual', { exact: true })).toBeVisible();
+        await expect(manual.getByText('Streamer guides & workflows', { exact: true })).toBeVisible();
         await expect(manual.getByRole('heading', { name: 'Your dashboard', exact: true })).toBeVisible();
         await expect(manual.getByText('Setting up payroll', { exact: true })).toHaveCount(0);
         await shot(page, 'ops-streamer-manual');

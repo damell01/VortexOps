@@ -66,7 +66,8 @@
     .vxled-details { max-width: 320px; overflow-wrap: anywhere; }
     .vxled-table .vxled-date { white-space: nowrap; }
     .vxled-table .vxled-details { min-width: 160px; }
-    .vxled-table .vxled-check { width: 1%; padding-right: 0; }
+    .vxled-table .vxled-check { box-sizing: border-box; width: 48px; min-width: 48px; padding: 10px 12px; text-align: center; }
+    .vxled-table .vxled-check input { display: block; width: 16px; height: 16px; margin: 0 auto; }
     /* Keep the ledger usable at laptop widths without forcing a wide table. */
     .vxled .vxr-table-wrap { max-width: 100%; }
     .vxled-table { width: 100%; table-layout: fixed; }

@@ -137,6 +137,12 @@ Whatnot shipment references remain available in a collapsed optional section. Th
 
 ## Payroll
 
+### Streamer ledger chargeback policy
+
+When creating or editing a streamer account, open **Pay → Ledger chargeback policy**. Choose **Use business default**, **Track and deduct**, or **Track only — do not deduct**. Use **Track only** when a streamer’s approved Whatnot corrections should stay visible without reducing their pay. Verify the streamer’s profile and business before saving. Check the next draft pay run to confirm the policy.
+
+On the VCX card, **Ledger chargebacks** and **View all** open the channel-level corrections behind the total. The channel view describes what Whatnot charged against the business’s earnings. The ledger section of a pay run shows any deductions that actually reduce a streamer’s pay. Use the pay-run records to verify what was withheld.
+
 ### Payroll Command Center
 
 Payroll is organized into four workflow buckets:

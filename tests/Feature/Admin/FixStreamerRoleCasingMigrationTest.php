@@ -56,12 +56,13 @@ class FixStreamerRoleCasingMigrationTest extends TestCase
     public function test_is_a_no_op_when_no_capitalized_role_exists(): void
     {
         Role::where('name', 'streamer')->delete();
-        Role::create(['name' => 'streamer', 'guard_name' => 'web']);
+        $role = Role::create(['name' => 'streamer', 'guard_name' => 'web']);
+        $before = \Illuminate\Support\Facades\DB::table('roles')->orderBy('id')->get()->toArray();
 
         $this->runMigrationUp();
 
-        $this->assertDatabaseHas('roles', ['name' => 'streamer']);
-        $this->assertSame('streamer', \Illuminate\Support\Facades\DB::table('roles')->value('name'));
+        $this->assertDatabaseHas('roles', ['id' => $role->id, 'name' => 'streamer']);
+        $this->assertEquals($before, \Illuminate\Support\Facades\DB::table('roles')->orderBy('id')->get()->toArray());
     }
 
     public function test_refuses_to_run_when_both_cased_roles_already_exist(): void

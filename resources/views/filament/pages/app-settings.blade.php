@@ -19,6 +19,24 @@
             <p class="mt-3 text-xs text-gray-500">Select Ty and Luna's exact profile(s), then click Save Changes at the top. Leaving everyone unchecked means no profiles require a log.</p>
         </section>
 
+        @if(auth()->user()?->isOwner())
+        <section id="inventory-repurchase" class="vx-card rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
+            <h2 class="text-sm font-bold">Inventory repurchase account</h2>
+            <p class="mt-1 text-xs text-gray-500">Select the exact Ty and Luna profiles (or their shared team profile). Their qualifying pay runs will show a separate inventory account transfer, without changing streamer pay.</p>
+            <label class="block mt-3 text-sm">Account label <input type="text" wire:model="inventory_repurchase_account_label" maxlength="100" class="block w-full rounded-lg border-gray-300 dark:bg-gray-800"></label>
+            @error('inventory_repurchase_account_label')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
+            <div class="mt-3 grid max-h-52 gap-2 overflow-y-auto sm:grid-cols-2">
+                @foreach($this->streamerLogProfileOptions as $profileId=>$profileLabel)
+                    <label class="flex items-center gap-2 rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">
+                        <input type="checkbox" wire:model="inventory_repurchase_streamer_ids" value="{{ $profileId }}"> {{ $profileLabel }}
+                    </label>
+                @endforeach
+            </div>
+            @error('inventory_repurchase_streamer_ids.*')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
+            <p class="mt-2 text-xs text-gray-500">Save Changes to activate. No profiles are selected automatically. This is a separate breakdown, not an additional payment.</p>
+        </section>
+        @endif
+
         {{-- ── Branding ──────────────────────────────────────────────────── --}}
         <div id="branding" wire:key="section-branding" x-data="{ open: true }" class="vx-card overflow-hidden">
 

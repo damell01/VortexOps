@@ -34,6 +34,7 @@ final class ReportCatalog
             ],
             'Money' => [
                 [Pages\ProfitLoss::class, 'Business Profitability', 'heroicon-o-currency-dollar'],
+                [Pages\AccountingReports::class, 'Accounting Reports', 'heroicon-o-calculator'],
                 [Pages\StreamerAnalytics::class, 'Streamer Analytics', 'heroicon-o-user-group'],
                 [Pages\StreamerStatement::class, 'Streamer Statement', 'heroicon-o-document-text'],
                 [WhatnotLedgerResource::class, 'Ledger', 'heroicon-o-book-open'],

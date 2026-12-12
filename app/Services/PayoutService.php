@@ -1072,6 +1072,11 @@ class PayoutService
                 throw new \RuntimeException('Only draft batches can be finalized.');
             }
 
+            // Refresh linked marketplace amounts under the same run lock before closing.
+            $marketplaceWarnings = app(MarketplacePayroll::class)->sync($locked);
+            if ($marketplaceWarnings !== []) throw new \RuntimeException(implode(' ', $marketplaceWarnings));
+            $locked->recalculateTotal();
+
             // Recorded on the batch rather than only in the activity log: a
             // week closed over open reports is the one somebody asks about
             // months later, and the answer should be on the pay run itself.

@@ -1,0 +1,29 @@
+@if($repurchase)
+<section class="vxw-card" aria-label="Inventory repurchase transfer">
+    <div class="vxw-card-head">
+        <div><h3 class="vxw-h2">{{ $repurchase['label'] }} — Inventory repurchase</h3><p class="vxw-meta">{{ $repurchase['shows'] }} of {{ $repurchase['expected_shows'] }} shows reconciled</p></div>
+        <span class="vxw-pill vxw-pill--accent">{{ $repurchase['problems'] ? 'Review required' : ($repurchase['provisional'] ? 'Provisional' : 'Recorded totals') }}</span>
+    </div>
+    <div class="vxw-card-body">
+        @if($repurchase['problems'])
+            <p class="vxw-meta mb-3">Available recorded amounts only (partial totals): earnings {{ $repurchase['known_net'] }}/{{ $repurchase['expected_shows'] }}, product costs {{ $repurchase['known_cost'] }}/{{ $repurchase['expected_shows'] }}, compensation {{ $repurchase['known_pay'] }}/{{ $repurchase['expected_shows'] }}. Missing values are not zero.</p>
+        @endif
+        <div class="grid gap-3 sm:grid-cols-3">
+            @foreach(['product_cost'=>'Product cost returned','business_revenue'=>'Business revenue','transfer'=>'Inventory account transfer'] as $key=>$label)
+                <div class="vxw-stat"><div class="vxw-stat-label">{{ $label }}</div><div class="vxw-stat-value">{{ \App\Support\AccountingDisplay::money($repurchase[$key]) }}</div></div>
+            @endforeach
+        </div>
+        <dl class="vxw-dl mt-3">
+            @foreach(['net'=>'Whatnot net sales','cost'=>'Product cost','wages'=>'Hourly and shipment pay','share'=>'Profit share','other'=>'Other show compensation','pay'=>'Total show compensation'] as $key=>$label)
+                <div><dt>{{ $label }}</dt><dd>{{ \App\Support\AccountingDisplay::money(in_array($key,['wages','share','other','pay'],true) && !$repurchase['known_pay'] && !$repurchase['pay'] ? null : $repurchase[$key==='cost'?'product_cost':$key]) }}</dd></div>
+            @endforeach
+        </dl>
+        @if($repurchase['problems'])
+            <div class="vxw-alert vxw-alert--warn mt-3" role="alert"><div><strong>Do not use as a bank transfer yet.</strong><ul>@foreach($repurchase['problems'] as $problem)<li>{{ $problem }}</li>@endforeach</ul></div></div>
+        @elseif($repurchase['provisional'])
+            <p class="vxw-meta mt-3">Draft or unfinalized compensation is included. Verify all pay runs before transferring funds.</p>
+        @endif
+        <p class="vxw-meta mt-3">Business revenue = net sales − product cost − show compensation. Transfer = product cost + business revenue. Tips excluded. Separate breakdown only; do not add it to the overall business transfer.</p>
+    </div>
+</section>
+@endif

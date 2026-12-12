@@ -13,15 +13,28 @@ abstract class TestCase extends BaseTestCase
     {
         $app = parent::createApplication();
 
+        $config = $app['config'];
+        $driver = $config->get('database.default');
+        $connection = $config->get("database.connections.{$driver}", []);
+        $isolatedDatabase = empty($connection['url']) && (
+            ($driver === 'sqlite' && ($connection['database'] ?? null) === ':memory:')
+            || ($driver === 'mysql'
+                && getenv('VORTEX_TEST_MYSQL') === '1'
+                && ($connection['host'] ?? null) === '127.0.0.1'
+                && ($connection['database'] ?? null) === 'vortexops_test'
+                && ($connection['username'] ?? null) === 'vortexops'
+                && empty($connection['unix_socket'])
+                && empty($connection['read'])
+                && empty($connection['write']))
+        );
+
         if (! $app->environment('testing')
-            || $app['config']->get('database.default') !== 'sqlite'
-            || $app['config']->get('database.connections.sqlite.database') !== ':memory:'
-            || $app['config']->get('database.connections.sqlite.url')
+            || ! $isolatedDatabase
             || $app['config']->get('cache.default') !== 'array'
             || $app['config']->get('session.driver') !== 'array'
             || $app['config']->get('mail.default') !== 'array'
             || $app['config']->get('queue.default') !== 'sync') {
-            throw new \RuntimeException('Tests require isolated in-memory SQLite and array cache/session/mail with sync queue. Refusing to run.');
+            throw new \RuntimeException('Tests require an isolated SQLite or dedicated loopback MySQL test database, array cache/session/mail, and a sync queue.');
         }
 
         return $app;

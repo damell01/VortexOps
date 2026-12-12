@@ -1,5 +1,7 @@
 # VortexOps production maintenance runbook
 
+Track outstanding release verification and payroll reconciliation in the [Production Readiness Checklist](PRODUCTION-READINESS-CHECKLIST.md).
+
 ## Operating policy
 Maintenance mode here means normal live service with limited development, not Laravel's artisan down mode. Preserve current on-hand weighted-average costing, saved cost references for sold-out products, historical report snapshots and existing payroll formulas. No automatic historical repricing or ledger deduplication.
 
@@ -8,6 +10,12 @@ Maintenance mode here means normal live service with limited development, not La
 - Weekly: inventory:preview-fifo (legacy name, read-only cost coverage check), review overdue API resources and retention preview, review disk growth.
 - Monthly: isolated regression suite, dependency/security review, recovery drill and access review.
 - Alerts: investigate fresh sync overdue after 10 minutes, catchup/recent after 30, analytics after 60, finance after 180; finance retries every 10 minutes when due (one-hour success gate). Busy locks are not proof of failure. Never clear shared cache or force-release active locks.
+
+## Uncharged ledgers
+
+Open **Payroll → Uncharged ledgers** with an administrator account that has ledger access. Select an inclusive UTC date range and optionally a streamer or status. **Export CSV** downloads the same filtered rows.
+
+The report covers approved shipping charges, refunds and corrections for streamers covered by the default deduction policy, individual ledger policy, or recorded finalized history. It compares the original signed Whatnot amount with actual finalized payroll deductions. A $40 shipping charge split so payroll withheld $25 appears as a $15 undeducted difference. Draft amounts are proposals, and carried amounts have yet to be applied. Track-only and waived totals are for reference. Use the streamer’s ledger charge policy to set a new hire up as track-only. The report is read-only and a partial difference does not create another deduction.
 
 ## Release
 Deploy from Production via scripts/pull-and-optimize.sh Production; do not clean untracked runtime data or force-reset tracked local edits. Validate PHP source and compiled Blade views; smoke-test inventory cards, table, edit/save, add stock, show report, payroll preview and fulfillment. Keep deployment rollback commit available. Never revert schema or financial data merely to revert application code.
@@ -58,7 +66,7 @@ Start on staging with approved Admin, Streamer and Streamer Supervisor test acco
 
 - [ ] **Admin:** Open Help & Guides (`/admin/help-guides`). Find the Receiving article, load its screenshot and find the stock quantity or average cost article by searching. Open an existing inventory item and a show; verify item and show pages render without editing them.
 - [ ] **Streamer:** Open My Dashboard, My Reports and Help & Guides. Verify the assigned show and report status, and that payroll administration, private inventory and Admin guides are unavailable.
-- [ ] **Streamer Supervisor:** Open a different streamer's existing report on staging. Verify show-level sales, item cost, calculation breakdown, profit share and Estimated Pay are visible on a fixture that has those values. Check warehouse stock without exposing other streamers' private shelves. Confirm Business Profitability and Payroll Overview are not in navigation and ordinary direct navigation to `/admin/profit-loss`, `/admin/reports-overview` and `/admin/payroll-overview` displays no restricted content. A rejection or redirect is acceptable; inspect the resulting page. Do not open a create-report route, approve, send back, change stock or export.
+- [ ] **Streamer Supervisor:** Open a different streamer's existing report on staging. Verify show-level sales, item cost, calculation breakdown, profit share and Estimated Pay are visible on a fixture that has those values. Separately open the general show edit page and confirm it does not display pay or Profit & Loss. Check warehouse stock without exposing other streamers' private shelves. Confirm Business Profitability and Payroll Overview are not in navigation and ordinary direct navigation to `/admin/profit-loss`, `/admin/reports-overview` and `/admin/payroll-overview` displays no restricted content. A rejection or redirect is acceptable; inspect the resulting page. Do not open a create-report route, approve, send back, change stock or export.
 - [ ] **Keyboard and mobile:** Verify Help & Guides search and contents have visible focus, meaningful headings, working screenshots and no page-wide overflow at a phone viewport.
 
 Record role, release SHA, environment, date, expected/actual result and a private evidence reference. Do not record credentials or customer data.
@@ -73,11 +81,16 @@ Verify that a synthetic streamer set to **Track only** keeps attributed charges 
 
 | Gate | Evidence verified | What is still required |
 | --- | --- | --- |
-| Production revision | [VPS deployment log](https://github.com/damell01/VortexOps/actions/runs/48559688698/job/149211525910) recorded `6e5f62ef` on the server. | Capture a fresh readiness result and sign-off for the exact intended release; the deployment log does not establish other gates. |
+| Production revision | [The last verified VPS deployment](https://github.com/damell01/VortexOps/actions/runs/48853550985/job/150233441304) recorded `2bd90090` and completed the marketplace assignment migration. [The newer branch revision's deploy workflow](https://github.com/damell01/VortexOps/actions/runs/48874385486) stopped before deployment after the dashboard-hours test failed. | Confirm the active revision from authorized deployment evidence; the GitHub branch tip is not proof of what's running. Capture readiness and sign-off for that exact release. |
 | Help & Guides | [Production-based draft](https://github.com/damell01/VortexOps/pull/545) at `f19fb863` passed [16 desktop Chromium checks](https://github.com/damell01/VortexOps/actions/runs/48716828050/job/149753297618), with [screenshots](https://github.com/damell01/VortexOps/actions/runs/48716828050/artifacts/16489165349) and [14,663 SQLite assertions](https://github.com/damell01/VortexOps/actions/runs/48716828132/job/149753298114). | No release or authenticated staging/production sign-off from CI. Use the approved Admin, Streamer, and Supervisor staging sessions above; record expected and actual access. |
+| Release candidate tests | [Validation-only draft](https://github.com/damell01/VortexOps/pull/619) combined the dashboard-hours and unverified-zero-cost fixes. [SQLite and MySQL](https://github.com/damell01/VortexOps/actions/runs/48922019374) each ran 15,028 assertions with no failures; [financial report checks](https://github.com/damell01/VortexOps/actions/runs/48922019775/job/150463287058) passed 39 tests. | These are tests on synthetic records, not a deployment or approval of any live payout or inventory transfer. Review the original fixes separately: [#616](https://github.com/damell01/VortexOps/pull/616) and [#618](https://github.com/damell01/VortexOps/pull/618). |
 | Payroll and accounting | Draft test data verified the [accounting navigation fix](https://github.com/damell01/VortexOps/pull/595) and [strict workbook month check](https://github.com/damell01/VortexOps/pull/594). | Compare the requested closed VCX months with the matching, approved read-only dataset. Record matched, different and skipped months separately. Do not accept a partial match as financial sign-off or publish amounts in GitHub. |
 | Recovery | [MySQL drill](https://github.com/damell01/VortexOps/actions/runs/48550813540/job/149167008211) restored synthetic backup data to a second, disposable server. | Prove a recoverable copy of the actual backup exists encrypted off-server and restore that copy in an approved isolated environment. Synthetic CI and a matching local mirror are not substitutes. |
 | Whatnot sync | The database lease in [draft #597](https://github.com/damell01/VortexOps/pull/597) passed both SQLite and targeted MySQL tests. | If this change is in the intended release, verify that scheduled sync, manual Shows sync, and financial backfill use the same lock connection, table, and cache prefix. Pause these entry points, let old workers finish, and avoid mixed versions during the switch. Verify contention in staging before resuming and observe a normal sync cycle. Do not force-release locks. |
+
+### Inventory-repurchase evidence to keep privately
+
+For a show the report flags, compare the primary streamer's recorded show cost in the matching run with the latest deduction's approval status and saved line costs, or the approved show report's saved product cost when no approved deduction supplies it. Compare Whatnot completed earnings separately from any estimates or incomplete import, and check both hosts' recorded pay lines. Record the show ID, run ID, source status, and a private evidence reference for each missing or conflicting input. Do not substitute today's inventory average, list cost, or zero for an unknown historical cost. Do not approve, reprice, rerun a sync or payroll, or publish a bank transfer total during this read-only check.
 
 ### Recovery evidence to keep privately
 

@@ -24,7 +24,12 @@ window.vxPayoutFormulaBuilder = (formula, wire, fields, samples) => ({
         const text = this.formula || '';
         const inserted = ` ${value} `;
         this.formula = text.slice(0, start) + inserted + text.slice(end);
-        this.$nextTick(() => { input.focus(); input.setSelectionRange(start + inserted.length, start + inserted.length); });
+        input.focus();
+        this.$nextTick(() => {
+            if (document.activeElement !== input) return;
+            const cursor = start + inserted.length;
+            input.setSelectionRange(cursor, cursor);
+        });
     },
     insertPercentage() {
         const value = Number(this.percentage);

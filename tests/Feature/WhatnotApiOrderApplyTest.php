@@ -156,6 +156,53 @@ class WhatnotApiOrderApplyTest extends TestCase
         $this->assertSame(0, WhatnotShowOrder::count());
     }
 
+    public function test_marketplace_preview_and_replay_keep_one_attributed_order_out_of_show_payroll(): void
+    {
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        $order = $this->order('MARKET-1', ['show_id' => null]);
+        $first = $this->snapshot([$order, $order]);
+        $preview = $this->apply($first, dryRun: true);
+
+        $this->assertSame(2, $preview['counts']['marketplace_received']);
+        $this->assertSame(1, $preview['counts']['marketplace_eligible']);
+        $this->assertDatabaseCount('marketplace_orders', 0);
+
+        $this->allowWrites();
+        $this->apply($first);
+        $record = DB::table('marketplace_orders')->sole();
+        $this->assertNull($record->streamer_id);
+        $this->assertSame('MARKET-1', $record->whatnot_order_id);
+
+        $streamer = \App\Models\Streamer::create([
+            'name' => 'Synthetic Marketplace Streamer',
+            'member_type' => 'streamer',
+            'status' => 'active',
+        ]);
+        DB::table('marketplace_orders')->where('id', $record->id)->update([
+            'streamer_id' => $streamer->id,
+            'item_name' => 'Manually verified item',
+            'assignment_note' => 'Synthetic attribution',
+        ]);
+
+        $next = $this->snapshot([array_replace($order, [
+            'created_at' => '2026-11-01T20:15:01Z',
+        ])]);
+        $this->apply($next);
+        $this->apply($next);
+        $this->apply($first);
+        $this->assertDatabaseCount('marketplace_orders', 1);
+        $this->assertDatabaseHas('marketplace_orders', [
+            'id' => $record->id,
+            'whatnot_channel_id' => $this->channel->id,
+            'snapshot_id' => $next,
+            'streamer_id' => $streamer->id,
+            'item_name' => 'Manually verified item',
+            'assignment_note' => 'Synthetic attribution',
+        ]);
+        $this->assertSame(0, WhatnotShowOrder::count());
+        $this->assertDatabaseCount('payouts', 0);
+    }
+
     public function test_a_show_whose_scraper_order_ids_do_not_match_is_skipped_not_doubled(): void
     {
         $this->allowWrites();

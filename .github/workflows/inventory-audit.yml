@@ -1,7 +1,9 @@
 name: Inventory Audit
 on:
+  push:
+    branches: [Dev]
   pull_request:
-    branches: [Production]
+    branches: [Production, Dev]
     paths:
       - 'app/**'
       - 'resources/**'

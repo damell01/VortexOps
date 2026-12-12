@@ -1,0 +1,118 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Setting;
+use App\Models\Show;
+use App\Models\Payout;
+use App\Models\WeeklyPayoutBatch;
+
+final class InventoryRepurchaseTransfer
+{
+    public const IDS = 'inventory_repurchase_streamer_ids';
+    public const LABEL = 'inventory_repurchase_account_label';
+
+    public static function ids(): array
+    {
+        $ids = json_decode((string) Setting::get(self::IDS, '[]'), true);
+        return is_array($ids) ? array_values(array_unique(array_filter(array_map('intval', $ids)))) : [];
+    }
+
+    public static function forRun(WeeklyPayoutBatch $run): ?array
+    {
+        if (!in_array($run->kind,[null,'wages'],true) || !($ids = self::ids())) return null;
+        $runLines = $run->payouts()->whereIn('streamer_id',$ids)->get();
+        if ($runLines->isEmpty()) return null;
+        $showIds = $runLines->pluck('show_id')->filter()->unique()->values();
+        if ($showIds->isEmpty()) return null;
+        $shows = Show::whereIn('id',$showIds)->with(['streamers','streamerLogEntry','latestDeductionRequest.lines'])->get();
+        $lines = Payout::whereIn('show_id',$showIds)->with('batch')
+            ->whereNotIn('payout_type',[...PayRunSchedules::TIP_TYPES,'other_payment','run_adjustment'])->get()->groupBy('show_id');
+        $problems = [];
+        $net = $cost = $wages = $share = $other = 0.0;
+        $included = 0;
+        $knownNet = $knownCost = $knownPay = 0;
+        foreach ($shows as $show) {
+            $primary = $show->streamers->firstWhere('pivot.is_primary',true) ?? $show->streamers->first();
+            // Never attribute another team's entire show to this bank account.
+            if (!$primary || !in_array((int)$primary->id,$ids,true) || $show->streamers->contains(fn($s)=>!in_array((int)$s->id,$ids,true))) {
+                $problems[] = $show->title.' — mixed or unverified team ownership.';
+                continue;
+            }
+            $pay = $lines->get($show->id,collect());
+            if ($pay->contains(fn($p)=>!in_array((int)$p->streamer_id,$ids,true) || ($p->batch && (int)$p->batch->business_id !== (int)$run->business_id))) {
+                $problems[] = $show->title.' — compensation attribution needs review.';
+                continue;
+            }
+            // Only one wages/all-pay run may claim this show's transfer.
+            $wageRuns = $pay->filter(fn($p)=>$p->batch && in_array($p->batch->kind,[null,'wages'],true))->pluck('weekly_payout_batch_id')->unique();
+            if ($wageRuns->count() !== 1 || (int)$wageRuns->first() !== (int)$run->id) {
+                $problems[] = $show->title.' — transfer run ownership is ambiguous.';
+                continue;
+            }
+            $earnings = ProfitShareFormula::earningsForShow($show);
+            $pl = $show->profitAndLoss();
+            $main = $pay->where('streamer_id',$primary->id)->whereNotIn('payout_type',['show_hours'])->values();
+            $snapshot = $main->count() === 1 ? $main->first() : null;
+            // Match AccountingProfitReport: a recorded payroll cost is valid
+            // evidence independently of the current inventory approval status.
+            // A draft zero without approved costs is not proof of zero cost.
+            $savedCost = $snapshot?->product_cost;
+            $closed = ['finalized','submitted_to_adp','paid'];
+            $costRecorded = $savedCost !== null && ((float)$savedCost != 0.0 || in_array($snapshot?->batch?->status,$closed,true));
+            $showCost = $costRecorded ? (float)$savedCost : ($pl['cogs_recorded'] ? $pl['cogs'] : null);
+            $issues = [];
+            if ($earnings === null) {
+                $issues[] = 'Whatnot net earnings not recorded';
+            } else {
+                $net += $earnings;
+                $knownNet++;
+            }
+            if ($showCost === null) {
+                $issues[] = 'product cost not recorded in payroll or approved inventory';
+            } else {
+                $cost += $showCost;
+                $knownCost++;
+            }
+            $payIssues = [];
+            foreach ($show->streamers as $member) {
+                $memberLines = $pay->where('streamer_id',$member->id);
+                $mainCount = $memberLines->whereNotIn('payout_type',['show_hours'])->count();
+                if ($mainCount !== 1) $payIssues[] = $member->name.' has '.$mainCount.' main pay lines (expected one)';
+                if ($memberLines->where('payout_type','show_hours')->count() > 1) $payIssues[] = $member->name.' has duplicate wage lines';
+            }
+            if ($pay->contains(fn($p)=>$p->calculated_payout === null)) $payIssues[] = 'a compensation amount is missing';
+            if ($payIssues) $issues = array_merge($issues,$payIssues);
+            else $knownPay++;
+            // Display known, nonduplicated recorded compensation even when a
+            // different input is missing. Never calculate a bank total from it.
+            foreach ($pay->groupBy(fn($p)=>$p->streamer_id.':'.$p->payout_type) as $sameType) {
+                if ($sameType->count() !== 1) continue;
+                $p = $sameType->first();
+                if ($p->calculated_payout === null) continue;
+                $amount = (float)$p->calculated_payout + (float)$p->loan_repayment_deducted + (float)$p->ledger_charges_deducted - (float)$p->tips_included;
+                if (in_array($p->payout_type,PayRunSchedules::SHARE_TYPES,true)) $share += $amount;
+                elseif (in_array($p->payout_type,['show_hours','hourly','pwe_labels'],true)) $wages += $amount;
+                else $other += $amount;
+            }
+            if ($issues) {
+                $problems[] = $show->title.' — '.implode('; ',$issues).'.';
+                continue;
+            }
+            $included++;
+        }
+        $pay = round($wages+$share+$other,2);
+        // Customer's stated formula: net sales less product and all show compensation.
+        $revenue = round($net-$cost-$pay,2);
+        return [
+            'label'=>trim((string)Setting::get(self::LABEL,'Inventory repurchase')) ?: 'Inventory repurchase',
+            'shows'=>$included,'expected_shows'=>$showIds->count(),'problems'=>$problems,
+            'known_net'=>$knownNet,'known_cost'=>$knownCost,'known_pay'=>$knownPay,
+            'net'=>$knownNet ? round($net,2) : null,'product_cost'=>$knownCost ? round($cost,2) : null,'wages'=>round($wages,2),
+            'share'=>round($share,2),'other'=>round($other,2),'pay'=>$pay,
+            'business_revenue'=>$problems ? null : $revenue,
+            'transfer'=>$problems ? null : round($cost+$revenue,2),
+            'provisional'=>$run->status==='draft' || $lines->flatten(1)->contains(fn($p)=>!$p->batch || !in_array($p->batch->status,['finalized','submitted_to_adp','paid'],true)),
+        ];
+    }
+}

@@ -157,6 +157,28 @@ class WhatnotApiSyncTest extends TestCase
         $this->assertGreaterThanOrEqual(2.0, $this->waits[0]);
     }
 
+    public function test_marketplace_item_titles_are_enriched_without_creating_a_show_sale(): void
+    {
+        Http::preventStrayRequests();
+        config()->set('services.whatnot_seller.ledger_start', now()->subDays(10)->toDateString());
+        $marketplace = array_replace($this->order('1485136575'), ['show_id' => null, 'transaction_type' => 'buy_it_now']);
+        $this->fakeWhatnot([$marketplace], $this->financialCsv([]));
+
+        $result = app(WhatnotApiSync::class)->run($this->connection, days: 3, dryRun: false);
+
+        $this->assertSame([], $result['errors']);
+        $this->assertSame(1, $result['order_items']['filled']);
+        $this->assertDatabaseHas('marketplace_orders', [
+            'whatnot_channel_id' => $this->channel->id,
+            'whatnot_order_id' => '1485136575',
+            'item_name' => '2025 Topps Chrome Hobby Box',
+            'streamer_id' => null,
+        ]);
+        Http::assertSent(fn (Request $request) => str_starts_with($request->url(), self::BASE.'/orders/1485136575/items'));
+        $this->assertSame(0, WhatnotShowOrder::count());
+        $this->assertDatabaseCount('payouts', 0);
+    }
+
     public function test_a_full_sync_fills_orders_items_show_figures_and_ledger_tips(): void
     {
         config()->set('services.whatnot_seller.ledger_start', now()->subDays(10)->toDateString());

@@ -31,7 +31,7 @@ final class InventoryRepurchaseTransfer
         $problems = [];
         $net = $cost = $wages = $share = $other = 0.0;
         $included = 0;
-        $knownNet = $knownCost = $knownPay = 0;
+        $knownNet = $knownCost = $knownPay = $estimatedNet = 0;
         foreach ($shows as $show) {
             $primary = $show->streamers->firstWhere('pivot.is_primary',true) ?? $show->streamers->first();
             // Never attribute another team's entire show to this bank account.
@@ -71,6 +71,11 @@ final class InventoryRepurchaseTransfer
             } else {
                 $net += $earnings;
                 $knownNet++;
+                // The legacy net fallback is useful for review, but it is not
+                // a recorded Completed Earnings amount from Whatnot.
+                if ($show->completed_earnings === null) {
+                    $estimatedNet++;
+                }
             }
             if ($showCost === null) {
                 $issues[] = $closedZeroConflicts
@@ -110,15 +115,19 @@ final class InventoryRepurchaseTransfer
         $pay = round($wages+$share+$other,2);
         // Customer's stated formula: net sales less product and all show compensation.
         $revenue = round($net-$cost-$pay,2);
+        $compensationProvisional = $run->status==='draft' || $lines->flatten(1)->contains(
+            fn($p)=>!$p->batch || !in_array($p->batch->status,['finalized','submitted_to_adp','paid'],true)
+        );
         return [
             'label'=>trim((string)Setting::get(self::LABEL,'Inventory repurchase')) ?: 'Inventory repurchase',
             'shows'=>$included,'expected_shows'=>$showIds->count(),'problems'=>$problems,
-            'known_net'=>$knownNet,'known_cost'=>$knownCost,'known_pay'=>$knownPay,
+            'known_net'=>$knownNet,'known_cost'=>$knownCost,'known_pay'=>$knownPay,'estimated_net'=>$estimatedNet,
             'net'=>$knownNet ? round($net,2) : null,'product_cost'=>$knownCost ? round($cost,2) : null,'wages'=>round($wages,2),
             'share'=>round($share,2),'other'=>round($other,2),'pay'=>$pay,
             'business_revenue'=>$problems ? null : $revenue,
             'transfer'=>$problems ? null : round($cost+$revenue,2),
-            'provisional'=>$run->status==='draft' || $lines->flatten(1)->contains(fn($p)=>!$p->batch || !in_array($p->batch->status,['finalized','submitted_to_adp','paid'],true)),
+            'provisional'=>$estimatedNet > 0 || $compensationProvisional,
+            'compensation_provisional'=>$compensationProvisional,
         ];
     }
 }

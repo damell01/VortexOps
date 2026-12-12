@@ -86,6 +86,10 @@
     $run = $this->record;
     $run->loadMissing(['payouts.streamer','payouts.show.streamerLogEntry','createdBy','finalizedBy']);
     $payouts = $run->payouts;
+    $marketplaceRows = $payouts->whereNotNull('marketplace_order_id');
+    $marketplaceCount = $marketplaceRows->pluck('marketplace_order_id')->unique()->count();
+    $marketplaceOrders = \Illuminate\Support\Facades\DB::table('marketplace_orders')->whereIn('id',$marketplaceRows->pluck('marketplace_order_id')->unique())->get(['id','item_name','ordered_at','whatnot_order_id'])->keyBy('id');
+
     $loanPreview = $run->status === 'draft' ? app(\App\Services\PayoutService::class)->previewFinalization($run) : null;
     $loanTotal = $loanPreview !== null ? $loanPreview['loan'] : (float)$payouts->sum('loan_repayment_deducted');
     $netTotal = $loanPreview !== null ? $loanPreview['net'] : (float)$payouts->sum('calculated_payout');
@@ -233,6 +237,7 @@
         </div>
         <div class="vxw-stats">
             <div class="vxw-stat"><div class="vxw-stat-label">Total payroll</div><div class="vxw-stat-value">{{ $money($run->total_payout) }}</div></div>
+            <div class="vxw-stat"><div class="vxw-stat-label">Marketplace sales</div><div class="vxw-stat-value">{{ $marketplaceCount }}</div><div class="vxw-meta">Unique orders on this run</div>@if(\App\Filament\Pages\MarketplaceReconciliation::canAccess())<a class="vxw-meta" style="text-decoration:underline" href="{{ \App\Filament\Pages\MarketplaceReconciliation::getUrl(panel:'admin') }}">Review Marketplace Sales →</a>@endif</div>
             <div class="vxw-stat"><div class="vxw-stat-label">{{ $run->status === 'draft' ? 'Expected loan deductions' : 'Loan deductions' }}</div><div class="vxw-stat-value">{{ $money($loanTotal) }}</div></div>
             @if($ledgerTotal > 0 || $ledgerRowsByPerson->isNotEmpty())
                 <button type="button" class="vxw-stat" style="text-align:left;cursor:pointer" wire:click="mountAction('runChargebacks')" title="See every chargeback by streamer"><div class="vxw-stat-label">{{ $run->status === 'draft' ? 'Expected chargebacks' : 'Chargebacks withheld' }}</div><div class="vxw-stat-value">{{ $money($ledgerTotal) }}</div><div class="vxw-meta" style="font-size:.6875rem;text-decoration:underline;text-underline-offset:2px">View by streamer →</div></button>
@@ -326,6 +331,7 @@
                         $labels = (int) $rows->sum('label_count');
                         $pwe = (int) $rows->sum('pwe_count');
                         $personShows = $rows->pluck('show_id')->filter()->unique()->count();
+                        $personMarketplace = $rows->whereNotNull('marketplace_order_id')->pluck('marketplace_order_id')->unique()->count();
                     @endphp
                     <?php if ($role !== $lastRole): ?>
                         @php
@@ -345,6 +351,7 @@
                                 </div>
                                 <div class="vxw-row-line">
                                     <span>{{ $personShows }} {{ \Illuminate\Support\Str::plural('show', $personShows) }}</span>
+                                    @if($personMarketplace > 0)<span class="vxw-pill vxw-pill--accent" title="Unique Marketplace orders included in this pay run"><x-filament::icon icon="heroicon-o-shopping-bag" class="h-3 w-3"/> {{ $personMarketplace }} Marketplace {{ \Illuminate\Support\Str::plural('sale',$personMarketplace) }}</span>@endif
                                     @if($hours > 0)<span>{{ number_format($hours, 2) }} hrs</span>@endif
                                     @if($personTips != 0)<span>Tips: {{ $money($personTips) }}</span>@endif
                                     @if($personLoan > 0)<span class="vxw-pill vxw-pill--warn" title="{{ $loanPreview !== null ? 'Expected deduction at finalization' : 'Actual loan deduction' }}">Loan −{{ $money($personLoan) }}</span>@endif
@@ -390,8 +397,8 @@
                                 <details class="vxw-disclose vx-compact-pay-line" wire:key="pay-line-{{ $payout->id }}">
                                     <summary class="vxw-row">
                                         <div class="vxw-row-main">
-                                            <div class="vxw-row-title" style="white-space:normal;overflow-wrap:anywhere">{{ $payout->show?->title ?? 'General payroll line' }}</div>
-                                            <div class="vxw-meta">{{ $payout->show?->show_date?->format('M j') }} · {{ \App\Models\Streamer::payoutTypeLabels()[$payout->payout_type] ?? $payout->payout_type }}
+                                            <div class="vxw-row-title" style="white-space:normal;overflow-wrap:anywhere">{{ $payout->marketplace_order_id ? 'Marketplace · '.($marketplaceOrders->get($payout->marketplace_order_id)?->item_name ?? ('Order #'.$payout->marketplace_order_id)) : ($payout->show?->title ?? 'General payroll line') }}</div>
+                                            <div class="vxw-meta">{{ $payout->marketplace_order_id ? substr((string)$marketplaceOrders->get($payout->marketplace_order_id)?->ordered_at,0,10) : $payout->show?->show_date?->format('M j') }} · {{ \App\Models\Streamer::payoutTypeLabels()[$payout->payout_type] ?? $payout->payout_type }}
                                                 @if((float)$payout->tips_included !== 0.0) · Tips {{ $money($payout->tips_included) }} @endif
                                             </div>
                                         </div>
@@ -399,7 +406,7 @@
                                     </summary>
                                     <article class="vx-payroll-line-card">
                                     <div>
-                                        <div class="truncate font-semibold text-[var(--vxw-text)]">{{ $payout->show?->title ?? 'General payroll line' }}</div>
+                                        <div class="truncate font-semibold text-[var(--vxw-text)]">{{ $payout->marketplace_order_id ? 'Marketplace · '.($marketplaceOrders->get($payout->marketplace_order_id)?->item_name ?? ('Order #'.$payout->marketplace_order_id)) : ($payout->show?->title ?? 'General payroll line') }}</div>
                                     <?php if ($payout->show): ?>
                                         @php
                                             $recordedTip = max((float) ($payout->show->tips ?? 0), (float) ($approvedTipsByShow[$payout->show_id] ?? 0));
@@ -505,6 +512,34 @@
                 $approvedTipNet = $streamerTips->sum('net');
                 $importedTipNet = array_sum(array_column($tipChannels, 'net'));
             @endphp
+            @php
+                $vcxId = \App\Services\BusinessChannelNet::vcxId();
+                $vcxRows = $vcxId && (int) $run->business_id === $vcxId
+                    ? collect(app(\App\Services\CrossChannelPayoutReport::class)->forCollects($run->week_start->toDateString(), $run->week_end->toDateString(), $run->status))->where('run_id', $run->id)
+                    : collect();
+                $pairRows = $vcxRows->filter(fn ($row) => \App\Services\BusinessChannelNet::isPairChannel($row['channel']));
+            @endphp
+            @if($vcxId && (int) $run->business_id === $vcxId && auth()->user()?->canSeeBusinessFinancials())
+                <section class="vxw-card" data-vx-collects-payouts>
+                    <div class="vxw-card-head">
+                        <h3 class="vxw-h2">Collects payouts · Breaks + Cards</h3>
+                        <span class="vxw-pill vxw-pill--accent">{{ $money($pairRows->sum('recorded_payout')) }}</span>
+                    </div>
+                    <div class="vxw-card-body">
+                        <dl class="vxw-dl">
+                            @foreach($vcxRows->groupBy('channel') as $channel => $rows)
+                                <div><dt><strong>{{ $channel }}</strong></dt><dd><strong>{{ $money($rows->sum('recorded_payout')) }}</strong></dd></div>
+                                <div><dt>Tips included in payout</dt><dd>{{ $money($rows->sum('included_tips')) }}</dd></div>
+                                <div><dt>Recorded payroll ledger deductions</dt><dd>{{ $money($rows->sum('recorded_ledger_deductions')) }}</dd></div>
+                            @endforeach
+                            <div><dt><strong>Breaks + Cards payout total</strong></dt><dd><strong>{{ $money($pairRows->sum('recorded_payout')) }}</strong></dd></div>
+                            <div><dt>Included tips</dt><dd>{{ $money($pairRows->sum('included_tips')) }}</dd></div>
+                            <div><dt>Recorded payroll ledger deductions</dt><dd>{{ $money($pairRows->sum('recorded_ledger_deductions')) }}</dd></div>
+                        </dl>
+                        <p class="vxw-meta mt-2">{{ $run->status === 'draft' ? 'Draft recorded payouts, before finalization deductions.' : 'Recorded payouts on this pay run.' }} Tips already included are not added again. Business-absorbed ledger corrections are shown in the channel net summary below, not deducted again from streamer pay. Other channels and unallocated payouts are excluded from the Breaks + Cards total.</p>
+                    </div>
+                </section>
+            @endif
             @php $bizNet = $this->businessNet(); @endphp
             <?php if ($bizNet['business']): ?>
                 <section class="vxw-card" data-vx-business-net>
@@ -582,6 +617,9 @@
                     </details>
                 </div>
             </section>
+            @if(auth()->user()?->canSeeBusinessFinancials())
+                @include('accounting.inventory-repurchase-transfer',['repurchase'=>\App\Support\InventoryRepurchaseTransfer::forRun($run)])
+            @endif
             <?php if (auth()->user()?->canSeeBusinessFinancials() && ($transfer = \App\Support\BusinessTransfer::forRun($run))): ?>
             @php
                 $signed = fn ($v) => ((float) $v < 0 ? '−' : '') . '$' . number_format(abs((float) $v), 2);

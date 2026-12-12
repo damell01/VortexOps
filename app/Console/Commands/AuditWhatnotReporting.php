@@ -68,7 +68,7 @@ class AuditWhatnotReporting extends Command
             $buyers = (int) (clone $completed)->sum('buyers_count');
             $businessNet = 0.0;
             (clone $completed)->with(['latestDeductionRequest.lines', 'streamerLogEntry'])
-                ->withSum('payouts', 'calculated_payout')
+                ->withPayoutCost()
                 ->chunkById(200, function ($shows) use (&$businessNet) {
                     foreach ($shows as $show) {
                         $businessNet += (float) ($show->profitAndLoss()['margin'] ?? 0);
@@ -155,7 +155,7 @@ class AuditWhatnotReporting extends Command
                 ->when($this->option('missing-only'), fn ($query) => $query->whereIn('id', $issuesById->filter(fn ($issues) => ! empty($issues))->keys()->all()))
                 ->withCount(['shipments', 'orders'])
                 ->with(['latestDeductionRequest.lines', 'streamerLogEntry'])
-                ->withSum('payouts', 'calculated_payout')
+                ->withPayoutCost()
                 ->orderByDesc('show_date')
                 ->orderByDesc('id')
                 ->limit(max(1, min(1000, (int) $this->option('limit'))))

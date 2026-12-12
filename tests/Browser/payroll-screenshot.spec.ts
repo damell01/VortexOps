@@ -41,7 +41,7 @@ async function expectPageTitle(page, title: string) {
     // Filament may render the page title as an h1 or as the panel header text
     // depending on layout/version. Assert the visible page title rather than a
     // brittle heading role so screenshot CI catches real route/render failures.
-    await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(title, { exact: true }).filter({ visible: true }).first()).toBeVisible();
 }
 
 async function shot(page, name: string) {

@@ -233,7 +233,9 @@ test.describe('Current operational handbook screenshots', () => {
         await annotated.locator('a').first().click();
         const dialog = manual.locator('dialog[open]');
         await expect(dialog).toBeVisible();
-        await expect(dialog.locator('img')).toBeVisible();
+        const viewerImage = dialog.locator('img');
+        await expect(viewerImage).toBeVisible();
+        await expect.poll(() => viewerImage.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
         await dialog.getByRole('button', { name: 'Actual size', exact: true }).click();
         await expect(dialog.getByRole('button', { name: 'Fit image', exact: true })).toBeVisible();
         await shot(page, 'ops-manual-screenshot-viewer');

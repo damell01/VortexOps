@@ -10,7 +10,7 @@ use App\Models\WeeklyPayoutBatch;
  * What goes to the business's separate bank account for a pay run's shows:
  *
  *     product cost            what the stock sold on those shows cost
- *   + business revenue        Whatnot net earnings − ledger chargebacks − everything paid for them
+ *   + business revenue        Whatnot net earnings − product cost − ledger chargebacks − everything paid for them
  *   = transfer
  *
  * A show's pay can be split across runs: wages weekly, profit share monthly,
@@ -39,7 +39,8 @@ class BusinessTransfer
         $paid = round((float) \App\Models\Payout::query()
             ->whereIn('show_id', $showIds)
             ->whereNotIn('payout_type', \App\Support\PayRunSchedules::TIP_TYPES)
-            ->sum('calculated_payout'), 2);
+            ->get(['calculated_payout','loan_repayment_deducted','ledger_charges_deducted','tips_included'])
+            ->sum(fn ($p) => (float)$p->calculated_payout + (float)$p->loan_repayment_deducted + (float)$p->ledger_charges_deducted - (float)$p->tips_included), 2);
 
         return self::fromTotals($showIds->count(), $productCost, $net, $paid, self::chargebacksForShows($showIds->all()));
     }
@@ -79,7 +80,7 @@ class BusinessTransfer
         $net = round($net, 2);
         $paid = round($payouts, 2);
         $chargebacks = round($chargebacks, 2);
-        $revenue = round($net - $chargebacks - $paid, 2);
+        $revenue = round($net - $productCost - $chargebacks - $paid, 2);
 
         return [
             'shows' => $shows,

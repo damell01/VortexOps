@@ -248,6 +248,16 @@ function decorateControls() {
 }
 function paginate() {
     document.querySelectorAll('[data-vx-mobile-page], .fi-main table:not(.fi-ta-table) > tbody').forEach(container => {
+        // Accounting worksheets keep every row and total visible, at every zoom level.
+        if (container.closest('[data-vx-no-pagination], .vx-accounting')) {
+            const previous = collections.get(container);
+            if (previous) {
+                previous.nav.remove();
+                previous.rows.forEach(row => row.classList.remove('vx-mobile-page-hidden'));
+                collections.delete(container);
+            }
+            return;
+        }
         const rows = [...container.children].filter(el => !el.classList.contains('vx-mobile-pages'));
         // Leave empty-state/total rows and Filament's server pagination alone.
         if (container.tagName === 'TBODY' && rows.some(r => r.querySelector('[colspan],[rowspan],input,select,textarea,button,[contenteditable]'))) return;

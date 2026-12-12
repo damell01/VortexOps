@@ -140,14 +140,16 @@ test.describe('Current operational handbook screenshots', () => {
         await expect(manual).toBeVisible();
         const reader = manual.locator('[x-ref="reader"]');
         const contents = manual.getByRole('navigation', { name: 'Manual contents' });
-        const search = page.getByRole('searchbox', { name: 'Search help guides' });
+        const toolbar = manual.locator('.vx-doc-toolbar');
+        const search = contents.getByRole('searchbox', { name: 'Search help guides' });
 
         await expect(reader.getByRole('heading', { name: 'Receiving', exact: true })).toBeVisible();
         await expect(contents.getByRole('button', { name: 'Receiving', exact: true })).toHaveAttribute('aria-current', 'page');
         await expect(reader.getByRole('heading', { name: 'Screen reference' })).toBeVisible();
         await shot(page, 'ops-interactive-manual');
 
-        await contents.getByRole('button', { name: 'Search', exact: true }).click();
+        await expect(search).toBeHidden();
+        await toolbar.getByRole('button', { name: 'Search', exact: true }).click();
         await expect(search).toBeFocused();
         await search.fill('stock quantity or average cost looks wrong');
         const result = contents.getByRole('button', { name: 'Stock quantity or average cost looks wrong', exact: true });
@@ -168,10 +170,15 @@ test.describe('Current operational handbook screenshots', () => {
         await expect(reader.getByRole('heading', { name: 'Receiving', exact: true })).toBeVisible();
 
         await page.setViewportSize({ width: 390, height: 844 });
-        await manual.getByRole('button', { name: 'Hide contents', exact: true }).click();
+        const toggleContents = toolbar.locator('button[aria-controls="vx-manual-contents"]');
+        await expect(toggleContents).toHaveAccessibleName('Hide contents');
+        await toggleContents.click();
+        await expect(toggleContents).toHaveAttribute('aria-expanded', 'false');
         await expect(contents).toBeHidden();
         await expect(reader.getByRole('heading', { name: 'Receiving', exact: true })).toBeVisible();
-        await manual.getByRole('button', { name: 'Contents', exact: true }).click();
+        await expect(toggleContents).toHaveAccessibleName('Contents');
+        await toggleContents.click();
+        await expect(toggleContents).toHaveAttribute('aria-expanded', 'true');
         await expect(contents).toBeVisible();
         await expect(manual).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
@@ -226,7 +233,9 @@ test.describe('Current operational handbook screenshots', () => {
         await annotated.locator('a').first().click();
         const dialog = manual.locator('dialog[open]');
         await expect(dialog).toBeVisible();
-        await expect(dialog.locator('img')).toBeVisible();
+        const viewerImage = dialog.locator('img');
+        await expect(viewerImage).toBeVisible();
+        await expect.poll(() => viewerImage.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
         await dialog.getByRole('button', { name: 'Actual size', exact: true }).click();
         await expect(dialog.getByRole('button', { name: 'Fit image', exact: true })).toBeVisible();
         await shot(page, 'ops-manual-screenshot-viewer');

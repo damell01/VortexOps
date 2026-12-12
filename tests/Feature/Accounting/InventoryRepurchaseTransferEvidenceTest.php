@@ -125,6 +125,38 @@ class InventoryRepurchaseTransferEvidenceTest extends TestCase
         $this->assertSame($before, $payout->fresh()->getRawOriginal());
     }
 
+    public function test_estimated_earnings_keep_the_transfer_provisional_after_payroll_closes(): void
+    {
+        $estimated = $this->fixture('Estimated earnings', null, 'admin_approved', 0);
+        Show::withoutEvents(fn () => $estimated->update(['whatnot_net' => 600, 'analytics_sync_status' => 'complete']));
+        // A settled zero takes precedence over a stale estimate.
+        $settledZero = $this->fixture('Recorded zero', 0, 'admin_approved', 0);
+        Show::withoutEvents(fn () => $settledZero->update(['whatnot_net' => 50]));
+        $this->run->update(['status' => 'finalized']);
+        $before = $this->run->payouts()->orderBy('id')->get()->map->getRawOriginal()->all();
+
+        $result = InventoryRepurchaseTransfer::forRun($this->run);
+        $this->assertSame([], $result['problems']);
+        $this->assertSame(2, $result['known_net']);
+        $this->assertSame(1, $result['estimated_net']);
+        $this->assertSame(600.0, $result['net']);
+        $this->assertSame(300.0, $result['transfer']);
+        $this->assertTrue($result['provisional']);
+        $this->assertFalse($result['compensation_provisional']);
+        $markup = view('accounting.inventory-repurchase-transfer', ['repurchase' => $result])->render();
+        $this->assertStringContainsString('Provisional', $markup);
+        $this->assertStringContainsString('Earnings for 1 of 2 shows', $markup);
+        $this->assertStringContainsString('Do not use these totals for a bank transfer', $markup);
+        $this->assertStringNotContainsString('unfinalized compensation', $markup);
+
+        Show::withoutEvents(fn () => $estimated->update(['completed_earnings' => 640]));
+        $settled = InventoryRepurchaseTransfer::forRun($this->run);
+        $this->assertFalse($settled['provisional']);
+        $this->assertSame(0, $settled['estimated_net']);
+        $this->assertSame(340.0, $settled['transfer']);
+        $this->assertSame($before, $this->run->payouts()->orderBy('id')->get()->map->getRawOriginal()->all());
+    }
+
     public function test_closed_zero_and_nonzero_approved_cost_are_flagged_as_conflicting(): void
     {
         $this->fixture('Conflicting evidence', 600, 'admin_approved', 120);

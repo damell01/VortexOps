@@ -54,13 +54,17 @@ final class InventoryRepurchaseTransfer
             $pl = $show->profitAndLoss();
             $main = $pay->where('streamer_id',$primary->id)->whereNotIn('payout_type',['show_hours'])->values();
             $snapshot = $main->count() === 1 ? $main->first() : null;
-            // Match AccountingProfitReport: a recorded payroll cost is valid
-            // evidence independently of the current inventory approval status.
-            // A draft zero without approved costs is not proof of zero cost.
+            // Profit-share calculations historically stored a zero when no
+            // report was filed. Closing a run freezes the input, but does not
+            // turn that placeholder into documented zero inventory cost.
             $savedCost = $snapshot?->product_cost;
-            $closed = ['finalized','submitted_to_adp','paid'];
-            $costRecorded = $savedCost !== null && ((float)$savedCost != 0.0 || in_array($snapshot?->batch?->status,$closed,true));
-            $showCost = $costRecorded ? (float)$savedCost : ($pl['cogs_recorded'] ? $pl['cogs'] : null);
+            $approvedCost = $pl['cogs_recorded'] ? (float) $pl['cogs'] : null;
+            $hasNonzeroSnapshot = $savedCost !== null && (float) $savedCost !== 0.0;
+            $closed = ['finalized', 'submitted_to_adp', 'paid'];
+            $closedZeroConflicts = $savedCost !== null && (float) $savedCost === 0.0
+                && in_array($snapshot?->batch?->status, $closed, true)
+                && $approvedCost !== null && $approvedCost !== 0.0;
+            $showCost = $closedZeroConflicts ? null : ($hasNonzeroSnapshot ? (float) $savedCost : $approvedCost);
             $issues = [];
             if ($earnings === null) {
                 $issues[] = 'Whatnot net earnings not recorded';
@@ -69,7 +73,9 @@ final class InventoryRepurchaseTransfer
                 $knownNet++;
             }
             if ($showCost === null) {
-                $issues[] = 'product cost not recorded in payroll or approved inventory';
+                $issues[] = $closedZeroConflicts
+                    ? 'closed payroll cost of zero conflicts with approved inventory cost'
+                    : 'product cost not recorded in payroll or approved inventory';
             } else {
                 $cost += $showCost;
                 $knownCost++;

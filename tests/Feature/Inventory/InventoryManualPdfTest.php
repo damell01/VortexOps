@@ -57,7 +57,7 @@ class InventoryManualPdfTest extends TestCase
         // becomes a 90-file folder nobody dares tidy.
         $referenced = [];
 
-        // Printed manuals and the interactive Help Center share this directory.
+        // Printed manuals, the Help Center, and published viewer captures share this directory.
         $manuals = [InventoryManual::class, \App\Support\PayrollManual::class, \App\Support\ShowsManual::class, \App\Support\FulfillmentManual::class, \App\Support\ReportsManual::class];
         foreach ($manuals as $manual) {
             foreach ($manual::sections() as $section) {
@@ -78,7 +78,7 @@ class InventoryManualPdfTest extends TestCase
         $this->assertSame(
             [],
             array_values(array_diff($onDisk, array_keys($referenced))),
-            'screenshots on disk without a printed or interactive handbook reference',
+            'screenshots on disk without a printed, interactive, or published QA handbook reference',
         );
     }
 

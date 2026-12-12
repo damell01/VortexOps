@@ -128,6 +128,14 @@ final class HelpCenterScreenshots
         ],
     ];
 
+    // The handbook capture workflow publishes these viewer snapshots for QA.
+    // Unlike the article figures above, they depict the manual itself.
+    private const PUBLISHED_VIEWER_CAPTURES = [
+        'ops-interactive-manual',
+        'ops-manual-screenshot-viewer',
+        'ops-streamer-manual',
+    ];
+
     public static function resolve(): array
     {
         $images = self::MANUAL_IMAGES;
@@ -157,7 +165,7 @@ final class HelpCenterScreenshots
 
     public static function ownedFiles(): array
     {
-        $images = array_merge(...array_values(self::MANUAL_IMAGES));
+        $images = array_merge(self::PUBLISHED_VIEWER_CAPTURES, ...array_values(self::MANUAL_IMAGES));
         foreach (self::FRESH_SCREENS as $slots) {
             foreach ($slots as $alternatives) {
                 $images = array_merge($images, $alternatives);

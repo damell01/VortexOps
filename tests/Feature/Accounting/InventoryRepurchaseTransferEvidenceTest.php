@@ -103,4 +103,38 @@ class InventoryRepurchaseTransferEvidenceTest extends TestCase
         $this->assertSame([], $result['problems']);
         $this->assertSame($before, $payout->fresh()->getRawOriginal());
     }
+
+    public function test_closing_payroll_does_not_turn_an_unsupported_zero_into_recorded_cost(): void
+    {
+        $unconfirmed = $this->fixture('Historical placeholder', 600, 'pending', 120);
+        $this->fixture('Approved zero', 400, 'admin_approved', 0);
+        $payout = $this->run->payouts()->where('show_id', $unconfirmed->id)
+            ->where('streamer_id', $this->primary->id)->firstOrFail();
+        $payout->update(['calculation_notes' => 'No show report filed, so product cost counted as $0.00.']);
+        $this->run->update(['status' => 'finalized']);
+        $before = $payout->fresh()->getRawOriginal();
+
+        $result = InventoryRepurchaseTransfer::forRun($this->run);
+
+        $this->assertSame(1, $result['known_cost']);
+        $this->assertSame(1, $result['shows']);
+        $this->assertSame(0.0, $result['product_cost']);
+        $this->assertNull($result['business_revenue']);
+        $this->assertNull($result['transfer']);
+        $this->assertContains('Historical placeholder — product cost not recorded in payroll or approved inventory.', $result['problems']);
+        $this->assertSame($before, $payout->fresh()->getRawOriginal());
+    }
+
+    public function test_closed_zero_and_nonzero_approved_cost_are_flagged_as_conflicting(): void
+    {
+        $this->fixture('Conflicting evidence', 600, 'admin_approved', 120);
+        $this->run->update(['status' => 'paid']);
+
+        $result = InventoryRepurchaseTransfer::forRun($this->run);
+
+        $this->assertSame(0, $result['known_cost']);
+        $this->assertNull($result['transfer']);
+        $this->assertContains('Conflicting evidence — closed payroll cost of zero conflicts with approved inventory cost.', $result['problems']);
+    }
+
 }

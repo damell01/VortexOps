@@ -1,22 +1,24 @@
 # Production readiness checklist
 
-Baseline reviewed December 10, 2026 at Production commit `c6b0276`. The [deployment workflow](https://github.com/damell01/VortexOps/actions/runs/48453152737) reported success for that commit. Ledger/API reconciliation, reliability, and Stream Review also reported success. Record the PR, test evidence, deployment run, and production acceptance for each release.
+Do not declare maintenance readiness from a green workflow alone. Record the exact candidate commit, databases and browser checks, confirmed deployed revision, and independent acceptance for the live gates. Keep sensitive financial and access evidence private.
 
-| Phase | Verified baseline and work still open |
-| --- | --- |
-| 0. Consolidation | Supervisor #563 and individual ledger policy #569 merged. Review overlapping #565, #567 and #570 against Production. Compare #557 with #544, #545, #549–#554, #556 and later browser/MySQL fixes before consolidation. |
-| 1. Payroll integrity | Read-only streamer reconciliation command available on the readiness branch. Butler’s November 24–30 evidence requires a verified profile ID and production records. Check finalized snapshots, idempotency, and report bases before changing financial formulas. |
-| 2. Ledger policies and reporting | The report built on #575 is in #581. #576 is still a draft. The readiness branch preserves finalized deduction visibility when the streamer changes business. Compare #575 with #572/#573. #576 uses the current streamer setting for every date and treats missing attribution as business-absorbed. Verify recorded deductions, partial balances and historical liability before releasing either report. Verify Ty and Luna’s IDs before setting track-only in Production. |
-| 3. Marketplace | #580 consolidates Marketplace ingestion and reconciliation from #571 and adds guarded assignment and listing review. Verify ownership, late corrections, conversion to show-linked orders, finalized payroll handling and duplicate imports before enabling payroll integration. |
-| 4. Cross-channel payouts | #582 extends #577 with the Collects report and filtered CSV. Compare with overlapping #574. Reconcile saved payout amounts, tips, and unallocated deductions before release. |
-| 5–6. Accounting | #578 covers the loan-report foundation. Verify server-side role restrictions and export permissions, then validate sales, payroll and loan balances against recorded sources. |
-| 7. Totals & Profit | Workbook rules mapped below. The readiness branch excludes collected loan principal from show profit. Verify Marketplace earnings, expense coverage, transfers and monthly totals. |
-| 8. Inventory | Compare #557 and #543/#546/#548/#564. Production has one-location reset and confirmation without a phrase for selected products. Focused reset and costing tests pass. Verify historical cost, scanner workflows and mobile dialogs. |
-| 9. Portal and messaging | Supervisor changes merged via #563. Verify portal boundaries, owner message audit, announcement targeting and delivery. Review #537/#539/#558. |
-| 10. UI and emails | Compare #542/#557/#559/#560/#562. Verify responsive forms and keyboard access. Check rendered email in Apple Mail, Gmail and Outlook. |
-| 11–12. Reliability and tests | Focused SQLite payroll and ledger tests pass. The existing MySQL job refused the runner database at bootstrap. The readiness branch adds a dedicated loopback opt-in. Inventory browser logs show scanner and Quick Add timeouts. Verify the full matrix against the exact release head. |
-| 13. Handover | Update the [User Guide](USER_GUIDE.md), [maintenance runbook](PRODUCTION-MAINTENANCE.md) and relevant screenshots as each feature passes acceptance. |
-| 14. Release | Target Production through GitHub PRs. Confirm CI, the push-triggered Deploy workflow, then production behavior for each merged feature. |
+## Current release evidence
+
+Reviewed December 12, 2026. Production branch revision `e67d8ce9` is not proof of what is running. Its [Deploy workflow](https://github.com/damell01/VortexOps/actions/runs/48874385486) stopped before SSH on a dashboard-hours assertion. The [last independently verified VPS log](https://github.com/damell01/VortexOps/actions/runs/48853550985/job/150233441304) recorded `2bd90090` and the Marketplace assignment migration. Check approved deployment evidence before using either revision as the live baseline.
+
+| Phase | What is verified | What still closes the gate |
+| --- | --- | --- |
+| Payroll and inventory repurchase | [SQLite and MySQL integration](https://github.com/damell01/VortexOps/actions/runs/49012853069) each ran 15,068 assertions with no failures on the combined validation branch. Coverage includes documented zero versus missing cost, provisional earnings, and the dashboard's approved-cost profit/hour. | Reconcile actual post-fee earnings, approved historical costs, and saved compensation before using results for payroll or inventory transfers. Cross-channel payouts, tips, ledger corrections and accounting reports need authorized comparisons to their own recorded sources; branch status or test totals do not substantiate live amounts. |
+| Ledger, Marketplace and accounting | The verified VPS log recorded the Marketplace assignment migration. Neither that migration nor the combined portal/payroll run proves workbook parity or live attribution. | Reconcile Marketplace ownership and late corrections, Collects totals across Breaks and Cards, tips and ledger corrections, uncharged balances, expense categories, and report export/access against approved records. Preserve finalized snapshots. |
+| Inventory | The readiness command audits current weighted-average coverage; this checklist does not authorize inventory changes. | Prove location-only reset isolation in a test warehouse and reconcile remaining lots at different costs; verify shop-floor scanner and mobile inventory flows. Keep FIFO off unless separately approved and verified. |
+| Streamer portal and role access | The same validation branch covers earlier shows, early reporting access for upcoming shows, and Whatnot net on report cards. [Supervisor route fixtures](https://github.com/damell01/VortexOps/pull/621) opened a permitted show report and rejected four company finance routes. | Repeat navigation-only sign-off with approved staging role sessions; check accounting access and exports separately. Synthetic roles are not live per-account evidence. |
+| Performance and reliability | The [Whatnot lock draft](https://github.com/damell01/VortexOps/pull/597) exercised database coordination across cache failover; the [backup drill](https://github.com/damell01/VortexOps/actions/runs/48944093976/job/150535709804) rejected a corrupted mirror and restored a verified synthetic dump on disposable MySQL. | Confirm deployment-compatible scheduler/worker coordination before adopting the lock. Verify an actual encrypted off-server copy, then restore that copy to an approved isolated target. Integrity checks cannot substitute for recovery. |
+| Help and handover | [Help Center browser checks](https://github.com/damell01/VortexOps/actions/runs/48965817202/job/150605272401) passed on the screenshot-audit draft. The [maintenance runbook](PRODUCTION-MAINTENANCE.md) provides read-only role and recovery checklists. | Confirm the approved deployment and authenticated help navigation for each intended role. Retain the exact commit and sign-off. Check phone forms, permission boundaries, and mail rendering on their intended clients before closing those acceptance items. |
+| Release | The [combined test draft](https://github.com/damell01/VortexOps/pull/619) is test evidence only. | Review the individual candidates [#616](https://github.com/damell01/VortexOps/pull/616), [#618](https://github.com/damell01/VortexOps/pull/618), and [#620](https://github.com/damell01/VortexOps/pull/620). Re-run verification on the actual approved candidate; confirm deploy completion and then record authorized live smoke results. Do not merge the combined validation draft. |
+
+### Interpreting the readiness command
+
+Run the read-only readiness command only from an approved deployed checkout, per the [maintenance runbook](PRODUCTION-MAINTENANCE.md). Use the actual exit status with `--strict`; without it, an automated REVIEW does not necessarily produce a failing exit. Use `--verify-backup` to include the latest local backup or `--verify-mirror` to include the configured mirror. Check that requested checks actually appeared. Whatnot sync is conditional on the health table, and a report without any configured channels is not evidence of a recent channel sync. The inventory command reports current weighted-average cost coverage despite its legacy name; it does not enable FIFO. Importantly, the command does not sign off payroll or test a restore.
 
 ## Butler payroll evidence
 
@@ -57,11 +59,11 @@ The December summary references row 48, while the December detail totals are on 
 
 The workbook's only explicit Butler reference is a July fulfillment entry. It does not substantiate the November 24–30 post-fee estimate.
 
-## Verification follow-up
+## Earlier verification notes
 
 - Reviewed the current Production heads of #579–#583 and the Inventory Audit, Inventory Report, Handbook screenshots, and Accounting MySQL failures.
 - Inventory Audit now selects locations through the available control, verifies the resulting value, and waits for the required receipt cost field before increasing stock.
 - Mobile inventory continues to offer table and card views. Browser expectations cover the selected table across a resize and the return to cards.
 - Handbook browser tests open the Search tab and check the current streamer guide heading and contents control.
-- Assembled all five candidate branches in an isolated worktree. Resolved overlapping browser tests, ledger history handling, and the role-grant test list. Local integration testing is in progress.
+- Earlier work assembled five candidate branches in an isolated worktree and resolved overlapping browser tests, ledger handling, and role grants. This historical preparation is not release proof; use the exact candidate checks above.
 - No Production merge or deployment was performed during this verification step.

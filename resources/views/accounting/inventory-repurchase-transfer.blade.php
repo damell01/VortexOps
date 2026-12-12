@@ -6,7 +6,7 @@
     </div>
     <div class="vxw-card-body">
         @if($repurchase['problems'])
-            <p class="vxw-meta mb-3">Available recorded amounts only (partial totals): earnings {{ $repurchase['known_net'] }}/{{ $repurchase['expected_shows'] }}, product costs {{ $repurchase['known_cost'] }}/{{ $repurchase['expected_shows'] }}, compensation {{ $repurchase['known_pay'] }}/{{ $repurchase['expected_shows'] }}. Missing values are not zero.</p>
+            <p class="vxw-meta mb-3">Available amounts only (partial totals): earnings {{ $repurchase['known_net'] }}/{{ $repurchase['expected_shows'] }}, product costs {{ $repurchase['known_cost'] }}/{{ $repurchase['expected_shows'] }}, compensation {{ $repurchase['known_pay'] }}/{{ $repurchase['expected_shows'] }}. Missing values are not zero.</p>
         @endif
         <div class="grid gap-3 sm:grid-cols-3">
             @foreach(['product_cost'=>'Product cost returned','business_revenue'=>'Business revenue','transfer'=>'Inventory account transfer'] as $key=>$label)
@@ -20,7 +20,11 @@
         </dl>
         @if($repurchase['problems'])
             <div class="vxw-alert vxw-alert--warn mt-3" role="alert"><div><strong>Do not use as a bank transfer yet.</strong><ul>@foreach($repurchase['problems'] as $problem)<li>{{ $problem }}</li>@endforeach</ul></div></div>
-        @elseif($repurchase['provisional'])
+        @endif
+        @if($repurchase['estimated_net'])
+            <p class="vxw-meta mt-3">Earnings for {{ $repurchase['estimated_net'] }} of {{ $repurchase['known_net'] }} shows with amounts are estimated. Do not use these totals for a bank transfer until Whatnot records Completed Earnings.</p>
+        @endif
+        @if(!$repurchase['problems'] && $repurchase['compensation_provisional'])
             <p class="vxw-meta mt-3">Draft or unfinalized compensation is included. Verify all pay runs before transferring funds.</p>
         @endif
         <p class="vxw-meta mt-3">Business revenue = net sales − product cost − show compensation. Transfer = product cost + business revenue. Tips excluded. Separate breakdown only; do not add it to the overall business transfer.</p>

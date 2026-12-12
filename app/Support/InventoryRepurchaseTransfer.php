@@ -31,7 +31,7 @@ final class InventoryRepurchaseTransfer
         $problems = [];
         $net = $cost = $wages = $share = $other = 0.0;
         $included = 0;
-        $knownNet = $knownCost = $knownPay = 0;
+        $knownNet = $knownCost = $knownPay = $estimatedNet = 0;
         foreach ($shows as $show) {
             $primary = $show->streamers->firstWhere('pivot.is_primary',true) ?? $show->streamers->first();
             // Never attribute another team's entire show to this bank account.
@@ -54,22 +54,33 @@ final class InventoryRepurchaseTransfer
             $pl = $show->profitAndLoss();
             $main = $pay->where('streamer_id',$primary->id)->whereNotIn('payout_type',['show_hours'])->values();
             $snapshot = $main->count() === 1 ? $main->first() : null;
-            // Match AccountingProfitReport: a recorded payroll cost is valid
-            // evidence independently of the current inventory approval status.
-            // A draft zero without approved costs is not proof of zero cost.
+            // Profit-share calculations historically stored a zero when no
+            // report was filed. Closing a run freezes the input, but does not
+            // turn that placeholder into documented zero inventory cost.
             $savedCost = $snapshot?->product_cost;
-            $closed = ['finalized','submitted_to_adp','paid'];
-            $costRecorded = $savedCost !== null && ((float)$savedCost != 0.0 || in_array($snapshot?->batch?->status,$closed,true));
-            $showCost = $costRecorded ? (float)$savedCost : ($pl['cogs_recorded'] ? $pl['cogs'] : null);
+            $approvedCost = $pl['cogs_recorded'] ? (float) $pl['cogs'] : null;
+            $hasNonzeroSnapshot = $savedCost !== null && (float) $savedCost !== 0.0;
+            $closed = ['finalized', 'submitted_to_adp', 'paid'];
+            $closedZeroConflicts = $savedCost !== null && (float) $savedCost === 0.0
+                && in_array($snapshot?->batch?->status, $closed, true)
+                && $approvedCost !== null && $approvedCost !== 0.0;
+            $showCost = $closedZeroConflicts ? null : ($hasNonzeroSnapshot ? (float) $savedCost : $approvedCost);
             $issues = [];
             if ($earnings === null) {
                 $issues[] = 'Whatnot net earnings not recorded';
             } else {
                 $net += $earnings;
                 $knownNet++;
+                // The legacy net fallback is useful for review, but it is not
+                // a recorded Completed Earnings amount from Whatnot.
+                if ($show->completed_earnings === null) {
+                    $estimatedNet++;
+                }
             }
             if ($showCost === null) {
-                $issues[] = 'product cost not recorded in payroll or approved inventory';
+                $issues[] = $closedZeroConflicts
+                    ? 'closed payroll cost of zero conflicts with approved inventory cost'
+                    : 'product cost not recorded in payroll or approved inventory';
             } else {
                 $cost += $showCost;
                 $knownCost++;
@@ -104,15 +115,19 @@ final class InventoryRepurchaseTransfer
         $pay = round($wages+$share+$other,2);
         // Customer's stated formula: net sales less product and all show compensation.
         $revenue = round($net-$cost-$pay,2);
+        $compensationProvisional = $run->status==='draft' || $lines->flatten(1)->contains(
+            fn($p)=>!$p->batch || !in_array($p->batch->status,['finalized','submitted_to_adp','paid'],true)
+        );
         return [
             'label'=>trim((string)Setting::get(self::LABEL,'Inventory repurchase')) ?: 'Inventory repurchase',
             'shows'=>$included,'expected_shows'=>$showIds->count(),'problems'=>$problems,
-            'known_net'=>$knownNet,'known_cost'=>$knownCost,'known_pay'=>$knownPay,
+            'known_net'=>$knownNet,'known_cost'=>$knownCost,'known_pay'=>$knownPay,'estimated_net'=>$estimatedNet,
             'net'=>$knownNet ? round($net,2) : null,'product_cost'=>$knownCost ? round($cost,2) : null,'wages'=>round($wages,2),
             'share'=>round($share,2),'other'=>round($other,2),'pay'=>$pay,
             'business_revenue'=>$problems ? null : $revenue,
             'transfer'=>$problems ? null : round($cost+$revenue,2),
-            'provisional'=>$run->status==='draft' || $lines->flatten(1)->contains(fn($p)=>!$p->batch || !in_array($p->batch->status,['finalized','submitted_to_adp','paid'],true)),
+            'provisional'=>$estimatedNet > 0 || $compensationProvisional,
+            'compensation_provisional'=>$compensationProvisional,
         ];
     }
 }

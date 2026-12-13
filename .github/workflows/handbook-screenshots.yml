@@ -78,7 +78,7 @@ jobs:
         run: |
           set -euo pipefail
           cp .env.example .env
-          printf '\nAPP_ENV=testing\nAPP_DEBUG=false\nDEBUGBAR_ENABLED=false\nAPP_OWNER_EMAIL=owner@example.test\nDEVELOPER_EMAIL=owner@example.test\n' >> .env
+          printf '\nAPP_ENV=testing\nAPP_DEBUG=false\nLOG_STACK=single\nDEBUGBAR_ENABLED=false\nAPP_OWNER_EMAIL=owner@example.test\nDEVELOPER_EMAIL=owner@example.test\n' >> .env
           touch database/database.sqlite
           php artisan key:generate
 

@@ -53,26 +53,15 @@ test.describe('Payroll structures and automation screenshots', () => {
     test('payment structures, individual overrides and automation', async ({ page }) => {
         await login(page);
         await visit(page, '/admin/payment-structures');
-        await expectPageTitle(page, 'Payment Structures');
+        await expectPageTitle(page, 'Rates & Adjustments');
+        await expect(page.getByRole('heading', { name: 'Individual Overrides', exact: true })).toBeVisible();
         await shot(page, 'payment-structures');
 
-        const adopt = page.getByRole('button', { name: 'Use Team Default' }).first();
-        if (await adopt.count()) {
-            page.once('dialog', dialog => dialog.accept());
-            await adopt.click();
-            await page.waitForTimeout(750);
-        }
-
-        const customize = page.getByRole('button', { name: 'Customize' }).first();
-        if (await customize.count()) {
-            await customize.click();
-            await page.waitForTimeout(500);
-            await shot(page, 'payment-structures-individual-override');
-        } else {
-            // Always leave the README target present even on seed sets where no
-            // member is customizable yet; this is still the complete structures UI.
-            await shot(page, 'payment-structures-individual-override');
-        }
+        const edit = page.locator('.vx-roster-table').getByRole('button', { name: 'Edit', exact: true }).first();
+        await expect(edit).toBeVisible();
+        await edit.click();
+        await expect(page.getByRole('dialog', { name: /Edit .+’s pay|Edit .+'s pay/ })).toBeVisible();
+        await shot(page, 'payment-structures-individual-override');
     });
 
     test('historical pay run backfill preview', async ({ page }) => {

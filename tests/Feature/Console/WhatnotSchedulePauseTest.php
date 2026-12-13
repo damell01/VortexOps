@@ -4,6 +4,7 @@ namespace Tests\Feature\Console;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Carbon;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -15,16 +16,18 @@ class WhatnotSchedulePauseTest extends TestCase
 {
     protected function setUp(): void
     {
-        parent::setUp();
+        // Laravel captures the current time when it registers unlessBetween filters.
+        // Freeze before boot, using noon for the standalone switch tests.
+        $time = $this->providedData()[0] ?? '12:00';
+        Carbon::setTestNow(Carbon::parse("2026-12-13 {$time}", 'America/Chicago'));
 
-        // Test switch behavior during daytime, independently of the CI runner's clock.
-        $this->travelTo(Carbon::create(2026, 12, 13, 12, 0, 0, 'America/Chicago'));
+        parent::setUp();
     }
 
     /** @return array<int, \Illuminate\Console\Scheduling\Event> */
     private function events(): array
     {
-        // Resolved fresh so the closure reads the config set by each test.
+        // The switch closures read the config set by each test.
         return app(Schedule::class)->events();
     }
 
@@ -95,7 +98,8 @@ class WhatnotSchedulePauseTest extends TestCase
         }
     }
 
-    public function test_daytime_reporting_leaves_the_overnight_window_for_backfill(): void
+    #[DataProvider('reportingWindows')]
+    public function test_daytime_reporting_leaves_the_overnight_window_for_backfill(string $time, bool $allowed): void
     {
         config(['vortex.whatnot.schedule_enabled' => true, 'vortex.whatnot.scraper_schedule' => true]);
 
@@ -106,12 +110,19 @@ class WhatnotSchedulePauseTest extends TestCase
         $this->assertCount(2, $reporting);
 
         // filtersPass tests the time exclusions, not the jobs' cron minutes.
-        foreach ([['00:59', true], ['01:00', false], ['04:59', false], ['05:00', true]] as [$time, $allowed]) {
-            $this->travelTo(Carbon::parse("2026-12-13 {$time}", 'America/Chicago'));
-            foreach ($reporting as $event) {
-                $this->assertSame($allowed, $event->filtersPass($this->app), "{$event->command} at {$time} Central");
-            }
+        foreach ($reporting as $event) {
+            $this->assertSame($allowed, $event->filtersPass($this->app), "{$event->command} at {$time} Central");
         }
+    }
+
+    public static function reportingWindows(): array
+    {
+        return [
+            'before overnight window' => ['00:59', true],
+            'start of overnight window' => ['01:00', false],
+            'last excluded minute' => ['04:59', false],
+            'after overnight window' => ['05:00', true],
+        ];
     }
 
     public function test_browser_scraper_jobs_are_off_by_default_and_database_jobs_still_run(): void

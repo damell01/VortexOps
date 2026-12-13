@@ -355,7 +355,7 @@ class Shows extends Page
             $q->where(fn ($x) => $x->where('title', 'like', "%{$n}%")->orWhere('notes', 'like', "%{$n}%")->orWhere('whatnot_show_id', 'like', "%{$n}%"));
         }
 
-        return $q->with(['streamers:id,name', 'streamerLogEntry', 'channel:id,name,display_title'])
+        return $q->with(['streamers:id,name', 'streamerLogEntry.streamer:id,payout_type', 'channel:id,name,display_title'])
             ->withCount(['orders', 'deductionRequests'])
             ->orderBy('show_date')->orderBy('start_time')
             ->limit(500)->get();

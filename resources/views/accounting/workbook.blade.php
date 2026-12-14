@@ -60,8 +60,10 @@
         <a data-book href="{{ route('accounting.workbook',['sheet'=>'xlsx']+$scope) }}">Export workbook · business and dates (.xlsx)</a>
     </div>
     @if($report==='sales')
-        @php($salesTotals = \App\Support\AccountingSalesWorkbook::totals($rows))
-        <small hidden>Initial selection {{ \App\Support\AccountingDisplay::money($salesTotals['sales_revenue']) }}</small>
+        @php
+            $salesTotals = \App\Support\AccountingSalesWorkbook::totals($rows);
+        @endphp
+        <noscript>Enable JavaScript for the interactive grid or use Original reports. Initial gross revenue {{ \App\Support\AccountingDisplay::money($salesTotals['sales_revenue']) }}</noscript>
     @endif
     <script type="application/json">{!! json_encode($initial, JSON_HEX_TAG|JSON_HEX_AMP|JSON_THROW_ON_ERROR) !!}</script>
 </section>

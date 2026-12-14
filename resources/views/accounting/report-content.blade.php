@@ -3,13 +3,7 @@
             <a class="expense-edit-link" href="{{ route('filament.admin.pages.accounting-reports',['report'=>'profit','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until'],'view'=>request('view','table'),'compare'=>$filters['compare']??'none']) }}">← Back to Accounting Reports</a>
             @include('accounting.expense-editor')
         @else
-        <nav class="accounting-tabs" aria-label="Accounting reports">
-            @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll'] as $tab=>$label)
-                <a @if($report===$tab) aria-current="page" @endif href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>$tab,'business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']]) }}">{{ $label }}</a>
-            @endforeach
-            <a href="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.loans', ['report'=>'loans','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']]) }}">Loans</a>
-        </nav>
-        @include('accounting.report-heading', ['headingLevel' => $nativeAccounting ? 'h2' : 'h1'])
+        @include('accounting.mockup-toolbar')
         @if($report !== 'profit')
             <details class="accounting-report-notes">
                 <summary>How these figures are counted</summary>
@@ -28,41 +22,9 @@
         @if ($businesses->isEmpty())
             <p>No businesses are assigned to your Accounting account. Contact the owner for access.</p>
         @else
-            @unless($nativeAccounting)
-            <div class="business-switch" role="group" aria-label="Quick business selection">
-                @foreach($businesses as $id=>$name)
-                    @if(in_array(preg_replace('/[^a-z]/','',strtolower($name)),['vcx','vortexcollects','estilldistribution'],true))
-                        <a @if($businessId===(int)$id) aria-current="true" @endif href="{{ request()->fullUrlWithQuery(['business'=>$id,'from'=>$filters['from'],'until'=>$filters['until']]) }}">{{ $name }}</a>
-                    @endif
-                @endforeach
-            </div>
-            @endunless
-            <form class="filters" method="get" action="{{ route($nativeAccounting ? 'filament.admin.pages.accounting-reports' : 'accounting.reports', ['report'=>$report]) }}">
-                @if($nativeAccounting)<input type="hidden" name="report" value="{{ $report }}">@endif
-                @if($report === 'profit')<input type="hidden" name="view" value="{{ request('view','table') }}">@endif
-                <label>Business
-                    <select name="business" required>
-                        @foreach ($businesses as $id => $name)
-                            <option value="{{ $id }}" @selected($businessId === (int) $id)>{{ $name }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <label>From
-                    <input type="date" name="from" value="{{ $filters['from'] }}" required>
-                </label>
-                <label>Through
-                    <input type="date" name="until" value="{{ $filters['until'] }}" required>
-                </label>
-                @if($report==='profit')
-                    <label>Compare to<select name="compare"><option value="none" @selected(($filters['compare']??'none')==='none')>No comparison</option><option value="previous" @selected(($filters['compare']??'none')==='previous')>Previous period</option></select></label>
-                @endif
-                <button type="submit">Apply filters</button>
-                <div class="accounting-export-actions" role="group" aria-label="Export report"><span class="export-label">Export report</span>
-                    @foreach(['csv'=>'CSV','xlsx'=>'Excel','pdf'=>'PDF'] as $format=>$label)
-                        <button class="secondary" type="submit" formaction="{{ route('accounting.reports.download',['report'=>$report]) }}" name="format" value="{{ $format }}">{{ $label }}</button>
-                    @endforeach
-                </div>
-            </form>
+            @if($businessId)
+                @include('accounting.mockup-summary')
+            @endif
             @if($report==='profit')
                 <div class="accounting-quick-tools">
                 <div class="quick-filters" aria-label="Quick date ranges">
@@ -102,9 +64,6 @@
                 @if(request('view','table') !== 'table')
                     @include('accounting.profit-dashboard')
                 @endif
-            @endif
-            @if(in_array($report,['sales','payroll'],true))
-                @include('accounting.activity-overview')
             @endif
             @if($businessProfit->isNotEmpty())
                 <div class="accounting-workbook-summary">
@@ -157,6 +116,7 @@
             @elseif ($rows->isEmpty())
                 <p>No records found for the selected business.</p>
             @else
+                <details id="accounting-full-results" class="accounting-mockup-raw"><summary>Full report details</summary>
                 <section class="workbook-panel accounting-results-panel"><div class="accounting-detail-heading"><h2>{{ $report==='profit'?'Streamer detail':($report==='sales'?'Sales results':'Payroll detail') }}</h2><span>{{ number_format($report==='profit'?$rows->where('streamer','!=','Total')->count():$rows->count()) }} records</span></div>
                 <div class="table accounting-results-table" role="region" aria-label="Report results" tabindex="0">
                     <table>
@@ -176,6 +136,7 @@
                         </tbody>
                     </table>
                 </div></section>
+                </details>
             @endif
         @endif
 

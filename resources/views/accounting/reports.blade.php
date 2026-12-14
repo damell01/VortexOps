@@ -42,6 +42,7 @@
         @media(max-width:600px){.accounting-export-actions{margin-left:0;width:100%}.accounting-export-actions button{flex:1}}
         @media print{.quick-filters,.accounting-export-actions,.accounting-report-notes{display:none!important}.table{max-height:none;overflow:visible}}
 @include('accounting.overview-styles')
+@include('accounting.mockup-styles')
 </style>
 </head>
 <body>
@@ -52,6 +53,7 @@
             <button class="secondary" type="submit">Sign out</button>
         </form>
     </header>
-    <main class="accounting-portal" data-vx-no-pagination>@include('accounting.report-content',['nativeAccounting'=>false])</main>
+    <main class="accounting-portal vxr vx-accounting" data-vx-no-pagination>@include('accounting.report-content',['nativeAccounting'=>false])</main>
+@livewireScripts
 </body>
 </html>

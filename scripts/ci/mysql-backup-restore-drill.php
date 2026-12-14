@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Http;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\ConsoleOutput;
 use Symfony\Component\Process\Process;
 
@@ -84,6 +85,31 @@ $dump = glob($mirror.'/*_vortex_backup_source_ci.sql.gz') ?: [];
 if (count($dump) !== 1 || ! is_file($dump[0].'.sha256')) {
     throw new RuntimeException('Expected one verified SQL dump in the scratch mirror.');
 }
+
+// A copied dump with changed bytes and the original manifest must fail verification.
+// Use a second scratch directory and never mutate the verified recovery copy.
+$corruptMirror = $mirror.'-corrupt';
+$corruptDump = $corruptMirror.'/'.basename($dump[0]);
+$probeBytes = 'synthetic corruption probe';
+if (! mkdir($corruptMirror, 0700)
+    || ! copy($dump[0], $corruptDump)
+    || ! copy($dump[0].'.sha256', $corruptDump.'.sha256')
+    || file_put_contents($corruptDump, $probeBytes, FILE_APPEND | LOCK_EX) !== strlen($probeBytes)) {
+    throw new RuntimeException('Could not prepare the disposable corruption probe.');
+}
+$probeOutput = new BufferedOutput();
+try {
+    config(['backup.mirror_path' => $corruptMirror]);
+    $probeExit = $kernel->call('db:verify-backup', ['--verify-mirror' => true], $probeOutput);
+} finally {
+    config(['backup.mirror_path' => $mirror]);
+}
+if ($probeExit === 0 || ! str_contains($probeOutput->fetch(), 'Mirror backup integrity mismatch.')
+    || (int) $target->query($count)->fetchColumn() !== 0
+    || $kernel->call('db:verify-backup', ['--verify-mirror' => true], $output) !== 0) {
+    throw new RuntimeException('Corruption did not fail closed before restore, or the clean mirror was no longer valid.');
+}
+$output->writeln('Corrupted synthetic mirror rejected; target remains empty and clean mirror verified.');
 
 // Restore only the validated synthetic dump, using target-only credentials and port.
 $start = microtime(true);

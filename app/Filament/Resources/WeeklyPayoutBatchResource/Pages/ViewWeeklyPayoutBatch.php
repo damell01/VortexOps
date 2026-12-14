@@ -698,7 +698,7 @@ class ViewWeeklyPayoutBatch extends ViewRecord
 
         $undoFinalization = Action::make('undo_finalization')->label('Undo finalization')
             ->icon('heroicon-o-arrow-uturn-left')->color('warning')
-            ->visible(fn () => auth()->user()?->isOwner() && $this->record->status === 'finalized')
+            ->visible(fn () => $this->record->canUndoFinalization(auth()->user()) && $this->record->status === 'finalized')
             ->modalDescription('Return this pay run to Draft so you can correct it or delete it. Confirm that it has not been submitted to ADP or paid.')
             ->schema([\Filament\Forms\Components\Textarea::make('reason')->required()->maxLength(1000)])
             ->modalSubmitActionLabel('Return to draft')

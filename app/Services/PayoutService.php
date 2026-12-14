@@ -1139,7 +1139,7 @@ class PayoutService
 
     public function undoFinalization(WeeklyPayoutBatch $batch, string $reason): void
     {
-        abort_unless(Auth::user()?->isOwner(), 403);
+        abort_unless($batch->canUndoFinalization(Auth::user()), 403);
         if (trim($reason) === '') {
             throw new \RuntimeException('Enter a reason for reopening this pay run.');
         }

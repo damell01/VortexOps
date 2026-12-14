@@ -165,6 +165,13 @@ class WeeklyPayoutBatch extends Model
         return $this->belongsTo(User::class, 'finalized_by');
     }
 
+    public function canUndoFinalization(?User $user): bool
+    {
+        return $user && ($user->isOwner() || (
+            $user->isAdmin() && $user->canSeeBusinessFinancials() && $user->can('update', $this)
+        ));
+    }
+
     public function recalculateTotal(): void
     {
         $this->total_payout = $this->payouts()->sum('calculated_payout');

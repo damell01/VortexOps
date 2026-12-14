@@ -227,7 +227,7 @@
                     <?php elseif ($run->status === 'draft' && $payouts->isNotEmpty()): ?>
                         <button type="button" wire:click="mountAction('finalize')" wire:loading.attr="disabled" wire:target="mountAction" class="vxw-btn vxw-btn--success vxw-btn--sm"><x-filament::icon icon="heroicon-m-lock-closed" /> Finalize</button>
                     <?php elseif ($run->status === 'finalized'): ?>
-                        @if(auth()->user()?->isOwner())
+                        @if($run->canUndoFinalization(auth()->user()))
                             <button type="button" wire:click="mountAction('undo_finalization')" wire:loading.attr="disabled" wire:target="mountAction" class="vxw-btn vxw-btn--sm">Undo finalization</button>
                         @endif
                         <button type="button" wire:click="mountAction('export_adp')" wire:loading.attr="disabled" wire:target="mountAction" class="vxw-btn vxw-btn--sm"><x-filament::icon icon="heroicon-m-arrow-down-tray" /> Export ADP CSV</button>

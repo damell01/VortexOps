@@ -29,9 +29,11 @@ class PayRunLifecycleHardeningTest extends TestCase
         $this->channel = WhatnotChannel::create(['name' => 'Breaks', 'status' => 'active']);
     }
 
-    public function test_owner_can_undo_finalization_and_refinalize_without_counting_pay_twice(): void
+    public function test_payroll_admin_can_undo_finalization_and_refinalize_without_counting_pay_twice(): void
     {
-        config(['app.owner_email' => $this->user->email]);
+        $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+        $this->user->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('Update:WeeklyPayoutBatch', 'web'));
+        $this->assertFalse($this->user->isOwner());
         $streamer = $this->makeStreamer();
         $run = WeeklyPayoutBatch::create([
             'week_start' => now()->startOfWeek()->toDateString(),

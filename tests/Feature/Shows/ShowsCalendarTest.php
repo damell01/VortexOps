@@ -5,6 +5,7 @@ namespace Tests\Feature\Shows;
 use App\Filament\Pages\Shows;
 use App\Models\Show;
 use App\Models\Streamer;
+use App\Models\StreamerLogEntry;
 use App\Models\User;
 use App\Models\WhatnotChannel;
 use Carbon\Carbon;
@@ -65,6 +66,33 @@ class ShowsCalendarTest extends TestCase
             ->assertSet('anchor', '2026-10-07')
             ->assertSee('October 2026')
             ->assertSee('Vortex Cards Night');
+    }
+
+    public function test_overview_renders_two_reviewed_reports_under_strict_loading(): void
+    {
+        $this->jess->update(['payout_type' => 'pwe_labels']);
+        foreach ([
+            'Awaiting packing review' => null,
+            'Packing review finished' => now()->subHours(2),
+        ] as $title => $fulfillmentReviewedAt) {
+            $show = $this->show('2026-10-06', '14:00', '16:00', $title);
+            $show->streamers()->attach($this->jess->id);
+            StreamerLogEntry::withoutEvents(fn () => StreamerLogEntry::create([
+                'show_id' => $show->id,
+                'streamer_id' => $this->jess->id,
+                'status' => 'admin_approved',
+                'submitted_at' => now()->subHours(4),
+                'reviewed_at' => now()->subHours(3),
+                'fulfillment_reviewed_at' => $fulfillmentReviewedAt,
+            ]));
+        }
+
+        $this->withoutExceptionHandling()->get('/admin/shows-overview')
+            ->assertOk()->assertSee('Awaiting packing review')->assertSee('Packing review finished');
+
+        $rows = Livewire::test(Shows::class)->instance()->presented->pluck('workflow', 'title');
+        $this->assertSame('Fulfillment review', $rows['Awaiting packing review']);
+        $this->assertSame('Completed', $rows['Packing review finished']);
     }
 
     public function test_a_busy_day_shows_three_and_how_many_more_the_day_panel_lists_the_rest(): void

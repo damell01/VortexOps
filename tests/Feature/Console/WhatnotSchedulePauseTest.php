@@ -3,6 +3,8 @@
 namespace Tests\Feature\Console;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Carbon;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -12,10 +14,20 @@ use Tests\TestCase;
  */
 class WhatnotSchedulePauseTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        // Laravel captures the current time when it registers unlessBetween filters.
+        // Freeze before boot, using noon for the standalone switch tests.
+        $time = $this->providedData()[0] ?? '12:00';
+        Carbon::setTestNow(Carbon::parse("2026-12-13 {$time}", 'America/Chicago'));
+
+        parent::setUp();
+    }
+
     /** @return array<int, \Illuminate\Console\Scheduling\Event> */
     private function events(): array
     {
-        // Resolved fresh so the closure reads the config set by each test.
+        // The switch closures read the config set by each test.
         return app(Schedule::class)->events();
     }
 
@@ -84,6 +96,33 @@ class WhatnotSchedulePauseTest extends TestCase
         foreach ($this->whatnotEvents() as $event) {
             $this->assertTrue($event->filtersPass($this->app), "{$event->command} was skipped while enabled");
         }
+    }
+
+    #[DataProvider('reportingWindows')]
+    public function test_daytime_reporting_leaves_the_overnight_window_for_backfill(string $time, bool $allowed): void
+    {
+        config(['vortex.whatnot.schedule_enabled' => true, 'vortex.whatnot.scraper_schedule' => true]);
+
+        $reporting = array_filter(
+            $this->whatnotEvents(),
+            fn ($event) => str_contains((string) $event->command, 'whatnot:sync-reporting'),
+        );
+        $this->assertCount(2, $reporting);
+
+        // filtersPass tests the time exclusions, not the jobs' cron minutes.
+        foreach ($reporting as $event) {
+            $this->assertSame($allowed, $event->filtersPass($this->app), "{$event->command} at {$time} Central");
+        }
+    }
+
+    public static function reportingWindows(): array
+    {
+        return [
+            'before overnight window' => ['00:59', true],
+            'start of overnight window' => ['01:00', false],
+            'last excluded minute' => ['04:59', false],
+            'after overnight window' => ['05:00', true],
+        ];
     }
 
     public function test_browser_scraper_jobs_are_off_by_default_and_database_jobs_still_run(): void

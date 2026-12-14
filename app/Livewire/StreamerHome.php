@@ -266,7 +266,8 @@ class StreamerHome extends Component
         $shows = $this->shows()->whereBetween('show_date', $between)
             ->whereDate('show_date', '<=', $now->toDateString())
             ->select(['id', 'title', 'show_date', 'start_time', 'end_time', 'show_duration', 'gross_revenue', 'whatnot_net', 'completed_earnings', 'analytics_sync_status', 'units_sold'])
-            ->with(['streamerLogEntry' => fn ($q) => $q->select('id', 'show_id', 'streamer_id', 'hours_streamed','status','product_cost'), 'latestDeductionRequest.lines'])
+            ->with(['streamerLogEntry' => fn ($q) => $q->where('streamer_id', $streamerId)
+                ->select('id', 'show_id', 'streamer_id', 'hours_streamed', 'status', 'product_cost'), 'latestDeductionRequest.lines'])
             ->get()->filter($started);
         // Resolve ownership from the payout itself: old paid shows remain in a
         // person's pay totals even if their show assignment was later removed.

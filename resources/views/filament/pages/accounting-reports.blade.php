@@ -181,6 +181,7 @@
 .vxr.vx-accounting .month-detail-links a{margin:0;padding:0;background:transparent;text-decoration:underline}
 .vxr.vx-accounting .workbook-table tbody th:first-child{min-width:145px}
 @include('accounting.overview-styles')
+@include('accounting.mockup-styles')
 </style>
 <div class="vxr vx-accounting" data-vx-no-pagination>@if($report==='loans')
     @include('accounting.native-loans')

@@ -64,4 +64,36 @@ class AccountingReportsAccessTest extends TestCase
         $this->assertStringContainsString('Included match',$csv);
         $this->assertStringNotContainsString('Excluded match',$csv);
     }
+
+    public function test_workbook_scopes_every_sheet_and_excel_to_assigned_business(): void
+    {
+        $business = Business::create(['name'=>'Workbook']);
+        $outside = Business::create(['name'=>'Other business']);
+        $user = User::factory()->create();
+        $user->assignRole(User::ACCOUNTING_ROLE);
+        $user->accountingBusinesses()->attach($business);
+        $this->actingAs($user);
+        $dates = ['from'=>'2026-12-01','until'=>'2026-12-14'];
+        foreach (['profit','sales','payroll','loans','expenses','xlsx'] as $sheet) {
+            $url = fn($id) => route('accounting.workbook',['sheet'=>$sheet] + $dates + ['business'=>$id]);
+            $this->getJson($url($outside->id))->assertUnprocessable();
+            $response = $this->getJson($url($business->id))->assertOk();
+            if ($sheet === 'xlsx') {
+                $response->assertDownload('Accounting-2026-12-14.xlsx');
+                $this->assertStringStartsWith('PK',$response->streamedContent());
+            } else {
+                $response->assertJsonStructure(['columns','rows']);
+            }
+        }
+    }
+
+    public function test_december_workbook_uses_business_revenue_and_excludes_rollups(): void
+    {
+        $row = (object)['streamer'=>'Nat','hours'=>10,'business'=>150,'basis'=>300,'gross'=>1000];
+        $data = \App\Http\Controllers\AccountingWorkbookController::project('profit',
+            \App\Services\AccountingProfitReport::COLUMNS,collect([$row,(object)['streamer'=>'Total']]),collect());
+        $this->assertCount(1,$data['rows']);
+        $this->assertEquals(15,$data['rows'][0]['profit_hour']);
+        $this->assertEquals(15,$data['rows'][0]['margin']);
+    }
 }

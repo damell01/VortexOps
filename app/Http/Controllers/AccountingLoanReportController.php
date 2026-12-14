@@ -9,7 +9,7 @@ use Illuminate\Validation\Rule;
 
 class AccountingLoanReportController extends Controller
 {
-    private const COLUMNS = [
+    public const COLUMNS = [
         'loan_id' => 'Loan ID',
         'streamer' => 'Streamer',
         'label' => 'Loan',
@@ -134,3 +134,4 @@ class AccountingLoanReportController extends Controller
             : $value;
     }
 }
+

@@ -1,3 +1,6 @@
+@if($businessId && empty($expenseEditor) && !request()->hasAny(['classic','view','compare']))
+    @include('accounting.workbook')
+@else
 @include('accounting.mockup-toolbar', ['nativeAccounting'=>$nativeAccounting ?? true])
 @if ($errors->any())
     <ul class="errors" role="alert">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
@@ -19,5 +22,8 @@
     </tbody></table></div>
 </section>
 </details>
+
+@endif
+
 
 @endif

@@ -1,3 +1,6 @@
+@if($businessId && empty($expenseEditor) && !request()->hasAny(['classic','view','compare']))
+    @include('accounting.workbook')
+@else
 
         @if($nativeAccounting && $report === 'profit' && !empty($expenseEditor) && auth()->user()->isOwner() && !auth()->user()->isAccounting())
             <a class="expense-edit-link" href="{{ route('filament.admin.pages.accounting-reports',['report'=>'profit','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until'],'view'=>request('view','table'),'compare'=>$filters['compare']??'none']) }}">← Back to Accounting Reports</a>
@@ -147,3 +150,6 @@
             @include('accounting.workbook-tabs')
         @endif
         @endif
+
+
+@endif

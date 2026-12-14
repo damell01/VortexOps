@@ -19,7 +19,12 @@ class AccountingReportController extends Controller
     }
     public function download(Request $request, string $report) { return $this->respond($request, $report, true); }
 
-    private function respond(Request $request, string $report, bool $download)
+    public function workbookData(Request $request, string $report): array
+    {
+        return $this->respond($request, $report, false, true);
+    }
+
+    private function respond(Request $request, string $report, bool $download, bool $dataOnly = false)
     {
         abort_unless($request->user()->isAccounting() || ($request->user()->isAdmin() && $request->user()->canSeeBusinessFinancials()), 403);
         abort_unless(in_array($report, ['sales', 'payroll', 'profit'], true), 404);
@@ -238,6 +243,8 @@ class AccountingReportController extends Controller
                 fclose($out);
             },'accounting-'.$report.'.csv',$headers + ['Content-Type'=>'text/csv; charset=UTF-8']);
         }
+        if ($dataOnly) return compact('columns','rows','businessProfit','businesses','businessId','filters');
         return response()->view('accounting.reports',compact('report','businesses','businessId','filters','columns','rows','summary','businessProfit','comparison','expenseEditor','salesOptions'),200,$headers);
     }
 }
+

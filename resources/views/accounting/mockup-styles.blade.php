@@ -58,3 +58,21 @@
 .vx-accounting .accounting-mockup-detail-link {margin-left:auto}
 .vx-accounting [x-cloak] {display:none!important}
 .vx-accounting #accounting-report-top {scroll-margin-top:12rem}
+.vx-accounting .accounting-sheet {min-width:0}
+.vx-accounting .accounting-sheet-scroll {overflow:auto;max-height:65vh;border:1px solid var(--mockup-line);background:var(--report-panel);border-radius:.35rem}
+.vxr.vx-accounting .accounting-sheet table {display:table;min-width:62rem;border-collapse:separate;border-spacing:0}
+.vxr.vx-accounting .accounting-sheet thead {display:table-header-group;position:sticky;top:0;z-index:2}
+.vxr.vx-accounting .accounting-sheet tr {display:table-row;position:static}
+.vxr.vx-accounting .accounting-sheet :is(th,td) {display:table-cell;position:static;padding:.45rem .65rem;border-right:1px solid var(--mockup-line);border-bottom:1px solid var(--mockup-line);white-space:nowrap;text-align:left;font-variant-numeric:tabular-nums}
+.vxr.vx-accounting .accounting-sheet thead th,.vx-accounting .accounting-sheet-subtotal,.vx-accounting .accounting-sheet tfoot {background:var(--mockup-tint);color:inherit}
+.vx-accounting .accounting-sheet-letters,.vx-accounting .accounting-sheet-index {background:var(--report-panel);color:var(--report-muted)}
+.vx-accounting .accounting-sheet tbody {counter-reset:sheet-row 1}
+.vx-accounting .accounting-sheet tbody tr {counter-increment:sheet-row}
+.vx-accounting .accounting-sheet tbody .accounting-sheet-index::before {content:counter(sheet-row)}
+.vx-accounting .accounting-sheet .accounting-sheet-number,.vx-accounting .accounting-sheet tfoot td {text-align:right}
+.vx-accounting .accounting-sheet thead a {color:inherit;text-decoration:none}
+.vx-accounting .accounting-sheet tfoot {position:sticky;bottom:0;font-weight:750}
+.vx-accounting .accounting-sheet-actions {display:flex;justify-content:flex-end;gap:.5rem;margin-bottom:.5rem}
+.vx-accounting .accounting-sheet :is(th,td) button,.vx-accounting .accounting-sheet-actions button {color:inherit;background:var(--report-panel);border:1px solid var(--mockup-line);padding:.25rem .55rem;border-radius:.35rem}
+.vx-accounting .accounting-channel-options {max-height:18rem;overflow:auto}
+.vx-accounting .accounting-channel-options label {display:flex;align-items:center;gap:.4rem}

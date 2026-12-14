@@ -2,9 +2,12 @@
     $pageRoute = $nativeAccounting ? 'filament.admin.pages.accounting-reports' : ($report === 'loans' ? 'accounting.loans' : 'accounting.reports');
     $downloadRoute = $report === 'loans' ? 'accounting.loans.download' : 'accounting.reports.download';
     $params = ['report'=>$report,'business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until'],'compare'=>$filters['compare'] ?? 'none'];
+    if ($report === 'sales') {
+        $params += array_intersect_key($filters,array_flip(['streamer','channels','group','sort','direction']));
+    }
 @endphp
 <header id="accounting-report-top" class="accounting-mockup-header">
-    <h2>Accounting reports</h2>
+    <h2>{{ $report === 'sales' ? 'Accounting workbook' : 'Accounting reports' }}</h2>
     @if($businesses->isNotEmpty())
         <form class="accounting-mockup-controls" method="get" action="{{ route($pageRoute, $pageRoute === 'accounting.reports' ? ['report'=>$report] : []) }}#accounting-report-top">
             <input type="hidden" name="report" value="{{ $report }}">
@@ -16,6 +19,31 @@
                     <option value="{{ $id }}" @selected((int)$id === $businessId)>{{ $name }}</option>
                 @endforeach
             </select>
+            @if($report === 'sales')
+                <select name="streamer" aria-label="Streamer">
+                    <option value="">All streamers</option>
+                    @foreach($salesOptions['streamers'] as $id=>$name)
+                        <option value="{{ $id }}" @selected((int)($filters['streamer']??0)===(int)$id)>{{ $name }}</option>
+                    @endforeach
+                </select>
+                <details class="accounting-mockup-menu">
+                    <summary>Channels ({{ count($filters['channels']??[]) ?: 'all' }})</summary>
+                    <div class="accounting-mockup-popover accounting-channel-options" x-data="{ search:'' }">
+                        <input type="search" aria-label="Search channels" placeholder="Search channels" x-model="search">
+                        <button type="button" class="secondary" @click="$el.parentElement.querySelectorAll('input[type=checkbox]').forEach(input => input.checked=false)">Clear selection</button>
+                        @forelse($salesOptions['channels'] as $id=>$name)
+                            <label x-show="$el.textContent.toLowerCase().includes(search.trim().toLowerCase())"><input type="checkbox" name="channels[]" value="{{ $id }}" @checked(in_array((int)$id,array_map('intval',$filters['channels']??[]),true))> {{ $name }}</label>
+                        @empty
+                            <span>No channels in this period</span>
+                        @endforelse
+                    </div>
+                </details>
+                <select name="group" aria-label="Group by">
+                    @foreach(['none'=>'Group by: None','streamer'=>'Group by: Streamer','timeline'=>'Streamer › Month › Week › Day'] as $key=>$label)
+                        <option value="{{ $key }}" @selected(($filters['group']??'none')===$key)>{{ $label }}</option>
+                    @endforeach
+                </select>
+            @endif
             <details class="accounting-mockup-menu">
                 <summary><x-filament::icon icon="heroicon-o-calendar-days" /> {{ \Illuminate\Support\Carbon::parse($filters['from'])->format('M j') }} – {{ \Illuminate\Support\Carbon::parse($filters['until'])->format('M j, Y') }}</summary>
                 <div class="accounting-mockup-popover">
@@ -39,8 +67,6 @@
         </form>
     @endif
 </header>
-<nav class="accounting-mockup-tabs" aria-label="Accounting reports">
-    @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans'] as $tab=>$label)
-        <a @if($report===$tab) aria-current="page" @endif href="{{ route($nativeAccounting ? $pageRoute : ($tab==='loans'?'accounting.loans':'accounting.reports'),['report'=>$tab,'business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']]) }}">{{ $label }}</a>
-    @endforeach
-</nav>
+@unless($report === 'sales')
+    @include('accounting.workbook-tabs')
+@endunless

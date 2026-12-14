@@ -38,19 +38,31 @@ class AccountingReportController extends Controller
             'from' => ['required', 'date_format:Y-m-d'],
             'until' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
             'compare' => ['sometimes', Rule::in(['none','previous'])],
+            'streamer' => ['nullable','integer','min:1'],
+            'channels' => ['sometimes','array','max:100'],
+            'channels.*' => ['integer','min:1'],
+            'group' => ['sometimes',Rule::in(['none','streamer','timeline'])],
+            'sort' => ['sometimes',Rule::in(['date','streamer','channel','title','fees','sales_revenue','tips','hours','sales_hour'])],
+            'direction' => ['sometimes',Rule::in(['asc','desc'])],
         ])->validate();
         $businessId = (int) ($filters['business'] ?? 0);
         abort_if($businessId && !$businesses->has($businessId), 403);
         $rows = collect();
+        $salesOptions = [];
         if ($report === 'sales') {
-            $columns = ['date'=>'Activity date','source'=>'Source','channel'=>'Channel','title'=>'Show','status'=>'Status','sales_revenue'=>'Gross Rev (after Whatnot fees)','tips'=>'Recorded tips','corrections'=>'Marketplace shipping/refunds/corrections','refunds'=>'Refunds (signed)'];
+            $columns = ['date'=>'Date','streamer'=>'Streamer','channel'=>'Channel','title'=>'Show','fees'=>'Fees','sales_revenue'=>'Gross Rev (after Whatnot fees)','tips'=>'Tips','hours'=>'Hours','sales_hour'=>'Sales/hr','source'=>'Source','status'=>'Status','corrections'=>'Marketplace shipping/refunds/corrections','refunds'=>'Refunds (signed)'];
             if ($businessId) {
+                // One representative primary host per show keeps sales from being duplicated.
+                $primaryHosts = DB::table('show_streamer as ss')->join('streamers as s','s.id','=','ss.streamer_id')
+                    ->where('ss.is_primary',true)->where('s.business_id',$businessId)
+                    ->selectRaw('ss.show_id, MIN(s.id) as streamer_id')->groupBy('ss.show_id');
                 $rows = DB::table('shows as sh')->leftJoin('whatnot_channels as c','c.id','=','sh.whatnot_channel_id')
+                    ->joinSub($primaryHosts,'host','host.show_id','=','sh.id')
+                    ->join('streamers as host_streamer','host_streamer.id','=','host.streamer_id')
                     ->whereDate('sh.show_date','>=',$filters['from'])->whereDate('sh.show_date','<=',$filters['until'])
                     ->where('sh.status','!=','cancelled')->where('sh.is_operational',true)
-                    ->whereExists(fn ($q) => $q->from('show_streamer as ss')->join('streamers as s','s.id','=','ss.streamer_id')->whereColumn('ss.show_id','sh.id')->where('ss.is_primary',true)->where('s.business_id',$businessId))
                     ->orderBy('sh.show_date')->orderBy('sh.id')
-                    ->get(['sh.id as show_id','sh.show_date as date','c.name as channel','sh.title','sh.status','sh.gross_revenue as gross','sh.whatnot_fees as fees','sh.whatnot_net as net','sh.completed_earnings as settled','sh.tips'])
+                    ->get(['sh.id as show_id','sh.show_date as date','c.id as channel_id','c.name as channel','host.streamer_id','host_streamer.name as streamer','sh.show_duration','sh.title','sh.status','sh.gross_revenue as gross','sh.whatnot_fees as fees','sh.whatnot_net as net','sh.completed_earnings as settled','sh.tips'])
                     ->map(fn ($row) => (object) ((array) $row + ['source'=>'Livestream','corrections'=>null,'refunds'=>null]));
                 $refunds = DB::table('ledger_attributions as a')->join('whatnot_ledger_entries as le','le.id','=','a.whatnot_ledger_entry_id')
                     ->join('shows as sh','sh.id','=','a.show_id')
@@ -65,20 +77,31 @@ class AccountingReportController extends Controller
                 $orders = DB::table('marketplace_orders as m')->leftJoin('streamers as s','s.id','=','m.streamer_id')
                     ->leftJoin('whatnot_channels as c','c.id','=','m.whatnot_channel_id')
                     ->whereNull('m.included_show_id')->where(fn($q)=>$q->where('m.house_business_id',$businessId)->orWhere(fn($q)=>$q->whereNull('m.house_business_id')->where('s.business_id',$businessId)))->whereDate('m.ordered_at','>=',$filters['from'])->whereDate('m.ordered_at','<=',$filters['until'])
-                    ->get(['m.*','c.name as channel']);
+                    ->get(['m.*','c.name as channel','s.name as streamer']);
                 $earnings = app(\App\Services\MarketplaceEarnings::class)->forOrders($orders);
                 $rows = $rows->concat($orders->map(function ($order) use ($earnings) {
                     $e = $earnings[$order->id];
                     return (object) ['date'=>substr($order->ordered_at,0,10),'source'=>$order->house_business_id ? 'Marketplace house sale' : 'Marketplace (provisional)','channel'=>$order->channel,
-                        'title'=>$order->item_name ?? $order->whatnot_order_id,'status'=>$e['state'],'gross'=>$order->subtotal,
+                        'streamer_id'=>$order->streamer_id,'streamer'=>$order->streamer,'channel_id'=>$order->whatnot_channel_id,'title'=>$order->item_name ?? $order->whatnot_order_id,'status'=>$e['state'],'gross'=>$order->subtotal,
                         'fees'=>null,'net'=>$e['net'],'settled'=>null,'tips'=>$e['tips'],'corrections'=>$e['corrections'],'refunds'=>$e['refunds']];
                 }))->sortBy('date')->values();
             }
             $rows = $rows->map(function ($row) {
                 $row->sales_revenue = $row->settled ?? $row->net;
+                $row->hours = isset($row->show_duration) && $row->show_duration > 0 ? $row->show_duration / 60 : null;
+                $row->sales_hour = $row->hours && $row->sales_revenue !== null ? $row->sales_revenue / $row->hours : null;
 
                 return $row;
             });
+            $salesOptions = [
+                'streamers' => $rows->filter(fn ($row) => isset($row->streamer_id))->pluck('streamer','streamer_id')->sort(),
+                'channels' => $rows->filter(fn ($row) => isset($row->channel_id))->pluck('channel','channel_id')->sort(),
+            ];
+            $channelIds = array_map('intval', $filters['channels'] ?? []);
+            $streamerId = (int) ($filters['streamer'] ?? 0);
+            $rows = $rows->filter(fn ($row) => (!$streamerId || (int) ($row->streamer_id ?? 0) === $streamerId)
+                && (!$channelIds || in_array((int) ($row->channel_id ?? 0), $channelIds, true)));
+            $rows = $rows->sortBy($filters['sort'] ?? 'date', SORT_REGULAR, ($filters['direction'] ?? 'asc') === 'desc')->values();
         } elseif ($report === 'profit') {
             $columns = \App\Services\AccountingProfitReport::COLUMNS;
             if ($businessId) {
@@ -147,8 +170,14 @@ class AccountingReportController extends Controller
         if ($download) {
             abort_unless($businessId && $businesses->has($businessId),403);
             $format = $request->validate(['format'=>['sometimes', Rule::in(['csv','xlsx','pdf'])]])['format'] ?? 'csv';
+            $salesTotal = $report === 'sales' ? \App\Support\AccountingSalesWorkbook::totals($rows) : null;
+            $totalRow = $salesTotal === null ? null : array_map(
+                fn ($key) => $key === 'date' ? 'Filtered total' : ($salesTotal[$key] ?? null),
+                array_keys($columns),
+            );
             if ($format !== 'csv') {
                 $sections = [['title'=>ucfirst($report).' report','headings'=>array_values($columns),'rows'=>$rows->map(fn ($row) => array_map(fn ($key) => $row->$key ?? null, array_keys($columns)))->all()]];
+                if ($totalRow !== null) $sections[0]['rows'][] = $totalRow;
                 if ($summary->isNotEmpty()) {
                     $sections[] = ['title'=>'Payroll summary','headings'=>['Compensation type','Net pay','Pay before loan/ledger deductions','Included tips','Loan deductions','Ledger deductions'],'rows'=>$summary->map(fn ($row)=>array_values($row))->all()];
                 }
@@ -182,7 +211,7 @@ class AccountingReportController extends Controller
                     $book->disconnectWorksheets();
                 },'accounting-'.$report.'.xlsx',$headers + ['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
             }
-            return response()->streamDownload(function () use ($rows,$columns,$businessProfit,$summary) {
+            return response()->streamDownload(function () use ($rows,$columns,$businessProfit,$summary,$totalRow) {
                 $out = fopen('php://output','w');
                 fputcsv($out,array_values($columns),escape:'');
                 foreach ($rows as $row) {
@@ -191,6 +220,7 @@ class AccountingReportController extends Controller
                         return is_string($v) && !is_numeric($v) && preg_match('/^(?:\\s*[=+@-]|[\\t\\r\\n])/u',$v) ? "'".$v : $v;
                     },array_keys($columns)),escape:'');
                 }
+                if ($totalRow !== null) fputcsv($out,$totalRow,escape:'');
                 if ($summary->isNotEmpty()) {
                     fputcsv($out, [], escape:'');
                     fputcsv($out, ['Compensation type','Net pay','Pay before loan/ledger deductions','Included tips','Loan deductions','Ledger deductions'], escape:'');
@@ -208,6 +238,6 @@ class AccountingReportController extends Controller
                 fclose($out);
             },'accounting-'.$report.'.csv',$headers + ['Content-Type'=>'text/csv; charset=UTF-8']);
         }
-        return response()->view('accounting.reports',compact('report','businesses','businessId','filters','columns','rows','summary','businessProfit','comparison','expenseEditor'),200,$headers);
+        return response()->view('accounting.reports',compact('report','businesses','businessId','filters','columns','rows','summary','businessProfit','comparison','expenseEditor','salesOptions'),200,$headers);
     }
 }

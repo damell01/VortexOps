@@ -22,7 +22,9 @@
         @if ($businesses->isEmpty())
             <p>No businesses are assigned to your Accounting account. Contact the owner for access.</p>
         @else
-            @if($businessId && $report !== 'profit')
+            @if($businessId && $report === 'sales')
+                @include('accounting.sales-workbook')
+            @elseif($businessId && $report === 'payroll')
                 @include('accounting.mockup-summary')
             @endif
             @if($report==='profit')
@@ -140,4 +142,7 @@
             @endif
         @endif
 
+        @if($report === 'sales')
+            @include('accounting.workbook-tabs')
+        @endif
         @endif

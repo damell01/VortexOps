@@ -34,4 +34,34 @@ class AccountingReportsAccessTest extends TestCase
             $this->getJson(route('accounting.reports.download',['business'=>$foreign->id]+$params))->assertUnprocessable();
         }
     }
+
+    public function test_sales_workbook_and_csv_share_channel_and_streamer_filters(): void
+    {
+        $business = Business::create(['name' => 'Workbook business']);
+        $accountant = User::factory()->create();
+        $accountant->assignRole(User::ACCOUNTING_ROLE);
+        $accountant->accountingBusinesses()->attach($business);
+        $streamer = \App\Models\Streamer::create(['name' => 'Workbook host', 'business_id' => $business->id]);
+
+        foreach (['Included match', 'Excluded match'] as $index => $name) {
+            $channel = \App\Models\WhatnotChannel::create(['name' => 'Workbook channel '.$index, 'status' => 'active']);
+            $show = \App\Models\Show::withoutEvents(fn () => \App\Models\Show::create([
+                'title' => $name, 'show_date' => '2026-12-03', 'status' => 'reconciled',
+                'is_operational' => true, 'whatnot_channel_id' => $channel->id, 'show_duration' => 120,
+                'whatnot_net' => 160, 'completed_earnings' => 180, 'whatnot_fees' => 20, 'tips' => 10,
+                'created_by' => $accountant->id,
+            ]));
+            $show->streamers()->attach($streamer, ['is_primary' => true]);
+            if ($index === 0) $selected = $channel->id;
+        }
+
+        $params = ['report'=>'sales','business'=>$business->id,'from'=>'2026-12-01','until'=>'2026-12-31',
+            'streamer'=>$streamer->id,'channels'=>[$selected],'group'=>'timeline'];
+        $this->actingAs($accountant)->get(route('accounting.reports',$params))
+            ->assertOk()->assertSee('Expand all')->assertSee('Filtered total')
+            ->assertSee('Included match')->assertDontSee('Excluded match')->assertSee('$180.00');
+        $csv = $this->get(route('accounting.reports.download',$params))->assertOk()->streamedContent();
+        $this->assertStringContainsString('Included match',$csv);
+        $this->assertStringNotContainsString('Excluded match',$csv);
+    }
 }

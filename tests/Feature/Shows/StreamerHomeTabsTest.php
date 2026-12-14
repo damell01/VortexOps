@@ -3,6 +3,7 @@
 namespace Tests\Feature\Shows;
 
 use App\Filament\Pages\DashboardImproved;
+use App\Filament\Pages\EndOfStreamForm;
 use App\Livewire\StreamerHome;
 use App\Models\Setting;
 use App\Models\Show;
@@ -161,6 +162,41 @@ class StreamerHomeTabsTest extends TestCase
         $this->show(['status' => 'cancelled']);
 
         $this->assertSame([], $this->tab('all'));
+    }
+
+    public function test_log_a_show_starts_with_past_shows_but_can_show_upcoming_assigned_shows(): void
+    {
+        $past = $this->show(['title' => 'Past assigned show', 'show_date' => today()->subDay()->toDateString()]);
+        $future = $this->show(['title' => 'Upcoming assigned show', 'show_date' => today()->addDays(2)->toDateString(), 'status' => 'draft']);
+        $cancelled = $this->show(['title' => 'Cancelled past show', 'status' => 'cancelled']);
+        $other = $this->show(['title' => 'Another streamer show'], mine: false);
+        $card = fn (Show $show) => 'wire:key="pick-show-'.$show->id.'"';
+
+        Livewire::test(EndOfStreamForm::class)
+            ->assertSet('showPickerTab', 'past')
+            ->assertSee('Choose a show to log')
+            ->assertSeeHtml($card($past))->assertDontSeeHtml($card($future))
+            ->assertDontSeeHtml($card($cancelled))->assertDontSeeHtml($card($other))
+            ->set('showPickerTab', 'upcoming')
+            ->assertSee('You can start a report before the show begins.')
+            ->assertSeeHtml($card($future))->assertDontSeeHtml($card($past))
+            ->set('showPickerTab', 'all')
+            ->assertSeeHtml($card($past))->assertSeeHtml($card($future))
+            ->assertDontSeeHtml($card($cancelled))->assertDontSeeHtml($card($other));
+    }
+
+    public function test_report_cards_display_whatnot_net_before_opening_the_report(): void
+    {
+        $known = $this->show(['title' => 'Draft with earnings', 'completed_earnings' => 142.75, 'whatnot_net' => 190]);
+        $this->entry($known, ['draft_saved_at' => now()]);
+        $this->show(['title' => 'Draft with recorded zero', 'completed_earnings' => 0, 'whatnot_net' => 50]);
+        $this->show(['title' => 'No earnings recorded', 'completed_earnings' => null, 'whatnot_net' => 0, 'analytics_sync_status' => null]);
+
+        Livewire::test(StreamerHome::class)
+            ->assertSee('Continue report')
+            ->assertSeeHtml('<dt>Whatnot net</dt><dd>$142.75</dd>')
+            ->assertSeeHtml('<dt>Whatnot net</dt><dd>$0.00</dd>')
+            ->assertSeeHtml('<dt>Whatnot net</dt><dd>—</dd>');
     }
 
     public function test_the_action_links_into_the_report_for_that_show(): void

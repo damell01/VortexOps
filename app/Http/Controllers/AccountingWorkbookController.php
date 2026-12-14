@@ -47,7 +47,11 @@ class AccountingWorkbookController extends Controller
             } else {
                 $data = $reports->workbookData($request,$key);
             }
-            return self::project($key,$data['columns'],$data['rows'],$data['businessProfit']);
+            $result = self::project($key,$data['columns'],$data['rows'],$data['businessProfit']);
+            if ($key === 'expenses') {
+                $result['items'] = $this->expenseItems((int)$filters['business'],$result['rows']);
+            }
+            return $result;
         };
         if ($sheet !== 'xlsx') return response()->json($load($sheet),200,$headers);
 
@@ -79,6 +83,26 @@ class AccountingWorkbookController extends Controller
         }
         return response()->streamDownload(fn()=>(new Xlsx($book))->save('php://output'),'Accounting-'.$filters['until'].'.xlsx',
             $headers+['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    }
+
+    private function expenseItems(int $business, $months): array
+    {
+        $records = \Illuminate\Support\Facades\DB::table('accounting_monthly_expenses')
+            ->where('business_id',$business)->whereIn('month',$months->map(fn($m)=>$m['month'].'-01'))->get();
+        $schedules = \Illuminate\Support\Facades\DB::table('accounting_recurring_expenses')->where('business_id',$business)->get();
+        $result = [];
+        foreach ($records as $record) {
+            $month = substr($record->month,0,7);
+            foreach (json_decode($record->items ?? '[]',true) ?: [] as $item) {
+                $result[$month][] = ['category'=>$item['category'],'description'=>$item['description'],'amount'=>$item['amount']];
+            }
+            foreach ($schedules as $schedule) {
+                if ($schedule->starts_on <= $record->month && (!$schedule->ends_before || $schedule->ends_before > $record->month)) {
+                    $result[$month][] = ['category'=>$schedule->category,'description'=>$schedule->description.' (recurring)','amount'=>$schedule->amount];
+                }
+            }
+        }
+        return $result;
     }
 
     public static function project($key,$columns,$rows,$monthly): array

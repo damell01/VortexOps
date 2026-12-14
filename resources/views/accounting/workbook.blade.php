@@ -22,7 +22,7 @@
 .book .gridline button{padding:0 5px;margin-right:6px;border-radius:3px;background:var(--bg);color:inherit}
 .book .gridline .negative{color:#c24148}.book .gridline em{display:inline-block;width:38px;font:11px system-ui;opacity:.65}
 </style>
-<section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}-{{ $businessId }}"
+<section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}"
     data-url="{{ route('accounting.workbook',['sheet'=>'sales']) }}" data-today="{{ now('America/Chicago')->toDateString() }}"
     data-group="{{ $filters['group']??'' }}">
     <form class="bar">
@@ -61,8 +61,8 @@
     </div>
     @if($report==='sales')
         @php($salesTotals = \App\Support\AccountingSalesWorkbook::totals($rows))
-        <small>Gross Rev after fees uses completed earnings or estimated net when unavailable. Initial selection {{ \App\Support\AccountingDisplay::money($salesTotals['sales_revenue']) }}</small>
+        <small hidden>Initial selection {{ \App\Support\AccountingDisplay::money($salesTotals['sales_revenue']) }}</small>
     @endif
     <script type="application/json">{!! json_encode($initial, JSON_HEX_TAG|JSON_HEX_AMP|JSON_THROW_ON_ERROR) !!}</script>
 </section>
-<script src="{{ asset('js/accounting-grid.js') }}?v=1" defer></script>
+<script src="{{ asset('js/accounting-grid.js') }}?v=2" defer></script>

@@ -55,7 +55,7 @@ function mount(root) {
     root.dataset.ready='1';
     const $=s=>root.querySelector(s), form=$('form'), grid=$('.viewport'), body=$('[data-body]');
     const group=$('[data-grouping]'), level=$('[data-level]'), find=$('[data-find]'), output=$('output');
-    const url=key=>root.dataset.url.replace(/sales$/,key)+'?'+new URLSearchParams(new FormData(form));
+    const url=key=>root.dataset.url.replace(/sales$/,key)+'?'+scope;
     let tab=root.dataset.tab, scope=new URLSearchParams(new FormData(form)).toString();
     let data, keys, cols, rows, visible, summary, current, start, end, drag, request=0, timer;
     const state=new Map();
@@ -65,8 +65,9 @@ function mount(root) {
     }
     async function open(key,initial=null){
         const id=++request;
+        root.querySelectorAll('[data-filters], [data-find], [data-grouping], [data-level], [data-expand], [data-collapse], [data-reset]').forEach(el=>el.inert=true);
         clearTimeout(timer);
-        if(current) Object.assign(current,{top:grid.scrollTop,left:grid.scrollLeft,query:find.value});
+        if(current && !grid.hidden) Object.assign(current,{top:grid.scrollTop,left:grid.scrollLeft,query:find.value});
         root.querySelectorAll('[data-csv],[data-summary]').forEach(b=>b.disabled=true);
         grid.hidden=true;
         output.textContent='Loading worksheet…';
@@ -76,6 +77,21 @@ function mount(root) {
             });
             if(id!==request) return;
             tab=key; data=next;
+            const classic=new URL($('[data-classic]').href);
+            const report=key==='expenses'?'profit':key;
+            if(classic.pathname.includes('/accounting/reports/')||classic.pathname.endsWith('/accounting/loans')){
+                classic.pathname=classic.pathname.replace(/accounting\/(reports\/[^/]+|loans)$/, 'accounting/'+(report==='loans'?'loans':'reports/'+report));
+            }
+            classic.search=scope+'&classic=1&report='+report;
+            $('[data-classic]').href=classic;
+            $('[data-book]').href=url('xlsx');
+            const editor=$('[data-editor]');
+            if(editor)editor.href=editor.href.split('?')[0]+'?'+scope+'&report=profit&expense_month='+new URLSearchParams(scope).get('until').slice(0,7);
+            if(!initial) {
+                classic.searchParams.delete('classic');
+                if(key==='expenses')classic.searchParams.set('worksheet','expenses');
+                history.replaceState(history.state,'',classic);
+            }
             keys=Object.keys(data.columns);
             let config={};
             try{config=JSON.parse(localStorage.getItem(preference()))||{}}catch{}
@@ -96,6 +112,7 @@ function mount(root) {
                 expenses:'Monthly reconciliation · Partial months and missing expenses remain unavailable.'
             }[tab]+'  — means unavailable.';
             filters();
+            root.querySelectorAll('[inert]').forEach(el=>el.inert=false);
             grid.hidden=false;
             rebuild();
             grid.scrollTop=current.top||0; grid.scrollLeft=current.left||0;
@@ -158,11 +175,15 @@ function mount(root) {
             const depth=path.length;
             if(depth===levels.length){
                 for(const r of items){
-                    const children=data.payments?.[r.loan_id];
-                    const id='loan'+r.loan_id;
+                    const children=data.payments?.[r.loan_id]||data.items?.[r.month];
+                    const id=tab==='loans'?'loan'+r.loan_id:'expense'+r.month;
                     const opened=current.expanded.has(id)!==(depth<current.depth);
                     visible.push({r,depth,id:children?.length?id:null,opened});
-                    if(children&&opened) for(const p of children) visible.push({r:{},depth:depth+1,label:p.date+' · '+p.source+' · '+format('amount',p.amount)});
+                    if(children&&opened) for(const p of children) {
+                        const expense=tab==='expenses';
+                        visible.push({r:expense?{[p.category]:p.amount}:{period_total_payments:p.amount},
+                            depth:depth+1,label:expense?p.description:p.date+' · '+p.source,detail:true});
+                    }
                 }
                 return;
             }
@@ -189,7 +210,7 @@ function mount(root) {
         output.textContent=rows.length+' matching records';
         paint();
     }
-    function value(line,k,j){return !j&&line.label!=null?line.label:format(k,line.r[k])}
+    function value(line,k,j){return !j&&line.label!=null?line.label:line.detail&&line.r[k]==null?'':format(k,line.r[k])}
     function render(el,line,i,kind){
         el.replaceChildren();el.setAttribute('role','row');
         cols.forEach((k,j)=>{
@@ -306,8 +327,20 @@ function mount(root) {
         return /^\s*[=+@-]/.test(s)&&!Number.isFinite(Number(s))?"'"+s:s;
     }
     function download(grouped){
+        clearTimeout(timer);const y=grid.scrollTop;rebuild();grid.scrollTop=y;paint();
         const records=grouped?summary.map(x=>[x.label,...keys.slice(1).map(k=>x.r[k])]):rows.map(r=>keys.map(k=>r[k]));
         const headings=Object.values(data.columns);
+        if(!grouped && (data.items||data.payments)) {
+            headings.push('Detail type','Detail date','Detail description','Detail amount');
+            const details=[];
+            rows.forEach((r,i)=>{
+                const id=r.loan_id??r.month;
+                const children=data.items?.[r.month]||data.payments?.[r.loan_id]||[];
+                for(const p of children) details.push([id,...keys.slice(1).map(()=>null),p.category||p.source,p.date||r.month,p.description,p.amount]);
+            });
+            for(const record of records) record.push(null,null,null,null);
+            for(const record of details) records.push(record);
+        }
         if(grouped)headings[0]='Group';
         const csv=[headings,...records].map(line=>line.map(v=>'"'+safe(v).replaceAll('"','""')+'"').join(',')).join('\r\n');
         const a=node('a');a.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));
@@ -349,16 +382,20 @@ function mount(root) {
         e.preventDefault();
         if(form.elements.until.value<form.elements.from.value){output.textContent='End date must follow start date.';return}
         const query=new URLSearchParams(new FormData(form));
-        query.set('report',tab==='expenses'?'profit':tab);
-        if(tab==='expenses')query.set('worksheet','expenses');
-        const route=new URL(location.href);
-        if(route.pathname.includes('/accounting/reports/'))route.pathname=route.pathname.replace(/[^/]+$/,query.get('report'));
-        route.search=query;location.assign(route);
+        scope=query.toString();
+        state.clear();
+        current=null;
+        open(tab);
     };
     root.querySelectorAll('[data-sheet]').forEach(b=>b.onclick=()=>{
         if(scope!==new URLSearchParams(new FormData(form)).toString()){output.textContent='Apply business and date changes first.';return}
         open(b.dataset.sheet);
     });
+    root.addEventListener('click',e=>{
+        root.querySelectorAll('details[open]').forEach(menu=>{if(!menu.contains(e.target))menu.open=false});
+    });
+    root.addEventListener('keydown',e=>{if(e.key==='Escape')root.querySelectorAll('details').forEach(m=>m.open=false)});
+    if(window.ResizeObserver)new ResizeObserver(()=>{if(!grid.hidden)paint()}).observe(grid);
     const first=new URLSearchParams(location.search).get('worksheet')==='expenses'?'expenses':tab;
     open(first,first===tab?JSON.parse($('script').textContent):null);
 }

@@ -20,6 +20,7 @@ class RestrictAccountingAccess
 
         abort_unless($request->routeIs(
             'accounting.reports',
+            'accounting.workbook',
             'accounting.reports.download',
             'accounting.loans',
             'accounting.loans.download',
@@ -32,3 +33,4 @@ class RestrictAccountingAccess
         return $next($request);
     }
 }
+

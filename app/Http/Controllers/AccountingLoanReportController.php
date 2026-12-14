@@ -9,7 +9,7 @@ use Illuminate\Validation\Rule;
 
 class AccountingLoanReportController extends Controller
 {
-    private const COLUMNS = [
+    public const COLUMNS = [
         'loan_id' => 'Loan ID',
         'streamer' => 'Streamer',
         'label' => 'Loan',
@@ -118,6 +118,7 @@ class AccountingLoanReportController extends Controller
             'businessId' => $businessId,
             'filters' => $filters,
             'columns' => self::COLUMNS,
+            'workbookLoans' => $rows,
             'rows' => $rows->map(fn (array $row) => array_map($this->formatCell(...), $row)),
         ], 200, $headers);
     }
@@ -134,3 +135,4 @@ class AccountingLoanReportController extends Controller
             : $value;
     }
 }
+

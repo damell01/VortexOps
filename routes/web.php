@@ -25,6 +25,8 @@ Route::get('/', function () {
 });
 
 Route::middleware(['auth', 'auth.session'])->prefix('accounting')->name('accounting.')->group(function () {
+    Route::get('workbook/{sheet}', \App\Http\Controllers\AccountingWorkbookController::class)
+        ->whereIn('sheet', ['profit','sales','payroll','loans','expenses','xlsx'])->name('workbook');
     Route::get('manage-expenses', [\App\Http\Controllers\AccountingExpenseController::class, 'show'])->name('expenses.manage');
     Route::post('recurring-expenses', [\App\Http\Controllers\AccountingExpenseController::class, 'recurring'])->name('expenses.recurring');
     Route::post('manage-expenses', [\App\Http\Controllers\AccountingExpenseController::class, 'store'])->name('expenses.store');
@@ -266,3 +268,4 @@ Route::middleware(['web', 'auth'])->get('/admin/inline-assets/{file}', function 
 
     return $response;
 })->where('file', '[a-f0-9]{32}\.(js|css)')->name('inline-asset');
+

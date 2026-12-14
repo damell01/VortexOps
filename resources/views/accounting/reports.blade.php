@@ -47,7 +47,10 @@
 </head>
 <body>
     <header>
-        <strong>VortexOps Accounting</strong>
+        <div class="accounting-portal-brand">
+            <img src="{{ asset('images/vb-logo-sidebar.svg') }}" alt="VortexOps">
+            <span>Accounting · Read only</span>
+        </div>
         <form method="post" action="{{ route('filament.admin.auth.logout') }}">
             @csrf
             <button class="secondary" type="submit">Sign out</button>

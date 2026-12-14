@@ -43,7 +43,7 @@ class AccountingReportController extends Controller
         abort_if($businessId && !$businesses->has($businessId), 403);
         $rows = collect();
         if ($report === 'sales') {
-            $columns = ['date'=>'Activity date','source'=>'Source','channel'=>'Channel','title'=>'Show','status'=>'Status','gross'=>'Customer gross','fees'=>'Whatnot fees','net'=>'Estimated Whatnot net','settled'=>'Completed earnings','tips'=>'Recorded tips','corrections'=>'Marketplace shipping/refunds/corrections','refunds'=>'Refunds (signed)'];
+            $columns = ['date'=>'Activity date','source'=>'Source','channel'=>'Channel','title'=>'Show','status'=>'Status','sales_revenue'=>'Gross Rev (after Whatnot fees)','tips'=>'Recorded tips','corrections'=>'Marketplace shipping/refunds/corrections','refunds'=>'Refunds (signed)'];
             if ($businessId) {
                 $rows = DB::table('shows as sh')->leftJoin('whatnot_channels as c','c.id','=','sh.whatnot_channel_id')
                     ->whereDate('sh.show_date','>=',$filters['from'])->whereDate('sh.show_date','<=',$filters['until'])
@@ -74,13 +74,18 @@ class AccountingReportController extends Controller
                         'fees'=>null,'net'=>$e['net'],'settled'=>null,'tips'=>$e['tips'],'corrections'=>$e['corrections'],'refunds'=>$e['refunds']];
                 }))->sortBy('date')->values();
             }
+            $rows = $rows->map(function ($row) {
+                $row->sales_revenue = $row->settled ?? $row->net;
+
+                return $row;
+            });
         } elseif ($report === 'profit') {
             $columns = \App\Services\AccountingProfitReport::COLUMNS;
             if ($businessId) {
                 $rows = app(\App\Services\AccountingProfitReport::class)->between($businessId, $filters['from'], $filters['until']);
             }
         } else {
-            $columns = ['run'=>'Pay run','from'=>'Period start','until'=>'Period end','status'=>'Run status','streamer'=>'Streamer','channel'=>'Channel','type'=>'Compensation type','line'=>'Payout ID','compensation'=>'Recorded pay before loan/ledger deductions','tips'=>'Included tips','loan'=>'Loan deductions','ledger'=>'Ledger deductions','net'=>'Recorded net payout'];
+            $columns = ['run'=>'Pay run','from'=>'Period start','until'=>'Period end','status'=>'Run status','streamer'=>'Streamer','channel'=>'Channel','type'=>'Compensation type','line'=>'Payout ID','sales_pay'=>'Sales pay','tips_pay'=>'Tips','profit_share_pay'=>'Profit share','other_pay'=>'Other pay','compensation'=>'Recorded pay before loan/ledger deductions','tips'=>'Included tips','loan'=>'Loan deductions','ledger'=>'Ledger deductions','net'=>'Recorded net payout'];
             if ($businessId) {
                 $rows = DB::table('payouts as p')->join('weekly_payout_batches as b','b.id','=','p.weekly_payout_batch_id')->join('streamers as s','s.id','=','p.streamer_id')
                     ->leftJoin('shows as sh','sh.id','=','p.show_id')->leftJoin('whatnot_channels as c','c.id','=',DB::raw('COALESCE(p.whatnot_channel_id, sh.whatnot_channel_id)'))
@@ -90,6 +95,18 @@ class AccountingReportController extends Controller
                     ->get(['b.id as run','b.week_start as from','b.week_end as until','b.status','s.name as streamer','c.name as channel','p.payout_type as type','p.id as line','p.tips_included as tips','p.loan_repayment_deducted as loan','p.ledger_charges_deducted as ledger','p.calculated_payout as net'])
                     ->map(function ($row) {
                         $row->compensation = $row->net === null ? null : round((float) $row->net + (float) $row->loan + (float) $row->ledger, 2);
+                        $row->tips_pay = $row->type === 'show_tips' ? $row->compensation : (float) $row->tips;
+                        $remainingPay = $row->compensation === null ? null : round($row->compensation - (float) $row->tips_pay, 2);
+                        $category = match ($row->type) {
+                            'sales_split' => 'sales_pay',
+                            'profit_share' => 'profit_share_pay',
+                            default => 'other_pay',
+                        };
+
+                        foreach (['sales_pay', 'profit_share_pay', 'other_pay'] as $key) {
+                            $row->$key = $key === $category ? $remainingPay : 0.0;
+                        }
+
                         return $row;
                     });
             }

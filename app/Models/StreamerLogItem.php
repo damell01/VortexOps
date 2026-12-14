@@ -37,6 +37,7 @@ class StreamerLogItem extends Model
         'packed_quantity',
         'disposition',
         'unit_cost',
+        'logged_unit_cost',
         'fifo_cost_total',
         'inventory_location_id',
         'deducted_quantity',
@@ -52,6 +53,7 @@ class StreamerLogItem extends Model
         'packed_quantity'   => 'integer',
         'deducted_quantity' => 'integer',
         'unit_cost'         => 'decimal:2',
+        'logged_unit_cost'  => 'decimal:4',
         'fifo_cost_total' => 'decimal:2',
         'fulfilled_at'      => 'datetime',
     ];

@@ -28,15 +28,19 @@
                     <p class="text-xs font-semibold text-primary-700 dark:text-primary-300">{{ $payLabel }}</p>
                     <p class="mt-1 text-xl font-bold">{{ isset($estimatedPay['amount']) ? '$' . number_format((float) $estimatedPay['amount'], 2) : 'Unavailable' }}</p>
                     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $payHint }}</p>
-                    @if(!empty($estimatedPay['notes']))
-                        <details class="mt-2 text-xs text-gray-600 dark:text-gray-300">
-                            <summary class="cursor-pointer font-semibold text-primary-700 dark:text-primary-300">How this pay was calculated</summary>
-                            <p class="mt-2 whitespace-pre-line break-words leading-relaxed">{{ $estimatedPay['notes'] }}</p>
-                        </details>
-                    @endif
                 </div>
             @endif
         </div>
+        @if(!empty($estimatedPay['notes']))
+            <details class="mt-4 rounded-xl bg-gray-50 px-4 py-3 text-sm dark:bg-gray-800">
+                <summary class="cursor-pointer font-semibold text-primary-700 dark:text-primary-300">How this pay was calculated</summary>
+                <div class="mt-3 max-w-prose space-y-2 break-words leading-relaxed text-gray-700 dark:text-gray-300">
+                    @foreach(preg_split('/\R+|(?<=\.)\s+(?=Share:|Hourly and shipments)/', $estimatedPay['notes'], -1, PREG_SPLIT_NO_EMPTY) as $step)
+                        <p>{{ $step }}</p>
+                    @endforeach
+                </div>
+            </details>
+        @endif
     </section>
     @if($record->hasPendingRevisionRequest())
         <section class="rounded-2xl border border-amber-300 bg-amber-50 p-5 dark:border-amber-800 dark:bg-amber-950/20"><h3 class="font-bold">Streamer asked to reopen this report</h3><p class="mt-2 whitespace-pre-line text-sm">{{ $record->revision_reason ?: 'No reason provided.' }}</p><p class="mt-2 text-xs text-gray-500">Requested {{ $record->revision_requested_at?->diffForHumans() }}. {{ $isAdmin ? 'Use Approve Edit Request above to reopen it, or Decline Edit Request to respond with a reason.' : 'An admin will review the request. The report stays locked until reopened.' }}</p></section>
@@ -46,7 +50,32 @@
     <section x-show="tab==='report'" class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
         <div class="flex flex-wrap items-center justify-between gap-3"><h3 class="font-bold">Items reported by the streamer</h3>@if($show && !$locked && \App\Filament\Pages\EndOfStreamForm::canAccess())<a href="{{ \App\Filament\Pages\EndOfStreamForm::getUrl(['showId'=>$show->id],panel:'admin') }}" class="inline-flex min-h-11 items-center rounded-xl bg-primary-600 px-4 text-sm font-semibold text-white">Open item editor</a>@endif</div>
         <div class="mt-4 grid gap-3 sm:grid-cols-2">
-            @forelse($items as $item)<article class="rounded-xl border border-gray-200 p-4 dark:border-gray-700"><h4 class="font-semibold">{{ $item->item_name ?: $item->inventoryItem?->name ?: 'Unlisted item' }}</h4><p class="mt-1 text-xs text-gray-500">{{ \App\Models\StreamerLogItem::DISPOSITIONS[$item->disposition] ?? $item->disposition }} · {{ $item->location?->name ?: 'No location' }}</p><div class="mt-3 flex flex-wrap justify-between gap-2 text-sm"><span>Quantity <strong>{{ $item->quantity }}</strong></span><span>Unit cost <strong>{{ $item->unit_cost === null ? 'Missing' : '$' . number_format((float)$item->unit_cost,2) }}</strong></span></div>@if(!$item->inventory_item_id)<p class="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-300">Needs inventory matching in the show workspace</p>@endif @if($item->notes)<p class="mt-2 whitespace-pre-line text-sm text-gray-500">{{ $item->notes }}</p>@endif</article>@empty<p class="text-sm text-gray-500">No streamer-reported item lines are saved on this report.</p>@endforelse
+            @forelse($items as $item)
+                @php
+                    $cost = $item->logged_unit_cost ?? $item->unit_cost;
+                    $costLabel = $item->logged_unit_cost !== null ? 'Unit cost when logged' : 'Recorded unit cost';
+                    if ($cost === null && $item->fifo_cost_total !== null && $item->deducted_quantity > 0) {
+                        $cost = $item->fifo_cost_total / $item->deducted_quantity;
+                        $costLabel = 'Unit cost at stock deduction';
+                    }
+                @endphp
+                <article class="min-w-0 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800">
+                    <h4 class="break-words font-semibold">{{ $item->item_name ?: $item->inventoryItem?->name ?: 'Unlisted item' }}</h4>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $item->dispositionLabel() }} · {{ $item->location?->name ?: 'No location' }}</p>
+                    <dl class="mt-3 flex flex-wrap gap-x-8 gap-y-2 text-sm">
+                        <div><dt class="text-xs text-gray-500 dark:text-gray-400">Quantity</dt><dd class="font-semibold tabular-nums">{{ $item->quantity }}</dd></div>
+                        <div><dt class="text-xs text-gray-500 dark:text-gray-400">{{ $costLabel }}</dt><dd class="font-semibold tabular-nums">{{ $cost === null ? 'Unrecorded' : '$' . number_format((float) $cost, 2) }}</dd></div>
+                    </dl>
+                    @if(!$item->inventory_item_id)
+                        <p class="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-300">Needs inventory matching in the show workspace</p>
+                    @endif
+                    @if($item->notes)
+                        <p class="mt-2 whitespace-pre-line break-words text-sm text-gray-500">{{ $item->notes }}</p>
+                    @endif
+                </article>
+            @empty
+                <p class="text-sm text-gray-500">No streamer-reported item lines are saved on this report.</p>
+            @endforelse
         </div>
         <div class="mt-5 border-t border-gray-200 pt-4 dark:border-gray-700"><h3 class="font-bold">Show notes</h3><p class="mt-2 whitespace-pre-line text-sm">{{ $record->notes ?: 'No show notes provided.' }}</p></div>
     </section>

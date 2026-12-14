@@ -1,3 +1,6 @@
+@if($businessId && empty($expenseEditor) && !request()->hasAny(['classic','view','compare']))
+    @include('accounting.workbook')
+@else
 
         @if($nativeAccounting && $report === 'profit' && !empty($expenseEditor) && auth()->user()->isOwner() && !auth()->user()->isAccounting())
             <a class="expense-edit-link" href="{{ route('filament.admin.pages.accounting-reports',['report'=>'profit','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until'],'view'=>request('view','table'),'compare'=>$filters['compare']??'none']) }}">← Back to Accounting Reports</a>
@@ -22,7 +25,10 @@
         @if ($businesses->isEmpty())
             <p>No businesses are assigned to your Accounting account. Contact the owner for access.</p>
         @else
-            @if($businessId && $report !== 'profit')
+            @if($businessId && $report === 'sales')
+                @include('accounting.sales-workbook')
+                @include('accounting.workbook-tabs')
+            @elseif($businessId && $report === 'payroll')
                 @include('accounting.mockup-summary')
             @endif
             @if($report==='profit')
@@ -140,4 +146,10 @@
             @endif
         @endif
 
+        @if($report === 'sales' && !$businessId)
+            @include('accounting.workbook-tabs')
         @endif
+        @endif
+
+
+@endif

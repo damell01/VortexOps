@@ -74,6 +74,34 @@ class StreamerHomeTest extends TestCase
             ->assertSeeHtml($this->card($shows[7]))->assertDontSeeHtml($this->card($shows[0]));
     }
 
+    public function test_profit_per_hour_uses_only_matching_hours_and_recorded_costs(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-12 18:00:00 UTC'));
+
+        $expectedCost = $this->show('Recorded cost', '2026-12-09', 'admin_approved', ['product_cost' => 100]);
+        $explicitZero = $this->show('Free inventory', '2026-12-09', 'admin_approved', ['product_cost' => 0]);
+        $unapprovedCost = $this->show('Cost still pending', '2026-12-09', 'streamer_reviewed', ['product_cost' => 50]);
+        $missingEarnings = $this->show('Earnings still pending', '2026-12-09', 'admin_approved', ['product_cost' => 75]);
+
+        Show::withoutEvents(function () use ($expectedCost, $explicitZero, $unapprovedCost, $missingEarnings): void {
+            $expectedCost->update(['gross_revenue' => 600, 'completed_earnings' => 400, 'show_duration' => 120]);
+            $explicitZero->update(['gross_revenue' => 400, 'completed_earnings' => 160, 'show_duration' => 120]);
+            $unapprovedCost->update(['gross_revenue' => 1400, 'completed_earnings' => 800, 'show_duration' => 180]);
+            $missingEarnings->update(['gross_revenue' => 800, 'whatnot_net' => 0, 'completed_earnings' => null, 'show_duration' => 60]);
+        });
+
+        $component = Livewire::test(StreamerHome::class)
+            ->assertSee('Gross profit / streaming hour')
+            ->assertSee('Gross profit/hour includes 2 shows with recorded costs and hours.');
+        $numbers = $component->instance()->numbers();
+        $this->assertSame(4, $numbers['timed_shows']);
+        $this->assertSame(8.0, $numbers['hours']);
+        $this->assertSame(400.0, $numbers['gross_per_hour']);
+        $this->assertSame(2, $numbers['profit_timed_shows']);
+        $this->assertSame(115.0, $numbers['profit_per_hour']);
+        $this->assertSame(1, $numbers['earnings_pending']);
+    }
+
     public function test_the_next_show_counts_down(): void
     {
         $show = $this->show('Tomorrow Night Breaks', now()->addDay()->toDateString());

@@ -25,6 +25,7 @@
         @include('accounting.report-heading-styles')
         .accounting-tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid #dcd6e6;margin-bottom:8px}.accounting-tabs a{padding:8px 12px;color:#452178;text-decoration:none}.accounting-tabs a[aria-current=page]{border-bottom:3px solid #6941b5;font-weight:650}.accounting-export-actions{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}.filters{gap:10px;padding:10px;background:white;border:1px solid #dcd6e6;border-radius:8px;margin-bottom:12px}th,td{padding:8px 10px;font-size:13px}thead th{position:sticky;top:0;background:#eee8f8}main{padding-top:12px}header{padding-block:10px}
     @include('accounting.overview-styles')
+@include('accounting.mockup-styles')
 </style>
 </head>
 <body>
@@ -35,74 +36,9 @@
             <button class="secondary" type="submit">Sign out</button>
         </form>
     </header>
-    <main class="accounting-portal">
-        <nav class="accounting-tabs" aria-label="Accounting reports">
-            @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll'] as $tab=>$label)
-                <a href="{{ route('accounting.reports',['report'=>$tab,'business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']]) }}">{{ $label }}</a>
-            @endforeach
-            <a aria-current="page" href="{{ route('accounting.loans',['business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']]) }}">Loans</a>
-        </nav>
-        @include('accounting.report-heading', ['report' => 'loans', 'headingLevel' => 'h1'])
-        <p>Balances and business assignments are current. The dates filter recorded payments only.</p>
-
-        @if ($errors->any())
-            <ul class="errors" role="alert">
-                @foreach ($errors->all() as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
-            </ul>
-        @endif
-
-        @if ($businesses->isEmpty())
-            <p>No businesses are assigned to your Accounting account. Contact the owner for access.</p>
-        @else
-            <form class="filters" method="get" action="{{ route('accounting.loans') }}">
-                <label>Business
-                    <select name="business" required>
-                        @foreach ($businesses as $id => $name)
-                            <option value="{{ $id }}" @selected($businessId === (int) $id)>{{ $name }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <label>Payment date from
-                    <input type="date" name="from" value="{{ $filters['from'] }}" required>
-                </label>
-                <label>Payment date through
-                    <input type="date" name="until" value="{{ $filters['until'] }}" required>
-                </label>
-                <button type="submit">Apply filters</button>
-                <div class="accounting-export-actions" role="group" aria-label="Export loan report">
-                    @foreach(['csv'=>'CSV','xlsx'=>'Excel','pdf'=>'PDF'] as $format=>$label)
-                        <button class="secondary" type="submit" formaction="{{ route('accounting.loans.download') }}" name="format" value="{{ $format }}">{{ $label }}</button>
-                    @endforeach
-                </div>
-            </form>
-
-            @include('accounting.activity-overview',['report'=>'loans'])
-            @if ($rows->isEmpty())
-                <p>No loans found for the selected business.</p>
-            @else
-                <p>A balance difference flags a discrepancy between the stored balance and recorded lifetime payments.</p>
-                <div class="table" role="region" aria-label="Loan results" tabindex="0">
-                    <table>
-                        <thead><tr>
-                            @foreach ($columns as $heading)
-                                <th scope="col">{{ $heading }}</th>
-                            @endforeach
-                        </tr></thead>
-                        <tbody>
-                            @foreach ($rows as $row)
-                                <tr>
-                                    @foreach ($columns as $key => $heading)
-                                        <td @class(['amount' => $loop->index >= 5])>{{ $key === 'current_status' ? str($row[$key])->replace('_', ' ')->headline() : ($loop->index>=5 ? \App\Support\AccountingDisplay::money($row[$key] ?? null) : ($row[$key] ?? '—')) }}</td>
-                                    @endforeach
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            @endif
-        @endif
+    <main class="accounting-portal vxr vx-accounting">
+        @include('accounting.native-loans',['report'=>'loans','nativeAccounting'=>false])
     </main>
+@livewireScripts
 </body>
 </html>

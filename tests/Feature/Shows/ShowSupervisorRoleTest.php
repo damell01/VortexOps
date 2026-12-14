@@ -133,6 +133,22 @@ class ShowSupervisorRoleTest extends TestCase
             ->assertHasNoFormErrors();
     }
 
+    public function test_a_supervisor_opens_a_show_report_but_not_business_finance_pages(): void
+    {
+        $this->get(StreamerLogResource::getUrl('edit', ['record' => $this->otherReport], panel: 'admin'))
+            ->assertOk()
+            ->assertSee('Estimated Pay');
+
+        foreach ([
+            \App\Filament\Pages\ProfitLoss::class,
+            \App\Filament\Pages\ReportsOverview::class,
+            \App\Filament\Pages\PayrollOverview::class,
+            \App\Filament\Pages\AccountingReports::class,
+        ] as $page) {
+            $this->get($page::getUrl(panel: 'admin'))->assertForbidden();
+        }
+    }
+
     public function test_whatnot_sheet_check_opens_but_deleting_shows_does_not(): void
     {
         $this->assertTrue(WhatnotSheetCheck::canAccess());

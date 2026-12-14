@@ -1,22 +1,12 @@
-<nav class="accounting-tabs" aria-label="Accounting reports">
-    @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans'] as $tab=>$label)
-        <a @if($tab==='loans') aria-current="page" @endif href="{{ route('filament.admin.pages.accounting-reports',['report'=>$tab,'business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']]) }}">{{ $label }}</a>
-    @endforeach
-</nav>
-@include('accounting.report-heading', ['report' => 'loans'])
-<form class="filters" method="get" action="{{ route('filament.admin.pages.accounting-reports') }}">
-    <input type="hidden" name="report" value="loans">
-    <label>Business<select name="business" required>@foreach($businesses as $id=>$name)<option value="{{ $id }}" @selected((int)$id===$businessId)>{{ $name }}</option>@endforeach</select></label>
-    <label>From<input type="date" name="from" value="{{ $filters['from'] }}" required></label>
-    <label>Through<input type="date" name="until" value="{{ $filters['until'] }}" required></label>
-    <button type="submit">Apply filters</button>
-    <div class="accounting-export-actions" role="group" aria-label="Export loan report">
-        @foreach(['csv'=>'CSV','xlsx'=>'Excel','pdf'=>'PDF'] as $format=>$label)
-            <button type="submit" class="secondary" formaction="{{ route('accounting.loans.download') }}" name="format" value="{{ $format }}">{{ $label }}</button>
-        @endforeach
-    </div>
-</form>
-@include('accounting.activity-overview',['report'=>'loans'])
+@include('accounting.mockup-toolbar', ['nativeAccounting'=>$nativeAccounting ?? true])
+@if ($errors->any())
+    <ul class="errors" role="alert">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+@endif
+@if($businesses->isEmpty())
+    <p>No businesses are assigned to your Accounting account. Contact the owner for access.</p>
+@else
+@include('accounting.mockup-summary')
+<details class="accounting-mockup-raw"><summary>Full loan details</summary>
 <section class="workbook-panel">
     <h2>Loan details</h2>
     <p class="report-note">Balances reflect current records. Dates filter payments, not historical balances.</p>
@@ -28,3 +18,6 @@
     @endforelse
     </tbody></table></div>
 </section>
+</details>
+
+@endif

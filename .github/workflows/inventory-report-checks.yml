@@ -109,9 +109,12 @@ jobs:
           cat /tmp/mobile-seed.log
           if [ "$SEED_STATUS" -ne 0 ] && ! grep -q 'This Pay Run overlaps Pay Run #1' /tmp/mobile-seed.log; then exit "$SEED_STATUS"; fi
           php artisan tinker --execute="\App\Models\Setting::set('enabled_admin_modules', json_encode(array_keys(\App\Support\AdminModules::definitions())));"
+          php artisan tinker --execute="\App\Models\User::firstOrCreate(['email'=>'finance-browser-owner@example.test'], ['name'=>'Browser Finance Owner','password'=>\Illuminate\Support\Facades\Hash::make('ci-expense-browser-only'),'email_verified_at'=>now()]);"
           npm run build
       - name: Mobile and desktop browser checks
         shell: bash
+        env:
+          APP_OWNER_EMAIL: finance-browser-owner@example.test
         run: |
           php artisan serve --host=127.0.0.1 --port=8000 > /tmp/mobile-server.log 2>&1 &
           SERVER_PID=$!

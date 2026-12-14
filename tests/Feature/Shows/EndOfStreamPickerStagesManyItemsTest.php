@@ -180,15 +180,19 @@ class EndOfStreamPickerStagesManyItemsTest extends TestCase
     {
         $item = $this->item('Coke', 'EOS-1', 8.39);
 
-        $this->page()
-            ->call('addLineItem', $item->id, 3, 'sold')
-            ->call('stageItem', $item->id, 2)
+        $page = $this->page()->call('addLineItem', $item->id, 3, 'sold');
+        $item->update(['average_cost' => 12.50]);
+
+        $page->call('stageItem', $item->id, 2)
             ->call('addStagedItems');
 
         $entry = StreamerLogEntry::firstWhere('show_id', $this->show->id);
 
         $this->assertSame(1, $entry->items()->count(), 'a second line was created instead of topping up');
-        $this->assertEqualsWithDelta(5.0, (float) $entry->items()->first()->quantity, 0.01);
+        $line = $entry->items()->sole();
+        $this->assertSame(5, $line->quantity);
+        $this->assertSame('8.3900', $line->logged_unit_cost);
+        $this->assertNull($line->unit_cost);
     }
 
     public function test_committing_an_empty_basket_does_nothing(): void

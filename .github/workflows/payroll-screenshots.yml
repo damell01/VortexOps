@@ -134,6 +134,7 @@ jobs:
           if-no-files-found: error
 
       - name: Commit refreshed screenshots and README to PR branch
+        if: contains(github.event.pull_request.labels.*.name, 'refresh-screenshots')
         shell: bash
         run: |
           git config user.name "github-actions[bot]"

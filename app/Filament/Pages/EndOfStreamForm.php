@@ -435,7 +435,7 @@ class EndOfStreamForm extends Page implements HasForms
         $disposition = array_key_exists($disposition, StreamerLogItem::DISPOSITIONS) ? $disposition : 'sold';
         $line = $entry->items()->where('inventory_item_id', $item->id)->where('disposition', $disposition)->first();
         if ($line) $line->increment('quantity', max(1, $quantity));
-        else $entry->items()->create(['inventory_item_id' => $item->id, 'item_name' => $item->name, 'quantity' => max(1, $quantity), 'disposition' => $disposition, 'unit_cost' => null]);
+        else $entry->items()->create(['inventory_item_id' => $item->id, 'item_name' => $item->name, 'quantity' => max(1, $quantity), 'disposition' => $disposition, 'logged_unit_cost' => $item->costBasis()]);
         $this->syncProductCost(); $this->touchDraft();
         $this->dispatch('vx-poke', kind: 'item');
     }
@@ -447,7 +447,7 @@ class EndOfStreamForm extends Page implements HasForms
             Notification::make()->title('Enter a valid nonnegative item cost')->warning()->send(); return;
         }
         $disposition = array_key_exists($disposition, StreamerLogItem::DISPOSITIONS) ? $disposition : 'sold';
-        $entry->items()->create(['inventory_item_id' => null, 'item_name' => $name, 'quantity' => max(1, $quantity), 'disposition' => $disposition, 'unit_cost' => $unitCost]);
+        $entry->items()->create(['inventory_item_id' => null, 'item_name' => $name, 'quantity' => max(1, $quantity), 'disposition' => $disposition, 'unit_cost' => $unitCost, 'logged_unit_cost' => $unitCost]);
         $this->syncProductCost(); $this->touchDraft();
         $this->dispatch('vx-poke', kind: 'item');
     }

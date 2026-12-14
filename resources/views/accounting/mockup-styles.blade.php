@@ -57,3 +57,4 @@
 .vx-accounting .accounting-mockup-panel-heading select,.vx-accounting .accounting-mockup-detail-link {border:1px solid var(--mockup-line);border-radius:.65rem;background:var(--report-panel);padding:.55rem .8rem;color:inherit}
 .vx-accounting .accounting-mockup-detail-link {margin-left:auto}
 .vx-accounting [x-cloak] {display:none!important}
+.vx-accounting #accounting-report-top {scroll-margin-top:12rem}

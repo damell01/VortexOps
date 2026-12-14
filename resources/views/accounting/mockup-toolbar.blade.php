@@ -3,15 +3,15 @@
     $downloadRoute = $report === 'loans' ? 'accounting.loans.download' : 'accounting.reports.download';
     $params = ['report'=>$report,'business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until'],'compare'=>$filters['compare'] ?? 'none'];
 @endphp
-<header class="accounting-mockup-header">
+<header id="accounting-report-top" class="accounting-mockup-header">
     <h2>Accounting reports</h2>
     @if($businesses->isNotEmpty())
-        <form class="accounting-mockup-controls" method="get" action="{{ route($pageRoute, ['report'=>$report]) }}">
+        <form class="accounting-mockup-controls" method="get" action="{{ route($pageRoute, $pageRoute === 'accounting.reports' ? ['report'=>$report] : []) }}#accounting-report-top">
             <input type="hidden" name="report" value="{{ $report }}">
             @if($report === 'profit')
                 <input type="hidden" name="view" value="{{ request('view','table') }}">
             @endif
-            <select name="business" aria-label="Business" onchange="this.form.requestSubmit()" required>
+            <select name="business" aria-label="Business" required>
                 @foreach($businesses as $id=>$name)
                     <option value="{{ $id }}" @selected((int)$id === $businessId)>{{ $name }}</option>
                 @endforeach
@@ -24,9 +24,9 @@
                     @if($report === 'profit')
                         <label>Compare to<select name="compare"><option value="none">No comparison</option><option value="previous" @selected(($filters['compare']??'none')==='previous')>Previous period</option></select></label>
                     @endif
-                    <button type="submit">Apply filters</button>
                 </div>
             </details>
+            <button type="submit">Apply filters</button>
             <a class="accounting-mockup-primary" href="{{ route($downloadRoute,$params+['format'=>'csv']) }}"><x-filament::icon icon="heroicon-o-arrow-down-tray" /> Download CSV</a>
             <details class="accounting-mockup-menu">
                 <summary><x-filament::icon icon="heroicon-o-arrow-up-tray" /> Export all</summary>

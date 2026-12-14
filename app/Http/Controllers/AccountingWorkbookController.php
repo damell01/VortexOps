@@ -33,13 +33,7 @@ class AccountingWorkbookController extends Controller
         $load = function ($key) use ($request, $filters, &$profit) {
             if ($key === 'loans') {
                 $rows = app(AccountingLoanReport::class)->between($filters['from'],$filters['until'],(int)$filters['business']);
-                $columns = AccountingLoanReportController::COLUMNS;
-                $payments = StreamerLoan::whereIn('id',$rows->pluck('loan_id'))->with(['payments'=>fn($q) => $q
-                    ->whereDate('payment_date','>=',$filters['from'])->whereDate('payment_date','<=',$filters['until'])
-                    ->orderBy('payment_date')])->get()->mapWithKeys(fn($loan)=>[$loan->id=>$loan->payments->map(fn($p)=>[
-                        'date'=>substr((string)$p->payment_date,0,10),'source'=>$p->source,'amount'=>$p->amount,
-                    ])->values()]);
-                return compact('columns','rows','payments');
+                return self::loans($rows,$filters);
             }
             $reports = app(AccountingReportController::class);
             if (in_array($key,['profit','expenses'],true)) {
@@ -83,6 +77,17 @@ class AccountingWorkbookController extends Controller
         }
         return response()->streamDownload(fn()=>(new Xlsx($book))->save('php://output'),'Accounting-'.$filters['until'].'.xlsx',
             $headers+['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    }
+
+    public static function loans($rows, array $filters): array
+    {
+        $columns = AccountingLoanReportController::COLUMNS;
+        $payments = StreamerLoan::whereIn('id',$rows->pluck('loan_id'))->with(['payments'=>fn($q) => $q
+            ->whereDate('payment_date','>=',$filters['from'])->whereDate('payment_date','<=',$filters['until'])
+            ->orderBy('payment_date')])->get()->mapWithKeys(fn($loan)=>[$loan->id=>$loan->payments->map(fn($p)=>[
+                'date'=>substr((string)$p->payment_date,0,10),'source'=>$p->source,'amount'=>$p->amount,
+            ])->values()]);
+        return compact('columns','rows','payments');
     }
 
     private function expenseItems(int $business, $months): array

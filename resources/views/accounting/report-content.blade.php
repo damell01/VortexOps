@@ -7,7 +7,7 @@
         @if($report !== 'profit')
             <details class="accounting-report-notes">
                 <summary>How these figures are counted</summary>
-            <p>{{ $report === 'sales' ? 'Livestream sales by show date and current primary host business. Estimated and completed earnings are separate; Assigned Marketplace orders are listed separately as provisional, based on current streamer business. Conflicting or unmatched ledger earnings remain blank. Marketplace refunds are already included in corrections and net; do not subtract them again. Livestream refunds show approved ledger attributions by show date for reference only; they are not subtracted from recorded earnings.' : 'Finalized payroll lines by pay period end date and recorded run business. Tips are already included where applicable; do not add them again.' }}</p>
+            <p>{{ $report === 'sales' ? 'Gross Rev is after Whatnot fees. It uses completed earnings where available and estimated Whatnot net otherwise. Marketplace earnings can be provisional; refunds shown for reference are not an additional deduction.' : 'Finalized payroll by pay period end date and recorded run business. Mixed compensation without a recorded split is included in Other pay after recorded tips are separated.' }}</p>
             </details>
         @endif
 
@@ -22,7 +22,7 @@
         @if ($businesses->isEmpty())
             <p>No businesses are assigned to your Accounting account. Contact the owner for access.</p>
         @else
-            @if($businessId)
+            @if($businessId && $report !== 'profit')
                 @include('accounting.mockup-summary')
             @endif
             @if($report==='profit')
@@ -122,14 +122,14 @@
                     <table>
                         <thead><tr>
                             @foreach ($columns as $key => $heading)
-                                <th scope="col" @class(['text-heading'=>!in_array($key,['gross','fees','net','settled','tips','corrections','refunds','cost','basis','hours','business','burden','sales_hour','profit_hour','margin','compensation','loan','ledger','lines','missing'],true)])>{{ $heading }}</th>
+                                <th scope="col" @class(['text-heading'=>!in_array($key,['sales_revenue','sales_pay','tips_pay','profit_share_pay','other_pay','gross','fees','net','settled','tips','corrections','refunds','cost','basis','hours','business','burden','sales_hour','profit_hour','margin','compensation','loan','ledger','lines','missing'],true)])>{{ $heading }}</th>
                             @endforeach
                         </tr></thead>
                         <tbody>
                             @foreach ($report==='profit' ? $rows->filter(fn($r)=>$r->streamer!=='Total') : $rows as $row)
                                 <tr @class(['subtotal' => $report === 'profit' && $row->streamer === 'Total'])>
                                     @foreach ($columns as $key => $heading)
-                                        <td @class(['amount' => in_array($key,['gross','fees','net','settled','tips','corrections','refunds','cost','basis','hours','business','burden','sales_hour','profit_hour','margin','compensation','loan','ledger','lines','missing'],true)])>@if($key==='status')<span class="accounting-status-pill">{{ $row->$key ?? 'Unknown' }}</span>@else{{ ($row->$key ?? null) === null ? '—' : (in_array($key,['gross','fees','net','settled','tips','corrections','refunds','cost','basis','hours','business','burden','sales_hour','profit_hour','margin','compensation','loan','ledger'],true) && is_numeric($row->$key) ? ($key==='hours' ? number_format($row->$key,2) : ($key==='margin' ? number_format($row->$key,2).'%' : \App\Support\AccountingDisplay::money($row->$key))) : $row->$key) }}@endif</td>
+                                        <td @class(['amount' => in_array($key,['sales_revenue','sales_pay','tips_pay','profit_share_pay','other_pay','gross','fees','net','settled','tips','corrections','refunds','cost','basis','hours','business','burden','sales_hour','profit_hour','margin','compensation','loan','ledger','lines','missing'],true)])>@if($key==='status')<span class="accounting-status-pill">{{ $row->$key ?? 'Unknown' }}</span>@else{{ ($row->$key ?? null) === null ? '—' : (in_array($key,['sales_revenue','sales_pay','tips_pay','profit_share_pay','other_pay','gross','fees','net','settled','tips','corrections','refunds','cost','basis','hours','business','burden','sales_hour','profit_hour','margin','compensation','loan','ledger'],true) && is_numeric($row->$key) ? ($key==='hours' ? number_format($row->$key,2) : ($key==='margin' ? number_format($row->$key,2).'%' : \App\Support\AccountingDisplay::money($row->$key))) : $row->$key) }}@endif</td>
                                     @endforeach
                                 </tr>
                             @endforeach

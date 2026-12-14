@@ -15,15 +15,9 @@
         'shows' => number_format($value),
         default => \App\Support\AccountingDisplay::money($value),
     };
-    $rowNumber = 1;
 @endphp
-<section class="accounting-sheet" aria-label="Sales workbook" x-data="{ expanded: {} }">
-    @if($levels !== [])
-        <div class="accounting-sheet-actions">
-            <button type="button" @click="$el.closest('.accounting-sheet').querySelectorAll('[data-sheet-group]').forEach(row => expanded[row.dataset.sheetGroup] = true)">Expand all</button>
-            <button type="button" @click="expanded={}">Collapse all</button>
-        </div>
-    @endif
+<section class="accounting-sheet" aria-label="Sales workbook" x-data="{ expanded: {} }"
+    @accounting-sheet-expand.window="expanded = $event.detail ? Object.fromEntries([...$el.querySelectorAll('[data-sheet-group]')].map(row => [row.dataset.sheetGroup, true])) : {}">
     <div class="accounting-sheet-scroll" role="region" aria-label="Scrollable sales worksheet" tabindex="0">
         <table>
             <thead>

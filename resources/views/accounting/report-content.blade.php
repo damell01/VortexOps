@@ -24,6 +24,7 @@
         @else
             @if($businessId && $report === 'sales')
                 @include('accounting.sales-workbook')
+                @include('accounting.workbook-tabs')
             @elseif($businessId && $report === 'payroll')
                 @include('accounting.mockup-summary')
             @endif
@@ -142,7 +143,7 @@
             @endif
         @endif
 
-        @if($report === 'sales')
+        @if($report === 'sales' && !$businessId)
             @include('accounting.workbook-tabs')
         @endif
         @endif

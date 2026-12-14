@@ -76,3 +76,31 @@
 .vx-accounting .accounting-sheet :is(th,td) button,.vx-accounting .accounting-sheet-actions button {color:inherit;background:var(--report-panel);border:1px solid var(--mockup-line);padding:.25rem .55rem;border-radius:.35rem}
 .vx-accounting .accounting-channel-options {max-height:18rem;overflow:auto}
 .vx-accounting .accounting-channel-options label {display:flex;align-items:center;gap:.4rem}
+.vx-accounting .accounting-workbook-header {gap:0;align-items:center;border-bottom:1px solid var(--mockup-line);margin:0}
+.vx-accounting .accounting-workbook-header h2 {padding:.9rem .35rem;font-size:clamp(1.4rem,2.8vw,2.15rem)}
+.vx-accounting .accounting-workbook-exports {display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:.35rem}
+.vx-accounting .accounting-workbook-exports a {display:inline-flex;gap:.55rem;align-items:center;border:1px solid var(--mockup-line);background:var(--report-panel);border-radius:.55rem;color:inherit;text-decoration:none;padding:.65rem .9rem;font-weight:600}
+.vx-accounting .accounting-workbook-exports svg {width:1.2rem;height:1.2rem}
+.vx-accounting .accounting-workbook-exports .accounting-workbook-download {background:#590ce4;border-color:#590ce4;color:white}
+.vx-accounting .accounting-workbook-header .accounting-mockup-controls {width:100%;padding:.8rem .35rem;border-top:1px solid var(--mockup-line);gap:.65rem}
+.vx-accounting .accounting-workbook-select,.vx-accounting .accounting-workbook-expand {display:flex;align-items:center;gap:.35rem;font-weight:600}
+.vx-accounting .accounting-workbook-select {border:1px solid var(--mockup-line);border-radius:.55rem;padding-left:.65rem;background:var(--report-panel)}
+.vx-accounting .accounting-workbook-select select {background:transparent;border:0;padding:.55rem 1.7rem .55rem .2rem;max-width:100%}
+.vx-accounting .accounting-workbook-expand input {accent-color:#590ce4}
+.vx-accounting .accounting-sheet-scroll {max-height:66vh;border-radius:0}
+.vxr.vx-accounting .accounting-sheet thead th {background:var(--mockup-tint);color:inherit;font-size:.94rem;font-weight:750}
+.vxr.vx-accounting .accounting-sheet .accounting-sheet-letters td {text-align:center;background:var(--report-panel);font-size:.78rem}
+.vxr.vx-accounting .accounting-sheet .accounting-sheet-index {width:2.75rem;text-align:center;color:var(--report-muted);font-size:.78rem}
+.vxr.vx-accounting .accounting-sheet .accounting-sheet-tree-cell {padding-inline-start:calc(.65rem + var(--sheet-depth) * 1.35rem);position:relative}
+.vx-accounting .accounting-sheet-tree-child::before {content:"";position:absolute;left:calc(.3rem + var(--sheet-depth) * 1.35rem);top:0;width:.45rem;height:55%;border-bottom:1px solid var(--mockup-line);border-left:1px solid var(--mockup-line)}
+.vxr.vx-accounting .accounting-sheet .accounting-sheet-tree-cell button {background:transparent;border:0;padding:0;font-weight:750}
+.vx-accounting .accounting-sheet-expander {display:inline-grid;place-items:center;width:1.05rem;height:1.05rem;border:1px solid var(--mockup-line);background:var(--report-panel);border-radius:.25rem;margin-right:.35rem;line-height:1}
+.vx-accounting .accounting-sheet tfoot {box-shadow:0 -1px var(--mockup-line)}
+.vx-accounting .accounting-sheet + .accounting-mockup-tabs {border-top:1px solid var(--mockup-line);border-bottom:0;padding:.25rem 0}
+.accounting-portal-brand {display:flex;align-items:center;gap:1rem}
+.accounting-portal-brand img {width:8rem;height:1.9rem;object-fit:contain;object-position:left}
+.accounting-portal-brand span {padding-left:1rem;border-left:1px solid #ffffff70}
+@media(max-width:600px){.vx-accounting .accounting-workbook-header .accounting-mockup-controls {gap:.45rem}.accounting-portal-brand {gap:.5rem}.accounting-portal-brand span {padding-left:.5rem}}
+.vxrs:has(.accounting-workbook-header) > .vxrs-topnav {display:none}
+.vx-accounting .accounting-channel-tools {display:flex;gap:.35rem;justify-content:space-between}
+.vx-accounting .accounting-channel-tools button {font-size:.75rem;padding:.25rem .5rem}

@@ -1137,6 +1137,49 @@ class PayoutService
         });
     }
 
+    public function undoFinalization(WeeklyPayoutBatch $batch, string $reason): void
+    {
+        abort_unless(Auth::user()?->isOwner(), 403);
+        if (trim($reason) === '') {
+            throw new \RuntimeException('Enter a reason for reopening this pay run.');
+        }
+
+        DB::transaction(function () use ($batch, $reason) {
+            $run = WeeklyPayoutBatch::query()->lockForUpdate()->findOrFail($batch->id);
+            if ($run->status !== 'finalized') {
+                throw new \RuntimeException('Only finalized pay runs awaiting ADP submission can be reopened.');
+            }
+
+            $lines = $run->payouts()->lockForUpdate()->get();
+            $snapshots = \App\Models\PayRunReportSnapshot::query()->where('weekly_payout_batch_id', $run->id);
+            if ($lines->contains(fn (Payout $line) => $line->status !== 'approved') || (clone $snapshots)->where('stage', 'paid')->exists()) {
+                throw new \RuntimeException('This run has payment activity or inconsistent payout statuses.');
+            }
+
+            $hasLoanPayments = \App\Models\StreamerLoanPayment::query()->where('source', 'payroll')
+                ->where('note', 'like', 'Pay Run #'.$run->id.' · payout #%')->exists();
+            $hasLedgerActivity = \App\Models\PayRunLedgerCharge::query()->where('weekly_payout_batch_id', $run->id)
+                ->whereIn('status', ['deducted', 'carried'])->exists();
+            if ($hasLoanPayments || $hasLedgerActivity || $lines->contains(fn (Payout $line) =>
+                (float) $line->loan_repayment_deducted !== 0.0 || (float) $line->ledger_charges_deducted !== 0.0)) {
+                throw new \RuntimeException('This run has loan or ledger activity that needs to be reconciled before it can be reopened.');
+            }
+
+            foreach ($lines->groupBy('streamer_id')->sortKeys() as $streamerId => $streamerLines) {
+                Streamer::query()->whereKey($streamerId)->decrement('total_earnings_due', $streamerLines->sum('calculated_payout'));
+            }
+
+            $run->payouts()->update(['status' => 'draft']);
+            $previous = $run->only(['finalized_at', 'finalized_by', 'total_payout']);
+            $run->update(['status' => 'draft', 'finalized_at' => null, 'finalized_by' => null]);
+            $snapshots->where('stage', 'finalized')->delete();
+
+            activity('pay_run')->causedBy(Auth::user())->performedOn($run)
+                ->withProperties(['reason' => trim($reason), 'previous' => $previous])
+                ->log('Pay run finalization undone');
+        });
+    }
+
     public function markBatchPaid(WeeklyPayoutBatch $batch): void
     {
         DB::transaction(function () use ($batch) {

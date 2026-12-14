@@ -29,6 +29,38 @@ class PayRunLifecycleHardeningTest extends TestCase
         $this->channel = WhatnotChannel::create(['name' => 'Breaks', 'status' => 'active']);
     }
 
+    public function test_owner_can_undo_finalization_and_refinalize_without_counting_pay_twice(): void
+    {
+        config(['app.owner_email' => $this->user->email]);
+        $streamer = $this->makeStreamer();
+        $run = WeeklyPayoutBatch::create([
+            'week_start' => now()->startOfWeek()->toDateString(),
+            'week_end' => now()->endOfWeek()->toDateString(),
+            'status' => 'draft',
+            'created_by' => $this->user->id,
+        ]);
+        $line = $run->payouts()->create([
+            'streamer_id' => $streamer->id,
+            'payout_type' => 'hourly',
+            'status' => 'draft',
+            'calculated_payout' => 100,
+        ]);
+
+        $service = app(\App\Services\PayoutService::class);
+        $service->finalizeBatch($run);
+        $this->assertEquals(100, $streamer->fresh()->total_earnings_due);
+
+        $service->undoFinalization($run, 'Wrong pay period');
+        $this->assertSame('draft', $run->fresh()->status);
+        $this->assertSame('draft', $line->fresh()->status);
+        $this->assertEquals(0, $streamer->fresh()->total_earnings_due);
+        $this->assertDatabaseMissing('pay_run_report_snapshots', ['weekly_payout_batch_id' => $run->id]);
+
+        $service->finalizeBatch($run->fresh());
+        $this->assertEquals(100, $streamer->fresh()->total_earnings_due);
+        $this->assertDatabaseHas('pay_run_report_snapshots', ['weekly_payout_batch_id' => $run->id, 'stage' => 'finalized']);
+    }
+
     public function test_overlapping_pay_runs_are_rejected(): void
     {
         $start = now()->startOfWeek();

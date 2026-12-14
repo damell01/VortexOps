@@ -696,9 +696,36 @@ class ViewWeeklyPayoutBatch extends ViewRecord
                 Notification::make()->title('Show inputs saved and draft payouts recalculated')->success()->send();
             });
 
+        $undoFinalization = Action::make('undo_finalization')->label('Undo finalization')
+            ->icon('heroicon-o-arrow-uturn-left')->color('warning')
+            ->visible(fn () => auth()->user()?->isOwner() && $this->record->status === 'finalized')
+            ->modalDescription('Return this pay run to Draft so you can correct it or delete it. Confirm that it has not been submitted to ADP or paid.')
+            ->schema([\Filament\Forms\Components\Textarea::make('reason')->required()->maxLength(1000)])
+            ->modalSubmitActionLabel('Return to draft')
+            ->action(function (array $data) {
+                try {
+                    app(PayoutService::class)->undoFinalization($this->record, $data['reason']);
+                } catch (\RuntimeException $exception) {
+                    Notification::make()->title('Could not reopen pay run')->body($exception->getMessage())->danger()->send();
+                    return;
+                }
+
+                $this->record->refresh();
+                Notification::make()->title('Pay run returned to draft')->success()->send();
+            });
+
         $markSubmitted = Action::make('mark_submitted')->label('Mark Submitted to ADP')->icon('heroicon-o-arrow-up-tray')->color('info')
             ->visible(fn () => $this->record->status === 'finalized')->requiresConfirmation()->action(function () {
-                $this->record->update(['status' => 'submitted_to_adp']); $this->record->refresh();
+                $updated = \Illuminate\Support\Facades\DB::transaction(function (): bool {
+                    $run = $this->record->newQuery()->lockForUpdate()->findOrFail($this->record->id);
+
+                    return $run->status === 'finalized' && $run->update(['status' => 'submitted_to_adp']);
+                });
+                $this->record->refresh();
+                if (!$updated) {
+                    Notification::make()->title('This pay run is no longer finalized')->warning()->send();
+                    return;
+                }
                 Notification::make()->title('Marked as submitted to ADP.')->success()->send();
             });
 
@@ -726,7 +753,7 @@ class ViewWeeklyPayoutBatch extends ViewRecord
 
             $resolveBlockers, $finalize, $finalizeAnyway,
             \App\Filament\Actions\OtherPaymentAction::make($this->record),
-            $override, $editInputs, $markSubmitted, $markPaid, $exportAdp,
+            $override, $editInputs, $undoFinalization, $markSubmitted, $markPaid, $exportAdp,
             Action::make('recalculate')->label('Recalculate')->color('gray')->icon('heroicon-o-arrow-path')->visible(fn () => $this->record->status === 'draft')->requiresConfirmation()
                 ->modalHeading('Recalculate draft pay run')
                 ->modalWidth('md')

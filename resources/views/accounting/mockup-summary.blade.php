@@ -4,22 +4,17 @@
         $values = $group->pluck($key);
         return $values->isEmpty() || $values->containsStrict(null) ? null : $values->sum();
     };
-    $streamers = $report === 'profit' ? $rows->filter(fn ($row) => !str_contains($row->month, 'total') && $row->streamer !== 'Total') : collect();
-    $periodProfit = $report === 'profit' ? $businessProfit->filter(fn ($row) => str_ends_with($row->month, 'selected-period total')) : collect();
     $cards = match ($report) {
-        'profit' => ['Gross revenue'=>$sum($streamers,'gross'),'Business revenue'=>$sum($streamers,'business'),'Burden collected'=>$sum($streamers,'burden'),'Profit after expenses'=>$sum($periodProfit,'profit')],
-        'sales' => ['Customer gross'=>$sum($rows,'gross'),'Whatnot fees'=>$sum($rows,'fees'),'Estimated Whatnot net'=>$sum($rows,'net'),'Recorded tips'=>$sum($rows,'tips')],
+        'sales' => ['Gross Rev (after Whatnot fees)'=>$sum($rows,'sales_revenue'),'Recorded tips'=>$sum($rows,'tips')],
         'payroll' => ['Gross pay'=>$sum($rows,'compensation'),'Loan deductions'=>$sum($rows,'loan'),'Ledger deductions'=>$sum($rows,'ledger'),'Net payout'=>$sum($rows,'net')],
         'loans' => ['Current balance'=>$sum($rows,'current_balance'),'Period payments'=>$sum($rows,'period_total_payments'),'Payroll deductions'=>$sum($rows,'period_payroll_payments'),'Manual payments'=>$sum($rows,'period_manual_payments')],
     };
     [$title,$icon,$description,$headings] = match ($report) {
-        'profit' => ['Streamer performance','user','Revenue and profitability for the selected period.',['Streamer','Gross revenue','Business revenue','Profit/hr','Margin']],
-        'sales' => ['Daily sales','shopping-cart','Sales by day, with a breakdown by source and channel.',['Date','Customer gross','Whatnot fees','Estimated Whatnot net','Tips']],
-        'payroll' => ['Payroll by streamer','user-group','Finalized pay for the selected period.',['Streamer','Status','Gross pay','Deductions','Net payout']],
+        'sales' => ['Daily sales','shopping-cart','Sales by day, with a breakdown by source and channel.',['Date','Gross Rev (after Whatnot fees)','Tips']],
+        'payroll' => ['Payroll by streamer','user-group','Finalized pay for the selected period.',['Streamer','Sales pay','Tips','Profit share','Other pay','Net payout']],
         'loans' => ['Loan accounts','wallet','Dates filter payments. Balances are current.',['Borrower','Original','Repaid','Balance','Period payments']],
     };
     $groups = match ($report) {
-        'profit' => $streamers->groupBy('streamer'),
         'payroll' => $rows->groupBy('streamer'),
         'sales' => $rows->groupBy('date')->sortKeysDesc(),
         'loans' => $rows->groupBy('loan_id'),
@@ -57,16 +52,10 @@
                 @php
                     $first = $group->first();
                     $label = $report === 'loans' ? ($first['streamer'] ?? 'Unknown borrower') : $name;
-                    $deductions = $sum($group,'loan') === null || $sum($group,'ledger') === null ? null : $sum($group,'loan') + $sum($group,'ledger');
-                    $business = $sum($group,'business');
-                    $basis = $sum($group,'basis');
-                    $gross = $sum($group,'gross');
-                    $hours = $sum($group,'hours');
                     $repaid = $report === 'loans' && $first['original_amount'] > 0 ? max(0,min(100,round(100*($first['original_amount']-$first['current_balance'])/$first['original_amount']))) : null;
                     $values = match ($report) {
-                        'profit' => [$money($gross),$money($business),$money($basis !== null && $hours > 0 ? $basis/$hours : null),$basis !== null && $gross > 0 ? number_format(100*$basis/$gross,1).'%' : '—'],
-                        'sales' => [$money($gross),$money($sum($group,'fees')),$money($sum($group,'net')),$money($sum($group,'tips'))],
-                        'payroll' => [$group->pluck('status')->unique()->map(fn ($state)=>str($state)->headline())->implode(', '),$money($sum($group,'compensation')),$money($deductions),$money($sum($group,'net'))],
+                        'sales' => [$money($sum($group,'sales_revenue')),$money($sum($group,'tips'))],
+                        'payroll' => array_map(fn ($key) => $money($sum($group,$key)), ['sales_pay','tips_pay','profit_share_pay','other_pay','net']),
                         'loans' => [$money($first['original_amount']),$repaid === null ? '—' : $repaid.'%',$money($first['current_balance']),$money($first['period_total_payments'])],
                     };
                 @endphp
@@ -81,10 +70,8 @@
                             </td>
                         @endforeach
                     </tr>
-                    <tr class="accounting-mockup-detail" x-show="expanded" x-cloak><td colspan="5">
-                        @if($report === 'profit')
-                            Product cost {{ $money($sum($group,'cost')) }} · Burden {{ $money($sum($group,'burden')) }} · Hours {{ $hours === null ? '—' : number_format($hours,2) }}
-                        @elseif($report === 'loans')
+                    <tr class="accounting-mockup-detail" x-show="expanded" x-cloak><td colspan="{{ count($headings) }}">
+                        @if($report === 'loans')
                             {{ $first['label'] }} · {{ str($first['current_status'])->headline() }} · Payroll deductions {{ $money($first['period_payroll_payments']) }} · Manual payments {{ $money($first['period_manual_payments']) }} · Other payments {{ $money($first['period_other_payments']) }}
                         @elseif($report === 'payroll')
                             <p>Included tips {{ $money($sum($group,'tips')) }} · Loan deductions {{ $money($sum($group,'loan')) }} · Ledger deductions {{ $money($sum($group,'ledger')) }}</p>
@@ -93,13 +80,13 @@
                             @endforeach
                         @else
                             @foreach($group->groupBy(fn ($row) => $row->source.' · '.($row->channel ?? 'Unknown channel')) as $source=>$lines)
-                                <p>{{ $source }} · Gross {{ $money($sum($lines,'gross')) }} · Fees {{ $money($sum($lines,'fees')) }} · Estimated net {{ $money($sum($lines,'net')) }} · Tips {{ $money($sum($lines,'tips')) }}</p>
+                                <p>{{ $source }} · Gross Rev {{ $money($sum($lines,'sales_revenue')) }} · Tips {{ $money($sum($lines,'tips')) }}</p>
                             @endforeach
                         @endif
                     </td></tr>
                 </tbody>
             @endforeach
-            <tbody x-show="matches.length === 0"><tr><td colspan="5">No matching records.</td></tr></tbody>
+            <tbody x-show="matches.length === 0"><tr><td colspan="{{ count($headings) }}">No matching records.</td></tr></tbody>
         </table>
     </div>
     <div class="accounting-mockup-pagination" x-show="matches.length">

@@ -31,9 +31,25 @@ class AccountingReportsAccessTest extends TestCase
         $owner->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
 
         $scriptHookRoutes = [];
+        $assetFlags = [];
+        $scriptAlreadyRendered = static function (): ?bool {
+            $assets = app(\Livewire\Mechanisms\FrontendAssets\FrontendAssets::class);
+            if (!property_exists($assets, 'hasRenderedScripts')) {
+                return null;
+            }
+            return (bool) (new \ReflectionProperty($assets, 'hasRenderedScripts'))->getValue($assets);
+        };
+        \Filament\Support\Facades\FilamentView::registerRenderHook(
+            \Filament\View\PanelsRenderHook::HEAD_START,
+            function () use (&$assetFlags, $scriptAlreadyRendered): string {
+                $assetFlags['head_start'] = $scriptAlreadyRendered();
+                return '';
+            },
+        );
         \Filament\Support\Facades\FilamentView::registerRenderHook(
             \Filament\View\PanelsRenderHook::SCRIPTS_BEFORE,
-            function () use (&$scriptHookRoutes): string {
+            function () use (&$scriptHookRoutes, &$assetFlags, $scriptAlreadyRendered): string {
+                $assetFlags['scripts_before'] = $scriptAlreadyRendered();
                 $scriptHookRoutes[] = request()->route()?->getName();
                 return '<!-- accounting-script-hook-test-probe -->';
             },
@@ -49,6 +65,7 @@ class AccountingReportsAccessTest extends TestCase
         ), json_encode([
             'request_route' => app('router')->currentRouteName(),
             'script_hook_routes' => $scriptHookRoutes,
+            'livewire_scripts_rendered_flags' => $assetFlags,
             'script_hook_marker_count' => substr_count($page->getContent(), '<!-- accounting-script-hook-test-probe -->'),
             'runtime_text_marker_count' => substr_count($page->getContent(), 'livewire.js'),
         ], JSON_THROW_ON_ERROR));

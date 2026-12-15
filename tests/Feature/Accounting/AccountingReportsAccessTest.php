@@ -30,31 +30,6 @@ class AccountingReportsAccessTest extends TestCase
         $owner = User::factory()->create(['email' => config('app.owner_email')]);
         $owner->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
 
-        $scriptHookRoutes = [];
-        $assetFlags = [];
-        $scriptAlreadyRendered = static function (): ?bool {
-            $assets = app(\Livewire\Mechanisms\FrontendAssets\FrontendAssets::class);
-            if (!property_exists($assets, 'hasRenderedScripts')) {
-                return null;
-            }
-            return (bool) (new \ReflectionProperty($assets, 'hasRenderedScripts'))->getValue($assets);
-        };
-        \Filament\Support\Facades\FilamentView::registerRenderHook(
-            \Filament\View\PanelsRenderHook::HEAD_START,
-            function () use (&$assetFlags, $scriptAlreadyRendered): string {
-                $assetFlags['head_start'] = $scriptAlreadyRendered();
-                return '';
-            },
-        );
-        \Filament\Support\Facades\FilamentView::registerRenderHook(
-            \Filament\View\PanelsRenderHook::SCRIPTS_BEFORE,
-            function () use (&$scriptHookRoutes, &$assetFlags, $scriptAlreadyRendered): string {
-                $assetFlags['scripts_before'] = $scriptAlreadyRendered();
-                $scriptHookRoutes[] = request()->route()?->getName();
-                return '<!-- accounting-script-hook-test-probe -->';
-            },
-        );
-
         $page = $this->actingAs($owner)->get(route('filament.admin.pages.accounting-reports', [
             'report' => 'profit', 'business' => $business->id,
             'from' => '2024-10-01', 'until' => '2024-10-31', 'expense_month' => '2024-10',
@@ -62,13 +37,7 @@ class AccountingReportsAccessTest extends TestCase
         $this->assertSame(1, preg_match_all(
             '~<script\b[^>]*\bsrc=["\x27][^"\x27]*/livewire(?:-[^/"\x27?]+)?/livewire(?:\.min)?\.js(?:\?[^"\x27]*)?["\x27]~i',
             $page->getContent(),
-        ), json_encode([
-            'request_route' => app('router')->currentRouteName(),
-            'script_hook_routes' => $scriptHookRoutes,
-            'livewire_scripts_rendered_flags' => $assetFlags,
-            'script_hook_marker_count' => substr_count($page->getContent(), '<!-- accounting-script-hook-test-probe -->'),
-            'runtime_text_marker_count' => substr_count($page->getContent(), 'livewire.js'),
-        ], JSON_THROW_ON_ERROR));
+        ));
     }
 
     public function test_report_routes_require_accounting_role_and_assigned_business(): void

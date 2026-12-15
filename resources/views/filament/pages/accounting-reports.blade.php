@@ -1,7 +1,3 @@
-@push('scripts')
-    @livewireScripts
-@endpush
-
 <x-filament-panels::page>
 <x-reports.shell>
 <style>
@@ -193,4 +189,5 @@
     @include('accounting.report-content',['nativeAccounting'=>true])
 @endif</div>
 </x-reports.shell>
+@livewireScripts
 </x-filament-panels::page>

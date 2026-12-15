@@ -70,6 +70,7 @@ function mount(root) {
         if(current && !grid.hidden) Object.assign(current,{top:grid.scrollTop,left:grid.scrollLeft,query:find.value});
         root.querySelectorAll('[data-csv],[data-summary]').forEach(b=>b.disabled=true);
         grid.hidden=true;
+        if($('[data-quick-groups]'))$('[data-quick-groups]').replaceChildren();
         if($('[data-kpis]'))$('[data-kpis]').replaceChildren();
         output.textContent='Loading worksheet…';
         try{
@@ -159,7 +160,7 @@ function mount(root) {
     }
     function rebuild(){
         const quick=$('[data-quick-groups]');
-        if(quick){quick.replaceChildren();for(const [label,value] of (tab==='sales'?[['Channel','channel streamer'],['Streamer','streamer'],['Show',''],['Day','day'],['Week','week day'],['Month','month week day']]:groups[tab].slice(0,4).map(g=>[g.replaceAll(' ',' / '),g]))){const b=node('button',label);b.type='button';b.setAttribute('aria-pressed',String(group.value===value));b.onclick=()=>{group.value=value;group.onchange()};quick.append(b)}}
+        if(quick){quick.replaceChildren();for(const [label,value] of (tab==='sales'?[['Channel','channel streamer'],['Streamer','streamer'],['Show',''],['Day','day'],['Week','week day'],['Month','month week day']]:groups[tab].slice(0,4).map(g=>[g.replaceAll(' ',' / '),g]))){const b=node('button',label);b.type='button';b.setAttribute('aria-pressed',String(group.value===value));b.onclick=()=>{group.value=value;group.dispatchEvent(new Event('change'))};quick.append(b)}}
         start=end=null;
         grid.scrollTop=0;
         const search=find.value.trim().toLowerCase();
@@ -259,6 +260,12 @@ function mount(root) {
                             rebuild();grid.scrollTop=y;paint();grid.focus({preventScroll:true});
                         };
                         cell.append(btn);
+                    }
+                    if(line.label && !line.detail && line.id && group.value.split(' ')[line.depth]==='streamer'){
+                        const initials=line.label.trim().split(/\s+/).slice(0,2).map(s=>s[0]||'').join('').toUpperCase();
+                        const avatar=node('span',initials,'book-avatar');avatar.setAttribute('aria-hidden','true');cell.append(avatar);
+                    }else if(line.label && line.id && group.value.split(' ')[line.depth]==='channel'){
+                        const mark=node('span','▦','book-channel-mark');mark.setAttribute('aria-hidden','true');cell.append(mark);
                     }
                 }
                 cell.title=value(line,k,j);cell.append(cell.title);

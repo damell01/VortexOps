@@ -81,7 +81,7 @@
                 <summary><x-filament::icon icon="heroicon-o-arrow-up-tray" /> Export all</summary>
                 <div class="accounting-mockup-popover">
                     @foreach(['csv'=>'CSV','xlsx'=>'Excel','pdf'=>'PDF'] as $format=>$label)
-                        <a href="{{ route($downloadRoute,$params+['format'=>$format]) }}">{{ $label }}</a>
+                        <a href="{{ route($downloadRoute,$params+['format'=>$format]) }}"><x-filament::icon icon="heroicon-o-document-arrow-down" class="h-4 w-4 shrink-0" aria-hidden="true" /> {{ $label }}</a>
                     @endforeach
                 </div>
             </details>

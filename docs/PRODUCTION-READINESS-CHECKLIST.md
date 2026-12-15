@@ -4,7 +4,7 @@ Do not declare maintenance readiness from a green workflow alone. Record the exa
 
 ## Current release evidence
 
-Reviewed December 13, 2026. Production branch revision `e67d8ce9` is not proof of what is running. Its [Deploy workflow](https://github.com/damell01/VortexOps/actions/runs/48874385486) stopped before SSH on a dashboard-hours assertion. The [last independently verified VPS log](https://github.com/damell01/VortexOps/actions/runs/48853550985/job/150233441304) recorded `2bd90090` and the Marketplace assignment migration. Check approved deployment evidence before using either revision as the live baseline.
+Verified deployment baseline December 14, 2026: the [Production deploy job](https://github.com/damell01/VortexOps/actions/runs/49396651985/job/152044802810) checked out `193f1329f6eb9ed6f453395e298bc937c1d0461e` and reported bare-metal deployment complete at 21:40 UTC. This establishes the deployed revision, not authenticated role acceptance. The staging role checks remain open; reverify the deployed revision before any authorized live navigation smoke check.
 
 | Phase | What is verified | What still closes the gate |
 | --- | --- | --- |

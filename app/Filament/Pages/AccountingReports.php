@@ -26,8 +26,6 @@ class AccountingReports extends Page
     public function mount(): void
     {
         abort_unless(static::canAccess(),403);
-
-        \Livewire\Livewire::forceAssetInjection();
     }
 
     protected function getViewData(): array

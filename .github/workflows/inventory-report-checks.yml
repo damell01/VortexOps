@@ -10,6 +10,9 @@ on:
     branches: [Production, Dev]
     paths:
       - 'app/Filament/**'
+      - 'app/Http/Controllers/AccountingReportController.php'
+      - 'app/Http/Controllers/AccountingLoanReportController.php'
+      - 'tests/Feature/Accounting/**'
       - 'app/Providers/Filament/**'
       - 'resources/**'
       - 'tests/Feature/Inventory/**'

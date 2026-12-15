@@ -95,6 +95,15 @@
  .fi-page:has(.vxw[data-vx-page="pay-run"]) .fi-header-actions,
  .fi-page:has(.vxw[data-vx-page="pay-run"]) .fi-header-actions-ctn { flex:0 1 auto !important; width:auto !important; justify-content:flex-end !important; }
 }
+
+.vxw[data-vx-page="pay-run"] .vx-person-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); gap:8px; margin-bottom:12px; }
+.vxw[data-vx-page="pay-run"] .vx-person-kpi { border:1px solid var(--vx-border,#d1d5db); border-radius:8px; padding:9px 11px; min-width:0; }
+.vxw[data-vx-page="pay-run"] .vx-person-kpi strong { display:block; font-size:16px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.vxw[data-vx-page="pay-run"] .vx-pay-table { width:100%; border-collapse:collapse; font-size:12px; }
+.vxw[data-vx-page="pay-run"] .vx-pay-table th,.vxw[data-vx-page="pay-run"] .vx-pay-table td { padding:7px 9px; border-bottom:1px solid var(--vx-border,#d1d5db); text-align:left; }
+.vxw[data-vx-page="pay-run"] .vx-pay-table th { background:rgb(124 58 237 / .07); font-weight:600; }
+.vxw[data-vx-page="pay-run"] .vx-pay-table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.vxw[data-vx-page="pay-run"] .vx-person-avatar { display:inline-grid; place-items:center; width:30px; height:30px; border-radius:50%; background:rgb(124 58 237 / .13); font-weight:700; font-size:12px; flex:none; }
 </style>
 
 @php
@@ -365,6 +374,7 @@
                         <summary class="vxw-row" style="border-top:0">
                             <div class="vxw-row-main">
                                 <div class="flex flex-wrap items-center gap-2">
+                                    <span class="vx-person-avatar" aria-hidden="true">{{ collect(explode(' ', trim($person?->name ?? '?')))->filter()->take(2)->map(fn($part) => mb_strtoupper(mb_substr($part,0,1)))->implode('') }}</span>
                                     <span class="vxw-row-title" style="white-space:normal">{{ $person?->name ?? 'Unassigned team member' }}</span>
                                     <span class="vxw-pill {{ $role === 'streamer' ? 'vxw-pill--accent' : 'vxw-pill--info' }}" style="height:20px;font-size:11px">{{ \App\Support\PayrollRoles::labels()[$role] }}</span>
                                 </div>
@@ -386,6 +396,32 @@
                             </div>
                         </summary>
                         <div class="vxw-disclose-body vx-payroll-line-cards">
+                            <div class="vx-person-kpis col-span-full">
+                                @foreach(['Gross compensation'=>$personGross,'Tips included'=>$personTips,'Loan deduction'=>$personLoan,'Chargebacks'=>$personLedger,'Net payout'=>$personNet] as $label=>$value)
+                                    <div class="vx-person-kpi"><div class="vxw-fig-label">{{ $label }}</div><strong>{{ $money($value) }}</strong></div>
+                                @endforeach
+                                <div class="vx-person-kpi"><div class="vxw-fig-label">Paid hours</div><strong>{{ number_format($hours,2) }}</strong></div>
+                            </div>
+                            <div class="col-span-full overflow-x-auto">
+                                <h4 class="font-semibold mb-2">Payout breakdown · {{ $rows->count() }} lines</h4>
+                                <table class="vx-pay-table">
+                                    <thead><tr>@foreach(['Date','Show / order','Pay category','Revenue basis','Product cost','Hours','Tips','Payout'] as $heading)<th scope="col">{{ $heading }}</th>@endforeach</tr></thead>
+                                    <tbody>
+                                    @foreach($rows as $line)
+                                        <tr>
+                                            <td>{{ $line->show?->show_date?->format('M j') ?? ($line->marketplace_order_id ? substr((string)$marketplaceOrders->get($line->marketplace_order_id)?->ordered_at,0,10) : '—') }}</td>
+                                            <td>{{ $line->show?->title ?? ($line->marketplace_order_id ? 'Marketplace #'.$line->marketplace_order_id : 'General payroll') }}</td>
+                                            <td>{{ \App\Models\Streamer::payoutTypeLabels()[$line->payout_type] ?? $line->payout_type }}</td>
+                                            <td class="num">{{ $line->net_revenue_basis === null ? '—' : $money($line->net_revenue_basis) }}</td>
+                                            <td class="num">{{ $line->product_cost === null ? '—' : $money($line->product_cost) }}</td>
+                                            <td class="num">{{ number_format((float)$line->hours_worked,2) }}</td>
+                                            <td class="num">{{ $money($line->tips_included) }}</td>
+                                            <td class="num"><strong>{{ $money($line->calculated_payout) }}</strong></td>
+                                        </tr>
+                                    @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
                             @if($personDeducts)
                                 <div class="flex flex-wrap gap-x-6 gap-y-2 rounded-lg border border-gray-200 px-3 py-2 text-sm dark:border-gray-700">
                                     <span>Gross <strong>{{ $money($personGross) }}</strong></span>
@@ -412,6 +448,8 @@
                                     <button type="button" wire:click="mountAction('other_payment', { payout_id: {{ (int) $rows->first()->id }} })" class="vxw-btn vxw-btn--sm"><x-filament::icon icon="heroicon-m-plus-circle" /> Add Payment for {{ $person?->name ?? 'this person' }}</button>
                                 </div>
                             <?php endif; ?>
+                            <details class="col-span-full rounded-lg border border-gray-200 p-2 dark:border-gray-700">
+                            <summary class="cursor-pointer font-semibold text-sm">Detailed payout lines &amp; controls</summary>
                             @foreach($rows as $payout)
                                 <details class="vxw-disclose vx-compact-pay-line" wire:key="pay-line-{{ $payout->id }}">
                                     <summary class="vxw-row">
@@ -484,6 +522,7 @@
                                     </article>
                                 </details>
                             @endforeach
+                            </details>
                         </div>
                     </details>
                 @empty

@@ -1,3 +1,7 @@
+@push('scripts')
+    @livewireScripts
+@endpush
+
 <x-filament-panels::page>
 <x-reports.shell>
 <style>

@@ -11,13 +11,18 @@ class AccountingReportsAccessTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_native_accounting_report_includes_exactly_one_livewire_runtime(): void
+    public function test_login_includes_exactly_one_livewire_runtime(): void
     {
+        $this->withoutVite();
         $this->assertSame(1, preg_match_all(
             '~<script\b[^>]*\bsrc=["\x27][^"\x27]*/livewire(?:-[^/"\x27?]+)?/livewire(?:\.min)?\.js(?:\?[^"\x27]*)?["\x27]~i',
             $this->get('/admin/login')->assertOk()->getContent(),
         ));
+    }
 
+    public function test_native_accounting_report_includes_exactly_one_livewire_runtime(): void
+    {
+        $this->withoutVite();
         config(['app.owner_email' => 'accounting-runtime-owner@example.test']);
         \App\Models\Setting::set('enabled_admin_modules', json_encode(['reporting']));
         \App\Support\AdminModules::flushMemo();

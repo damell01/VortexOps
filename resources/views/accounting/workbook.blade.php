@@ -86,6 +86,16 @@
 .book .gridline.head>*:first-child{justify-content:flex-start}
 .book .book-group-bar{margin-top:5px}
 @media(max-width:600px){.book .book-quick-groups button{border-radius:6px!important;margin:2px;min-height:44px}}
+
+.book .book-avatar,.book .book-channel-mark{display:inline-flex;align-items:center;justify-content:center;flex:none;width:23px;height:23px;margin-inline:4px 7px;border-radius:50%;background:#e2d1f8;color:#4c168c;font-size:10px;font-weight:750;vertical-align:middle}
+.book .book-channel-mark{border-radius:5px;font-size:16px}
+.dark .book .book-avatar,.dark .book .book-channel-mark{background:#493264;color:#f2e9ff}
+.book .gridline.foot{border-top:2px solid #9564cf}
+.book .gridline.foot>*{font-variant-numeric:tabular-nums}
+.book .book-exports :is(button,a):hover{background:var(--sheet-band)}
+.dark .book .book-exports :is(button,a){color:#e2d1f8}
+.book .bar select,.book .bar input{max-width:100%}
+.book .book-heading{margin-bottom:4px}
 </style>
 <section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}"
     data-url="{{ route('accounting.workbook',['sheet'=>'sales']) }}" data-today="{{ now('America/Chicago')->toDateString() }}"
@@ -139,4 +149,4 @@
     @endif
     <script type="application/json">{!! json_encode($initial, JSON_HEX_TAG|JSON_HEX_AMP|JSON_THROW_ON_ERROR) !!}</script>
 </section>
-<script src="{{ asset('js/accounting-grid.js') }}?v=4" defer></script>
+<script src="{{ asset('js/accounting-grid.js') }}?v=5" defer></script>

@@ -104,11 +104,23 @@
 .vxw[data-vx-page="pay-run"] .vx-pay-table th { background:rgb(124 58 237 / .07); font-weight:600; }
 .vxw[data-vx-page="pay-run"] .vx-pay-table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .vxw[data-vx-page="pay-run"] .vx-person-avatar { display:inline-grid; place-items:center; width:30px; height:30px; border-radius:50%; background:rgb(124 58 237 / .13); font-weight:700; font-size:12px; flex:none; }
+
+.vxw[data-vx-page="pay-run"] .vx-channel-tag { display:inline-block; padding:2px 8px; border-radius:999px; background:rgb(124 58 237 / .10); font-weight:600; white-space:nowrap; }
+.vxw[data-vx-page="pay-run"] .vxw-aside .vxw-card { border-radius:12px; }
+.vxw[data-vx-page="pay-run"] .vxw-aside .vxw-card-head { padding:12px; }
+.vxw[data-vx-page="pay-run"] .vxw-aside .vxw-h2 { font-size:14px; }
+.vxw[data-vx-page="pay-run"] .vxw-aside .vxw-dl > div { padding:5px 0; font-size:12px; }
+.vxw[data-vx-page="pay-run"] .vxw-stages { padding:8px 0; margin:0; }
+.vxw[data-vx-page="pay-run"] .vxw-stage-dot { width:26px; height:26px; }
+.vxw[data-vx-page="pay-run"] .vxw-stage-label { font-size:12px; }
+.vxw[data-vx-page="pay-run"] .vxw-stage.is-done .vxw-stage-dot { background:#15803d; color:white; border-color:#15803d; }
+.vxw[data-vx-page="pay-run"] .vxw-hero { gap:8px; }
+.vxw[data-vx-page="pay-run"] .vxw-hero .vxw-h1 { font-size:1.35rem; }
 </style>
 
 @php
     $run = $this->record;
-    $run->loadMissing(['payouts.streamer','payouts.show.streamerLogEntry','createdBy','finalizedBy']);
+    $run->loadMissing(['payouts.streamer','payouts.show.streamerLogEntry','payouts.show.channel','payouts.channel','createdBy','finalizedBy']);
     $payouts = $run->payouts;
     $marketplaceRows = $payouts->whereNotNull('marketplace_order_id');
     $marketplaceCount = $marketplaceRows->pluck('marketplace_order_id')->unique()->count();
@@ -206,24 +218,6 @@
                 </div>
             </div>
 
-            <?php if (count($reconciliationFlags) > 0): ?>
-                <details class="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/20">
-                    <summary class="cursor-pointer text-sm font-semibold text-amber-900 dark:text-amber-200">
-                        {{ count($reconciliationFlags) }} financial reconciliation {{ \Illuminate\Support\Str::plural('notice', count($reconciliationFlags)) }} — informational
-                    </summary>
-                    <p class="mt-2 text-xs text-amber-800 dark:text-amber-300">These notices do not change pay amounts, payroll readiness, or finalization. Existing pay lines remain authoritative.</p>
-                    <ul class="mt-3 space-y-3">
-                        @foreach($reconciliationFlags as $flag)
-                            <li class="text-sm">
-                                <a class="font-semibold underline text-amber-900 dark:text-amber-200" href="{{ \App\Filament\Resources\ShowResource::getUrl('view', ['record' => $flag['show_id']]) }}">{{ $flag['label'] }}</a>
-                                <span class="font-semibold"> — {{ $flag['title'] }}</span>
-                                <p class="mt-1 text-xs text-amber-800 dark:text-amber-300">{{ $flag['detail'] }}</p>
-                            </li>
-                        @endforeach
-                    </ul>
-                </details>
-            <?php endif; ?>
-
             <ol class="vxw-stages" aria-label="Pay run progress">
                 @foreach($statusSteps as $key => $label)
                     @php
@@ -276,6 +270,25 @@
                 <?php endif; ?>
             @endforeach
             <div class="vxw-stat"><div class="vxw-stat-label">Blockers</div><div class="vxw-stat-value {{ count($problems) ? 'vxw-tone-warn' : 'vxw-tone-ok' }}">{{ count($problems) }}</div></div>
+        </div>
+        <div class="px-3">            <?php if (count($reconciliationFlags) > 0): ?>
+                <details class="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/20">
+                    <summary class="cursor-pointer text-sm font-semibold text-amber-900 dark:text-amber-200">
+                        {{ count($reconciliationFlags) }} financial reconciliation {{ \Illuminate\Support\Str::plural('notice', count($reconciliationFlags)) }} — informational
+                    </summary>
+                    <p class="mt-2 text-xs text-amber-800 dark:text-amber-300">These notices do not change pay amounts, payroll readiness, or finalization. Existing pay lines remain authoritative.</p>
+                    <ul class="mt-3 space-y-3">
+                        @foreach($reconciliationFlags as $flag)
+                            <li class="text-sm">
+                                <a class="font-semibold underline text-amber-900 dark:text-amber-200" href="{{ \App\Filament\Resources\ShowResource::getUrl('view', ['record' => $flag['show_id']]) }}">{{ $flag['label'] }}</a>
+                                <span class="font-semibold"> — {{ $flag['title'] }}</span>
+                                <p class="mt-1 text-xs text-amber-800 dark:text-amber-300">{{ $flag['detail'] }}</p>
+                            </li>
+                        @endforeach
+                    </ul>
+                </details>
+            <?php endif; ?>
+
         </div>
         @if($run->status === 'draft')
             <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-5 py-3 dark:border-gray-700">
@@ -405,12 +418,13 @@
                             <div class="col-span-full overflow-x-auto">
                                 <h4 class="font-semibold mb-2">Payout breakdown · {{ $rows->count() }} lines</h4>
                                 <table class="vx-pay-table">
-                                    <thead><tr>@foreach(['Date','Show / order','Pay category','Revenue basis','Product cost','Hours','Tips','Payout'] as $heading)<th scope="col">{{ $heading }}</th>@endforeach</tr></thead>
+                                    <thead><tr>@foreach(['Date','Show / order','Channel','Pay category','Revenue basis','Product cost','Hours','Tips','Payout'] as $heading)<th scope="col">{{ $heading }}</th>@endforeach</tr></thead>
                                     <tbody>
                                     @foreach($rows as $line)
                                         <tr>
                                             <td>{{ $line->show?->show_date?->format('M j') ?? ($line->marketplace_order_id ? substr((string)$marketplaceOrders->get($line->marketplace_order_id)?->ordered_at,0,10) : '—') }}</td>
                                             <td>{{ $line->show?->title ?? ($line->marketplace_order_id ? 'Marketplace #'.$line->marketplace_order_id : 'General payroll') }}</td>
+                                            <td><span class="vx-channel-tag">{{ $line->channel?->name ?? $line->show?->channel?->name ?? '—' }}</span></td>
                                             <td>{{ \App\Models\Streamer::payoutTypeLabels()[$line->payout_type] ?? $line->payout_type }}</td>
                                             <td class="num">{{ $line->net_revenue_basis === null ? '—' : $money($line->net_revenue_basis) }}</td>
                                             <td class="num">{{ $line->product_cost === null ? '—' : $money($line->product_cost) }}</td>

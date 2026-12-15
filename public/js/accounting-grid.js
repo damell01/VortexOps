@@ -158,6 +158,8 @@ function mount(root) {
         }
     }
     function rebuild(){
+        const quick=$('[data-quick-groups]');
+        if(quick){quick.replaceChildren();for(const [label,value] of (tab==='sales'?[['Channel','channel streamer'],['Streamer','streamer'],['Show',''],['Day','day'],['Week','week day'],['Month','month week day']]:groups[tab].slice(0,4).map(g=>[g.replaceAll(' ',' / '),g]))){const b=node('button',label);b.type='button';b.setAttribute('aria-pressed',String(group.value===value));b.onclick=()=>{group.value=value;group.onchange()};quick.append(b)}}
         start=end=null;
         grid.scrollTop=0;
         const search=find.value.trim().toLowerCase();
@@ -205,7 +207,7 @@ function mount(root) {
         }
         walk(rows,[]);
         const total=totals(rows,keys);
-        const metrics={sales:['sales_revenue','shows','tips','hours','sales_hour'],payroll:['compensation','sales_pay','tips_pay','profit_share_pay','other_pay','net'],profit:['gross','cost','business','burden','margin'],loans:['original_amount','current_balance','period_total_payments'],expenses:[]}[tab];
+        const metrics={sales:['sales_revenue','shows','tips','hours','sales_hour'],payroll:['compensation','sales_pay','tips_pay','profit_share_pay','other_pay','net'],profit:['gross','cost','business','burden','margin'],loans:['original_amount','current_balance','period_total_payments'],expenses:['business_revenue','burden','covered_expenses','other_expenses','recorded_compensation','profit']}[tab];
         const strip=$('[data-kpis]');
         if(strip){strip.replaceChildren();for(const k of metrics.filter(k=>keys.includes(k))){const item=node('div');item.append(node('span',data.columns[k]),node('strong',format(k,total[k])));strip.append(item)}strip.hidden=!strip.children.length;}
         
@@ -260,6 +262,7 @@ function mount(root) {
                 }
                 cell.title=value(line,k,j);cell.append(cell.title);
                 if(number(k)&&line.r[k]<0)cell.classList.add('negative');
+                if(k==='profit' && line.r[k]>0)cell.classList.add('positive');
                 if(!kind){cell.dataset.pos=i+','+j;if(selected(i,j))cell.classList.add('selected')}
             }
             el.append(cell);
@@ -272,7 +275,7 @@ function mount(root) {
         body.style.paddingTop=a*33+'px';body.style.paddingBottom=(visible.length-b)*33+'px';
         const fragment=document.createDocumentFragment();
         for(let i=a;i<b;i++){
-            const el=node('div',null,'gridline'+(visible[i].id?' group':''));
+            const el=node('div',null,'gridline'+(visible[i].id?' group':'')+' depth-'+Math.min(visible[i].depth,3));
             render(el,visible[i],i);fragment.append(el);
         }
         body.replaceChildren(fragment);

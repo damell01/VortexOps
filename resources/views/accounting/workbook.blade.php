@@ -21,12 +21,49 @@
 .book .gridline i{position:absolute;right:0;top:0;width:7px;height:100%;cursor:col-resize}
 .book .gridline button{padding:0 5px;margin-right:6px;border-radius:3px;background:var(--bg);color:inherit}
 .book .gridline .negative{color:#c24148}.book .gridline em{display:inline-block;width:38px;font:11px system-ui;opacity:.65}
+
+/* Compact financial workspace, scoped to the interactive workbook. */
+.vx-accounting .book{--sheet-purple:#6521b9;--sheet-band:#eee5fa;--sheet-total:#e2d1f8;--sheet-text:#271640;border-radius:10px;padding:12px;border:1px solid var(--line)}
+.dark .vx-accounting .book{--sheet-band:#352549;--sheet-total:#493264;--sheet-text:#f2e9ff}
+.book .book-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.book .book-heading h2{font-size:22px;font-weight:750;margin:0;letter-spacing:-.025em}
+.book .book-heading p{margin:2px 0;color:var(--report-muted,#625975);font-size:13px}
+.book .book-exports{display:flex;gap:6px;flex-wrap:wrap}
+.book .book-exports :is(button,a){border:1px solid var(--line);border-radius:7px;background:var(--bg);color:inherit;font-weight:600;padding:7px 12px;text-decoration:none}
+.book .tabs{margin:0 0 8px;padding:0;gap:6px}
+.book .tabs button{font-weight:650;padding:8px 16px}
+.book .tabs [aria-pressed=true],.book .bar .primary{background:var(--sheet-purple);color:white;border-color:var(--sheet-purple)}
+.book .bar{gap:8px;padding:5px 0}
+.book .bar input[type=search]{min-width:min(100%,240px);flex:1}
+.book .viewport{border-radius:8px;height:clamp(280px,64vh,960px)}
+.book .gridline.head{background:var(--sheet-band);color:var(--sheet-text)}
+.book .gridline.group{background:var(--sheet-band);font-weight:650}
+.book .gridline.foot{background:var(--sheet-total);color:var(--sheet-text);font-weight:750}
+.book .gridline>*{border-right-color:transparent}
+.book .gridline button{border:0;background:transparent;font-weight:700}
+.book .gridline:not(.head):not(.foot):hover{background:var(--sheet-band)}
+.book [data-note]{font-size:12px;color:var(--report-muted,#625975);padding:5px 0}
+.book output{display:block;font-size:12px;padding:8px 0}
+.book :is(button,a,input,select,summary):focus-visible{outline:2px solid #9a6de0;outline-offset:2px}
+@media(max-width:600px){.book .bar :is(button,input,select,summary),.book .tabs button{min-height:44px}.book .book-heading h2{font-size:19px}}
 </style>
 <section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}"
     data-url="{{ route('accounting.workbook',['sheet'=>'sales']) }}" data-today="{{ now('America/Chicago')->toDateString() }}"
     data-group="{{ $filters['group']??'' }}">
+    <div class="book-heading">
+        <div><h2>Accounting Reports</h2><p>Sales, payroll, loans, expenses and profitability</p></div>
+        <div class="book-exports">
+            <button type="button" data-csv>Export CSV</button>
+            <button type="button" data-summary>Summary CSV</button>
+            <a data-book href="{{ route('accounting.workbook',['sheet'=>'xlsx']+$scope) }}">Export Excel</a>
+        </div>
+    </div>
+    <div class="tabs">
+        @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses'] as $id=>$name)
+            <button data-sheet="{{ $id }}">{{ $name }}</button>
+        @endforeach
+    </div>
     <form class="bar">
-        <strong>Accounting workbook</strong>
         <select name="business" aria-label="Business">@foreach($businesses as $id=>$name)<option value="{{ $id }}" @selected($businessId==$id)>{{ $name }}</option>@endforeach</select>
         <select aria-label="Date range" data-period><option>Custom</option>@foreach(['Today','Yesterday','This week','Last week','This month','Last month','This quarter','This year','Last year','All time'] as $period)<option>{{ $period }}</option>@endforeach</select>
         <input required aria-label="From" type="date" name="from" value="{{ $filters['from'] }}">
@@ -50,15 +87,8 @@
         <div class="gridline head"></div><div data-body></div><div class="gridline foot">Filtered total</div>
     </div>
     <output aria-live="polite"></output>
-    <div class="tabs">
-        @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses'] as $id=>$name)
-            <button data-sheet="{{ $id }}">{{ $name }}</button>
-        @endforeach
-    </div>
-    <div class="bar">
-        <button class="primary" data-csv>Download CSV · details</button><button data-summary>Summary CSV</button>
-        <a data-book href="{{ route('accounting.workbook',['sheet'=>'xlsx']+$scope) }}">Export workbook · business and dates (.xlsx)</a>
-    </div>
+
+
     @if($report==='sales')
         @php
             $salesTotals = \App\Support\AccountingSalesWorkbook::totals($rows);

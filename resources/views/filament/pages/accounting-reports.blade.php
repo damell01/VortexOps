@@ -189,5 +189,4 @@
     @include('accounting.report-content',['nativeAccounting'=>true])
 @endif</div>
 </x-reports.shell>
-@livewireScripts
 </x-filament-panels::page>

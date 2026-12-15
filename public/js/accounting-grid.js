@@ -120,7 +120,7 @@ function mount(root) {
             paint();
             root.querySelectorAll('[data-csv],[data-summary]').forEach(b=>b.disabled=false);
         }catch(e){
-            if(id===request){console.error(e);output.textContent='Unable to load worksheet. Check dates and access, then apply again.'}
+            if(id===request){root.querySelectorAll('[inert]').forEach(el=>el.inert=false);console.error(e);output.textContent='Unable to load worksheet. Check dates and access, then apply again.'}
         }
     }
     function filters(){
@@ -214,7 +214,7 @@ function mount(root) {
         if(!summary.length) summary.push({label:'Filtered total',r:total});
         render($('.head'),{},-1,'head');
         render($('.foot'),{r:total,label:'Filtered total'},-1,'foot');
-        output.textContent=rows.length+' matching records';
+        output.textContent=rows.length+' matching records · '+visible.length+' visible rows';
         paint();
     }
     function value(line,k,j){return !j&&line.label!=null?line.label:line.detail&&line.r[k]==null?'':format(k,line.r[k])}
@@ -222,12 +222,12 @@ function mount(root) {
         el.replaceChildren();el.setAttribute('role','row');
         cols.forEach((k,j)=>{
             const cell=node('div');
-            cell.style.width=(current.width[k]||(!j?300:Math.max(130,data.columns[k].length*8+38)))+'px';
+            cell.style.width=(current.width[k]||(!j?300:Math.min(220,Math.max(112,data.columns[k].length*6+28))))+'px';
             cell.setAttribute('role',kind==='head'?'columnheader':'gridcell');
             if(j&&number(k)) cell.style.textAlign='right';
             if(kind==='head'){
                 const grip=node('i');
-                cell.append(node('small',String.fromCharCode(65+j)),(!j&&group.value?'Group / ':'')+data.columns[k]+(current.sort===k?(current.dir===1?' ↑':' ↓'):''),grip);
+                cell.append(node('small',String.fromCharCode(65+j)),(!j&&group.value?group.value.split(' ').map(s=>s[0].toUpperCase()+s.slice(1)).join(' / ')+' / '+data.columns[k]:data.columns[k])+(current.sort===k?(current.dir===1?' ↑':' ↓'):''),grip);
                 cell.tabIndex=0;
                 cell.onclick=e=>{
                     if(e.target===grip)return;
@@ -250,6 +250,7 @@ function mount(root) {
                     const spacer=node('span');spacer.style.paddingLeft=line.depth*16+'px';cell.append(spacer);
                     if(line.id){
                         const btn=node('button',line.opened?'⌄':'›');
+                        btn.type='button';
                         btn.setAttribute('aria-expanded',String(line.opened));
                         btn.setAttribute('aria-label','Toggle '+(line.label||line.r.label));
                         btn.onclick=()=>{

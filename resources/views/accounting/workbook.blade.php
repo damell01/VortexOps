@@ -96,6 +96,7 @@
 .dark .book .book-exports :is(button,a){color:#e2d1f8}
 .book .bar select,.book .bar input{max-width:100%}
 .book .book-heading{margin-bottom:4px}
+.book .tabs button,.book .book-exports :is(button,a),.book .bar :is(button,a){display:inline-flex;align-items:center;gap:6px}.book :is(.tabs,.book-exports,.bar) svg{width:16px;height:16px;flex-shrink:0}
 </style>
 <section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}"
     data-url="{{ route('accounting.workbook',['sheet'=>'sales']) }}" data-today="{{ now('America/Chicago')->toDateString() }}"
@@ -103,14 +104,14 @@
     <div class="book-heading">
         <div><h2>Accounting Reports</h2><p>Sales, payroll, loans, expenses and profitability</p></div>
         <div class="book-exports">
-            <button type="button" data-csv>Export CSV</button>
-            <button type="button" data-summary>Summary CSV</button>
-            <a data-book href="{{ route('accounting.workbook',['sheet'=>'xlsx']+$scope) }}">Export Excel</a>
+            <button type="button" data-csv><x-filament::icon icon="heroicon-o-arrow-down-tray" class="h-4 w-4 shrink-0" aria-hidden="true" /> Export CSV</button>
+            <button type="button" data-summary><x-filament::icon icon="heroicon-o-document-text" class="h-4 w-4 shrink-0" aria-hidden="true" /> Summary CSV</button>
+            <a data-book href="{{ route('accounting.workbook',['sheet'=>'xlsx']+$scope) }}"><x-filament::icon icon="heroicon-o-table-cells" class="h-4 w-4 shrink-0" aria-hidden="true" /> Export Excel</a>
         </div>
     </div>
     <div class="tabs">
         @foreach(['sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses','profit'=>'Profitability'] as $id=>$name)
-            <button data-sheet="{{ $id }}">{{ $name }}</button>
+            <button data-sheet="{{ $id }}"><x-filament::icon :icon="(['sales'=>'heroicon-o-chart-bar','payroll'=>'heroicon-o-banknotes','loans'=>'heroicon-o-credit-card','expenses'=>'heroicon-o-receipt-percent','profit'=>'heroicon-o-arrow-trending-up'])[$id]" class="h-4 w-4 shrink-0" aria-hidden="true" /> {{ $name }}</button>
         @endforeach
     </div>
     <form class="bar">
@@ -118,10 +119,10 @@
         <select aria-label="Date range" data-period><option>Custom</option>@foreach(['Today','Yesterday','This week','Last week','This month','Last month','This quarter','This year','Last year','All time'] as $period)<option>{{ $period }}</option>@endforeach</select>
         <input required aria-label="From" type="date" name="from" value="{{ $filters['from'] }}">
         <input required aria-label="Through" type="date" name="until" value="{{ $filters['until'] }}">
-        <button class="primary">Apply</button>
-        <a data-classic href="{{ request()->fullUrlWithQuery(['classic'=>1]) }}">Original reports / PDF</a>
+        <button class="primary"><x-filament::icon icon="heroicon-o-check" class="h-4 w-4 shrink-0" aria-hidden="true" /> Apply</button>
+        <a data-classic href="{{ request()->fullUrlWithQuery(['classic'=>1]) }}"><x-filament::icon icon="heroicon-o-document-chart-bar" class="h-4 w-4 shrink-0" aria-hidden="true" /> Original reports / PDF</a>
         @if(auth()->user()->isOwner() && !auth()->user()->isAccounting())
-        <a data-editor href="{{ route('filament.admin.pages.accounting-reports', ['report'=>'profit','expense_month'=>substr($filters['until'],0,7)]+$scope) }}">Manage expenses</a>
+        <a data-editor href="{{ route('filament.admin.pages.accounting-reports', ['report'=>'profit','expense_month'=>substr($filters['until'],0,7)]+$scope) }}"><x-filament::icon icon="heroicon-o-cog-6-tooth" class="h-4 w-4 shrink-0" aria-hidden="true" /> Manage expenses</a>
         @endif
     </form>
     <div class="book-kpis" data-kpis aria-label="Filtered financial totals"></div>
@@ -130,9 +131,9 @@
         <input type="search" aria-label="Search worksheet" placeholder="Filter by channel, streamer, show or ID…" data-find>
         <span class="bar" data-filters></span>
         <select aria-label="Group by" data-grouping></select>
-        <button data-expand>Expand all</button><button data-collapse>Collapse all</button>
+        <button data-expand><x-filament::icon icon="heroicon-o-chevron-double-down" class="h-4 w-4 shrink-0" aria-hidden="true" /> Expand all</button><button data-collapse><x-filament::icon icon="heroicon-o-chevron-double-up" class="h-4 w-4 shrink-0" aria-hidden="true" /> Collapse all</button>
         <select aria-label="Expand to level" data-level></select>
-        <button data-reset>Reset</button><button data-full>Full screen</button>
+        <button data-reset><x-filament::icon icon="heroicon-o-arrow-path" class="h-4 w-4 shrink-0" aria-hidden="true" /> Reset</button><button data-full><x-filament::icon icon="heroicon-o-arrows-pointing-out" class="h-4 w-4 shrink-0" aria-hidden="true" /> Full screen</button>
     </div>
     <div data-note></div>
     <div class="viewport" role="grid" tabindex="0" aria-label="Accounting worksheet" aria-readonly="true">

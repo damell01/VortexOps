@@ -11,6 +11,30 @@ class AccountingReportsAccessTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_native_accounting_report_includes_exactly_one_livewire_runtime(): void
+    {
+        $this->assertSame(1, preg_match_all(
+            '~<script\b[^>]*\bsrc=["\x27][^"\x27]*/livewire(?:-[^/"\x27?]+)?/livewire(?:\.min)?\.js(?:\?[^"\x27]*)?["\x27]~i',
+            $this->get('/admin/login')->assertOk()->getContent(),
+        ));
+
+        config(['app.owner_email' => 'accounting-runtime-owner@example.test']);
+        \App\Models\Setting::set('enabled_admin_modules', json_encode(['reporting']));
+        \App\Support\AdminModules::flushMemo();
+        $business = Business::create(['name' => 'Expense Runtime Test']);
+        $owner = User::factory()->create(['email' => config('app.owner_email')]);
+        $owner->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+
+        $page = $this->actingAs($owner)->get(route('filament.admin.pages.accounting-reports', [
+            'report' => 'profit', 'business' => $business->id,
+            'from' => '2024-10-01', 'until' => '2024-10-31', 'expense_month' => '2024-10',
+        ]))->assertOk()->assertSee('id="expense-editor"', false);
+        $this->assertSame(1, preg_match_all(
+            '~<script\b[^>]*\bsrc=["\x27][^"\x27]*/livewire(?:-[^/"\x27?]+)?/livewire(?:\.min)?\.js(?:\?[^"\x27]*)?["\x27]~i',
+            $page->getContent(),
+        ));
+    }
+
     public function test_report_routes_require_accounting_role_and_assigned_business(): void
     {
         $business = Business::create(['name'=>'Assigned']);

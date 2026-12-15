@@ -46,6 +46,29 @@
 .book output{display:block;font-size:12px;padding:8px 0}
 .book :is(button,a,input,select,summary):focus-visible{outline:2px solid #9a6de0;outline-offset:2px}
 @media(max-width:600px){.book .bar :is(button,input,select,summary),.book .tabs button{min-height:44px}.book .book-heading h2{font-size:19px}}
+
+/* Reference layout: compact toolbar, single KPI strip and lavender worksheet bands. */
+.vx-accounting .book{padding:8px 0;border:0;background:transparent}
+.book .book-heading{padding:4px 0 10px}
+.book .book-heading h2{font-size:25px}
+.book .book-exports :is(button,a){color:var(--mockup-accent,#6521d0);border-color:var(--mockup-line,var(--line))}
+.book .tabs button{border-color:var(--mockup-line,var(--line));border-radius:8px}
+.book .tabs [aria-pressed=true]{background:linear-gradient(135deg,#7834df,#5413a6)}
+.book .bar{gap:7px}
+.book .viewport{background:var(--bg);border-color:var(--mockup-line,var(--line));border-radius:9px}
+.book .gridline.head{height:50px}
+.book .gridline.head small{display:none}
+.book .gridline.head>*{display:flex;align-items:center;font-size:12px}
+.book .gridline.head>*:not(:first-child){justify-content:flex-end}
+.book .gridline.group{background:var(--sheet-band)}
+.book .gridline em{display:none}
+.book .gridline button{font-size:15px;min-width:24px}
+.book .book-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));border:1px solid var(--mockup-line,var(--line));border-radius:9px;background:var(--bg);margin:8px 0;overflow:hidden}
+.book .book-kpis>div{padding:10px 14px;border-inline-end:1px solid var(--line);min-width:0}
+.book .book-kpis>div:last-child{border-inline-end:0}
+.book .book-kpis span{display:block;font-size:12px;color:var(--report-muted)}
+.book .book-kpis strong{display:block;font-size:18px;font-weight:750;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+@media(max-width:600px){.book .book-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}"
     data-url="{{ route('accounting.workbook',['sheet'=>'sales']) }}" data-today="{{ now('America/Chicago')->toDateString() }}"
@@ -59,7 +82,7 @@
         </div>
     </div>
     <div class="tabs">
-        @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses'] as $id=>$name)
+        @foreach(['sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses','profit'=>'Profitability'] as $id=>$name)
             <button data-sheet="{{ $id }}">{{ $name }}</button>
         @endforeach
     </div>
@@ -74,8 +97,9 @@
         <a data-editor href="{{ route('filament.admin.pages.accounting-reports', ['report'=>'profit','expense_month'=>substr($filters['until'],0,7)]+$scope) }}">Manage expenses</a>
         @endif
     </form>
+    <div class="book-kpis" data-kpis aria-label="Filtered financial totals"></div>
     <div class="bar">
-        <input type="search" aria-label="Search worksheet" placeholder="Search sheet" data-find>
+        <input type="search" aria-label="Search worksheet" placeholder="Filter by channel, streamer, show or ID…" data-find>
         <span class="bar" data-filters></span>
         <select aria-label="Group by" data-grouping></select>
         <button data-expand>Expand all</button><button data-collapse>Collapse all</button>
@@ -97,4 +121,4 @@
     @endif
     <script type="application/json">{!! json_encode($initial, JSON_HEX_TAG|JSON_HEX_AMP|JSON_THROW_ON_ERROR) !!}</script>
 </section>
-<script src="{{ asset('js/accounting-grid.js') }}?v=2" defer></script>
+<script src="{{ asset('js/accounting-grid.js') }}?v=3" defer></script>

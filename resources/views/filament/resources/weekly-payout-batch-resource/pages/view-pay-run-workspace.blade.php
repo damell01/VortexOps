@@ -80,6 +80,21 @@
     flex: 0 0 auto !important;
     max-width: 100% !important;
 }
+
+.vxw[data-vx-page="pay-run"] .vxw-card-head { padding:12px 16px; }
+.vxw[data-vx-page="pay-run"] .vxw-card-body { padding:12px 16px; gap:12px; }
+.vxw[data-vx-page="pay-run"] .vxw-stats { gap:8px; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); padding:10px; }
+.vxw[data-vx-page="pay-run"] .vxw-stat { padding:10px 12px; border:1px solid var(--vx-border,#d1d5db); border-radius:9px; }
+.vxw[data-vx-page="pay-run"] .vxw-stat-value { font-size:1.15rem; font-variant-numeric:tabular-nums; }
+.vxw[data-vx-page="pay-run"] .vx-payroll-person-card > summary { padding:9px 12px; min-height:48px; }
+.vxw[data-vx-page="pay-run"] .vx-payroll-person-card[open] > summary { background:rgb(124 58 237 / .09); border-radius:8px; }
+.vxw[data-vx-page="pay-run"] .vx-payroll-person-card { margin:4px 8px; }
+.vxw[data-vx-page="pay-run"] .vxw-aside { min-width:0; align-self:start; }
+@media(min-width:1200px) {
+ .vxw[data-vx-page="pay-run"] .vxw-split { display:grid; grid-template-columns:minmax(0,2.5fr) minmax(300px,1fr); gap:14px; align-items:start; }
+ .fi-page:has(.vxw[data-vx-page="pay-run"]) .fi-header-actions,
+ .fi-page:has(.vxw[data-vx-page="pay-run"]) .fi-header-actions-ctn { flex:0 1 auto !important; width:auto !important; justify-content:flex-end !important; }
+}
 </style>
 
 @php
@@ -296,7 +311,7 @@
         </section>
     <?php endif; ?>
 
-    <div class="vxw-split">
+    <div class="vxw-split" x-data="{ allExpanded: false }">
         <section class="vxw-card">
             <div class="vxw-card-head">
                 <div>
@@ -306,6 +321,7 @@
                 <?php if ($run->status === 'draft' && $payouts->isNotEmpty()): ?>
                     <button type="button" wire:click="mountAction('other_payment')" wire:loading.attr="disabled" wire:target="mountAction" class="vxw-btn vxw-btn--primary vxw-btn--sm"><x-filament::icon icon="heroicon-m-plus-circle" /> Add Payment</button>
                 <?php endif; ?>
+                <button type="button" class="vxw-btn vxw-btn--sm" @click="allExpanded = !allExpanded; $root.querySelectorAll('details.vx-payroll-person-card').forEach(el => el.open = allExpanded)" x-text="allExpanded ? 'Collapse all' : 'Expand all'">Expand all</button>
                 <div class="vxw-search w-full sm:w-56">
                     <x-filament::icon icon="heroicon-m-magnifying-glass" />
                     <input type="search" wire:model.live.debounce.300ms="peopleSearch" placeholder="Search people" class="vxw-input" aria-label="Search people in this pay run">

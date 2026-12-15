@@ -24,7 +24,7 @@ function totals(rows, keys) {
     return result;
 }
 const groups = {
-    sales:['streamer','streamer month week day','channel streamer','month streamer','year quarter month','month week day','week day','day','channel','source'],
+    sales:['channel streamer','streamer','streamer month week day','month streamer','year quarter month','month week day','week day','day','channel','source'],
     profit:['year month','streamer month','month streamer','streamer','quarter'],
     payroll:['streamer run','run streamer','month streamer','channel streamer','type','run'],
     loans:['streamer','current_status streamer'], expenses:['year','quarter']
@@ -70,6 +70,7 @@ function mount(root) {
         if(current && !grid.hidden) Object.assign(current,{top:grid.scrollTop,left:grid.scrollLeft,query:find.value});
         root.querySelectorAll('[data-csv],[data-summary]').forEach(b=>b.disabled=true);
         grid.hidden=true;
+        if($('[data-kpis]'))$('[data-kpis]').replaceChildren();
         output.textContent='Loading worksheet…';
         try{
             const next=initial||await fetch(url(key),{headers:{Accept:'application/json'},cache:'no-store'}).then(r=>{
@@ -204,6 +205,10 @@ function mount(root) {
         }
         walk(rows,[]);
         const total=totals(rows,keys);
+        const metrics={sales:['sales_revenue','shows','tips','hours','sales_hour'],payroll:['compensation','sales_pay','tips_pay','profit_share_pay','other_pay','net'],profit:['gross','cost','business','burden','margin'],loans:['original_amount','current_balance','period_total_payments'],expenses:[]}[tab];
+        const strip=$('[data-kpis]');
+        if(strip){strip.replaceChildren();for(const k of metrics.filter(k=>keys.includes(k))){const item=node('div');item.append(node('span',data.columns[k]),node('strong',format(k,total[k])));strip.append(item)}strip.hidden=!strip.children.length;}
+        
         if(!summary.length) summary.push({label:'Filtered total',r:total});
         render($('.head'),{},-1,'head');
         render($('.foot'),{r:total,label:'Filtered total'},-1,'foot');
@@ -242,7 +247,7 @@ function mount(root) {
                     cell.append(node('em',i+2));
                     const spacer=node('span');spacer.style.paddingLeft=line.depth*16+'px';cell.append(spacer);
                     if(line.id){
-                        const btn=node('button',line.opened?'−':'+');
+                        const btn=node('button',line.opened?'⌄':'›');
                         btn.setAttribute('aria-expanded',String(line.opened));
                         btn.setAttribute('aria-label','Toggle '+(line.label||line.r.label));
                         btn.onclick=()=>{

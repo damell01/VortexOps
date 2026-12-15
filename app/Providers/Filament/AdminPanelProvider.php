@@ -131,12 +131,6 @@ class AdminPanelProvider extends PanelProvider
                 AdminModules::visibleNavigationGroups(),
             ))
             ->renderHook(
-                PanelsRenderHook::SCRIPTS_BEFORE,
-                fn (): string => request()->routeIs('filament.admin.pages.accounting-reports')
-                    ? Blade::render('@livewireScripts')
-                    : '',
-            )
-            ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn (): string => <<<'HTML'
                 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">

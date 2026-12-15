@@ -74,7 +74,7 @@
                     <button class="secondary" type="button" @click="entries.splice(index,1)">Remove</button>
                 </div>
             </template>
-            <button type="button" class="secondary" @click="entries.push({category:'',description:'',amount:''})">+ Add monthly expense</button>
+            <button type="button" class="secondary" disabled x-bind:disabled="busy" @click="entries.push({category:'',description:'',amount:''})">+ Add monthly expense</button>
         </div>
         {{-- Preserve existing payroll treatment without exposing allocation settings in monthly entry. --}}
         @foreach($expenseMapping as $type=>$category)

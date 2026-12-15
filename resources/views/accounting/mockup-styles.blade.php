@@ -104,3 +104,21 @@
 .vxrs:has(.accounting-workbook-header) > .vxrs-topnav {display:none}
 .vx-accounting .accounting-channel-tools {display:flex;gap:.35rem;justify-content:space-between}
 .vx-accounting .accounting-channel-tools button {font-size:.75rem;padding:.25rem .5rem}
+
+/* Consistent reference styling for existing classic reports and accounting portal. */
+.vxr.vx-accounting .accounting-mockup-tabs,.vxr.vx-accounting .accounting-tabs,.vxr.vx-accounting .report-switch{border:0;gap:6px;flex-wrap:wrap}
+.vxr.vx-accounting .accounting-mockup-tabs a,.vxr.vx-accounting .accounting-tabs a,.vxr.vx-accounting .report-switch a{border:1px solid var(--mockup-line);border-radius:8px;background:var(--report-panel);padding:8px 14px}
+.vxr.vx-accounting .accounting-mockup-tabs a[aria-current=page],.vxr.vx-accounting .accounting-tabs a[aria-current=page],.vxr.vx-accounting .report-switch a[aria-current=page]{background:#6521b9;color:white;border-color:#6521b9}
+.vx-accounting .accounting-mockup-kpis,.vx-accounting .accounting-kpi-grid{gap:0;border:1px solid var(--mockup-line);border-radius:9px;overflow:hidden;background:var(--report-panel)}
+.vx-accounting .accounting-mockup-kpis>div,.vx-accounting .accounting-kpi-grid>.accounting-metric{border:0;border-inline-end:1px solid var(--mockup-line);border-radius:0;padding:10px 12px}
+.vx-accounting .accounting-mockup-kpis strong{font-size:clamp(15px,1.3vw,20px)}
+.vx-accounting .accounting-mockup-panel{padding:10px;border-radius:9px}
+.vxr.vx-accounting .accounting-mockup-table thead th,.vxr.vx-accounting .table thead th{background:var(--mockup-tint);color:inherit;font-weight:700}
+.vxr.vx-accounting .accounting-mockup-table th,.vxr.vx-accounting .accounting-mockup-table td{padding:7px 10px}
+.vx-accounting .accounting-sheet-scroll{max-height:none;border-radius:8px}
+.vxr.vx-accounting .accounting-sheet :is(th,td){border-inline-end:0}
+.vx-accounting .accounting-sheet tfoot,.vx-accounting .accounting-sheet-subtotal{background:color-mix(in srgb,var(--report-panel) 80%,#9360d4)}
+.vx-accounting .accounting-mockup-raw>summary{padding:9px 12px;border:1px solid var(--mockup-line);border-radius:7px}
+.vx-accounting .accounting-mockup-header h2{font-size:24px}
+.vx-accounting .accounting-mockup-controls :is(select,summary,a){padding:7px 10px;border-radius:7px}
+@media(max-width:600px){.vx-accounting .accounting-mockup-kpis>div,.vx-accounting .accounting-kpi-grid>.accounting-metric{border-bottom:1px solid var(--mockup-line)}}

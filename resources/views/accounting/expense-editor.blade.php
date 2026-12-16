@@ -16,8 +16,8 @@
 @endphp
 <section class="workbook-panel inline-expenses" id="expense-editor" aria-labelledby="expense-editor-heading" x-data="{frequency:'once', busy:false, message:'', failed:false, async save(event) {
         const form=event.target;
-        if (form instanceof HTMLFormElement && form.elements.namedItem('notes') && !form.elements.namedItem('notes').value.trim()) form.elements.namedItem('notes').value='Monthly expense entry';
         if (!(form instanceof HTMLFormElement)) return;
+        if (form instanceof HTMLFormElement && form.elements.namedItem('notes') && !form.elements.namedItem('notes').value.trim()) form.elements.namedItem('notes').value='Monthly expense entry';
         event.preventDefault();
         if (this.busy) return;
         this.busy=true; this.message='Saving…'; this.failed=false;
@@ -37,7 +37,7 @@
             const recurring=liveEditor.querySelector('[data-recurring-list]');
             const newRecurring=editor.querySelector('[data-recurring-list]');
             if(recurring && newRecurring) recurring.innerHTML=newRecurring.innerHTML;
-            for (const selector of ['.dashboard', '[aria-label=\x22Monthly revenue totals\x22]', '[aria-label=\x22Monthly expense reconciliation\x22]', '.workbook-panel .monthly-chart']) {
+            for (const selector of ['.dashboard', '[aria-label=&quot;Monthly revenue totals&quot;]', '[aria-label=&quot;Monthly expense reconciliation&quot;]', '.workbook-panel .monthly-chart']) {
                 const refreshed=next.querySelectorAll(selector);
                 current.querySelectorAll(selector).forEach((section,index)=>{
                     if(refreshed[index]) section.innerHTML=refreshed[index].innerHTML;

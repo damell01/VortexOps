@@ -42,7 +42,22 @@ class BusinessTransfer
             ->get(['calculated_payout','loan_repayment_deducted','ledger_charges_deducted','tips_included'])
             ->sum(fn ($p) => (float)$p->calculated_payout + (float)$p->loan_repayment_deducted + (float)$p->ledger_charges_deducted - (float)$p->tips_included), 2);
 
-        return self::fromTotals($showIds->count(), $productCost, $net, $paid, self::chargebacksForShows($showIds->all()));
+        $result = self::fromTotals($showIds->count(), $productCost, $net, $paid, self::chargebacksForShows($showIds->all()));
+        $shows = Show::whereIn('id', $showIds)->get();
+        $reports = StreamerLogEntry::whereIn('show_id', $showIds)->get()->groupBy('show_id');
+        $issues = [];
+        foreach ($showIds as $id) {
+            $show = $shows->firstWhere('id', $id);
+            $entries = $reports->get($id, collect());
+            if (! $show || $show->whatnot_net === null) {
+                $issues[] = "Show #{$id}: missing Whatnot net earnings.";
+            }
+            if ($entries->count() !== 1 || $entries->first()?->product_cost === null) {
+                $issues[] = "Show #{$id}: missing or ambiguous product cost.";
+            }
+        }
+        $result['review_issues'] = $issues;
+        return $result;
     }
 
     /**

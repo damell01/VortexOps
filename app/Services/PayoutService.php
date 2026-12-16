@@ -1188,14 +1188,19 @@ class PayoutService
                 return;
             }
 
-            $batch->update(['status' => 'paid']);
-            $batch->payouts()->where('status', '!=', 'paid')->with('streamer')->get()
+            if (! in_array($locked->status, ['finalized', 'submitted_to_adp'], true)) {
+                throw new \RuntimeException('Only finalized or submitted pay runs can be marked paid.');
+            }
+
+            $locked->update(['status' => 'paid']);
+            $locked->payouts()->where('status', '!=', 'paid')->lockForUpdate()->get()
                 ->each(function (Payout $payout) {
                     $payout->update(['status' => 'paid']);
                     Streamer::where('id', $payout->streamer_id)
                         ->increment('total_earnings_paid', (float) $payout->calculated_payout);
                 });
-            app(PayRunReport::class)->snapshot($batch, 'paid');
+            app(PayRunReport::class)->snapshot($locked, 'paid');
+            $batch->refresh();
         });
     }
 

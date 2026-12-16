@@ -223,6 +223,8 @@ function mount(root) {
     function value(line,k,j){return !j&&line.label!=null?line.label:line.detail&&line.r[k]==null?'':format(k,line.r[k])}
     function render(el,line,i,kind){
         el.replaceChildren();el.setAttribute('role','row');
+        const gutter=node('div',kind==='head'?'1':kind==='foot'?'':String(i+2),'sheet-gutter');
+        gutter.setAttribute('role','presentation'); gutter.setAttribute('aria-hidden','true'); el.append(gutter);
         cols.forEach((k,j)=>{
             const cell=node('div');
             cell.style.width=(current.width[k]||(!j?300:Math.min(220,Math.max(112,data.columns[k].length*6+28))))+'px';
@@ -243,14 +245,13 @@ function mount(root) {
                     grip.onpointermove=ev=>{
                         const width=Math.max(84,w+ev.clientX-x);
                         current.width[k]=width;
-                        grid.querySelectorAll('.gridline > :nth-child('+(j+1)+')').forEach(c=>c.style.width=width+'px');
+                        grid.querySelectorAll('.gridline > :nth-child('+(j+2)+')').forEach(c=>c.style.width=width+'px');
                     };
                     grip.onlostpointercapture=()=>{grip.onpointermove=null;save()};
                 };
             }else{
                 if(!j&&!kind){
-                    cell.append(node('em',i+2));
-                    const spacer=node('span');spacer.style.paddingLeft=line.depth*16+'px';cell.append(spacer);
+                    const spacer=node('span',null,'sheet-indent');spacer.style.width=line.depth*16+'px';spacer.setAttribute('aria-hidden','true');cell.append(spacer);
                     if(line.id){
                         const btn=node('button',line.opened?'−':'+');
                         btn.type='button';
@@ -334,7 +335,7 @@ function mount(root) {
         paint();selection();
         const cell=body.querySelector('[data-pos="'+end+'"]');
         if(cell&&end[1]){
-            const x=cell.offsetLeft, frozen=$('.head').firstChild.offsetWidth;
+            const x=cell.offsetLeft, frozen=$('.head').children[0].offsetWidth+$('.head').children[1].offsetWidth;
             if(x<grid.scrollLeft+frozen)grid.scrollLeft=x-frozen;
             else if(x+cell.offsetWidth>grid.scrollLeft+grid.clientWidth)grid.scrollLeft=x+cell.offsetWidth-grid.clientWidth;
         }

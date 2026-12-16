@@ -14,7 +14,8 @@
     $expenseMapping = json_decode($expenseRecord?->payroll_selection ?? '{}',true) ?? [];
     $returnParams = ['report'=>'profit','business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until'],'view'=>request('view','dashboard'),'compare'=>$filters['compare']??'none'];
 @endphp
-<section class="workbook-panel inline-expenses" id="expense-editor" aria-labelledby="expense-editor-heading" x-data="{frequency:'once', busy:false, message:'', failed:false, async save(event) {
+<script>
+window.vortexSaveExpense = async function(event) {
         const form=event.target;
         if (!(form instanceof HTMLFormElement)) return;
         if (form instanceof HTMLFormElement && form.elements.namedItem('notes') && !form.elements.namedItem('notes').value.trim()) form.elements.namedItem('notes').value='Monthly expense entry';
@@ -37,7 +38,7 @@
             const recurring=liveEditor.querySelector('[data-recurring-list]');
             const newRecurring=editor.querySelector('[data-recurring-list]');
             if(recurring && newRecurring) recurring.innerHTML=newRecurring.innerHTML;
-            for (const selector of ['.dashboard', '[aria-label=&quot;Monthly revenue totals&quot;]', '[aria-label=&quot;Monthly expense reconciliation&quot;]', '.workbook-panel .monthly-chart']) {
+            for (const selector of ['.dashboard', '[aria-label="Monthly revenue totals"]', '[aria-label="Monthly expense reconciliation"]', '.workbook-panel .monthly-chart']) {
                 const refreshed=next.querySelectorAll(selector);
                 current.querySelectorAll(selector).forEach((section,index)=>{
                     if(refreshed[index]) section.innerHTML=refreshed[index].innerHTML;
@@ -47,7 +48,9 @@
             this.message=data.message || 'Saved.';
         } catch(error) { this.failed=true; this.message=error.message || 'Unable to save expense.'; }
         finally { this.busy=false; }
-    }}" @submit.prevent="save($event)">
+    };
+</script>
+<section class="workbook-panel inline-expenses" id="expense-editor" aria-labelledby="expense-editor-heading" x-data="{frequency:'once', busy:false, message:'', failed:false}" @submit.prevent="window.vortexSaveExpense.call($data, $event)">
     <div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-pencil-square" class="h-5 w-5" /></span><div><h2 id="expense-editor-heading">{{ $expenseRecord ? 'Edit' : 'Add' }} Monthly Expenses</h2><small>{{ $businesses->get($businessId) }} · {{ \Illuminate\Support\Carbon::parse($expenseMonth.'-01')->format('F Y') }}</small></div></div>
     <div class="expense-feedback" role="status" aria-live="polite" x-show="message" x-text="message" :class="failed ? 'error' : 'success'" x-cloak></div>
     <div class="expense-mode expense-frequency" role="group" aria-label="Expense frequency">
@@ -74,7 +77,7 @@
                     <button class="secondary" type="button" @click="entries.splice(index,1)">Remove</button>
                 </div>
             </template>
-            <button type="button" class="secondary" disabled x-bind:disabled="busy" @click="entries.push({category:'',description:'',amount:''})">+ Add monthly expense</button>
+            <button type="button" class="secondary" x-bind:disabled="busy" @click="entries.push({category:'',description:'',amount:''})">+ Add monthly expense</button>
         </div>
         {{-- Preserve existing payroll treatment without exposing allocation settings in monthly entry. --}}
         @foreach($expenseMapping as $type=>$category)

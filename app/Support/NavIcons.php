@@ -10,6 +10,24 @@ namespace App\Support;
 class NavIcons
 {
     public const ICONS = [
+        'Marketplace Sales' => 'heroicon-o-shopping-bag',
+        'My Charges' => 'heroicon-o-receipt-percent',
+        'Inventory Search' => 'heroicon-o-magnifying-glass',
+        'Scan Inventory' => 'heroicon-o-qr-code',
+        'Product Insights' => 'heroicon-o-chart-pie',
+        'Recently Deleted' => 'heroicon-o-trash',
+        'Payouts' => 'heroicon-o-banknotes',
+        'Year-end pay (1099)' => 'heroicon-o-document-text',
+        'Ledger Charges' => 'heroicon-o-receipt-percent',
+        'Uncharged Ledgers' => 'heroicon-o-clipboard-document-list',
+        'My Timekeeping' => 'heroicon-o-clock',
+        'Accounting Reports' => 'heroicon-o-chart-bar',
+        'Totals / Profit Report' => 'heroicon-o-arrow-trending-up',
+        'Monthly Operating Expenses' => 'heroicon-o-receipt-percent',
+        'Message Audit' => 'heroicon-o-chat-bubble-left-right',
+        'Streamer Login Notifications' => 'heroicon-o-bell',
+        'Whatnot API Control Center' => 'heroicon-o-cog-6-tooth',
+        'Whatnot API Changes' => 'heroicon-o-arrow-path',
         'All Shows' => 'heroicon-o-tv',
         'My Pay' => 'heroicon-o-banknotes',
         // Shows
@@ -65,8 +83,8 @@ class NavIcons
         'Whatnot Scraper' => 'heroicon-o-arrow-path',
     ];
 
-    public static function for(array $link): ?string
+    public static function for(array $link): string
     {
-        return $link[3] ?? self::ICONS[$link[0]] ?? null;
+        return $link[3] ?? self::ICONS[$link[0]] ?? 'heroicon-o-document-text';
     }
 }

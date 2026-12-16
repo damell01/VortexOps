@@ -42,6 +42,25 @@
             <a href="#monthly-profit-loss">Review monthly profit</a>
         </div>
     @endif
+    <div class="accounting-profit-layout">
+        <section class="chart-panel accounting-period-comparison">
+            <div class="panel-heading"><div><h3>Profit &amp; Loss · Period comparison</h3><small>Recorded workbook totals; incomplete inputs remain unavailable.</small></div></div>
+            <div class="table" role="region" aria-label="Period comparison" tabindex="0"><table><thead><tr><th scope="col">Financial measure</th><th scope="col">Current period</th><th scope="col">Prior period</th><th scope="col">Change ($)</th><th scope="col">Change (%)</th></tr></thead><tbody>
+            @foreach($cards as $index=>[$label,$value,$icon,$tone])
+                @php
+                    $priorValue = $previousValues[$index];
+                    $change = $value !== null && $priorValue !== null ? $value - $priorValue : null;
+                @endphp
+                <tr @class(['subtotal'=>$index===4])><th scope="row">{{ $label }}</th><td class="amount">{{ $money($value) }}</td><td class="amount">{{ $money($priorValue) }}</td><td class="amount">{{ $money($change) }}</td><td class="amount">{{ $change !== null && $priorValue != 0 ? number_format(100*$change/abs($priorValue),2).'%' : '—' }}</td></tr>
+            @endforeach
+            </tbody></table></div>
+        </section>
+        <section class="chart-panel"><div class="panel-heading"><h3>Current period summary</h3></div>
+            @foreach($cards as $index=>[$label,$value,$icon,$tone])
+                <div @class(['accounting-breakdown-row','accounting-profit-total'=>$index===4])><span>{{ $label }}</span><strong>{{ $money($value) }}</strong></div>
+            @endforeach
+        </section>
+    </div>
     <div class="report-grid accounting-visuals">
         <section class="chart-panel vxr-card">
             <div class="panel-heading"><span class="report-icon"><x-filament::icon icon="heroicon-o-chart-bar" class="h-5 w-5" /></span><div><h3>Revenue Trend</h3><small>Monthly gross and net revenue</small></div></div>

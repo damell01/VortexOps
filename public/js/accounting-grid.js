@@ -136,11 +136,13 @@ function mount(root) {
             search.placeholder='Search '+title.textContent;
             search.oninput=()=>[...list.children].forEach(l=>l.style.display=l.textContent.toLowerCase().includes(search.value.toLowerCase())?'':'none');
             menu.ontoggle=()=>{if(menu.open) bar.querySelectorAll('details').forEach(m=>{if(m!==menu)m.open=false})};
-            const all=node('button','All'), none=node('button','None'), apply=node('button','Apply');
+            const all=node('button','Select all'), none=node('button','Clear'), apply=node('button','Apply');
+            for(const button of [all,none,apply]) button.type='button';
+            search.type='search'; search.setAttribute('aria-label','Search '+title.textContent);
             all.onclick=()=>list.querySelectorAll('input').forEach(i=>i.checked=true);
             none.onclick=()=>list.querySelectorAll('input').forEach(i=>i.checked=false);
             const label=title.textContent;
-            const update=()=>title.textContent=label+(current.filters[k]?' ('+current.filters[k].size+')':'');
+            const update=()=>title.textContent=columns?label:label+': '+(current.filters[k] ? (current.filters[k].size===1?[...current.filters[k]][0]:current.filters[k].size+' selected') : 'All');
             update();
             for(const value of options){
                 const l=node('label'), input=node('input');
@@ -250,7 +252,7 @@ function mount(root) {
                     cell.append(node('em',i+2));
                     const spacer=node('span');spacer.style.paddingLeft=line.depth*16+'px';cell.append(spacer);
                     if(line.id){
-                        const btn=node('button',line.opened?'⌄':'›');
+                        const btn=node('button',line.opened?'−':'+');
                         btn.type='button';
                         btn.setAttribute('aria-expanded',String(line.opened));
                         btn.setAttribute('aria-label','Toggle '+(line.label||line.r.label));

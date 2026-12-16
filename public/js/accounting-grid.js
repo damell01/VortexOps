@@ -31,19 +31,21 @@ const groups = {
 };
 const iso = d=>d.toISOString().slice(0,10);
 function bucket(r,k) {
-    const day=String(r.date||r.month||r.until||'').slice(0,10);
+    const day=String(r.date||r.month||r.until||r.created_date||'').slice(0,10);
     if(k==='year') return day.slice(0,4);
     if(k==='quarter') return day.slice(0,4)+' Q'+Math.ceil(+day.slice(5,7)/3);
     if(k==='month') return day.slice(0,7);
     if(k==='day') return day;
     if(k==='week'){
         const d=new Date(day);
+        if(!Number.isFinite(d.getTime()))return 'Undated';
         d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);
         return 'Week of '+iso(d);
     }
     if(k==='run') return '#'+r.run+' · '+r.from+' – '+r.until;
     return r[k]??'Unassigned';
 }
+function columnLetter(index){let label='';for(let n=index+1;n>0;n=Math.floor((n-1)/26))label=String.fromCharCode(65+(n-1)%26)+label;return label;}
 function node(tag,label,cls) {
     const el=document.createElement(tag);
     if(label!=null) el.textContent=label;
@@ -236,7 +238,7 @@ function mount(root) {
             if(j&&number(k)) cell.style.textAlign='right';
             if(kind==='head'){
                 const grip=node('i');
-                cell.append(node('small',String.fromCharCode(65+j)),(!j&&group.value?group.value.split(' ').map(s=>s[0].toUpperCase()+s.slice(1)).join(' / ')+' / '+data.columns[k]:data.columns[k])+(current.sort===k?(current.dir===1?' ↑':' ↓'):''),grip);
+                cell.append(node('small',columnLetter(j)),(!j&&group.value?group.value.split(' ').map(s=>s[0].toUpperCase()+s.slice(1)).join(' / ')+' / '+data.columns[k]:data.columns[k])+(current.sort===k?(current.dir===1?' ↑':' ↓'):''),grip);
                 cell.tabIndex=0;
                 cell.onclick=e=>{
                     if(e.target===grip)return;

@@ -97,22 +97,40 @@
 .book .bar select,.book .bar input{max-width:100%}
 .book .book-heading{margin-bottom:4px}
 .book .tabs button,.book .book-exports :is(button,a),.book .bar :is(button,a){display:inline-flex;align-items:center;gap:6px}.book :is(.tabs,.book-exports,.bar) svg{width:16px;height:16px;flex-shrink:0}
+/* Spreadsheet reference: visible cell grid, worksheet tabs below data, compact controls. */
+.book .viewport{border-radius:0;height:clamp(280px,64vh,960px)}
+.book .gridline>*{border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.book .gridline.head{height:50px}
+.book .gridline.head>*{display:block;text-align:left;padding-top:0}
+.book .gridline.head small{display:block;text-align:center;background:var(--bg);color:var(--report-muted,#625975);font-size:11px;line-height:19px;margin:0 -9px 3px;border-bottom:1px solid var(--line)}
+.book .gridline.head>*:first-child{padding-left:9px}
+.book .gridline em{display:inline-block;width:28px;margin-right:6px;border-right:1px solid var(--line);text-align:center;font-style:normal}
+.book .gridline button{border:1px solid var(--line);border-radius:3px;background:var(--bg);min-width:20px;line-height:18px;padding:0 3px}
+.book .book-avatar,.book .book-channel-mark{display:none}
+.book .tabs{margin:0;padding:4px 0;border-bottom:1px solid var(--line);gap:0}
+.book .tabs button{border:0;border-radius:0;border-bottom:3px solid transparent;background:transparent;color:inherit;padding:9px 15px}
+.book .tabs [aria-pressed=true]{background:transparent;color:var(--mockup-accent,#6521d0);border-bottom-color:currentColor}
+.dark .book .tabs [aria-pressed=true]{color:#c7a8ff}
+.book .book-exports [data-csv]{background:#590ce4;color:white;border-color:#590ce4}
+.book .book-exports [data-csv]:hover{background:#4810b5}
+.book .book-kpis{margin:4px 0}
+.book .book-kpis>div{padding:5px 10px}
+.book .book-kpis strong{font-size:15px}
+.book .book-group-bar{margin-top:0}
+.book .bar{padding:4px 0}
+.book .bar details>div{min-width:min(240px,80vw)}
+@media(max-width:600px){.book .tabs{flex-wrap:nowrap;overflow-x:auto}.book .tabs button{white-space:nowrap;flex:none}}
 </style>
 <section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}"
     data-url="{{ route('accounting.workbook',['sheet'=>'sales']) }}" data-today="{{ now('America/Chicago')->toDateString() }}"
     data-group="{{ $filters['group']??'' }}">
     <div class="book-heading">
-        <div><h2>Accounting Reports</h2><p>Sales, payroll, loans, expenses and profitability</p></div>
+        <div><h2>Accounting workbook</h2><p>Sales, payroll, loans, expenses and profitability</p></div>
         <div class="book-exports">
-            <button type="button" data-csv><x-filament::icon icon="heroicon-o-arrow-down-tray" class="h-4 w-4 shrink-0" aria-hidden="true" /> Export CSV</button>
+            <button type="button" data-csv><x-filament::icon icon="heroicon-o-arrow-down-tray" class="h-4 w-4 shrink-0" aria-hidden="true" /> Download CSV</button>
             <button type="button" data-summary><x-filament::icon icon="heroicon-o-document-text" class="h-4 w-4 shrink-0" aria-hidden="true" /> Summary CSV</button>
-            <a data-book href="{{ route('accounting.workbook',['sheet'=>'xlsx']+$scope) }}"><x-filament::icon icon="heroicon-o-table-cells" class="h-4 w-4 shrink-0" aria-hidden="true" /> Export Excel</a>
+            <a data-book href="{{ route('accounting.workbook',['sheet'=>'xlsx']+$scope) }}"><x-filament::icon icon="heroicon-o-table-cells" class="h-4 w-4 shrink-0" aria-hidden="true" /> Export workbook .xlsx</a>
         </div>
-    </div>
-    <div class="tabs">
-        @foreach(['sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses','profit'=>'Profitability'] as $id=>$name)
-            <button data-sheet="{{ $id }}"><x-filament::icon :icon="(['sales'=>'heroicon-o-chart-bar','payroll'=>'heroicon-o-banknotes','loans'=>'heroicon-o-credit-card','expenses'=>'heroicon-o-receipt-percent','profit'=>'heroicon-o-arrow-trending-up'])[$id]" class="h-4 w-4 shrink-0" aria-hidden="true" /> {{ $name }}</button>
-        @endforeach
     </div>
     <form class="bar">
         <select name="business" aria-label="Business">@foreach($businesses as $id=>$name)<option value="{{ $id }}" @selected($businessId==$id)>{{ $name }}</option>@endforeach</select>
@@ -138,6 +156,11 @@
     <div data-note></div>
     <div class="viewport" role="grid" tabindex="0" aria-label="Accounting worksheet" aria-readonly="true">
         <div class="gridline head"></div><div data-body></div><div class="gridline foot">Filtered total</div>
+    </div>
+    <div class="tabs">
+        @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses'] as $id=>$name)
+            <button data-sheet="{{ $id }}"><x-filament::icon :icon="(['sales'=>'heroicon-o-chart-bar','payroll'=>'heroicon-o-banknotes','loans'=>'heroicon-o-credit-card','expenses'=>'heroicon-o-receipt-percent','profit'=>'heroicon-o-arrow-trending-up'])[$id]" class="h-4 w-4 shrink-0" aria-hidden="true" /> {{ $name }}</button>
+        @endforeach
     </div>
     <output aria-live="polite"></output>
 

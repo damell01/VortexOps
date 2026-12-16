@@ -57,7 +57,7 @@ window.vortexSaveExpense = async function(event) {
         <button type="button" class="secondary" :aria-pressed="frequency==='once'" @click="frequency='once'">Monthly entry</button>
         <button type="button" class="secondary" :aria-pressed="frequency==='monthly'" @click="frequency='monthly'">Recurring expenses</button>
     </div>
-    <form method="post" action="{{ route('accounting.expenses.store') }}" x-show="frequency==='once'" x-data="{ entries: @js(array_values($expenseItems)), get total() { return this.entries.reduce((sum,row)=>sum+Math.round((Number(row.amount)||0)*100),0)/100 } }">
+    <form method="post" action="{{ route('accounting.expenses.store') }}" x-show="frequency==='once'" x-data="{ entries: [], get total() { return this.entries.reduce((sum,row)=>sum+Math.round((Number(row.amount)||0)*100),0)/100 } }" x-init="entries = JSON.parse($el.dataset.entries)" data-entries="{{ json_encode(array_values($expenseItems), JSON_THROW_ON_ERROR) }}">
         @csrf
         <input type="hidden" name="business_id" value="{{ $businessId }}">
         <input type="hidden" name="month" value="{{ $expenseMonth }}">
@@ -69,7 +69,7 @@ window.vortexSaveExpense = async function(event) {
         <p class="report-note">Add each monthly expense by label and amount. Choose a category; the four totals update automatically. Do not duplicate recorded payroll.</p>
         <div class="expense-items">
             <p class="empty-note" x-show="entries.length===0">No expenses entered for this month. Add an expense below, or save to confirm zero.</p>
-            <template x-for="(entry,index) in entries" :key="index">
+            <template data-expense-template x-for="(entry,index) in entries" :key="index">
                 <div class="inline-expense-item">
                     <label>Expense label<input x-model="entry.description" :name="'items['+index+'][description]'" required maxlength="250" placeholder="e.g. Warehouse, Software"></label>
                     <label>Workbook category<select x-model="entry.category" :name="'items['+index+'][category]'" required><option value="" disabled>Select category</option>@foreach($expenseCategories as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select></label>
@@ -77,7 +77,7 @@ window.vortexSaveExpense = async function(event) {
                     <button class="secondary" type="button" @click="entries.splice(index,1)">Remove</button>
                 </div>
             </template>
-            <button type="button" class="secondary" x-bind:disabled="busy" @click="entries.push({category:'',description:'',amount:''})">+ Add monthly expense</button>
+            <button type="button" class="secondary" data-add-expense x-bind:disabled="busy" @click="entries.push({category:'',description:'',amount:''})">+ Add monthly expense</button>
         </div>
         {{-- Preserve existing payroll treatment without exposing allocation settings in monthly entry. --}}
         @foreach($expenseMapping as $type=>$category)
@@ -85,10 +85,10 @@ window.vortexSaveExpense = async function(event) {
         @endforeach
         <div class="expense-category-summary" aria-label="Workbook category totals">
             @foreach($expenseCategories as $key=>$label)
-                <div><span>{{ $label }}</span><strong x-text="entries.filter(row=>row.category==='{{ $key }}').reduce((sum,row)=>sum+Math.round((Number(row.amount)||0)*100),0)/100 === 0 ? '$0.00' : (entries.filter(row=>row.category==='{{ $key }}').reduce((sum,row)=>sum+Math.round((Number(row.amount)||0)*100),0)/100).toLocaleString('en-US',{style:'currency',currency:'USD'})"></strong></div>
+                <div><span>{{ $label }}</span><strong data-expense-total="{{ $key }}" x-text="entries.filter(row=>row.category==='{{ $key }}').reduce((sum,row)=>sum+Math.round((Number(row.amount)||0)*100),0)/100 === 0 ? '$0.00' : (entries.filter(row=>row.category==='{{ $key }}').reduce((sum,row)=>sum+Math.round((Number(row.amount)||0)*100),0)/100).toLocaleString('en-US',{style:'currency',currency:'USD'})"></strong></div>
             @endforeach
         </div>
-        <div class="expense-entry-total"><span>Entered monthly total</span><strong x-text="total.toLocaleString('en-US',{style:'currency',currency:'USD'})"></strong></div>
+        <div class="expense-entry-total"><span>Entered monthly total</span><strong data-expense-grand x-text="total.toLocaleString('en-US',{style:'currency',currency:'USD'})"></strong></div>
         <details class="expense-notes"><summary>Notes (optional)</summary><label>Notes / reason<input name="notes" value="{{ old('notes',$expenseRecord?->notes ?? 'Monthly expense entry') }}" maxlength="2000" placeholder="Monthly expense entry" @blur="if(!$el.value.trim()) $el.value='Monthly expense entry'"></label></details>
         <div class="expense-actions"><button type="submit" :disabled="busy">Save monthly expenses</button><a href="{{ route('filament.admin.pages.accounting-reports',$returnParams) }}">Cancel</a></div>
     </form>
@@ -132,3 +132,22 @@ window.vortexSaveExpense = async function(event) {
 
     </div>
 </section>
+
+<script>
+(function(){
+function init(){
+ const root=document.getElementById('expense-editor'); if(!root || root.dataset.nativeReady) return;
+ const form=root.querySelector('form[data-entries]'); if(!form || form._x_dataStack) return;
+ root.dataset.nativeReady='1';
+ const template=form.querySelector('[data-expense-template]'), add=form.querySelector('[data-add-expense]');
+ const money=n=>(n/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
+ function rows(){return [...form.querySelectorAll('.inline-expense-item')]}
+ function totals(){const sums={}; rows().forEach((row,i)=>{const fields=row.querySelectorAll('input,select'); ['description','category','amount'].forEach((key,j)=>fields[j].name='items['+i+']['+key+']'); const k=fields[1].value; sums[k]=(sums[k]||0)+Math.round((Number(fields[2].value)||0)*100);}); form.querySelectorAll('[data-expense-total]').forEach(el=>el.textContent=money(sums[el.dataset.expenseTotal]||0)); form.querySelector('[data-expense-grand]').textContent=money(Object.values(sums).reduce((a,b)=>a+b,0)); form.querySelector('.empty-note').hidden=rows().length>0;}
+ function append(entry){const row=template.content.firstElementChild.cloneNode(true); const fields=row.querySelectorAll('input,select'); fields[0].value=entry.description||''; fields[1].value=entry.category||''; fields[2].value=entry.amount??''; row.querySelector('button').addEventListener('click',()=>{row.remove();totals()}); add.before(row); totals();}
+ JSON.parse(form.dataset.entries).forEach(append); add.addEventListener('click',()=>append({})); form.addEventListener('input',totals);form.addEventListener('change',totals);totals();
+ const recurring=root.querySelector('.recurring-panel'); recurring.removeAttribute('x-cloak'); recurring.hidden=true;
+ const buttons=root.querySelectorAll('.expense-frequency button'); buttons.forEach((b,i)=>b.addEventListener('click',()=>{form.hidden=!!i;recurring.hidden=!i;buttons.forEach((v,j)=>v.setAttribute('aria-pressed',String(i===j)));}));
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(init,0),{once:true});else setTimeout(init,0);
+})();
+</script>

@@ -1179,14 +1179,14 @@ class PayoutService
                 $line = $lines->firstWhere('id', data_get($audit?->properties, 'payout_id'));
                 // Legacy payroll payments predate the posting audit. Reconstruct only
                 // when the complete payment ledger and prior payroll periods agree.
-                if (! $audit && preg_match('/^Pay Run #(\\d+) · payout #(\\d+)$/u', $payment->note, $match)
+                if (! $audit && preg_match('/^Pay Run #(\d+) · payout #(\d+)$/u', $payment->note, $match)
                     && (int) $match[1] === (int) $run->id) {
                     $line = $lines->firstWhere('id', (int) $match[2]);
                     $history = $loan->payments()->reorder('id')->lockForUpdate()->get();
                     $balance = round((float) $loan->original_amount - (float) $history->sum('amount'), 2);
                     $period = fn ($date) => $loan->repayment_frequency === 'monthly'
-                        ? \\Illuminate\\Support\\Carbon::parse($date)->startOfMonth()->toDateString()
-                        : \\Illuminate\\Support\\Carbon::parse($date)->startOfWeek(\\Illuminate\\Support\\Carbon::MONDAY)->toDateString();
+                        ? \Illuminate\Support\Carbon::parse($date)->startOfMonth()->toDateString()
+                        : \Illuminate\Support\Carbon::parse($date)->startOfWeek(\Illuminate\Support\Carbon::MONDAY)->toDateString();
                     $previousPeriod = null;
                     $valid = $line && (int) $line->streamer_id === (int) $loan->streamer_id
                         && in_array($loan->repayment_frequency, ['weekly', 'monthly'], true)
@@ -1197,7 +1197,7 @@ class PayoutService
                         && (int) $history->last()?->id === (int) $payment->id
                         && ! isset($loanRestorations[$loan->id]);
                     foreach ($history->where('id', '<', $payment->id)->where('source', 'payroll') as $earlier) {
-                        if (! preg_match('/^Pay Run #(\\d+) · payout #(\\d+)$/u', $earlier->note, $earlierMatch)) {
+                        if (! preg_match('/^Pay Run #(\d+) · payout #(\d+)$/u', $earlier->note, $earlierMatch)) {
                             $valid = false;
                             break;
                         }

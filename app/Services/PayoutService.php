@@ -1164,12 +1164,37 @@ class PayoutService
                 throw new \RuntimeException('This run has payment activity or inconsistent payout statuses.');
             }
 
-            $hasLoanPayments = \App\Models\StreamerLoanPayment::query()->where('source', 'payroll')
-                ->where('note', 'like', 'Pay Run #'.$run->id.' · payout #%')->exists();
-            // Loan payments change the loan balance and repayment period. Until
-            // their prior state can be restored reliably, keep that guard.
-            if ($hasLoanPayments || $lines->contains(fn (Payout $line) => (float) $line->loan_repayment_deducted !== 0.0)) {
-                throw new \RuntimeException('This run has posted loan repayments that need reconciliation before reopening.');
+            $loanPayments = \App\Models\StreamerLoanPayment::query()->where('source', 'payroll')
+                ->where('note', 'like', 'Pay Run #'.$run->id.' · payout #%')->orderBy('id')->lockForUpdate()->get();
+            $loanRestorations = [];
+            $loanTotals = [];
+            foreach ($loanPayments as $payment) {
+                $loan = \App\Models\StreamerLoan::query()->lockForUpdate()->findOrFail($payment->streamer_loan_id);
+                $audit = \Spatie\Activitylog\Models\Activity::query()
+                    ->where('log_name', 'pay_run')->where('description', 'Payroll loan repayment posted')
+                    ->where('subject_type', $loan->getMorphClass())->where('subject_id', $loan->id)
+                    ->where('properties->payment_id', $payment->id)->latest('id')->first();
+                $prior = $audit?->getExtraProperty('prior_loan_state');
+                $postedState = $audit?->getExtraProperty('posted_loan_state');
+                $line = $lines->firstWhere('id', $audit?->getExtraProperty('payout_id'));
+                if (! $prior || ! $postedState || ! $line
+                    || (int) $audit->getExtraProperty('pay_run_id') !== (int) $run->id
+                    || (int) $line->streamer_id !== (int) $loan->streamer_id
+                    || abs((float) $audit->getExtraProperty('repayment') - (float) $payment->amount) > 0.001
+                    || abs((float) $loan->remaining_balance - (float) $postedState['balance']) > 0.001
+                    || $loan->last_repayment_period?->toDateString() !== $postedState['period']
+                    || $loan->status !== $postedState['status']
+                    || $loan->payments()->where('id', '>', $payment->id)->exists()
+                    || isset($loanRestorations[$loan->id])) {
+                    throw new \RuntimeException('Loan #'.$loan->id.' has missing reversal evidence or subsequent activity. Reconcile before reopening.');
+                }
+                $loanRestorations[$loan->id] = [$loan, $payment, $prior];
+                $loanTotals[$line->id] = ($loanTotals[$line->id] ?? 0) + (float) $payment->amount;
+            }
+            foreach ($lines as $line) {
+                if (abs((float) $line->loan_repayment_deducted - ($loanTotals[$line->id] ?? 0)) > 0.001) {
+                    throw new \RuntimeException('Loan deductions do not reconcile for payout #'.$line->id.'.');
+                }
             }
 
             $charges = \App\Models\PayRunLedgerCharge::query()
@@ -1214,6 +1239,243 @@ class PayoutService
             }
             foreach ($charges as $charge) {
                 $charge->update(['status' => 'pending', 'deducted_amount' => 0]);
+            }
+
+            foreach ($loanRestorations as [$loan, $payment, $prior]) {
+                activity('pay_run')->causedBy(Auth::user())->performedOn($loan)
+                    ->withProperties(['pay_run_id' => $run->id, 'payment' => $payment->toArray(), 'restored_state' => $prior])
+                    ->log('Payroll loan repayment reversed');
+                $loan->update(['remaining_balance' => $prior['balance'], 'last_repayment_period' => $prior['period'], 'status' => $prior['status']]);
+                $payment->delete();
+            }
+            foreach ($lines as $line) {
+                $deducted = (float) $line->loan_repayment_deducted;
+                if ($deducted === 0.0) continue;
+                $notes = (string) $line->calculation_notes;
+                $prefix = ' − 
+            $previous = $run->only(['finalized_at', 'finalized_by', 'total_payout']);
+            $run->update(['status' => 'draft', 'finalized_at' => null, 'finalized_by' => null]);
+            $run->recalculateTotal();
+            $snapshots->where('stage', 'finalized')->delete();
+
+            activity('pay_run')->causedBy(Auth::user())->performedOn($run)
+                ->withProperties(['reason' => trim($reason), 'previous' => $previous])
+                ->log('Pay run finalization undone');
+        });
+    }
+
+    public function markBatchPaid(WeeklyPayoutBatch $batch): void
+    {
+        DB::transaction(function () use ($batch) {
+            $locked = WeeklyPayoutBatch::lockForUpdate()->findOrFail($batch->id);
+            if ($locked->status === 'paid') {
+                return;
+            }
+
+            $batch->update(['status' => 'paid']);
+            $batch->payouts()->where('status', '!=', 'paid')->with('streamer')->get()
+                ->each(function (Payout $payout) {
+                    $payout->update(['status' => 'paid']);
+                    Streamer::where('id', $payout->streamer_id)
+                        ->increment('total_earnings_paid', (float) $payout->calculated_payout);
+                });
+            app(PayRunReport::class)->snapshot($batch, 'paid');
+        });
+    }
+
+    /**
+     * Increment each streamer's total_earnings_due by their finalized payout amount.
+     * Call after payouts are approved so the running balance stays accurate.
+     */
+    private function updateStreamerBalances(WeeklyPayoutBatch $batch): void
+    {
+        $batch->payouts()
+            ->where('status', 'approved')
+            ->with('streamer')
+            ->get()
+            ->groupBy('streamer_id')
+            ->each(function ($payouts, $streamerId) {
+                $total = $payouts->sum('calculated_payout');
+                \App\Models\Streamer::where('id', $streamerId)
+                    ->increment('total_earnings_due', $total);
+            });
+    }
+
+    /**
+     * Call when a payout is marked as paid to keep total_earnings_paid in sync.
+     */
+    public function markPayoutPaid(\App\Models\Payout $payout): void
+    {
+        DB::transaction(function () use ($payout) {
+            // Re-read under a lock and stop if it is already paid. This runs
+            // off a button; a second press used to increment the streamer's
+            // paid total again, and outstanding is (due − paid), so the second
+            // press wrote off money that was never sent. markBatchPaid() has
+            // always filtered on status for the same reason.
+            $locked = \App\Models\Payout::lockForUpdate()->find($payout->getKey());
+
+            if (! $locked || $locked->status === 'paid') {
+                return;
+            }
+
+            $locked->update(['status' => 'paid']);
+
+            \App\Models\Streamer::where('id', $locked->streamer_id)
+                ->increment('total_earnings_paid', (float) $locked->calculated_payout);
+        });
+    }
+
+    private function loanPeriodDue(\App\Models\StreamerLoan $loan, WeeklyPayoutBatch $batch): bool
+    {
+        $end=\Illuminate\Support\Carbon::parse($batch->week_end);
+        $start=$loan->repayment_frequency==='monthly' ? $end->copy()->startOfMonth() : $end->copy()->startOfWeek(\Illuminate\Support\Carbon::MONDAY);
+        return !$loan->last_repayment_period || $loan->last_repayment_period->toDateString() < $start->toDateString();
+    }
+
+    /**
+     * Per-run amounts are independent of the regular loan schedule. Manual
+     * amounts take priority over automatic deductions; both use the same
+     * first-payout cap as before. Preview and finalization share this plan.
+     */
+    private function loanRepaymentPlan(WeeklyPayoutBatch $batch, Payout $payout, \Illuminate\Support\Collection $loans): array
+    {
+        $overrides = $batch->loan_deduction_overrides ?? [];
+        $available = max(0, (float) $payout->calculated_payout);
+        $plan = [];
+        foreach ($loans->sortBy(fn ($loan) => [array_key_exists($loan->id, $overrides) ? 0 : 1, $loan->id]) as $loan) {
+            $manual = array_key_exists($loan->id, $overrides);
+            if (! $manual && (! $loan->deduct_from_payout || ! $this->loanPeriodDue($loan, $batch))) continue;
+            $requested = $manual ? (float) $overrides[$loan->id]['amount'] : (float) $loan->weekly_repayment;
+            $amount = max(0, round(min($requested, (float) $loan->remaining_balance, $available), 2));
+            if ($amount <= 0) continue;
+            $available = max(0, round($available - $amount, 2));
+            $plan[] = ['loan' => $loan, 'amount' => $amount, 'manual' => $manual, 'reason' => $manual ? $overrides[$loan->id]['reason'] : null];
+        }
+        return $plan;
+    }
+
+    /** Save one person's draft-only overrides; blank amounts restore automatic mode. */
+    public function saveLoanDeductionOverrides(WeeklyPayoutBatch $batch, int $streamerId, array $amounts, string $reason): void
+    {
+        DB::transaction(function () use ($batch, $streamerId, $amounts, $reason) {
+            $run = WeeklyPayoutBatch::query()->lockForUpdate()->findOrFail($batch->id);
+            abort_unless($run->status === 'draft', 403);
+            $payout = $run->payouts()->where('streamer_id', $streamerId)->orderBy('id')->lockForUpdate()->firstOrFail();
+            $loans = \App\Models\StreamerLoan::query()->where('streamer_id', $streamerId)->where('status', 'active')->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $reason = trim($reason);
+            $fail = fn ($message) => throw \Illuminate\Validation\ValidationException::withMessages(['reason' => $message]);
+            if ($reason === '' || mb_strlen($reason) > 500) $fail('Enter a reason of up to 500 characters.');
+            $before = $run->loan_deduction_overrides ?? [];
+            $after = $before;
+            $total = 0;
+            foreach ($amounts as $id => $value) {
+                if (! $loans->has($id)) $fail('Choose an active loan belonging to this person.');
+                if ($value === null || $value === '') { unset($after[$id]); continue; }
+                if (! is_numeric($value) || (float) $value < 0 || (float) $value > (float) $loans[$id]->remaining_balance || round((float) $value, 2) != (float) $value) $fail('Use a valid amount up to the outstanding balance, with at most two decimal places.');
+                $after[$id] = ['amount' => round((float) $value, 2), 'reason' => $reason];
+            }
+            foreach ($loans as $id => $loan) {
+                if (isset($after[$id])) $total += (float) $after[$id]['amount'];
+            }
+            if (round($total, 2) > max(0, (float) $payout->calculated_payout)) $fail('Manual deductions exceed the available first payout for this person.');
+            $run->forceFill(['loan_deduction_overrides' => $after])->save();
+            activity('pay_run')->causedBy(auth()->user())->performedOn($run)
+                ->withProperties(['streamer_id' => $streamerId, 'before' => $before, 'after' => $after, 'reason' => $reason])
+                ->log('Draft loan deductions updated');
+        });
+        $batch->refresh();
+    }
+
+    private function applyLoanRepayments(WeeklyPayoutBatch $batch): void
+    {
+        $processedStreamers = [];
+
+        $payouts = $batch->payouts()
+            ->with('streamer.loans')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($payouts as $payout) {
+            if (in_array($payout->streamer_id, $processedStreamers)) {
+                continue;
+            }
+
+            $activeLoans = \App\Models\StreamerLoan::query()
+                ->where('streamer_id',$payout->streamer_id)->where('status','active')->orderBy('id')->lockForUpdate()->get();
+
+            // What is actually there to withhold. Repaying more than the
+            // payout is not possible, and a balance written down by more than
+            // was collected is debt the business quietly forgives.
+            $available     = max(0.0, (float) $payout->calculated_payout);
+            $totalDeducted = 0.0;
+            $loanNotes     = [];
+
+            foreach ($this->loanRepaymentPlan($batch, $payout, $activeLoans) as $entry) {
+                $loan = $entry['loan'];
+                $repayment = $entry['amount'];
+                $periodEnd = \Illuminate\Support\Carbon::parse($batch->week_end);
+                $periodStart = $loan->repayment_frequency === 'monthly'
+                    ? $periodEnd->copy()->startOfMonth()
+                    : $periodEnd->copy()->startOfWeek(\Illuminate\Support\Carbon::MONDAY);
+
+                $newBalance = max(0, round((float) $loan->remaining_balance - $repayment, 2));
+
+                $priorLoanState = [
+                    'balance' => (string) $loan->remaining_balance,
+                    'period' => $loan->last_repayment_period?->toDateString(),
+                    'status' => $loan->status,
+                ];
+
+                $loan->update([
+                    'remaining_balance' => $newBalance,
+                    'last_repayment_period' => $this->loanPeriodDue($loan, $batch) ? $periodStart->toDateString() : $loan->last_repayment_period,
+                    'status'            => $newBalance <= 0 ? 'paid_off' : 'active',
+                ]);
+
+                $payment = $loan->payments()->create([
+                    'amount'=>$repayment,'payment_date'=>now()->toDateString(),
+                    'source'=>'payroll','note'=>'Pay Run #'.$batch->id.' · payout #'.$payout->id.($entry['manual'] ? ' · Manual deduction: '.$entry['reason'] : ''),
+                    'recorded_by'=>Auth::id(),
+                ]);
+                activity('pay_run')->causedBy(Auth::user())->performedOn($loan)
+                    ->withProperties(['pay_run_id' => $batch->id, 'payout_id' => $payout->id,
+                        'payment_id' => $payment->id,
+                        'prior_loan_state' => $priorLoanState,
+                        'posted_loan_state' => [
+                            'balance' => (string) $loan->remaining_balance,
+                            'period' => $loan->last_repayment_period?->toDateString(),
+                            'status' => $loan->status,
+                        ],
+                        'repayment' => $repayment])
+                    ->log('Payroll loan repayment posted');
+
+                $available     -= $repayment;
+                $totalDeducted += $repayment;
+                $loanNotes[]    = '$' . number_format($repayment, 2) . ' ' . $loan->label;
+            }
+
+            if ($totalDeducted > 0) {
+                $newPayout = max(0, round((float) $payout->calculated_payout - $totalDeducted, 2));
+                $notes     = $payout->calculation_notes . ' − $' . number_format($totalDeducted, 2) . ' loan (' . implode(', ', $loanNotes) . ')';
+
+                $payout->update([
+                    'loan_repayment_deducted' => $totalDeducted,
+                    'calculated_payout'       => $newPayout,
+                    'calculation_notes'       => $notes,
+                ]);
+            }
+
+            $processedStreamers[] = $payout->streamer_id;
+        }
+    }
+}
+.number_format($deducted, 2).' loan (';
+                $position = strrpos($notes, $prefix);
+                $line->update([
+                    'calculated_payout' => round((float) $line->calculated_payout + $deducted, 2),
+                    'loan_repayment_deducted' => 0,
+                    'calculation_notes' => $position !== false && str_ends_with($notes, ')') ? substr($notes, 0, $position) : $notes,
+                ]);
             }
 
             $run->payouts()->update(['status' => 'draft']);

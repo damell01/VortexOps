@@ -32,6 +32,7 @@ const groups = {
 const iso = d=>d.toISOString().slice(0,10);
 function bucket(r,k) {
     const day=String(r.date||r.month||r.until||r.created_date||'').slice(0,10);
+    if(['year','quarter','month','day','week'].includes(k)&&(!day||!Number.isFinite(new Date(day).getTime()))) return 'Undated';
     if(k==='year') return day.slice(0,4);
     if(k==='quarter') return day.slice(0,4)+' Q'+Math.ceil(+day.slice(5,7)/3);
     if(k==='month') return day.slice(0,7);
@@ -397,7 +398,7 @@ function mount(root) {
         if(last){
             to.setTime(+from-86400000);
             if(period.value==='Last week')from.setUTCDate(from.getUTCDate()-7);
-            else from.setUTCMonth(from.getUTCMonth()-(period.value==='Last month'?1:12));
+            else from.setUTCMonth(from.getUTCMonth()-(period.value==='Last month'?1:period.value==='Last quarter'?3:12));
         }
         form.elements.from.value=period.value==='All time'?'1970-01-01':iso(from);
         form.elements.until.value=iso(to);
@@ -405,6 +406,7 @@ function mount(root) {
     form.querySelectorAll('input').forEach(input=>input.onchange=()=>period.selectedIndex=0);
     form.onsubmit=e=>{
         e.preventDefault();
+        if(!form.elements.from.value||!form.elements.until.value){output.textContent='Choose both start and end dates.';return}
         if(form.elements.until.value<form.elements.from.value){output.textContent='End date must follow start date.';return}
         const query=new URLSearchParams(new FormData(form));
         scope=query.toString();
@@ -420,7 +422,7 @@ function mount(root) {
         root.querySelectorAll('details[open]').forEach(menu=>{if(!menu.contains(e.target))menu.open=false});
     });
     root.addEventListener('keydown',e=>{if(e.key==='Escape')root.querySelectorAll('details').forEach(m=>m.open=false)});
-    if(window.ResizeObserver)new ResizeObserver(()=>{if(!grid.hidden)paint()}).observe(grid);
+    if(window.ResizeObserver){const observer=new ResizeObserver(()=>{if(!root.isConnected){observer.disconnect();return}if(!grid.hidden)paint()});observer.observe(grid);}
     const first=new URLSearchParams(location.search).get('worksheet')==='expenses'?'expenses':tab;
     open(first,first===tab?JSON.parse($('script').textContent):null);
 }

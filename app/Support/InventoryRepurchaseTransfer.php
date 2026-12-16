@@ -64,7 +64,10 @@ final class InventoryRepurchaseTransfer
             $closedZeroConflicts = $savedCost !== null && (float) $savedCost === 0.0
                 && in_array($snapshot?->batch?->status, $closed, true)
                 && $approvedCost !== null && $approvedCost !== 0.0;
-            $showCost = $closedZeroConflicts ? null : ($hasNonzeroSnapshot ? (float) $savedCost : $approvedCost);
+            $costConflict = $savedCost !== null && $approvedCost !== null
+                && abs((float) $savedCost - $approvedCost) >= 0.01;
+            $showCost = $closedZeroConflicts || ($hasNonzeroSnapshot && $costConflict)
+                ? null : ($hasNonzeroSnapshot ? (float) $savedCost : $approvedCost);
             $issues = [];
             if ($earnings === null) {
                 $issues[] = 'Whatnot net earnings not recorded';
@@ -80,7 +83,9 @@ final class InventoryRepurchaseTransfer
             if ($showCost === null) {
                 $issues[] = $closedZeroConflicts
                     ? 'closed payroll cost of zero conflicts with approved inventory cost'
-                    : 'product cost not recorded in payroll or approved inventory';
+                    : ($costConflict
+                        ? 'payroll product cost differs from approved inventory cost; reconcile before transfer'
+                        : 'product cost not recorded in payroll or approved inventory');
             } else {
                 $cost += $showCost;
                 $knownCost++;
@@ -111,6 +116,9 @@ final class InventoryRepurchaseTransfer
                 continue;
             }
             $included++;
+        }
+        foreach ($showIds->diff($shows->pluck('id')) as $missingId) {
+            $problems[] = "Show #{$missingId} — show record unavailable.";
         }
         $pay = round($wages+$share+$other,2);
         // Customer's stated formula: net sales less product and all show compensation.

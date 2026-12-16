@@ -707,6 +707,16 @@
                 </div>
                 <div class="vxw-card-body">
                     <p class="vxw-meta">Estimated combined allocation, not an instruction to transfer funds. Verify complete earnings, product costs and compensation, and reconcile any separate inventory repurchase allocation before moving money. For the {{ $transfer['shows'] }} {{ \Illuminate\Support\Str::plural('show', $transfer['shows']) }} on this run. Pay counts everything for them except tips{{ $run->kind === 'wages' ? ', including profit share paid on a later run' : '' }}.</p>
+                    @if(!empty($transfer['review_issues']))
+                        <details class="mt-2" open>
+                            <summary class="vxw-meta cursor-pointer font-semibold">{{ count($transfer['review_issues']) }} reconciliation issues — review before transferring</summary>
+                            <ul class="mt-2 list-disc pl-5 text-sm">
+                                @foreach($transfer['review_issues'] as $issue)
+                                    <li>{{ $issue }}</li>
+                                @endforeach
+                            </ul>
+                        </details>
+                    @endif
                     <dl class="vxw-dl mt-2">
                         <div><dt>Product cost</dt><dd>{{ $signed($transfer['product_cost']) }}</dd></div>
                         <div><dt>Whatnot net earnings</dt><dd>{{ $signed($transfer['net']) }}</dd></div>

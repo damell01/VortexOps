@@ -372,9 +372,13 @@
                         $personNet = $loanPreview !== null ? max(0,round($personTotal-$personLoan-$personLedger,2)) : $personTotal;
                         $personDeducts = $personLoan > 0 || $personLedger > 0;
                         $personTips = (float)$rows->sum('tips_included');
-                        $hours = (float) $rows->sum('hours_worked');
-                        $labels = (int) $rows->sum('label_count');
-                        $pwe = (int) $rows->sum('pwe_count');
+                        // Shift-share and its wage line describe the same physical show.
+                        // Count each recorded shipment split once per person and show.
+                        $showGroups = $rows->whereNotNull('show_id')->groupBy('show_id');
+                        $standalone = $rows->whereNull('show_id');
+                        $hours = (float) $showGroups->sum(fn ($group) => $group->max('hours_worked')) + (float) $standalone->sum('hours_worked');
+                        $labels = (int) $showGroups->sum(fn ($group) => $group->max('label_count')) + (int) $standalone->sum('label_count');
+                        $pwe = (int) $showGroups->sum(fn ($group) => $group->max('pwe_count')) + (int) $standalone->sum('pwe_count');
                         $personShows = $rows->pluck('show_id')->filter()->unique()->count();
                         $personMarketplace = $rows->whereNotNull('marketplace_order_id')->pluck('marketplace_order_id')->unique()->count();
                     @endphp

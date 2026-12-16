@@ -157,6 +157,32 @@
 .book .book-date input,.book .book-date select{width:100%;box-sizing:border-box}
 .book .book-date>div button{justify-content:center}
 .book .book-date>summary::before{content:'Date range: ';font-weight:600}
+/* Final worksheet surface and filter menu alignment. */
+.book .gridline.head>*{font-size:13px;font-weight:700}
+.book .gridline.head small{display:block;height:19px;font-size:11px;font-weight:400}
+.book .gridline.head>.sheet-gutter{font-size:12px;font-weight:400}
+.book .gridline>*{box-sizing:border-box}
+.book .gridline.group>.sheet-gutter,.book .gridline.foot>.sheet-gutter{background:var(--bg)}
+.book .gridline.group.depth-0{font-weight:700}
+.book .gridline.group.depth-1,.book .gridline.group.depth-2,.book .gridline.group.depth-3{font-weight:600}
+.book .bar details>summary{list-style:none;display:flex;align-items:center;gap:12px;min-height:34px;box-sizing:border-box}
+.book .bar details>summary::-webkit-details-marker{display:none}
+.book .bar details>summary::after{content:'';width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-left:auto;margin-top:-4px}
+.book .bar details[open]>summary{border-color:var(--sheet-purple)}
+.book .bar details>div{border-radius:8px;max-height:min(380px,65vh);padding:10px}
+.book [data-filters] details>div>input[type=search]{width:100%;min-width:0;margin-bottom:6px}
+.book [data-filters] details section{max-height:190px;overflow:auto}
+.book [data-filters] details label{padding:7px 4px;cursor:pointer}
+.book [data-filters] details label:hover{background:var(--sheet-band)}
+.book [data-filters] input[type=checkbox]{accent-color:#6521d0;width:16px;height:16px;padding:0}
+.book .sheet-filter-actions{display:flex;flex-wrap:wrap;gap:5px;border-top:1px solid var(--line);padding-top:8px;margin-top:6px}
+.book .sheet-filter-actions button:last-child{margin-left:auto;background:#590ce4;color:white;border-color:#590ce4}
+.book .tabs{padding:0;gap:0;border-bottom:1px solid var(--line)}
+.book .tabs button{background:transparent;border-top:0;border-radius:0;padding:12px 18px;font-size:14px}
+.book .tabs [aria-pressed=true]{background:transparent;border-bottom:3px solid currentColor}
+.book [data-note]{padding:4px 0;font-size:11px}
+.book .book-exports [data-csv]{color:white}
+@media(max-width:600px){.book .bar details>summary{min-height:44px}.book .tabs button{padding:10px 12px}.book .book-exports{width:100%}.book .book-exports :is(button,a){min-height:40px}}
 </style>
 <section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}"
     data-url="{{ route('accounting.workbook',['sheet'=>'sales']) }}" data-today="{{ now('America/Chicago')->toDateString() }}"

@@ -79,6 +79,9 @@ function mount(root) {
             });
             if(id!==request) return;
             tab=key; data=next;
+            const dates=new URLSearchParams(scope), dateLabel=$('[data-date-label]');
+            if(dateLabel){const fmt=v=>new Date(v+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});dateLabel.textContent=fmt(dates.get('from'))+' – '+fmt(dates.get('until'));}
+            const dateMenu=$('.book-date');if(dateMenu)dateMenu.open=false;
             const classic=new URL($('[data-classic]').href);
             const report=key==='expenses'?'profit':key;
             if(classic.pathname.includes('/accounting/reports/')||classic.pathname.endsWith('/accounting/loans')){
@@ -142,6 +145,7 @@ function mount(root) {
             all.onclick=()=>list.querySelectorAll('input').forEach(i=>i.checked=true);
             none.onclick=()=>list.querySelectorAll('input').forEach(i=>i.checked=false);
             const label=title.textContent;
+            const actions=node('div',null,'sheet-filter-actions');actions.append(all,none,apply);
             const update=()=>title.textContent=columns?label:label+': '+(current.filters[k] ? (current.filters[k].size===1?[...current.filters[k]][0]:current.filters[k].size+' selected') : 'All');
             update();
             for(const value of options){
@@ -157,7 +161,7 @@ function mount(root) {
                 else current.filters[k]=chosen;
                 menu.open=false;update();save();rebuild();
             };
-            panel.append(search,all,none,list,apply);menu.append(title,panel);bar.append(menu);
+            panel.append(search,list,actions);menu.append(title,panel);bar.append(menu);
         }
     }
     function rebuild(){

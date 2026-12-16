@@ -102,6 +102,47 @@ class PayRunLifecycleHardeningTest extends TestCase
         $this->assertCount(1, $loan->payments()->get());
     }
 
+    public function test_legacy_payroll_reopens_without_posting_audit_and_deducts_once(): void
+    {
+        $this->user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+        $this->user->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('Update:WeeklyPayoutBatch', 'web'));
+        $streamer = $this->makeStreamer();
+        $loan = \App\Models\StreamerLoan::create([
+            'streamer_id' => $streamer->id, 'label' => 'Advance',
+            'original_amount' => 100, 'remaining_balance' => 100,
+            'weekly_repayment' => 25, 'repayment_frequency' => 'weekly',
+            'deduct_from_payout' => true, 'status' => 'active',
+        ]);
+        $run = WeeklyPayoutBatch::create([
+            'week_start' => now()->startOfWeek()->toDateString(),
+            'week_end' => now()->endOfWeek()->toDateString(),
+            'status' => 'draft', 'created_by' => $this->user->id,
+        ]);
+        $line = $run->payouts()->create([
+            'streamer_id' => $streamer->id, 'payout_type' => 'hourly',
+            'status' => 'draft', 'calculated_payout' => 100,
+        ]);
+        $service = app(\App\Services\PayoutService::class);
+        $service->finalizeBatch($run);
+        $this->assertEquals(75, $loan->fresh()->remaining_balance);
+        $this->assertEquals(75, $line->fresh()->calculated_payout);
+        $this->assertCount(1, $loan->payments()->get());
+        \Spatie\Activitylog\Models\Activity::query()->where('log_name', 'pay_run')
+            ->where('description', 'Payroll loan repayment posted')->delete();
+        $service->undoFinalization($run->fresh(), 'Correct legacy payroll');
+        $this->assertSame('draft', $run->fresh()->status);
+        $this->assertEquals(100, $loan->fresh()->remaining_balance);
+        $this->assertNull($loan->fresh()->last_repayment_period);
+        $this->assertEquals(100, $line->fresh()->calculated_payout);
+        $this->assertEquals(0, $line->fresh()->loan_repayment_deducted);
+        $this->assertEquals(0, $streamer->fresh()->total_earnings_due);
+        $this->assertCount(0, $loan->payments()->get());
+        $service->finalizeBatch($run->fresh());
+        $this->assertEquals(75, $loan->fresh()->remaining_balance);
+        $this->assertEquals(75, $streamer->fresh()->total_earnings_due);
+        $this->assertCount(1, $loan->payments()->get());
+    }
+
     public function test_overlapping_pay_runs_are_rejected(): void
     {
         $start = now()->startOfWeek();

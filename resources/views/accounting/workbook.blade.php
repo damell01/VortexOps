@@ -137,6 +137,19 @@
 .book .gridline .sheet-indent{display:inline-block;height:19px;vertical-align:middle;background:repeating-linear-gradient(to right,transparent 0,transparent 7px,var(--line) 7px,var(--line) 8px,transparent 8px,transparent 16px)}
 .book .gridline .sheet-indent:not([style="width: 0px;"]){border-bottom:1px solid var(--line)}
 @media(max-width:600px){.book .book-more>div{left:0;right:auto}.book .bar input[type=search]{flex:1 1 100%}}
+/* Frozen row index and first data column, matching the worksheet reference. */
+.book .gridline>.sheet-gutter{width:42px;flex:0 0 42px;position:sticky;left:0;z-index:3;text-align:center;background:var(--bg);color:var(--report-muted,#625975);font-size:12px;font-weight:400;padding:7px 3px}
+.book .gridline.head>.sheet-gutter{padding-top:26px}
+.book .gridline>:nth-child(2){position:sticky;left:42px;z-index:2;background:inherit}
+.book .gridline.head>:nth-child(2){text-align:left}
+.book .gridline.head>.sheet-gutter{background:var(--bg)}
+.book .gridline.head small{font-weight:400}
+.book .gridline .sheet-indent{height:18px}
+.book .gridline .sheet-indent[style="width: 0px;"]{display:none}
+.book .gridline.group button{margin-right:8px}
+.book .gridline.foot{border-top:1px solid var(--line)}
+.book .gridline.head,.book .gridline.foot{z-index:5}
+@media(max-width:600px){.book .gridline>:nth-child(2){position:relative;left:auto;z-index:1}}
 </style>
 <section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}"
     data-url="{{ route('accounting.workbook',['sheet'=>'sales']) }}" data-today="{{ now('America/Chicago')->toDateString() }}"
@@ -193,4 +206,4 @@
     @endif
     <script type="application/json">{!! json_encode($initial, JSON_HEX_TAG|JSON_HEX_AMP|JSON_THROW_ON_ERROR) !!}</script>
 </section>
-<script src="{{ asset('js/accounting-grid.js') }}?v=5" defer></script>
+<script src="{{ asset('js/accounting-grid.js') }}?v=6" defer></script>

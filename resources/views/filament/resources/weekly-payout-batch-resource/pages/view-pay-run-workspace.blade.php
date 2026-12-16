@@ -530,9 +530,9 @@
                                         </div>
                                     <?php endif; ?>
                                     <div><div class="vxw-fig-label">Hours</div><div class="vxw-num">{{ number_format((float)$payout->hours_worked, 2) }}</div></div>
-                                    <div><div class="vxw-fig-label">Shipments</div><div class="vxw-num">{{ number_format((int)$payout->shipments_count) }}</div></div>
-                                    <div><div class="vxw-fig-label">Labels</div><div class="vxw-num">{{ number_format((int)$payout->label_count) }}</div></div>
-                                    <div><div class="vxw-fig-label">PWE</div><div class="vxw-num">{{ number_format((int)$payout->pwe_count) }}</div></div>
+                                    <div><div class="vxw-fig-label">Shipments</div><div class="vxw-num">{{ $payout->shipments_count === null ? 'Not recorded' : number_format((int)$payout->shipments_count) }}</div></div>
+                                    <div><div class="vxw-fig-label">Labels</div><div class="vxw-num">{{ $payout->label_count === null ? 'Not recorded' : number_format((int)$payout->label_count) }}</div></div>
+                                    <div><div class="vxw-fig-label">PWE</div><div class="vxw-num">{{ $payout->pwe_count === null ? 'Not recorded' : number_format((int)$payout->pwe_count) }}</div></div>
                                     @if((float)$payout->loan_repayment_deducted > 0)
                                         <div><div class="vxw-fig-label">Loan withheld</div><div class="vxw-num">{{ $money($payout->loan_repayment_deducted) }}</div></div>
                                     @endif

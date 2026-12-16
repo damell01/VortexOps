@@ -16,6 +16,7 @@ class FinancialReportController extends Controller
     private function authorizeReports(): void
     {
         abort_unless(auth()->user()?->isAdmin() || auth()->user()?->isOwner(), 403);
+        abort_unless(auth()->user()?->canSeeBusinessFinancials(), 403);
         abort_unless(AdminModules::isEnabled('reporting'), 403);
     }
 

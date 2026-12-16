@@ -1384,6 +1384,12 @@ class PayoutService
 
                 $newBalance = max(0, round((float) $loan->remaining_balance - $repayment, 2));
 
+                $priorLoanState = [
+                    'balance' => (string) $loan->remaining_balance,
+                    'period' => $loan->last_repayment_period?->toDateString(),
+                    'status' => $loan->status,
+                ];
+
                 $loan->update([
                     'remaining_balance' => $newBalance,
                     'last_repayment_period' => $this->loanPeriodDue($loan, $batch) ? $periodStart->toDateString() : $loan->last_repayment_period,
@@ -1395,6 +1401,10 @@ class PayoutService
                     'source'=>'payroll','note'=>'Pay Run #'.$batch->id.' · payout #'.$payout->id.($entry['manual'] ? ' · Manual deduction: '.$entry['reason'] : ''),
                     'recorded_by'=>Auth::id(),
                 ]);
+                activity('pay_run')->causedBy(Auth::user())->performedOn($loan)
+                    ->withProperties(['pay_run_id' => $batch->id, 'payout_id' => $payout->id,
+                        'prior_loan_state' => $priorLoanState, 'repayment' => $repayment])
+                    ->log('Payroll loan repayment posted');
 
                 $available     -= $repayment;
                 $totalDeducted += $repayment;

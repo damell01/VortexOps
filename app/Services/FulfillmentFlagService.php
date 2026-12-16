@@ -55,7 +55,15 @@ final class FulfillmentFlagService
         }
 
         $id = DB::transaction(function () use ($actor, $showId, $type, $details, $runId, $buyerId, $orderNumber, $packageId, $blocking) {
-            $stationId = $runId ? DB::table('fulfillment_runs')->where('id', $runId)->value('station_id') : null;
+            $run = $runId ? DB::table('fulfillment_runs')->where('id', $runId)->lockForUpdate()->first() : null;
+            if ($runId) {
+                abort_unless($run && (int) $run->show_id === $showId, 404);
+                abort_unless(FulfillmentAccess::canWorkRun($actor, $runId), 403);
+                if ($blocking && in_array($run->status, [\App\Models\FulfillmentRun::COMPLETED, \App\Models\FulfillmentRun::APPROVED], true)) {
+                    throw ValidationException::withMessages(['run_id' => 'This run is already completed. Ask a manager to review the issue.']);
+                }
+            }
+            $stationId = $run?->station_id;
             $id = DB::table('fulfillment_flags')->insertGetId([
                 'show_id' => $showId, 'run_id' => $runId, 'buyer_id' => $buyerId, 'package_id' => $packageId,
                 'station_id' => $stationId, 'reported_by' => $actor->id, 'type' => $type,
@@ -97,7 +105,7 @@ final class FulfillmentFlagService
                 'status' => 'resolved', 'resolution' => trim($resolution),
                 'resolved_by' => $actor->id, 'resolved_at' => now(), 'updated_at' => now(),
             ]);
-            if ($flag->buyer_id && ! DB::table('fulfillment_flags')->where('buyer_id', $flag->buyer_id)->where('status', 'open')->exists()) {
+            if ($flag->buyer_id && ! DB::table('fulfillment_flags')->where('buyer_id', $flag->buyer_id)->where('status', 'open')->where('blocking', true)->exists()) {
                 DB::table('fulfillment_run_buyers')->where('id', $flag->buyer_id)->where('status', 'held')
                     ->update(['status' => 'waiting', 'updated_at' => now()]);
             }

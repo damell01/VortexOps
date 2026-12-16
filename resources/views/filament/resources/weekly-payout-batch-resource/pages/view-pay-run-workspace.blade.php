@@ -717,6 +717,16 @@
                             </ul>
                         </details>
                     @endif
+                    @if(!empty($transfer['review_issues']))
+                        <details class="mt-2" open>
+                            <summary class="vxw-meta cursor-pointer font-semibold">{{ count($transfer['review_issues']) }} reconciliation issues — review before transferring</summary>
+                            <ul class="mt-2 list-disc pl-5 text-sm">
+                                @foreach($transfer['review_issues'] as $issue)
+                                    <li>{{ $issue }}</li>
+                                @endforeach
+                            </ul>
+                        </details>
+                    @endif
                     <dl class="vxw-dl mt-2">
                         <div><dt>Product cost</dt><dd>{{ $signed($transfer['product_cost']) }}</dd></div>
                         <div><dt>Whatnot net earnings</dt><dd>{{ $signed($transfer['net']) }}</dd></div>

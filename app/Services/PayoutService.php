@@ -1396,14 +1396,21 @@ class PayoutService
                     'status'            => $newBalance <= 0 ? 'paid_off' : 'active',
                 ]);
 
-                $loan->payments()->create([
+                $payment = $loan->payments()->create([
                     'amount'=>$repayment,'payment_date'=>now()->toDateString(),
                     'source'=>'payroll','note'=>'Pay Run #'.$batch->id.' · payout #'.$payout->id.($entry['manual'] ? ' · Manual deduction: '.$entry['reason'] : ''),
                     'recorded_by'=>Auth::id(),
                 ]);
                 activity('pay_run')->causedBy(Auth::user())->performedOn($loan)
                     ->withProperties(['pay_run_id' => $batch->id, 'payout_id' => $payout->id,
-                        'prior_loan_state' => $priorLoanState, 'repayment' => $repayment])
+                        'payment_id' => $payment->id,
+                        'prior_loan_state' => $priorLoanState,
+                        'posted_loan_state' => [
+                            'balance' => (string) $loan->remaining_balance,
+                            'period' => $loan->last_repayment_period?->toDateString(),
+                            'status' => $loan->status,
+                        ],
+                        'repayment' => $repayment])
                     ->log('Payroll loan repayment posted');
 
                 $available     -= $repayment;

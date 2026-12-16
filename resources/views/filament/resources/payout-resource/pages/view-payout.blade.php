@@ -113,7 +113,9 @@
                     @foreach ([
                         ['label' => 'Product Cost', 'value' => '$' . number_format((float) $payout->product_cost, 2)],
                         ['label' => 'Hours',        'value' => rtrim(rtrim(number_format((float) $payout->hours_worked, 2), '0'), '.') . ' hrs'],
-                        ['label' => 'Shipments',    'value' => number_format((int) $payout->shipments_count)],
+                        ['label' => 'Total shipments', 'value' => $payout->shipments_count === null ? 'Not recorded' : number_format((int) $payout->shipments_count)],
+                        ['label' => 'PWE envelopes', 'value' => $payout->pwe_count === null ? 'Not recorded' : number_format((int) $payout->pwe_count)],
+                        ['label' => 'Package labels', 'value' => $payout->label_count === null ? 'Not recorded' : number_format((int) $payout->label_count)],
                         ['label' => 'Burden',       'value' => (float) $payout->burden_amount > 0 ? '$' . number_format((float) $payout->burden_amount, 2) : 'None set'],
                         ['label' => 'Net Revenue',  'value' => '$' . number_format((float) $payout->net_revenue_basis, 2)],
                     ] as $item)

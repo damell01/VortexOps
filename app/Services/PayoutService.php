@@ -1036,6 +1036,15 @@ class PayoutService
             }
         }
 
+        // Shipment categories are independent; an explicit zero is valid.
+        foreach ($batch->payouts()->where('payout_type', 'pwe_labels')->whereNotNull('show_id')->get() as $line) {
+            $entry = $entries->first(fn ($entry) => (int) $entry->show_id === (int) $line->show_id
+                && (int) $entry->streamer_id === (int) $line->streamer_id);
+            if ($entry && $entry->pwe_count !== null && $entry->label_count !== null) continue;
+            $title = $entry?->show?->title ?? "Show #{$line->show_id}";
+            $problems[] = [(int) $line->show_id, "{$title} — PWE and label counts must both be confirmed (zero is valid). Review fulfillment and recalculate payroll."];
+        }
+
         // Hours Worked an admin has not settled: missing, clock and report disagree, or unusual report hours.
         $time = app(TimeTrackingService::class);
         foreach ($time->showHoursIssues(null, $showIds->all()) as $issue) {

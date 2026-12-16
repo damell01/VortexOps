@@ -1174,13 +1174,13 @@ class PayoutService
                     ->where('log_name', 'pay_run')->where('description', 'Payroll loan repayment posted')
                     ->where('subject_type', $loan->getMorphClass())->where('subject_id', $loan->id)
                     ->where('properties->payment_id', $payment->id)->latest('id')->first();
-                $prior = $audit?->getExtraProperty('prior_loan_state');
-                $postedState = $audit?->getExtraProperty('posted_loan_state');
-                $line = $lines->firstWhere('id', $audit?->getExtraProperty('payout_id'));
+                $prior = data_get($audit?->properties, 'prior_loan_state');
+                $postedState = data_get($audit?->properties, 'posted_loan_state');
+                $line = $lines->firstWhere('id', data_get($audit?->properties, 'payout_id'));
                 if (! $prior || ! $postedState || ! $line
-                    || (int) $audit->getExtraProperty('pay_run_id') !== (int) $run->id
+                    || (int) data_get($audit->properties, 'pay_run_id') !== (int) $run->id
                     || (int) $line->streamer_id !== (int) $loan->streamer_id
-                    || abs((float) $audit->getExtraProperty('repayment') - (float) $payment->amount) > 0.001
+                    || abs((float) data_get($audit->properties, 'repayment') - (float) $payment->amount) > 0.001
                     || abs((float) $loan->remaining_balance - (float) $postedState['balance']) > 0.001
                     || $loan->last_repayment_period?->toDateString() !== $postedState['period']
                     || $loan->status !== $postedState['status']
@@ -1224,6 +1224,13 @@ class PayoutService
                 Streamer::query()->whereKey($streamerId)->decrement('total_earnings_due', $streamerLines->sum('calculated_payout'));
             }
 
+            // The authorized reopening has passed all reconciliation checks.
+            // Restore draft status atomically before adjusting financial fields.
+            $previous = $run->only(['finalized_at', 'finalized_by', 'total_payout']);
+            $run->update(['status' => 'draft', 'finalized_at' => null, 'finalized_by' => null]);
+            $run->payouts()->update(['status' => 'draft']);
+            $lines = $run->payouts()->lockForUpdate()->get();
+
             // Preserve the selected charge amounts, edits and waiver reasons.
             // Restore gross pay before the next finalization applies them again.
             foreach ($lines as $line) {
@@ -1231,7 +1238,7 @@ class PayoutService
                 if ($deducted === 0.0) continue;
                 $suffix = ' − $'.number_format($deducted, 2).' ledger chargebacks';
                 $notes = (string) $line->calculation_notes;
-                $line->update([
+                $run->payouts()->whereKey($line->id)->update([
                     'calculated_payout' => round((float) $line->calculated_payout + $deducted, 2),
                     'ledger_charges_deducted' => 0,
                     'calculation_notes' => str_ends_with($notes, $suffix) ? substr($notes, 0, -strlen($suffix)) : $notes,
@@ -1241,6 +1248,7 @@ class PayoutService
                 $charge->update(['status' => 'pending', 'deducted_amount' => 0]);
             }
 
+            $lines = $run->payouts()->lockForUpdate()->get();
             foreach ($loanRestorations as [$loan, $payment, $prior]) {
                 activity('pay_run')->causedBy(Auth::user())->performedOn($loan)
                     ->withProperties(['pay_run_id' => $run->id, 'payment' => $payment->toArray(), 'restored_state' => $prior])
@@ -1254,15 +1262,13 @@ class PayoutService
                 $notes = (string) $line->calculation_notes;
                 $prefix = ' − $'.number_format($deducted, 2).' loan (';
                 $position = strrpos($notes, $prefix);
-                $line->update([
+                $run->payouts()->whereKey($line->id)->update([
                     'calculated_payout' => round((float) $line->calculated_payout + $deducted, 2),
                     'loan_repayment_deducted' => 0,
                     'calculation_notes' => $position !== false && str_ends_with($notes, ')') ? substr($notes, 0, $position) : $notes,
                 ]);
             }
 
-            $previous = $run->only(['finalized_at', 'finalized_by', 'total_payout']);
-            $run->update(['status' => 'draft', 'finalized_at' => null, 'finalized_by' => null]);
             $run->recalculateTotal();
             $snapshots->where('stage', 'finalized')->delete();
 

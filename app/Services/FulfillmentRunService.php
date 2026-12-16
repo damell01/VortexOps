@@ -37,6 +37,7 @@ class FulfillmentRunService
         $before = $show->fulfillmentUsers()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
 
         DB::transaction(function () use ($show, $run, $userIds, $stationId, $actor) {
+            $run = FulfillmentRun::query()->lockForUpdate()->findOrFail($run->id);
             $show->fulfillmentUsers()->sync($userIds);
             if ($stationId !== null && $run->status === FulfillmentRun::READY) {
                 $run->forceFill(['station_id' => $stationId])->save();
@@ -87,7 +88,7 @@ class FulfillmentRunService
             if (in_array($run->status, FulfillmentRun::ON_STATION, true)) {
                 throw ValidationException::withMessages(['show' => 'Show is already being packed.']);
             }
-            if (in_array($run->status, [FulfillmentRun::COMPLETED, FulfillmentRun::APPROVED], true)) {
+            if (in_array($run->status, [FulfillmentRun::COMPLETED, FulfillmentRun::APPROVED, FulfillmentRun::CANCELLED], true)) {
                 throw ValidationException::withMessages(['show' => 'This show has already been packed.']);
             }
             if (DB::table('fulfillment_runs')->where('station_occupied_id', $stationId)->exists()) {
@@ -98,8 +99,8 @@ class FulfillmentRunService
             $packers = array_values(array_unique(array_map('intval', $packerIds ?: $assigned)));
             if (! $manager) {
                 if (! in_array($actor->id, $assigned, true) || array_diff($packers, $assigned)) abort(403);
-            } elseif (array_diff($packers, User::query()->whereIn('id', $packers)->pluck('id')->all())) {
-                throw ValidationException::withMessages(['packers' => 'Unknown packer.']);
+            } elseif (array_diff($packers, User::query()->whereIn('id', $packers)->get()->filter(fn (User $u) => FulfillmentAccess::isMember($u))->pluck('id')->all())) {
+                throw ValidationException::withMessages(['packers' => 'Only fulfillment team members can be assigned.']);
             }
             if (! $packers) {
                 throw ValidationException::withMessages(['packers' => 'Assign a packer first.']);
@@ -281,7 +282,7 @@ class FulfillmentRunService
         $key = $reason !== null && array_key_exists($reason, FulfillmentRun::PAUSE_REASONS) ? $reason : 'other';
         if ($reason !== null && $key === 'other' && $reason !== 'other' && trim($reason) !== '') $note = trim($reason . ($note ? ' · ' . $note : ''));
         DB::transaction(function () use ($runId, $actor, $key, $note) {
-            $run = $this->lockActiveRun($runId, $actor);
+            $run = $this->lockActiveRun($runId, $actor, allowPaused: true);
             if ($run->status === FulfillmentRun::PAUSED) return;
             DB::table('fulfillment_runs')->where('id', $runId)->update(['status' => FulfillmentRun::PAUSED, 'paused_at' => now(), 'pause_reason' => $key, 'updated_at' => now()]);
             FulfillmentLog::record('paused', $runId, $actor->id, array_filter([

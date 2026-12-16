@@ -150,6 +150,13 @@
 .book .gridline.foot{border-top:1px solid var(--line)}
 .book .gridline.head,.book .gridline.foot{z-index:5}
 @media(max-width:600px){.book .gridline>:nth-child(2){position:relative;left:auto;z-index:1}}
+/* Compact date scope popover. */
+.book .book-date>summary{white-space:nowrap;cursor:pointer}
+.book .book-date>div{min-width:250px;display:grid;gap:8px;padding:12px}
+.book .book-date:not([open])>div{display:none}
+.book .book-date input,.book .book-date select{width:100%;box-sizing:border-box}
+.book .book-date>div button{justify-content:center}
+.book .book-date>summary::before{content:'Date range: ';font-weight:600}
 </style>
 <section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}"
     data-url="{{ route('accounting.workbook',['sheet'=>'sales']) }}" data-today="{{ now('America/Chicago')->toDateString() }}"
@@ -164,10 +171,12 @@
     </div>
     <form class="bar">
         <select name="business" aria-label="Business">@foreach($businesses as $id=>$name)<option value="{{ $id }}" @selected($businessId==$id)>{{ $name }}</option>@endforeach</select>
+        <details class="book-date"><summary><span data-date-label>{{ $filters['from'] }} – {{ $filters['until'] }}</span></summary><div>
         <select aria-label="Date range" data-period><option>Custom</option>@foreach(['Today','Yesterday','This week','Last week','This month','Last month','This quarter','This year','Last year','All time'] as $period)<option>{{ $period }}</option>@endforeach</select>
         <input required aria-label="From" type="date" name="from" value="{{ $filters['from'] }}">
         <input required aria-label="Through" type="date" name="until" value="{{ $filters['until'] }}">
         <button class="primary"><x-filament::icon icon="heroicon-o-check" class="h-4 w-4 shrink-0" aria-hidden="true" /> Apply</button>
+        </div></details>
         <a data-classic href="{{ request()->fullUrlWithQuery(['classic'=>1]) }}"><x-filament::icon icon="heroicon-o-document-chart-bar" class="h-4 w-4 shrink-0" aria-hidden="true" /> Original reports / PDF</a>
         @if(auth()->user()->isOwner() && !auth()->user()->isAccounting())
         <a data-editor href="{{ route('filament.admin.pages.accounting-reports', ['report'=>'profit','expense_month'=>substr($filters['until'],0,7)]+$scope) }}"><x-filament::icon icon="heroicon-o-cog-6-tooth" class="h-4 w-4 shrink-0" aria-hidden="true" /> Manage expenses</a>
@@ -206,4 +215,4 @@
     @endif
     <script type="application/json">{!! json_encode($initial, JSON_HEX_TAG|JSON_HEX_AMP|JSON_THROW_ON_ERROR) !!}</script>
 </section>
-<script src="{{ asset('js/accounting-grid.js') }}?v=6" defer></script>
+<script src="{{ asset('js/accounting-grid.js') }}?v=7" defer></script>

@@ -1252,7 +1252,15 @@ class PayoutService
                 $deducted = (float) $line->loan_repayment_deducted;
                 if ($deducted === 0.0) continue;
                 $notes = (string) $line->calculation_notes;
-                $prefix = ' − 
+                $prefix = ' − $'.number_format($deducted, 2).' loan (';
+                $position = strrpos($notes, $prefix);
+                $line->update([
+                    'calculated_payout' => round((float) $line->calculated_payout + $deducted, 2),
+                    'loan_repayment_deducted' => 0,
+                    'calculation_notes' => $position !== false && str_ends_with($notes, ')') ? substr($notes, 0, $position) : $notes,
+                ]);
+            }
+
             $previous = $run->only(['finalized_at', 'finalized_by', 'total_payout']);
             $run->update(['status' => 'draft', 'finalized_at' => null, 'finalized_by' => null]);
             $run->recalculateTotal();

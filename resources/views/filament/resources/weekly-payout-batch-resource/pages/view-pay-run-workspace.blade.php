@@ -712,23 +712,23 @@
                 <div class="vxw-card-body">
                     <p class="vxw-meta">Estimated combined allocation, not an instruction to transfer funds. Verify complete earnings, product costs and compensation, and reconcile any separate inventory repurchase allocation before moving money. For the {{ $transfer['shows'] }} {{ \Illuminate\Support\Str::plural('show', $transfer['shows']) }} on this run. Pay counts everything for them except tips{{ $run->kind === 'wages' ? ', including profit share paid on a later run' : '' }}.</p>
                     @if(!empty($transfer['review_issues']))
-                        <details class="mt-2" open>
-                            <summary class="vxw-meta cursor-pointer font-semibold">{{ count($transfer['review_issues']) }} reconciliation issues — review before transferring</summary>
-                            <ul class="mt-2 list-disc pl-5 text-sm">
-                                @foreach($transfer['review_issues'] as $issue)
-                                    <li>{{ $issue }}</li>
+                        <details class="mt-3">
+                            <summary class="vxw-meta cursor-pointer font-semibold">{{ count($transfer['review_issues']) }} reconciliation issues · Review shows</summary>
+                            <div class="mt-2 space-y-2" style="max-height:320px;overflow:auto">
+                                @foreach(collect($transfer['review_issues'])->groupBy(fn ($issue) => preg_match('/^Show #(\d+):/', $issue, $match) ? (int) $match[1] : 0) as $showId => $issues)
+                                    <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+                                        <div class="flex flex-wrap items-center justify-between gap-2">
+                                            <strong class="text-sm">Show #{{ $showId ?: 'Unknown' }}</strong>
+                                            @if($showId && \App\Models\Show::find($showId))
+                                                <a class="text-sm font-semibold text-primary-600 dark:text-primary-400 underline" href="{{ \App\Filament\Resources\ShowResource::getUrl('view', ['record' => $showId]) }}" target="_blank" rel="noopener">Open show ↗</a>
+                                            @endif
+                                        </div>
+                                        @foreach($issues as $issue)
+                                            <p class="vxw-meta mt-1">{{ preg_replace('/^Show #\d+:\s*/', '', $issue) }}</p>
+                                        @endforeach
+                                    </div>
                                 @endforeach
-                            </ul>
-                        </details>
-                    @endif
-                    @if(!empty($transfer['review_issues']))
-                        <details class="mt-2" open>
-                            <summary class="vxw-meta cursor-pointer font-semibold">{{ count($transfer['review_issues']) }} reconciliation issues — review before transferring</summary>
-                            <ul class="mt-2 list-disc pl-5 text-sm">
-                                @foreach($transfer['review_issues'] as $issue)
-                                    <li>{{ $issue }}</li>
-                                @endforeach
-                            </ul>
+                            </div>
                         </details>
                     @endif
                     <dl class="vxw-dl mt-2">

@@ -1158,20 +1158,50 @@ class PayoutService
 
             $hasLoanPayments = \App\Models\StreamerLoanPayment::query()->where('source', 'payroll')
                 ->where('note', 'like', 'Pay Run #'.$run->id.' · payout #%')->exists();
-            $hasLedgerActivity = \App\Models\PayRunLedgerCharge::query()->where('weekly_payout_batch_id', $run->id)
-                ->whereIn('status', ['deducted', 'carried'])->exists();
-            if ($hasLoanPayments || $hasLedgerActivity || $lines->contains(fn (Payout $line) =>
-                (float) $line->loan_repayment_deducted !== 0.0 || (float) $line->ledger_charges_deducted !== 0.0)) {
-                throw new \RuntimeException('This run has loan or ledger activity that needs to be reconciled before it can be reopened.');
+            // Loan payments change the loan balance and repayment period. Until
+            // their prior state can be restored reliably, keep that guard.
+            if ($hasLoanPayments || $lines->contains(fn (Payout $line) => (float) $line->loan_repayment_deducted !== 0.0)) {
+                throw new \RuntimeException('This run has posted loan repayments that need reconciliation before reopening.');
+            }
+
+            $charges = \App\Models\PayRunLedgerCharge::query()
+                ->where('weekly_payout_batch_id', $run->id)
+                ->whereIn('status', ['deducted', 'carried'])->lockForUpdate()->get();
+            if ($charges->isNotEmpty() && \App\Models\PayRunLedgerCharge::query()
+                ->where('weekly_payout_batch_id', '!=', $run->id)
+                ->whereIn('whatnot_ledger_entry_id', $charges->pluck('whatnot_ledger_entry_id'))
+                ->whereIn('status', ['pending', 'deducted', 'removed', 'carried'])->exists()) {
+                throw new \RuntimeException('A charge from this run is also recorded on another pay run. Reconcile that dependency first.');
+            }
+            if ($charges->isEmpty() && $lines->contains(fn (Payout $line) => (float) $line->ledger_charges_deducted !== 0.0)) {
+                throw new \RuntimeException('Ledger deductions have no matching charge records.');
             }
 
             foreach ($lines->groupBy('streamer_id')->sortKeys() as $streamerId => $streamerLines) {
                 Streamer::query()->whereKey($streamerId)->decrement('total_earnings_due', $streamerLines->sum('calculated_payout'));
             }
 
+            // Preserve the selected charge amounts, edits and waiver reasons.
+            // Restore gross pay before the next finalization applies them again.
+            foreach ($lines as $line) {
+                $deducted = (float) $line->ledger_charges_deducted;
+                if ($deducted === 0.0) continue;
+                $suffix = ' − $'.number_format($deducted, 2).' ledger chargebacks';
+                $notes = (string) $line->calculation_notes;
+                $line->update([
+                    'calculated_payout' => round((float) $line->calculated_payout + $deducted, 2),
+                    'ledger_charges_deducted' => 0,
+                    'calculation_notes' => str_ends_with($notes, $suffix) ? substr($notes, 0, -strlen($suffix)) : $notes,
+                ]);
+            }
+            foreach ($charges as $charge) {
+                $charge->update(['status' => 'pending', 'deducted_amount' => 0]);
+            }
+
             $run->payouts()->update(['status' => 'draft']);
             $previous = $run->only(['finalized_at', 'finalized_by', 'total_payout']);
             $run->update(['status' => 'draft', 'finalized_at' => null, 'finalized_by' => null]);
+            $run->recalculateTotal();
             $snapshots->where('stage', 'finalized')->delete();
 
             activity('pay_run')->causedBy(Auth::user())->performedOn($run)

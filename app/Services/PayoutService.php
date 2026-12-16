@@ -340,8 +340,8 @@ class PayoutService
                 $shiftWages = $shift['columns']['hourly_pay'] + $shift['columns']['shipment_pay'] > 0 ? [
                     'calculated_payout' => round($shift['columns']['hourly_pay'] + $shift['columns']['shipment_pay'], 2),
                     'hours_worked' => $hours,
-                    'pwe_count' => $shift['pwe'] ?: null,
-                    'label_count' => $shift['packages'] ?: null,
+                    'pwe_count' => $shift['pwe'] > 0 || $logEntry?->pwe_count !== null ? $shift['pwe'] : null,
+                    'label_count' => $shift['packages'] > 0 || $logEntry?->label_count !== null ? $shift['packages'] : null,
                     'calculation_notes' => 'Hourly and shipments for this show: $' . number_format($shift['columns']['hourly_pay'], 2) . ' hourly + $'
                         . number_format($shift['columns']['shipment_pay'], 2) . ' shipments. The profit share is its own line.',
                 ] : null;
@@ -549,8 +549,8 @@ class PayoutService
             'net_revenue_basis'    => $share['columns']['net_revenue_basis'] ?? null,
             'owner_fee_deducted'   => $ownerFeeDeducted,
             'tips_included'        => $tipsIncluded,
-            'pwe_count'            => $pweCount > 0 ? $pweCount : null,
-            'label_count'          => $labelCount > 0 ? $labelCount : null,
+            'pwe_count'            => $pweCount > 0 || $logEntry?->pwe_count !== null ? $pweCount : null,
+            'label_count'          => $labelCount > 0 || $logEntry?->label_count !== null ? $labelCount : null,
             'burden_rate_applied'  => $burdenRateApplied,
             'calculated_payout'    => $calculatedPayout,
             'calculation_notes'    => $calculationNotes,

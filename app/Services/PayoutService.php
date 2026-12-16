@@ -386,19 +386,18 @@ class PayoutService
 
             case 'pwe_labels':
                 // Per-package (PWE) + per-label model, with optional hourly component.
-                // Prefer the real counts fulfillment/the streamer entered on the log
-                // entry; fall back to units_sold as a rough estimate only when those
-                // haven't been entered yet.
-                $countsAreActual = $logEntry && ($logEntry->pwe_count !== null || $logEntry->label_count !== null);
-                $pweCount   = $logEntry?->pwe_count   ?? (int) ($show->units_sold ?? 0);
-                $labelCount = $logEntry?->label_count ?? (int) ($show->units_sold ?? 0);
+                // Never treat units sold as either shipment category. Missing counts
+                // remain incomplete until fulfillment records the actual split.
+                $countsAreActual = $logEntry && $logEntry->pwe_count !== null && $logEntry->label_count !== null;
+                $pweCount   = (int) ($logEntry?->pwe_count ?? 0);
+                $labelCount = (int) ($logEntry?->label_count ?? 0);
                 $pweEarned    = round((float) ($streamer->pwe_rate ?? 0) * $pweCount, 2);
                 $labelEarned  = round((float) ($streamer->label_rate ?? 0) * $labelCount, 2);
                 $hourlyEarned = $hours > 0 ? round((float) ($streamer->hourly_rate ?? 0) * $hours, 2) : 0;
                 $calculatedPayout = $pweEarned + $labelEarned + $hourlyEarned;
                 $calculationNotes = "\${$streamer->pwe_rate}/PWE × {$pweCount} + \${$streamer->label_rate}/label × {$labelCount}";
                 if (! $countsAreActual) {
-                    $calculationNotes .= ' (estimated from units sold — no fulfillment counts entered yet)';
+                    $calculationNotes .= ' (incomplete fulfillment counts — missing categories excluded pending review)';
                 }
                 if ($hourlyEarned > 0) {
                     $calculationNotes .= " + \${$streamer->hourly_rate}/hr × {$hours}hrs";

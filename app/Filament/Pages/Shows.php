@@ -804,8 +804,16 @@ class Shows extends Page
         $this->stream(to: 'today-whatnot-sync-progress', content: "Starting live Whatnot API sync for {$connections->count()} channels…\n", replace: true);
         foreach ($connections as $connection) {
             $channelId = (int) $connection->whatnot_channel_id;
-            $lock = \Illuminate\Support\Facades\Cache::lock('whatnot-api-sync:'.$channelId, 1800);
-            if (! $lock->get()) {
+            try {
+                $lock = \App\Support\WhatnotApiChannelLock::forChannel($channelId);
+                $acquired = $lock->get();
+            } catch (\Throwable $e) {
+                report($e);
+                $failures[] = "Channel {$channelId}: sync lock unavailable; no sync started";
+                $this->stream(to: 'today-whatnot-sync-progress', content: "Channel {$channelId}: sync lock unavailable.\n");
+                continue;
+            }
+            if (! $acquired) {
                 $failures[] = "Channel {$channelId} is already syncing";
                 $this->stream(to: 'today-whatnot-sync-progress', content: "Channel {$channelId}: another sync is running.\n");
                 continue;

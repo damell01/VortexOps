@@ -16,6 +16,7 @@ use App\Services\WhatnotApiHealth;
 use App\Services\WhatnotSellerApiClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -59,6 +60,73 @@ class WhatnotApiSyncTest extends TestCase
         ]);
         $sleeper = function (float $s) { $this->waits[] = $s; };
         $this->app->instance(WhatnotSellerApiClient::class, new WhatnotSellerApiClient($sleeper));
+    }
+
+    public function test_scheduled_sync_and_financial_backfill_share_the_database_lease(): void
+    {
+        config()->set('services.whatnot_seller.sync_scheduler_enabled', true);
+        Http::fake();
+        Http::preventStrayRequests();
+
+        $channelId = $this->channel->id;
+        $key = 'whatnot-api-sync:'.$channelId;
+        $primary = new \Illuminate\Cache\ArrayStore;
+        $reachable = false;
+        $oldLock = function () use ($primary, $key, &$reachable) {
+            return new \App\Cache\FailoverLock([
+                function ($owner) use ($primary, $key, &$reachable) {
+                    if (! $reachable) throw new \RuntimeException('Simulated Redis outage');
+                    return $primary->lock($key, 1800, $owner);
+                },
+                fn ($owner) => Cache::store('database')->lock($key, 1800, $owner),
+            ], $key, 1800);
+        };
+        $duringOutage = $oldLock();
+        $this->assertTrue($duringOutage->get());
+
+        try {
+            $reachable = true;
+            $recoveredPrimary = $oldLock();
+            $this->assertTrue($recoveredPrimary->get(), 'Legacy failover can take a second physical lease after recovery.');
+            $recoveredPrimary->release();
+
+            $this->artisan('whatnot:api-sync-tick', ['--channel' => $channelId, '--mode' => 'fresh', '--wait' => 0])
+                ->expectsOutputToContain('sync lock busy')->assertSuccessful();
+            $this->artisan('whatnot:api-financial-backfill', ['--channel' => $channelId, '--from' => '2026-11-01', '--to' => '2026-11-02'])
+                ->expectsOutputToContain('Channel sync is already active')->assertFailed();
+            $this->actingAs(User::factory()->create(['email' => config('app.owner_email')]));
+            filament()->setCurrentPanel(filament()->getPanel('admin'));
+            \Livewire\Livewire::test(\App\Filament\Pages\Shows::class)
+                ->call('syncTodaysWhatnotShows')->assertNotified('Whatnot sync completed with issues');
+            Http::assertNothingSent();
+        } finally {
+            $duringOutage->release();
+        }
+        $available = \App\Support\WhatnotApiChannelLock::forChannel($channelId);
+        $this->assertTrue($available->get());
+        $available->release();
+    }
+
+    public function test_scheduled_sync_backfill_and_manual_sync_fail_closed_without_the_database_lock(): void
+    {
+        config()->set('services.whatnot_seller.sync_scheduler_enabled', true);
+        Http::fake();
+        Http::preventStrayRequests();
+        // Break only the database lock connection, not ordinary framework caching.
+        config()->set('cache.stores.database.lock_connection', 'missing_whatnot_lock_fixture_connection');
+        Cache::purge('database');
+
+        $channelId = $this->channel->id;
+        $this->artisan('whatnot:api-sync-tick', ['--channel' => $channelId, '--mode' => 'fresh', '--wait' => 0])
+            ->expectsOutputToContain('sync lock unavailable; no sync started')->assertFailed();
+        $this->artisan('whatnot:api-financial-backfill', ['--channel' => $channelId, '--from' => '2026-11-01', '--to' => '2026-11-02'])
+            ->expectsOutputToContain('Channel sync lock unavailable; no backfill started')->assertFailed();
+
+        $this->actingAs(User::factory()->create(['email' => config('app.owner_email')]));
+        filament()->setCurrentPanel(filament()->getPanel('admin'));
+        \Livewire\Livewire::test(\App\Filament\Pages\Shows::class)
+            ->call('syncTodaysWhatnotShows')->assertNotified('Whatnot sync completed with issues');
+        Http::assertNothingSent();
     }
 
     private function money(string $amount): array

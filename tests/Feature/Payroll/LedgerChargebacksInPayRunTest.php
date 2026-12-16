@@ -450,4 +450,34 @@ class LedgerChargebacksInPayRunTest extends TestCase
         Livewire::test(LedgerCharges::class, ['lockedStreamerId' => $ed->id])
             ->assertSee('On pay run');
     }
+
+    public function test_reopening_preserves_edited_and_waived_charges_without_double_deduction(): void
+    {
+        $ed = $this->member('Reopened payroll fixture', $this->estill);
+        $run = $this->runWithPay($ed, 100);
+        $edited = $this->ledger(-40, $ed);
+        $waived = $this->ledger(-15, $ed);
+        $this->charges->sync($run);
+        $charge = PayRunLedgerCharge::where('whatnot_ledger_entry_id', $edited)->firstOrFail();
+        $waiver = PayRunLedgerCharge::where('whatnot_ledger_entry_id', $waived)->firstOrFail();
+        $this->charges->edit($charge, 25, 'House split');
+        $this->charges->remove($waiver, 'Waived');
+        $service = app(PayoutService::class);
+        $service->finalizeBatch($run, force: true);
+        $this->assertEqualsWithDelta(75, (float) $run->payouts()->sole()->calculated_payout, 0.001);
+        $service->undoFinalization($run->fresh(), 'Correct shipment count');
+        $this->assertSame('draft', $run->fresh()->status);
+        $this->assertSame('pending', $charge->fresh()->status);
+        $this->assertEqualsWithDelta(25, (float) $charge->fresh()->amount, 0.001);
+        $this->assertSame('House split', $charge->fresh()->reason);
+        $this->assertSame('removed', $waiver->fresh()->status);
+        $this->assertEqualsWithDelta(100, (float) $run->payouts()->sole()->calculated_payout, 0.001);
+        $this->assertEqualsWithDelta(0, (float) $ed->fresh()->total_earnings_due, 0.001);
+        $this->charges->sync($run->fresh());
+        $service->finalizeBatch($run->fresh(), force: true);
+        $this->assertEqualsWithDelta(75, (float) $run->payouts()->sole()->calculated_payout, 0.001);
+        $this->assertEqualsWithDelta(75, (float) $ed->fresh()->total_earnings_due, 0.001);
+        $this->assertSame('deducted', $charge->fresh()->status);
+        $this->assertSame('removed', $waiver->fresh()->status);
+    }
 }

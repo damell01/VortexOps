@@ -36,13 +36,36 @@ class BusinessTransfer
 
         $productCost = round((float) StreamerLogEntry::whereIn('show_id', $showIds)->sum('product_cost'), 2);
         $net = round((float) Show::whereIn('id', $showIds)->sum('whatnot_net'), 2);
-        $paid = round((float) \App\Models\Payout::query()
+        $compensation = \App\Models\Payout::query()
             ->whereIn('show_id', $showIds)
             ->whereNotIn('payout_type', \App\Support\PayRunSchedules::TIP_TYPES)
-            ->get(['calculated_payout','loan_repayment_deducted','ledger_charges_deducted','tips_included'])
+            ->get(['show_id','status','calculated_payout','loan_repayment_deducted','ledger_charges_deducted','tips_included']);
+        $paid = round((float) $compensation
             ->sum(fn ($p) => (float)$p->calculated_payout + (float)$p->loan_repayment_deducted + (float)$p->ledger_charges_deducted - (float)$p->tips_included), 2);
+        $compensationByShow = $compensation->groupBy('show_id');
 
-        return self::fromTotals($showIds->count(), $productCost, $net, $paid, self::chargebacksForShows($showIds->all()));
+        $result = self::fromTotals($showIds->count(), $productCost, $net, $paid, self::chargebacksForShows($showIds->all()));
+        $shows = Show::whereIn('id', $showIds)->get();
+        $reports = StreamerLogEntry::whereIn('show_id', $showIds)->get()->groupBy('show_id');
+        $issues = [];
+        foreach ($showIds as $id) {
+            $show = $shows->firstWhere('id', $id);
+            $entries = $reports->get($id, collect());
+            $pay = $compensationByShow->get($id, collect());
+            if ($pay->isEmpty() || $pay->contains(fn ($line) => $line->calculated_payout === null)) {
+                $issues[] = "Show #{$id}: missing calculated compensation.";
+            } elseif ($pay->contains(fn ($line) => ! in_array($line->status, ['approved', 'paid'], true))) {
+                $issues[] = "Show #{$id}: compensation is not finalized.";
+            }
+            if (! $show || $show->whatnot_net === null) {
+                $issues[] = "Show #{$id}: missing Whatnot net earnings.";
+            }
+            if ($entries->count() !== 1 || $entries->first()?->product_cost === null) {
+                $issues[] = "Show #{$id}: missing or ambiguous product cost.";
+            }
+        }
+        $result['review_issues'] = $issues;
+        return $result;
     }
 
     /**

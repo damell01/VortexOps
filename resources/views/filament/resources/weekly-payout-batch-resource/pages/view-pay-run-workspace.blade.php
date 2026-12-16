@@ -372,9 +372,13 @@
                         $personNet = $loanPreview !== null ? max(0,round($personTotal-$personLoan-$personLedger,2)) : $personTotal;
                         $personDeducts = $personLoan > 0 || $personLedger > 0;
                         $personTips = (float)$rows->sum('tips_included');
-                        $hours = (float) $rows->sum('hours_worked');
-                        $labels = (int) $rows->sum('label_count');
-                        $pwe = (int) $rows->sum('pwe_count');
+                        // Shift-share and its wage line describe the same physical show.
+                        // Count each recorded shipment split once per person and show.
+                        $showGroups = $rows->whereNotNull('show_id')->groupBy('show_id');
+                        $standalone = $rows->whereNull('show_id');
+                        $hours = (float) $showGroups->sum(fn ($group) => $group->max('hours_worked')) + (float) $standalone->sum('hours_worked');
+                        $labels = (int) $showGroups->sum(fn ($group) => $group->max('label_count')) + (int) $standalone->sum('label_count');
+                        $pwe = (int) $showGroups->sum(fn ($group) => $group->max('pwe_count')) + (int) $standalone->sum('pwe_count');
                         $personShows = $rows->pluck('show_id')->filter()->unique()->count();
                         $personMarketplace = $rows->whereNotNull('marketplace_order_id')->pluck('marketplace_order_id')->unique()->count();
                     @endphp
@@ -530,9 +534,9 @@
                                         </div>
                                     <?php endif; ?>
                                     <div><div class="vxw-fig-label">Hours</div><div class="vxw-num">{{ number_format((float)$payout->hours_worked, 2) }}</div></div>
-                                    <div><div class="vxw-fig-label">Shipments</div><div class="vxw-num">{{ number_format((int)$payout->shipments_count) }}</div></div>
-                                    <div><div class="vxw-fig-label">Labels</div><div class="vxw-num">{{ number_format((int)$payout->label_count) }}</div></div>
-                                    <div><div class="vxw-fig-label">PWE</div><div class="vxw-num">{{ number_format((int)$payout->pwe_count) }}</div></div>
+                                    <div><div class="vxw-fig-label">Shipments</div><div class="vxw-num">{{ $payout->shipments_count === null ? 'Not recorded' : number_format((int)$payout->shipments_count) }}</div></div>
+                                    <div><div class="vxw-fig-label">Labels</div><div class="vxw-num">{{ $payout->label_count === null ? 'Not recorded' : number_format((int)$payout->label_count) }}</div></div>
+                                    <div><div class="vxw-fig-label">PWE</div><div class="vxw-num">{{ $payout->pwe_count === null ? 'Not recorded' : number_format((int)$payout->pwe_count) }}</div></div>
                                     @if((float)$payout->loan_repayment_deducted > 0)
                                         <div><div class="vxw-fig-label">Loan withheld</div><div class="vxw-num">{{ $money($payout->loan_repayment_deducted) }}</div></div>
                                     @endif
@@ -703,17 +707,37 @@
             <section class="vxw-card" data-vx-transfer>
                 <div class="vxw-card-head">
                     <h3 class="vxw-h2">Business account transfer<x-vx-help topic="payrun.transfer" /></h3>
-                    <span class="vxw-pill vxw-pill--accent">{{ $signed($transfer['transfer']) }}</span>
+                    <span class="vxw-pill vxw-pill--accent">Estimate — review required</span>
                 </div>
                 <div class="vxw-card-body">
-                    <p class="vxw-meta">To the separate bank account, for the {{ $transfer['shows'] }} {{ \Illuminate\Support\Str::plural('show', $transfer['shows']) }} on this run. Pay counts everything for them except tips{{ $run->kind === 'wages' ? ', including profit share paid on a later run' : '' }}.</p>
+                    <p class="vxw-meta">Estimated combined allocation, not an instruction to transfer funds. Verify complete earnings, product costs and compensation, and reconcile any separate inventory repurchase allocation before moving money. For the {{ $transfer['shows'] }} {{ \Illuminate\Support\Str::plural('show', $transfer['shows']) }} on this run. Pay counts everything for them except tips{{ $run->kind === 'wages' ? ', including profit share paid on a later run' : '' }}.</p>
+                    @if(!empty($transfer['review_issues']))
+                        <details class="mt-2" open>
+                            <summary class="vxw-meta cursor-pointer font-semibold">{{ count($transfer['review_issues']) }} reconciliation issues — review before transferring</summary>
+                            <ul class="mt-2 list-disc pl-5 text-sm">
+                                @foreach($transfer['review_issues'] as $issue)
+                                    <li>{{ $issue }}</li>
+                                @endforeach
+                            </ul>
+                        </details>
+                    @endif
+                    @if(!empty($transfer['review_issues']))
+                        <details class="mt-2" open>
+                            <summary class="vxw-meta cursor-pointer font-semibold">{{ count($transfer['review_issues']) }} reconciliation issues — review before transferring</summary>
+                            <ul class="mt-2 list-disc pl-5 text-sm">
+                                @foreach($transfer['review_issues'] as $issue)
+                                    <li>{{ $issue }}</li>
+                                @endforeach
+                            </ul>
+                        </details>
+                    @endif
                     <dl class="vxw-dl mt-2">
                         <div><dt>Product cost</dt><dd>{{ $signed($transfer['product_cost']) }}</dd></div>
                         <div><dt>Whatnot net earnings</dt><dd>{{ $signed($transfer['net']) }}</dd></div>
                         @if(($transfer['chargebacks'] ?? 0) != 0)<div><dt>− Ledger chargebacks</dt><dd>{{ $signed($transfer['chargebacks']) }}</dd></div>@endif
                         <div><dt>− Pay for these shows</dt><dd>{{ $signed($transfer['payouts']) }}</dd></div>
                         <div><dt>= Business revenue</dt><dd>{{ $signed($transfer['business_revenue']) }}</dd></div>
-                        <div><dt><strong>Transfer</strong></dt><dd><strong>{{ $signed($transfer['transfer']) }}</strong></dd></div>
+                        <div><dt><strong>Estimated transfer</strong></dt><dd><strong>{{ $signed($transfer['transfer']) }}</strong></dd></div>
                     </dl>
                 </div>
             </section>

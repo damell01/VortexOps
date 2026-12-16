@@ -1181,8 +1181,18 @@ class PayoutService
                 ->whereIn('status', ['pending', 'deducted', 'removed', 'carried'])->exists()) {
                 throw new \RuntimeException('A charge from this run is also recorded on another pay run. Reconcile that dependency first.');
             }
-            if ($charges->isEmpty() && $lines->contains(fn (Payout $line) => (float) $line->ledger_charges_deducted !== 0.0)) {
-                throw new \RuntimeException('Ledger deductions have no matching charge records.');
+            // Match posted deductions to their charge records per person,
+            // not merely the existence of any charge on the run.
+            $posted = $charges->where('status', 'deducted')->groupBy('streamer_id');
+            foreach ($lines->groupBy('streamer_id') as $streamerId => $streamerLines) {
+                $expected = max(0, round((float) ($posted->get($streamerId)?->sum('deducted_amount') ?? 0), 2));
+                $actual = round((float) $streamerLines->sum('ledger_charges_deducted'), 2);
+                if (abs($expected - $actual) > 0.001) {
+                    throw new \RuntimeException('Ledger deductions do not reconcile for streamer #'.$streamerId.'.');
+                }
+            }
+            if ($posted->keys()->diff($lines->pluck('streamer_id'))->isNotEmpty()) {
+                throw new \RuntimeException('Posted ledger charges have no matching payout recipient.');
             }
 
             foreach ($lines->groupBy('streamer_id')->sortKeys() as $streamerId => $streamerLines) {

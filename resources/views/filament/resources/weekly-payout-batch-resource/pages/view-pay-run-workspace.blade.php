@@ -703,17 +703,17 @@
             <section class="vxw-card" data-vx-transfer>
                 <div class="vxw-card-head">
                     <h3 class="vxw-h2">Business account transfer<x-vx-help topic="payrun.transfer" /></h3>
-                    <span class="vxw-pill vxw-pill--accent">{{ $signed($transfer['transfer']) }}</span>
+                    <span class="vxw-pill vxw-pill--accent">Estimate — review required</span>
                 </div>
                 <div class="vxw-card-body">
-                    <p class="vxw-meta">To the separate bank account, for the {{ $transfer['shows'] }} {{ \Illuminate\Support\Str::plural('show', $transfer['shows']) }} on this run. Pay counts everything for them except tips{{ $run->kind === 'wages' ? ', including profit share paid on a later run' : '' }}.</p>
+                    <p class="vxw-meta">Estimated combined allocation, not an instruction to transfer funds. Verify complete earnings, product costs and compensation, and reconcile any separate inventory repurchase allocation before moving money. For the {{ $transfer['shows'] }} {{ \Illuminate\Support\Str::plural('show', $transfer['shows']) }} on this run. Pay counts everything for them except tips{{ $run->kind === 'wages' ? ', including profit share paid on a later run' : '' }}.</p>
                     <dl class="vxw-dl mt-2">
                         <div><dt>Product cost</dt><dd>{{ $signed($transfer['product_cost']) }}</dd></div>
                         <div><dt>Whatnot net earnings</dt><dd>{{ $signed($transfer['net']) }}</dd></div>
                         @if(($transfer['chargebacks'] ?? 0) != 0)<div><dt>− Ledger chargebacks</dt><dd>{{ $signed($transfer['chargebacks']) }}</dd></div>@endif
                         <div><dt>− Pay for these shows</dt><dd>{{ $signed($transfer['payouts']) }}</dd></div>
                         <div><dt>= Business revenue</dt><dd>{{ $signed($transfer['business_revenue']) }}</dd></div>
-                        <div><dt><strong>Transfer</strong></dt><dd><strong>{{ $signed($transfer['transfer']) }}</strong></dd></div>
+                        <div><dt><strong>Estimated transfer</strong></dt><dd><strong>{{ $signed($transfer['transfer']) }}</strong></dd></div>
                     </dl>
                 </div>
             </section>

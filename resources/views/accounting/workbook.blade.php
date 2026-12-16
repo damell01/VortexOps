@@ -120,12 +120,29 @@
 .book .bar{padding:4px 0}
 .book .bar details>div{min-width:min(240px,80vw)}
 @media(max-width:600px){.book .tabs{flex-wrap:nowrap;overflow-x:auto}.book .tabs button{white-space:nowrap;flex:none}}
+/* Keep the worksheet primary; secondary tools remain available. */
+.book .book-heading{border-bottom:1px solid var(--line);padding:10px 0 14px}
+.book .book-heading h2{font-size:clamp(22px,2.4vw,30px)}
+.book .bar{gap:6px}
+.book .bar[data-filters]{padding:0}
+.book .bar input[type=search]{min-width:130px;flex:0 1 190px}
+.book .viewport{height:clamp(300px,70vh,1100px)}
+.book .book-more>div{left:auto;right:0;width:min(320px,80vw)}
+.book .book-more>div>*{margin-bottom:5px}
+.book .book-totals>div{position:static;width:auto;max-height:none;box-shadow:none;padding:0;border:0}
+.book .book-totals>summary{cursor:pointer;color:var(--report-muted)}
+.book .tabs button svg{display:none}
+.book .tabs button{border-inline-end:1px solid var(--line)}
+.book .gridline.group.depth-1,.book .gridline.group.depth-2,.book .gridline.group.depth-3{background:var(--sheet-band)}
+.book .gridline .sheet-indent{display:inline-block;height:19px;vertical-align:middle;background:repeating-linear-gradient(to right,transparent 0,transparent 7px,var(--line) 7px,var(--line) 8px,transparent 8px,transparent 16px)}
+.book .gridline .sheet-indent:not([style="width: 0px;"]){border-bottom:1px solid var(--line)}
+@media(max-width:600px){.book .book-more>div{left:0;right:auto}.book .bar input[type=search]{flex:1 1 100%}}
 </style>
 <section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}"
     data-url="{{ route('accounting.workbook',['sheet'=>'sales']) }}" data-today="{{ now('America/Chicago')->toDateString() }}"
     data-group="{{ $filters['group']??'' }}">
     <div class="book-heading">
-        <div><h2>Accounting workbook</h2><p>Sales, payroll, loans, expenses and profitability</p></div>
+        <div><h2>Accounting workbook</h2></div>
         <div class="book-exports">
             <button type="button" data-csv><x-filament::icon icon="heroicon-o-arrow-down-tray" class="h-4 w-4 shrink-0" aria-hidden="true" /> Download CSV</button>
             <button type="button" data-summary><x-filament::icon icon="heroicon-o-document-text" class="h-4 w-4 shrink-0" aria-hidden="true" /> Summary CSV</button>
@@ -143,15 +160,17 @@
         <a data-editor href="{{ route('filament.admin.pages.accounting-reports', ['report'=>'profit','expense_month'=>substr($filters['until'],0,7)]+$scope) }}"><x-filament::icon icon="heroicon-o-cog-6-tooth" class="h-4 w-4 shrink-0" aria-hidden="true" /> Manage expenses</a>
         @endif
     </form>
-    <div class="book-kpis" data-kpis aria-label="Filtered financial totals"></div>
-    <div class="bar book-group-bar"><strong>Group by:</strong><div class="book-quick-groups" data-quick-groups></div></div>
+    
     <div class="bar">
         <input type="search" aria-label="Search worksheet" placeholder="Filter by channel, streamer, show or ID…" data-find>
         <span class="bar" data-filters></span>
         <select aria-label="Group by" data-grouping></select>
         <button data-expand><x-filament::icon icon="heroicon-o-chevron-double-down" class="h-4 w-4 shrink-0" aria-hidden="true" /> Expand all</button><button data-collapse><x-filament::icon icon="heroicon-o-chevron-double-up" class="h-4 w-4 shrink-0" aria-hidden="true" /> Collapse all</button>
+        <details class="book-more"><summary>More options</summary><div>
         <select aria-label="Expand to level" data-level></select>
         <button data-reset><x-filament::icon icon="heroicon-o-arrow-path" class="h-4 w-4 shrink-0" aria-hidden="true" /> Reset</button><button data-full><x-filament::icon icon="heroicon-o-arrows-pointing-out" class="h-4 w-4 shrink-0" aria-hidden="true" /> Full screen</button>
+        <div class="book-group-bar"><strong>Quick groups</strong><div class="book-quick-groups" data-quick-groups></div></div>
+        </div></details>
     </div>
     <div data-note></div>
     <div class="viewport" role="grid" tabindex="0" aria-label="Accounting worksheet" aria-readonly="true">
@@ -163,6 +182,7 @@
         @endforeach
     </div>
     <output aria-live="polite"></output>
+    <details class="book-totals"><summary>Financial summary</summary><div class="book-kpis" data-kpis aria-label="Filtered financial totals"></div></details>
 
 
     @if($report==='sales')

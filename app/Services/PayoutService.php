@@ -1177,6 +1177,48 @@ class PayoutService
                 $prior = data_get($audit?->properties, 'prior_loan_state');
                 $postedState = data_get($audit?->properties, 'posted_loan_state');
                 $line = $lines->firstWhere('id', data_get($audit?->properties, 'payout_id'));
+                // Legacy payroll payments predate the posting audit. Reconstruct only
+                // when the complete payment ledger and prior payroll periods agree.
+                if (! $audit && preg_match('/^Pay Run #(\\d+) · payout #(\\d+)$/u', $payment->note, $match)
+                    && (int) $match[1] === (int) $run->id) {
+                    $line = $lines->firstWhere('id', (int) $match[2]);
+                    $history = $loan->payments()->reorder('id')->lockForUpdate()->get();
+                    $balance = round((float) $loan->original_amount - (float) $history->sum('amount'), 2);
+                    $period = fn ($date) => $loan->repayment_frequency === 'monthly'
+                        ? \\Illuminate\\Support\\Carbon::parse($date)->startOfMonth()->toDateString()
+                        : \\Illuminate\\Support\\Carbon::parse($date)->startOfWeek(\\Illuminate\\Support\\Carbon::MONDAY)->toDateString();
+                    $previousPeriod = null;
+                    $valid = $line && (int) $line->streamer_id === (int) $loan->streamer_id
+                        && in_array($loan->repayment_frequency, ['weekly', 'monthly'], true)
+                        && (float) $payment->amount > 0 && $balance >= 0
+                        && abs($balance - (float) $loan->remaining_balance) < 0.001
+                        && $loan->status === ($balance <= 0 ? 'paid_off' : 'active')
+                        && $loan->last_repayment_period?->toDateString() === $period($run->week_end)
+                        && (int) $history->last()?->id === (int) $payment->id
+                        && ! isset($loanRestorations[$loan->id]);
+                    foreach ($history->where('id', '<', $payment->id)->where('source', 'payroll') as $earlier) {
+                        if (! preg_match('/^Pay Run #(\\d+) · payout #(\\d+)$/u', $earlier->note, $earlierMatch)) {
+                            $valid = false;
+                            break;
+                        }
+                        $earlierRun = WeeklyPayoutBatch::find((int) $earlierMatch[1]);
+                        if (! $earlierRun || $earlierRun->status === 'draft' || $period($earlierRun->week_end) >= $period($run->week_end)) {
+                            $valid = false;
+                            break;
+                        }
+                        $earlierPeriod = $period($earlierRun->week_end);
+                        $previousPeriod = max($previousPeriod ?? $earlierPeriod, $earlierPeriod);
+                    }
+                    if ($valid) {
+                        $loanRestorations[$loan->id] = [$loan, $payment, [
+                            'balance' => round($balance + (float) $payment->amount, 2),
+                            'period' => $previousPeriod,
+                            'status' => 'active',
+                        ]];
+                        $loanTotals[$line->id] = ($loanTotals[$line->id] ?? 0) + (float) $payment->amount;
+                        continue;
+                    }
+                }
                 if (! $prior || ! $postedState || ! $line
                     || (int) data_get($audit->properties, 'pay_run_id') !== (int) $run->id
                     || (int) $line->streamer_id !== (int) $loan->streamer_id

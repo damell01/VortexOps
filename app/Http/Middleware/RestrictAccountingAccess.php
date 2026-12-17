@@ -24,6 +24,11 @@ class RestrictAccountingAccess
             return $response;
         }
 
+        // Livewire's frontend runtime is a read-only framework asset, not a component action.
+        if ($request->isMethodSafe() && $request->routeIs('livewire.js', 'livewire.min.js', 'livewire.*.js')) {
+            return $next($request);
+        }
+
         // Native panel styles, scripts and public branding are read-only infrastructure.
         if ($request->isMethodSafe() && $request->routeIs('brand.icon', 'brand.manifest', 'app-version')) {
             return $next($request);

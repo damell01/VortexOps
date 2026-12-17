@@ -37,14 +37,14 @@ class FulfillmentActivity extends Page
     /** The page draws its own header. */
     public function getHeading(): string { return ''; }
 
-    protected static ?string $title = 'Schedule & Activity';
+    protected static ?string $title = 'Packing Activity';
     protected static ?string $slug = 'fulfillment/schedule-activity';
     protected static bool $shouldRegisterNavigation = false;
 
-    public const TABS = ['schedule' => 'Schedule', 'shows' => 'Show logs', 'issues' => 'Issues', 'productivity' => 'Productivity', 'lookup' => 'Footage lookup'];
+    public const TABS = ['shows' => 'Show logs', 'issues' => 'Issues', 'productivity' => 'Productivity', 'lookup' => 'Footage lookup'];
 
     #[Url(as: 'tab')]
-    public string $tab = 'schedule';
+    public string $tab = 'shows';
 
     #[Url(as: 'run')]
     public ?int $runId = null;
@@ -319,7 +319,7 @@ class FulfillmentActivity extends Page
 
     public function mount(): void
     {
-        if (! array_key_exists($this->tab, self::TABS)) $this->tab = 'schedule';
+        if (! array_key_exists($this->tab, self::TABS)) $this->tab = 'shows';
         if ($this->runId) {
             $run = FulfillmentRun::query()->findOrFail($this->runId);
             $this->authorizeRun($run);

@@ -13,6 +13,7 @@ class NavVisibility
      */
     public const BUSINESS_FINANCIAL_PAGES = [
         \App\Filament\Pages\ProfitLoss::class,
+        \App\Filament\Pages\AccountingReports::class,
     ];
 
     /** The Fulfillment Center: open to every admin (see isHiddenForUser). */
@@ -210,6 +211,7 @@ class NavVisibility
         if (in_array($class, self::hiddenForRole($role), true) || in_array($navigationClass, self::hiddenForRole($role), true)) return false;
         if (in_array($role, ['admin', 'fulfillment_admin'], true) && in_array($navigationClass, [
             \App\Filament\Pages\AppSettings::class,
+            \App\Filament\Pages\AccountingReports::class,
             \App\Filament\Pages\NotificationSettings::class,
             \App\Filament\Resources\UserResource::class,
             \App\Filament\Resources\StreamerLoanResource::class,

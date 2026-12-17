@@ -10,8 +10,8 @@ class AccountingReportController extends Controller
 {
     public function show(Request $request, string $report) {
         abort_unless($request->user()->isAccounting() || ($request->user()->isAdmin() && $request->user()->canSeeBusinessFinancials()),403);
-        if (!$request->user()->isAccounting()) return redirect()->route('filament.admin.pages.accounting-reports',['report'=>$report]+$request->query());
-        return $this->respond($request,$report,false);
+        abort_unless(in_array($report, ['sales','payroll','profit'], true), 404);
+        return redirect()->route('filament.admin.pages.accounting-reports',['report'=>$report]+$request->query());
     }
     public function adminViewData(Request $request,string $report): array {
         abort_unless(\App\Filament\Pages\AccountingReports::canAccess(),403);

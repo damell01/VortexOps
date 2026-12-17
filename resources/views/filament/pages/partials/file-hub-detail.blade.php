@@ -25,7 +25,7 @@
 
         <div class="vxfh-drawer-actions">
             @if ($detail['downloadUrl'])
-                <a class="vxfh-btn vxfh-btn--primary vxfh-btn--sm" href="{{ $detail['downloadUrl'] }}">{!! $icon('heroicon-o-arrow-down-tray') !!}<span>Download</span></a>
+                <a class="vxfh-btn vxfh-btn--primary vxfh-btn--sm" href="{{ $detail['downloadUrl'] }}" download data-no-spa>{!! $icon('heroicon-o-arrow-down-tray') !!}<span>Download</span></a>
             @endif
             <button type="button" class="vxfh-btn vxfh-btn--sm" wire:click="toggleFavorite('d:{{ $d->id }}')">{!! $icon($isFav ? 'heroicon-s-star' : 'heroicon-o-star', $isFav ? 'is-star' : '') !!}<span>{{ $isFav ? 'Favorited' : 'Favorite' }}</span></button>
             @unless ($archived)
@@ -63,7 +63,7 @@
                     <div class="vxfh-noprev">
                         <span class="vxfh-row-icon vxfh-row-icon--xl vxfh-kind--{{ $detail['kind'] }}">{!! $icon(FileTypes::icon($d->extension)) !!}</span>
                         <p>{{ $p['message'] ?? 'There\'s no preview for this file.' }}</p>
-                        @if ($detail['downloadUrl'])<a class="vxfh-btn vxfh-btn--primary" href="{{ $detail['downloadUrl'] }}">{!! $icon('heroicon-o-arrow-down-tray') !!}<span>Download</span></a>@endif
+                        @if ($detail['downloadUrl'])<a class="vxfh-btn vxfh-btn--primary" href="{{ $detail['downloadUrl'] }}" download data-no-spa>{!! $icon('heroicon-o-arrow-down-tray') !!}<span>Download</span></a>@endif
                     </div>
                 @elseif ($p['type'] === 'pdf')
                     <div class="vxfh-pdf" x-data="fileHubPdf(@js($detail['inlineUrl']))" wire:ignore>
@@ -191,7 +191,7 @@
                                     <button type="button" class="vxfh-btn vxfh-btn--sm" wire:click="startRestoreVersion({{ $v->id }})">Restore</button>
                                 @endif
                                 @if ($a->download)
-                                    <a class="vxfh-icon-btn" href="{{ route('file-hub.download', ['document' => $d->id, 'version' => $v->id]) }}" aria-label="Download version {{ $v->version_number }}">{!! $icon('heroicon-o-arrow-down-tray') !!}</a>
+                                    <a class="vxfh-icon-btn" href="{{ route('file-hub.download', ['document' => $d->id, 'version' => $v->id]) }}" download data-no-spa aria-label="Download version {{ $v->version_number }}">{!! $icon('heroicon-o-arrow-down-tray') !!}</a>
                                 @endif
                             </div>
                         </li>

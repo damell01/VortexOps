@@ -1,4 +1,5 @@
-{{-- Actions for one item. Each one is checked again on the server. Right-clicking the item's card or row opens it too (vxfh-menu). --}}
+{{-- Actions for one item. Each one is checked again on the server. Right-clicking the item's card or row opens it too (vxfh-menu).
+     Download links carry `download` and `data-no-spa`: without them spa-links.js sends the click through Livewire.navigate, which fetches the whole file as text and swaps it in as the page (the freeze). --}}
 @php $archived = $item->archived_at !== null; @endphp
 <div class="vxfh-menu {{ ($inline ?? false) ? 'vxfh-menu--inline' : '' }}" x-data="{ open: false }" x-on:click.outside="open = false" x-on:keydown.escape.window="open = false" @unless ($noContext ?? false) x-on:vxfh-menu.window="open = $event.detail === '{{ $key }}'" @endunless>
     <button type="button" class="vxfh-menu-btn" x-on:click.stop="open = !open" :aria-expanded="open" aria-label="Actions for {{ $item->name }}">{!! $icon('heroicon-m-ellipsis-horizontal') !!}</button>
@@ -6,7 +7,7 @@
         @if ($isDoc)
             <button type="button" wire:click="openDocument({{ $item->id }})">{!! $icon('heroicon-o-eye') !!}Open</button>
             @if ($abilities->download)
-                <a href="{{ route('file-hub.download', ['document' => $item->id]) }}">{!! $icon('heroicon-o-arrow-down-tray') !!}Download</a>
+                <a href="{{ route('file-hub.download', ['document' => $item->id]) }}" download data-no-spa>{!! $icon('heroicon-o-arrow-down-tray') !!}Download</a>
             @endif
         @else
             <button type="button" wire:click="openFolder({{ $item->id }})">{!! $icon('heroicon-o-folder-open') !!}Open</button>

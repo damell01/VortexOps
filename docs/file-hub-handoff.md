@@ -38,6 +38,11 @@ Damell asked for File Hub to work like Google Drive, Vortex themed: folders or f
 - Right-click on a card or list row opens its menu (window event `vxfh-menu` with the item key). Admins can move items to "Files (top level)" (`moveTarget` = `FileHub::MOVE_TO_TOP`); the item keeps its current access.
 - Tests: `FileHubDrivePageTest` (9) on top of `FileHubDriveTest` (11). File Hub: 59 passing.
 
+## Downloads are plain links (fix/file-hub-download-freeze)
+- Every download control (menu and right-click menu, drawer header, Preview tab's no-preview card, each old version in Versions) is an `<a href="route('file-hub.download')" download data-no-spa>`. Never a Livewire action, never inside something with a click handler.
+- Why: `resources/js/spa-links.js` turns any plain `/admin/...` link click into `Livewire.navigate()`. For the download URL that fetched the whole file with `fetch()`, read it as text, pushed the URL into history and swapped the file's bytes in as the new page, with the full-screen navigation loader on top: the page froze. `download` (and `data-no-spa`) make both spa-links.js and the navigation loader in app.js leave the click to the browser, which saves the file and leaves the page as it was.
+- Tests: `FileHubDownloadLinksTest`.
+
 ## Run locally
 ```
 cp .env.example .env; set DB_CONNECTION=sqlite; php artisan key:generate

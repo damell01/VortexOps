@@ -80,9 +80,14 @@ window.vortexSaveExpense = async function(event) {
             <button type="button" class="secondary" data-add-expense x-bind:disabled="busy" @click="entries.push({category:'',description:'',amount:''})">+ Add monthly expense</button>
         </div>
         {{-- Preserve existing payroll treatment without exposing allocation settings in monthly entry. --}}
-        @foreach($expenseMapping as $type=>$category)
-            <input type="hidden" name="payroll_selection[{{ $type }}]" value="{{ $category }}">
-        @endforeach
+        <details><summary>Automatic payroll expenses</summary><p>Only classify wages not already included in manual totals as automatic salary expenses.</p>
+@foreach(['show_hours'=>'Show wages','hourly'=>'Hourly wages','clocked_time'=>'Clocked wages','pwe_labels'=>'Packing / labels','fulfillment_shipments'=>'Fulfillment shipment pay','package'=>'Package pay','flat_rate'=>'Flat rate','run_adjustment'=>'Other pay adjustments'] as $type=>$label)
+@php
+$category = old('payroll_selection.'.$type, $expenseMapping[$type] ?? '');
+@endphp
+<label>{{ $label }} <select name="payroll_selection[{{ $type }}]"><option value="" @selected($category==='')>Not classified</option><option value="external" @selected($category==='external')>Already included / external</option><option value="covered_salaries" @selected($category==='covered_salaries')>Burden-covered salaries</option><option value="other_salaries" @selected($category==='other_salaries')>Other salaries</option></select></label>
+@endforeach
+</details>
         <div class="expense-category-summary" aria-label="Workbook category totals">
             @foreach($expenseCategories as $key=>$label)
                 <div><span>{{ $label }}</span><strong data-expense-total="{{ $key }}" x-text="entries.filter(row=>row.category==='{{ $key }}').reduce((sum,row)=>sum+Math.round((Number(row.amount)||0)*100),0)/100 === 0 ? '$0.00' : (entries.filter(row=>row.category==='{{ $key }}').reduce((sum,row)=>sum+Math.round((Number(row.amount)||0)*100),0)/100).toLocaleString('en-US',{style:'currency',currency:'USD'})"></strong></div>

@@ -810,6 +810,9 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
                         <template x-if="show.whatnotUrl"><a :href="show.whatnotUrl" target="_blank" rel="noopener" class="vx-btn on"><x-filament::icon icon="heroicon-o-arrow-top-right-on-square" class="h-4 w-4" />View on Whatnot</a></template>
                         <template x-if="show.editUrl"><a :href="show.editUrl" wire:navigate class="vx-btn" :class="!show.whatnotUrl && 'col-span-2'"><x-filament::icon icon="heroicon-o-pencil-square" class="h-4 w-4" />Edit Show</a></template>
                     </div>
+                    <template x-if="show.canAssignScheduledStreamers">
+                        <button type="button" class="vx-btn mt-2 w-full" @click="const id=show.id; close(); $wire.mountAction('assignScheduledStreamers',{id})"><x-filament::icon icon="heroicon-o-user-group" class="h-4 w-4" />Assign Streamers</button>
+                    </template>
                     <template x-if="show.canReservePacking || show.packingWorker">
                         <div class="mt-4 rounded-lg border p-3" style="border-color:var(--vx-line)">
                             <p class="text-xs font-semibold" style="color:var(--vx-muted)">Fulfillment assignment</p>

@@ -76,7 +76,7 @@ class AdminModules
             ],
             'files' => [
                 'label'       => 'File Hub',
-                'description' => 'Company documents in folders, with role permissions per folder and document, previews and version history. (Off until the owner turns it on)',
+                'description' => 'Company documents in folders, with role permissions per folder and document, previews and version history. People only see what their roles can open.',
                 'group'       => 'System',
                 'order'       => 44,
             ],
@@ -85,7 +85,7 @@ class AdminModules
 
     public static function defaultEnabledSlugs(): array
     {
-        return ['streams', 'fulfillment', 'payouts', 'inventory', 'purchasing', 'shipments', 'operations', 'reporting'];
+        return ['streams', 'fulfillment', 'payouts', 'inventory', 'purchasing', 'shipments', 'operations', 'reporting', 'files'];
     }
 
     public static function enabledSlugs(): array

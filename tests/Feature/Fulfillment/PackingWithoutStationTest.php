@@ -214,6 +214,22 @@ class PackingWithoutStationTest extends TestCase
         $this->actingAs($this->helper)->get($url)->assertNotFound();
     }
 
+    public function test_team_schedule_opens_the_upcoming_assignments_tab_instead_of_bouncing_home(): void
+    {
+        $run = $this->released();
+        $upcoming = \App\Filament\Pages\FulfillmentHome::getUrl(['packing' => 'upcoming']);
+        $this->assertStringContainsString('packing=upcoming', $upcoming);
+
+        $this->actingAs($this->manager)->get(FulfillmentResource::getUrl('view', ['record' => $run->show_id]))
+            ->assertOk()->assertSee($upcoming, false);
+
+        // A show the packer is assigned to before it airs is listed on that tab.
+        $later = Show::create(['title' => 'Saturday Night Mega Break', 'show_date' => today()->addDays(2)->toDateString(), 'status' => 'scheduled', 'is_operational' => true]);
+        $later->fulfillmentUsers()->sync([$this->packer->id]);
+        Livewire::withQueryParams(['packing' => 'upcoming'])->actingAs($this->packer)->test(\App\Filament\Pages\FulfillmentHome::class)
+            ->assertSet('poolTab', 'upcoming')->assertSee('Saturday Night Mega Break')->assertSee('Waiting for show to end');
+    }
+
     public function test_a_show_not_yet_released_has_no_station_board(): void
     {
         $run = $this->released();

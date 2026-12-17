@@ -760,7 +760,7 @@ class PayoutService
             $labels = (int) $report->label_count;
             return $total === null || $pwe + $labels === (int) $total ? ['pwe' => $pwe, 'labels' => $labels] : null;
         }
-        if (! $show->id || ! $show->last_shipments_synced_at) return null;
+        if (! $show->id) return null;
         $rows = $show->shipments()->get();
         if ($rows->isEmpty()) return null;
 
@@ -775,7 +775,7 @@ class PayoutService
                 'usps_first_class_mail_letter' => 'pwe',
                 'ground advantage', 'priority mail', 'priority mail express', 'ups ground',
                 'usps_ground_advantage', 'usps_priority_mail', 'usps_priority_mail_express',
-                'ups_ground' => 'labels',
+                'ups_ground', 'usps_first_class_package_international_service' => 'labels',
                 default => null,
             };
         };

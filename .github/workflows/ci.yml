@@ -5,6 +5,9 @@ concurrency:
   cancel-in-progress: true
 
 on:
+  push:
+    branches:
+      - qa/mysql-valid-show-fixtures-ci
   workflow_dispatch:
   workflow_call:
   pull_request:

@@ -1083,13 +1083,13 @@ class PayoutService
      */
     public function signOffProblemsByShow(WeeklyPayoutBatch $batch): array
     {
+        $showIds = $batch->payouts()->whereNotNull('show_id')->where(fn ($q) => $q->whereNull('payout_type')->orWhere('payout_type', '!=', FulfillmentShipmentPayroll::TYPE))->pluck('show_id')->unique();
         $entries = StreamerLogEntry::query()
-            ->whereIn('show_id', $batch->payouts()->whereNotNull('show_id')->pluck('show_id')->unique())
+            ->whereIn('show_id', $showIds)
             ->with(['show', 'streamer'])
             ->get();
 
-        $showIds = $batch->payouts()->whereNotNull('show_id')->pluck('show_id')->unique();
-        $problems = [];
+        $problems = array_map(fn ($warning) => [null, $warning], app(FulfillmentShipmentPayroll::class)->sync($batch, true));
 
         foreach ($showIds->diff($entries->pluck('show_id')) as $showId) {
             $show = Show::with('streamers')->find($showId);
@@ -1171,6 +1171,10 @@ class PayoutService
             if ($locked->status !== 'draft') {
                 throw new \RuntimeException('Only draft batches can be finalized.');
             }
+
+            // Fulfillment compensation integrity is not a report sign-off override.
+            $fulfillmentWarnings = app(FulfillmentShipmentPayroll::class)->sync($locked, true);
+            if ($fulfillmentWarnings !== []) throw new \RuntimeException(implode(' ', $fulfillmentWarnings));
 
             // Date integrity is not a report sign-off override.
             $shows = Show::whereIn('id', $locked->payouts()->whereNotNull('show_id')->pluck('show_id'))->get();

@@ -107,9 +107,7 @@ class CustomRoleGrantsAreObeyedTest extends TestCase
         // fulfillment and timekeeping pages also stay closed.
         sort($denied);
         $this->assertSame([
-            'AccountingExpenses', 'AccountingReports', 'AppSettings', 'Businesses', 'Communications', 'CrossChannelPayouts',
-            // File Hub's module is off by default until the owner switches it on.
-            'FileHub', 'FulfillmentActivity', 'FulfillmentHome', 'FulfillmentOperations', 'FulfillmentReports', 'FulfillmentSchedule', 'FulfillmentStationBoard', 'ImportStatus', 'InventoryCount', 'InventoryImporter', 'InventoryPopupSettings',
+            'AccountingExpenses', 'AccountingReports', 'AppSettings', 'Businesses', 'Communications', 'CrossChannelPayouts', 'FulfillmentActivity', 'FulfillmentHome', 'FulfillmentOperations', 'FulfillmentReports', 'FulfillmentSchedule', 'FulfillmentStationBoard', 'ImportStatus', 'InventoryCount', 'InventoryImporter', 'InventoryPopupSettings',
             // My Charges is only for streamers charged for ledger corrections; Changed after
             // payout is admin-only, like Payroll.
             'MarketplaceReconciliation', 'Messages', 'MyLedgerCharges', 'NavigationManager', 'NoShowCleanup', 'OwnerMessageAudit', 'OwnerTools', 'PayChangedSincePaid', 'PayRunBackfill', 'PaymentStructures',

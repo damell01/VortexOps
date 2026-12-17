@@ -93,16 +93,18 @@ class AccountingWorkbookController extends Controller
     private function expenseItems(int $business, $months): array
     {
         $records = \Illuminate\Support\Facades\DB::table('accounting_monthly_expenses')
-            ->where('business_id',$business)->whereIn('month',$months->map(fn($m)=>$m['month'].'-01'))->get();
+            ->where('business_id',$business)->whereIn('month',$months->map(fn($m)=>$m['month'].'-01'))->get()->keyBy(fn($record)=>substr($record->month,0,7));
         $schedules = \Illuminate\Support\Facades\DB::table('accounting_recurring_expenses')->where('business_id',$business)->get();
         $result = [];
-        foreach ($records as $record) {
-            $month = substr($record->month,0,7);
-            foreach (json_decode($record->items ?? '[]',true) ?: [] as $item) {
+        foreach ($months as $row) {
+            $month = $row['month'];
+            $record = $records->get($month);
+            $monthStart = $month.'-01';
+            foreach (json_decode($record?->items ?? '[]',true) ?: [] as $item) {
                 $result[$month][] = ['category'=>$item['category'],'description'=>$item['description'],'amount'=>$item['amount']];
             }
             foreach ($schedules as $schedule) {
-                if ($schedule->starts_on <= $record->month && (!$schedule->ends_before || $schedule->ends_before > $record->month)) {
+                if ($schedule->starts_on <= $monthStart && (!$schedule->ends_before || $schedule->ends_before > $monthStart)) {
                     $result[$month][] = ['category'=>$schedule->category,'description'=>$schedule->description.' (recurring)','amount'=>$schedule->amount];
                 }
             }

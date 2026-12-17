@@ -1080,6 +1080,8 @@ class PayoutService
                 throw new \RuntimeException('Only draft batches can be finalized.');
             }
 
+            $preserved = $this->preservedPostingDraft($locked);
+
             // Refresh linked marketplace amounts under the same run lock before closing.
             $marketplaceWarnings = app(MarketplacePayroll::class)->sync($locked);
             if ($marketplaceWarnings !== []) throw new \RuntimeException(implode(' ', $marketplaceWarnings));
@@ -1128,8 +1130,30 @@ class PayoutService
                 }
             }
 
-            $this->applyLoanRepayments($locked);
-            app(PayRunLedgerChargeService::class)->apply($locked);
+            if ($preserved) {
+                $current = $locked->payouts()->lockForUpdate()->get();
+                $baseline = collect(data_get($preserved->properties, 'lines', []))->keyBy('id');
+                if ($baseline->isEmpty() || $current->count() !== $baseline->count()) {
+                    throw new \RuntimeException('Correction draft payout lines changed; restore the original lines before finalizing.');
+                }
+                foreach ($current as $line) {
+                    $prior = $baseline->get($line->id);
+                    if (! $prior || (int) $prior['streamer_id'] !== (int) $line->streamer_id
+                        || abs((float) $prior['loan_repayment_deducted'] - (float) $line->loan_repayment_deducted) > 0.001
+                        || abs((float) $prior['ledger_charges_deducted'] - (float) $line->ledger_charges_deducted) > 0.001
+                        || (float) $line->calculated_payout < 0) {
+                        throw new \RuntimeException('Previously posted deductions must remain unchanged in a correction draft.');
+                    }
+                    Streamer::query()->whereKey($line->streamer_id)->increment('total_earnings_due',
+                        round((float) $line->calculated_payout - (float) $prior['calculated_payout'], 2));
+                }
+                activity('pay_run')->causedBy(Auth::user())->performedOn($locked)
+                    ->withProperties(['pay_run_id' => $locked->id])
+                    ->log('Pay run correction draft finalized with preserved postings');
+            } else {
+                $this->applyLoanRepayments($locked);
+                app(PayRunLedgerChargeService::class)->apply($locked);
+            }
 
             $batch->recalculateTotal();
             $batch->update([
@@ -1140,7 +1164,7 @@ class PayoutService
 
             $batch->payouts()->update(['status' => 'approved']);
 
-            $this->updateStreamerBalances($batch);
+            if (! $preserved) $this->updateStreamerBalances($batch);
             app(PayRunReport::class)->snapshot($batch, 'finalized');
         });
     }
@@ -1228,7 +1252,10 @@ class PayoutService
                     || $loan->status !== $postedState['status']
                     || $loan->payments()->where('id', '>', $payment->id)->exists()
                     || isset($loanRestorations[$loan->id])) {
-                    throw new \RuntimeException('Loan #'.$loan->id.' has missing reversal evidence or subsequent activity. Reconcile before reopening.');
+                    // A legacy posting may be irreversible without historical evidence.
+                    // Preserve all financial postings and open a correction draft.
+                    $this->openPreservedPostingDraft($run, $lines, $reason);
+                    return;
                 }
                 $loanRestorations[$loan->id] = [$loan, $payment, $prior];
                 $loanTotals[$line->id] = ($loanTotals[$line->id] ?? 0) + (float) $payment->amount;
@@ -1320,22 +1347,51 @@ class PayoutService
         });
     }
 
+    private function openPreservedPostingDraft(WeeklyPayoutBatch $run, $lines, string $reason): void
+    {
+        // Keep the finalized snapshot as the immutable posting baseline.
+        // Do not change loan balances, ledger records or earnings due here.
+        activity('pay_run')->causedBy(Auth::user())->performedOn($run)
+            ->withProperties(['reason' => trim($reason), 'pay_run_id' => $run->id,
+                'lines' => $lines->map(fn ($line) => $line->only(['id', 'streamer_id', 'calculated_payout', 'loan_repayment_deducted', 'ledger_charges_deducted']))->values()->all()])
+            ->log('Pay run correction draft opened with preserved postings');
+        $run->update(['status' => 'draft', 'finalized_at' => null, 'finalized_by' => null]);
+        $run->payouts()->update(['status' => 'draft']);
+    }
+
+    private function preservedPostingDraft(WeeklyPayoutBatch $run): ?\Spatie\Activitylog\Models\Activity
+    {
+        $event = \Spatie\Activitylog\Models\Activity::query()
+            ->where('log_name', 'pay_run')
+            ->whereIn('description', ['Pay run correction draft opened with preserved postings', 'Pay run correction draft finalized with preserved postings'])
+            ->where('subject_type', $run->getMorphClass())->where('subject_id', $run->id)->latest('id')->first();
+        return $event?->description === 'Pay run correction draft opened with preserved postings' ? $event : null;
+    }
+
     public function markBatchPaid(WeeklyPayoutBatch $batch): void
     {
         DB::transaction(function () use ($batch) {
             $locked = WeeklyPayoutBatch::lockForUpdate()->findOrFail($batch->id);
+            if ($locked->status === 'draft' && $this->preservedPostingDraft($locked)) {
+                throw new \RuntimeException('Finalize the correction draft before marking it paid.');
+            }
             if ($locked->status === 'paid') {
                 return;
             }
 
-            $batch->update(['status' => 'paid']);
-            $batch->payouts()->where('status', '!=', 'paid')->with('streamer')->get()
+            if (! in_array($locked->status, ['finalized', 'submitted_to_adp'], true)) {
+                throw new \RuntimeException('Only finalized or submitted pay runs can be marked paid.');
+            }
+
+            $locked->update(['status' => 'paid']);
+            $locked->payouts()->where('status', '!=', 'paid')->lockForUpdate()->get()
                 ->each(function (Payout $payout) {
                     $payout->update(['status' => 'paid']);
                     Streamer::where('id', $payout->streamer_id)
                         ->increment('total_earnings_paid', (float) $payout->calculated_payout);
                 });
-            app(PayRunReport::class)->snapshot($batch, 'paid');
+            app(PayRunReport::class)->snapshot($locked, 'paid');
+            $batch->refresh();
         });
     }
 

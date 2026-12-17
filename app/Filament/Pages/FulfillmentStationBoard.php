@@ -113,10 +113,12 @@ class FulfillmentStationBoard extends Page
     {
         if (! $this->runId) return null;
 
-        return FulfillmentRun::query()->with([
+        $run = FulfillmentRun::query()->with([
             'show:id,title,show_date,start_time,whatnot_channel_id,status,cover_image_url', 'show.channel:id,name', 'show.streamers:id,name',
             'show.fulfillmentUsers:id,name', 'station:id,name,camera_label', 'packers:id,name', 'acknowledger:id,name', 'approver:id,name',
         ])->find($this->runId);
+        if ($run) $this->authorizeView($run);
+        return $run;
     }
 
     #[Computed]
@@ -222,9 +224,12 @@ class FulfillmentStationBoard extends Page
 
     public function chooseStation(int $stationId): void
     {
+        abort_unless(static::canAccess(), 403);
+        $occupied = FulfillmentRun::query()->where('station_occupied_id', $stationId)->first();
+        if ($occupied) $this->authorizeView($occupied);
         $this->stationId = $stationId;
-        $occupied = FulfillmentRun::query()->where('station_occupied_id', $stationId)->value('id');
-        if ($occupied) $this->runId = $occupied;
+        if ($occupied) $this->runId = $occupied->id;
+        $this->clearComputed();
     }
 
     public function openRun(int $runId): void

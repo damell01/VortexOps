@@ -315,7 +315,7 @@ class ExportController extends Controller
 
     public function showPlPdf(Show $show): mixed
     {
-        abort_unless(auth()->user()?->isAdmin(), 403);
+        abort_unless(auth()->user()?->isAdmin() && auth()->user()->canSeeBusinessFinancials(), 403);
 
         $show->loadMissing([
             'streamers',

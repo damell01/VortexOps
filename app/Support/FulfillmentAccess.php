@@ -27,6 +27,12 @@ final class FulfillmentAccess
         if (self::isManager($user)) return true;
         if (! $user->isFulfillment()) return false;
 
+        // Historical contributors retain their audit records, not control of a released show.
+        $run = DB::table('fulfillment_runs')->where('id', $runId)->first();
+        if (!$run) return false;
+        if ($run->station_id === null && in_array($run->status, \App\Models\FulfillmentRun::OPEN, true)) {
+            return DB::table('show_fulfillment_user')->where('show_id', $run->show_id)->where('user_id', $user->id)->exists();
+        }
         return DB::table('fulfillment_run_packers')->where('run_id', $runId)->where('user_id', $user->id)->exists()
             || DB::table('fulfillment_runs')->join('show_fulfillment_user', 'show_fulfillment_user.show_id', '=', 'fulfillment_runs.show_id')
                 ->where('fulfillment_runs.id', $runId)->where('show_fulfillment_user.user_id', $user->id)->exists();

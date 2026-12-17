@@ -133,7 +133,12 @@ class NotificationCatalog
             'fulfillment_show_ready' => [
                 'group' => 'Fulfillment', 'label' => 'Show ready to pack', 'level' => 'action',
                 'description' => 'A show ended and its orders are ready for fulfillment.',
-                'roles' => ['role:fulfillment_admin'], 'involved' => true, 'involved_label' => 'Whoever is assigned to the show', 'involved_role' => 'fulfillment', 'in_app' => true, 'email' => false,
+                'roles' => ['fulfillment'], 'involved' => true, 'involved_label' => 'Whoever is assigned to the show', 'involved_role' => 'fulfillment', 'in_app' => true, 'email' => true,
+            ],
+            'fulfillment_returned_to_pool' => [
+                'group' => 'Fulfillment', 'label' => 'Show returned to pool', 'level' => 'action',
+                'description' => 'A packing assignment was released and is available to claim again.',
+                'roles' => ['fulfillment'], 'involved' => false, 'in_app' => true, 'email' => false,
             ],
             'fulfillment_schedule_changed' => [
                 'group' => 'Fulfillment', 'label' => 'Fulfillment schedule changed', 'level' => 'fyi',

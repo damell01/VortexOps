@@ -16,6 +16,12 @@ class AccountingLoanAccessTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+    }
+
     public function test_guests_and_other_roles_cannot_open_the_report_or_download(): void
     {
         $this->get(route('accounting.loans'))->assertRedirect(route('filament.admin.auth.login'));

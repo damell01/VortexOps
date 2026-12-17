@@ -25,7 +25,7 @@ class RestrictAccountingAccess
         }
 
         // Livewire's frontend runtime is a read-only framework asset, not a component action.
-        if ($request->isMethodSafe() && $request->routeIs('livewire.js', 'livewire.min.js', 'livewire.*.js')) {
+        if ($request->isMethodSafe() && ($request->routeIs('livewire.js', 'livewire.min.js', 'livewire.*.js') || $request->is('livewire/livewire.js', 'livewire/livewire.min.js', 'livewire-*/livewire.js', 'livewire-*/livewire.min.js'))) {
             return $next($request);
         }
 

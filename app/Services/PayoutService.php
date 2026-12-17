@@ -1575,6 +1575,28 @@ class PayoutService
 
         if (in_array($line->payout_type, array_keys(self::SPLIT_LINES), true)) return true;
 
+        // Newly discovered sales-split shows may join a correction only when
+        // no previous posting evidence exists and their ownership is unambiguous.
+        if ($line->payout_type === 'sales_split') {
+            $show = $line->show;
+            $date = $show?->payrollDate();
+            if (! $line->exists || $line->status !== 'draft' || $batch->kind !== null
+                || $batch->status !== 'draft' || ! $batch->business_id
+                || (int) $line->weekly_payout_batch_id !== (int) $batch->id
+                || (int) $line->streamer?->business_id !== (int) $batch->business_id
+                || ! $date || $show->hasPayrollDateConflict()
+                || $date < $batch->week_start->toDateString() || $date > $batch->week_end->toDateString()
+                || ! $show->streamers()->whereKey($line->streamer_id)->exists()
+                || Payout::where('show_id', $line->show_id)->where('streamer_id', $line->streamer_id)
+                    ->whereNotIn('payout_type', array_keys(self::SPLIT_LINES))->where('id', '!=', $line->id)->exists()) return false;
+            $events = \Spatie\Activitylog\Models\Activity::query()->where('log_name', 'pay_run')
+                ->where('description', 'Pay run correction draft opened with preserved postings')->cursor();
+            foreach ($events as $event) {
+                if (collect(data_get($event->properties, 'lines', []))->contains(fn ($prior) => (int) $prior['id'] === (int) $line->id)) return false;
+            }
+            return true;
+        }
+
         // A transferred main line must be explicitly audited by the repair workflow.
         if ($line->payout_type !== 'shift_share' || $batch->kind !== null
             || $batch->status !== 'draft' || ! $batch->business_id

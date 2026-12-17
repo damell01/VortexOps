@@ -33,12 +33,12 @@ class RestrictAccountingAccess
             return response()->json(['count' => 0])->header('Cache-Control', 'private, no-store');
         }
 
+        if ($request->routeIs('accounting.reports', 'accounting.workbook', 'accounting.reports.download', 'accounting.loans', 'accounting.loans.download')) {
+            abort_unless($request->isMethodSafe(), 403);
+            return $next($request);
+        }
+
         abort_unless($request->routeIs(
-            'accounting.reports',
-            'accounting.workbook',
-            'accounting.reports.download',
-            'accounting.loans',
-            'accounting.loans.download',
             'account.password.edit',
             'account.password.update',
             'filament.admin.auth.logout',

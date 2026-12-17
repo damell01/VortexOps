@@ -193,4 +193,48 @@ class PackingWithoutStationTest extends TestCase
         $this->actingAs($this->manager)
             ->get(FulfillmentResource::getUrl('shipping', ['record' => $run->show_id]))->assertNotFound();
     }
+
+    public function test_open_station_board_opens_a_show_released_without_an_approved_report(): void
+    {
+        $run = $this->released();
+        $url = FulfillmentResource::getUrl('station', ['record' => $run->show_id]);
+        $board = FulfillmentStationBoard::getUrl(['run' => $run->id]);
+
+        // The show's workspace offers the button...
+        $this->actingAs($this->manager);
+        $this->get(FulfillmentResource::getUrl('view', ['record' => $run->show_id]))->assertOk()->assertSee($url, false);
+        // ...and it goes to the show's run on the station board, for a manager and the assigned packer.
+        $this->get($url)->assertRedirect($board);
+        $this->actingAs($this->packer)->get($url)->assertRedirect($board);
+        app(FulfillmentRunService::class)->start($run->show, null, $this->packer);
+        $this->actingAs($this->packer)->get($url)->assertRedirect($board);
+        $this->assertSame(1, FulfillmentRun::query()->where('show_id', $run->show_id)->count(), 'no second run is opened');
+
+        // Someone not on the show still cannot open it.
+        $this->actingAs($this->helper)->get($url)->assertNotFound();
+    }
+
+    public function test_team_schedule_opens_the_upcoming_assignments_tab_instead_of_bouncing_home(): void
+    {
+        $run = $this->released();
+        $upcoming = \App\Filament\Pages\FulfillmentHome::getUrl(['packing' => 'upcoming']);
+        $this->assertStringContainsString('packing=upcoming', $upcoming);
+
+        $this->actingAs($this->manager)->get(FulfillmentResource::getUrl('view', ['record' => $run->show_id]))
+            ->assertOk()->assertSee($upcoming, false);
+
+        // A show the packer is assigned to before it airs is listed on that tab.
+        $later = Show::create(['title' => 'Saturday Night Mega Break', 'show_date' => today()->addDays(2)->toDateString(), 'status' => 'scheduled', 'is_operational' => true]);
+        $later->fulfillmentUsers()->sync([$this->packer->id]);
+        Livewire::withQueryParams(['packing' => 'upcoming'])->actingAs($this->packer)->test(\App\Filament\Pages\FulfillmentHome::class)
+            ->assertSet('poolTab', 'upcoming')->assertSee('Saturday Night Mega Break')->assertSee('Waiting for show to end');
+    }
+
+    public function test_a_show_not_yet_released_has_no_station_board(): void
+    {
+        $run = $this->released();
+        $run->forceFill(['status' => FulfillmentRun::CANCELLED])->save();
+        $this->actingAs($this->manager)
+            ->get(FulfillmentResource::getUrl('station', ['record' => $run->show_id]))->assertNotFound();
+    }
 }

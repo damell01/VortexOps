@@ -195,6 +195,13 @@ class FulfillmentHome extends Page
     public array $poolAssignees = [];
     public array $poolIssues = [];
 
+    /**
+     * The shared pool for everyone. Managers and fulfillment admins also get
+     * the manager panels around it: Needs you now, today's numbers, the live
+     * stations (with Assign show and the TV whiteboard links), today's
+     * activity and the in-page sign-off review. Members get a Continue
+     * packing button for the show they are on.
+     */
     public function getView(): string
     {
         return 'filament.pages.fulfillment-pool';
@@ -656,8 +663,10 @@ class FulfillmentHome extends Page
         } catch (ValidationException $e) {
             return ['ok' => false, 'message' => (string) collect($e->errors())->flatten()->first()];
         }
-        unset($this->stations, $this->queue, $this->queueTotal, $this->stats, $this->stationChoices);
-        foreach (['floor', 'queue', 'side'] as $island) $this->renderIsland($island);
+        // The pool list and the alerts are part of the page; the stations, the
+        // numbers and the side panel are islands, so redraw those too.
+        unset($this->stations, $this->queue, $this->queueTotal, $this->stats, $this->stationChoices, $this->poolRows, $this->needsYou);
+        foreach (['floor', 'stats', 'side'] as $island) $this->renderIsland($island);
         Notification::make()->title('Assignment saved')->success()->send();
 
         return ['ok' => true, 'message' => 'Assignment saved'];
@@ -671,7 +680,7 @@ class FulfillmentHome extends Page
 
     protected function signoffSaved(): void
     {
-        unset($this->stats, $this->activity);
+        unset($this->stats, $this->activity, $this->poolRows, $this->needsYou);
         foreach (['signoff', 'floor', 'side', 'feed'] as $island) $this->renderIsland($island);
     }
 

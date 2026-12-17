@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Show;
+use App\Models\User;
+use App\Support\BusinessTime;
+use App\Support\ChannelContext;
+use App\Support\FulfillmentAccess;
+use Illuminate\Support\Facades\DB;
+
+final class ShowFulfillmentCompletion
+{
+    public function canComplete(Show $show, ?User $actor): bool
+    {
+        if (!$actor || !FulfillmentAccess::moduleEnabled() || !$show->is_operational
+            || $show->status === 'cancelled' || !$show->show_date
+            || $show->show_date->toDateString() > BusinessTime::local()->toDateString()
+            || $show->scheduleStateAt(BusinessTime::local()) === 'upcoming'
+            || $show->show_date->toDateString() < FulfillmentQueue::earliestShowDate()) return false;
+        if (ChannelContext::isScoped() && (int)$show->whatnot_channel_id !== (int)ChannelContext::currentId()) return false;
+        return $actor->isOwner() || $actor->isShowSupervisor()
+            || ($actor->isAdmin() && !$actor->isInactiveFulfillmentWorker())
+            || ($actor->isStreamer() && $actor->streamer && $show->streamers()->whereKey($actor->streamer->id)->exists());
+    }
+
+    public function complete(int $showId, User $actor, bool $fromReport = false): bool
+    {
+        return DB::transaction(function () use ($showId,$actor,$fromReport) {
+            $show = Show::query()->lockForUpdate()->findOrFail($showId);
+            if (!$this->canComplete($show,$actor)) {
+                if ($fromReport) return false;
+                abort(403);
+            }
+            if ($show->fulfillment_ended_at) return true;
+            $show->forceFill(['fulfillment_ended_at'=>now(),'fulfillment_ended_by'=>$actor->id])->save();
+            activity('fulfillment')->causedBy($actor)->performedOn($show)
+                ->log($fromReport ? 'Show finished through report submission' : 'Show finished manually');
+            $run = app(FulfillmentQueue::class)->ensureRun($show,$actor->id);
+            DB::afterCommit(function () use ($run,$show) {
+                try {
+                    app(FulfillmentQueue::class)->announceReady($run,$show->fresh());
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            });
+            return true;
+        });
+    }
+}

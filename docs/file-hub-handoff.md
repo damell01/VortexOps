@@ -28,6 +28,16 @@ Kept up to date on `feature/file-hub` (draft PR #669 into `Dev`). Read this firs
 - Tests in `tests/Feature/FileHub/` (access, routes, backup, page render, accounting, confirm dialogs): 39 passing
 - Version replace (`file-hub.replace`) answers 404 without access, like the other file routes
 
+## Drive-style screen (branch feature/file-hub-drive, 2026-12-17)
+Damell asked for File Hub to work like Google Drive, Vortex themed: folders or files at the top level, and choosing who sees something when adding it.
+- Server (19cd1e9): documents can sit at the top level (`folder_id` null, admins add them, admins only by default); folders and documents can name people as well as roles; `createFolder`/`upload` take a who-can-see choice, re-checked on the server.
+- Screen: the home section is "Files" (key `all`) and shows top-level files plus the folders the person can open whose parent is null or hidden from them (same rule as the sidebar tree). Nothing they can't open is listed.
+- "+ New" menu (New folder, File upload) at the top of the sidebar, with a header copy on phones. The old New folder / Upload header buttons are gone.
+- `partials/file-hub-picker.blade.php` (props `pickMode`, `pickRoles`, `pickUsers`, `pickAddUser`): Same as {folder} (inside a folder, with a summary), Only admins, or Choose roles and people (a level per role, Add a person rows). Used in New folder (only for people who manage the place; others see a note that it follows the folder), the new Upload dialog and the Access dialog (which replaced the checkbox grid). The drawer's Access tab lists named people.
+- Uploads: when the page has `data-ask-access="1"`, the Alpine uploader holds picked/dropped files, calls `startUpload(count)`; `confirmUpload()` dispatches `file-hub-upload-go` with the choice, which the uploader sends with each file; Cancel dispatches `file-hub-upload-cancel` and the files are dropped. Otherwise files go straight up, following the folder.
+- Right-click on a card or list row opens its menu (window event `vxfh-menu` with the item key). Admins can move items to "Files (top level)" (`moveTarget` = `FileHub::MOVE_TO_TOP`); the item keeps its current access.
+- Tests: `FileHubDrivePageTest` (9) on top of `FileHubDriveTest` (11). File Hub: 59 passing.
+
 ## Run locally
 ```
 cp .env.example .env; set DB_CONNECTION=sqlite; php artisan key:generate
@@ -41,5 +51,5 @@ php artisan test --compact
 Full suite on this branch: every failure also fails on Dev (`FulfillmentCenterWorkflowTest`, `FulfillmentCenterTest`, `CustomRoleGrantsAreObeyedTest`, `FulfillmentDemoCommandTest`, `FulfillmentHeadsUpTest`, `NoBrowserDialogsTest` for `shows.blade.php`). None are from File Hub.
 
 ## What's left, in order
-1. Browser check of every screen (grid/list, detail drawer and previews, access modal, uploads, light/dark, mobile), fix UI bugs, take screenshots for Damell. Not done yet: the previous workspace had no browser. The repo already takes screenshots in CI (`payroll-screenshots.yml`, `handbook-screenshots.yml`); a File Hub workflow on the same pattern would work.
+1. Browser check of every screen (grid/list, detail drawer and previews, access modal, the who-can-see picker, the New menu, right-click menus, uploads, light/dark, mobile), fix UI bugs, take screenshots for Damell. Not done yet: the previous workspace had no browser. The repo already takes screenshots in CI (`payroll-screenshots.yml`, `handbook-screenshots.yml`); a File Hub workflow on the same pattern would work.
 2. PR #669 merged into Dev on 2026-12-17 (4eb3bf2). Damell then asked for File Hub to be on for everyone. No deploy.

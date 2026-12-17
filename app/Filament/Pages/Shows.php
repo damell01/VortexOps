@@ -393,6 +393,33 @@ class Shows extends Page
         ];
     }
 
+    private function canEndForFulfillment(Show $show): bool
+    {
+        $actor = auth()->user();
+        if (!$actor || !static::canAccess() || !\App\Support\FulfillmentAccess::moduleEnabled()
+            || !$show->is_operational || $show->status === 'cancelled' || !$show->show_date
+            || $show->show_date->toDateString() > \App\Support\BusinessTime::local()->toDateString()
+            || $show->scheduleStateAt(\App\Support\BusinessTime::local()) === 'upcoming') return false;
+        if (\App\Support\ChannelContext::isScoped() && (int)$show->whatnot_channel_id !== (int)\App\Support\ChannelContext::currentId()) return false;
+        return ($actor->isOwner() || ($actor->isAdmin() && $actor->canManageShows()))
+            || ($actor->isStreamer() && $actor->streamer && $show->streamers->contains('id', $actor->streamer->id));
+    }
+
+    public function endShowForFulfillment(int $id): bool
+    {
+        $run = \Illuminate\Support\Facades\DB::transaction(function () use ($id) {
+            $show = Show::query()->lockForUpdate()->findOrFail($id);
+            abort_unless($this->canEndForFulfillment($show), 403);
+            if ($show->fulfillment_ended_at) return null;
+            $show->forceFill(['fulfillment_ended_at'=>now(),'fulfillment_ended_by'=>auth()->id()])->save();
+            activity('fulfillment')->causedBy(auth()->user())->performedOn($show)->log('Streamer confirmed show finished');
+            return app(\App\Services\FulfillmentQueue::class)->ensureRun($show,auth()->id());
+        });
+        if ($run) app(\App\Services\FulfillmentQueue::class)->announceReady($run,$run->show);
+        \Filament\Notifications\Notification::make()->title('Show finished — available for fulfillment')->success()->send();
+        return true;
+    }
+
     public function present(Show $s, Carbon $now): array
     {
         $m = $this->presentMemo();
@@ -421,6 +448,8 @@ class Shows extends Page
             'streamers' => $s->streamers->pluck('name')->join(', ') ?: null,
             'initial' => mb_strtoupper(mb_substr($s->streamers->first()?->name ?? '?', 0, 1)),
             'state' => $state,
+            'fulfillmentEnded' => (bool)$s->fulfillment_ended_at,
+            'canEndForFulfillment' => !$s->fulfillment_ended_at && $this->canEndForFulfillment($s),
             'stateLabel' => ['live' => 'Live', 'upcoming' => 'Upcoming', 'done' => 'Ended', 'cancelled' => 'Cancelled'][$state],
             'workflow' => $this->workflowLabel($s),
             'gross' => $m['money'] ? '$'.number_format((float) $s->gross_revenue, 0) : null,

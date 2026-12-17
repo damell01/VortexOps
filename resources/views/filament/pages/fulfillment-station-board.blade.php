@@ -471,16 +471,33 @@
                 @if ($run->payroll_handoff_at)
                     <p>Sent for payroll review.</p>
                 @else
-                    <p class="vxf-sub">Verify the physical worksheet before sending counts to payroll.</p>
-                    <label class="vxf-field">Shipping labels<input type="number" min="0" class="vxf-input" wire:model="reportedShipments"></label>
+                    @php
+                        $importedCounts = app(\App\Services\PayoutService::class)->importedShipmentSplit($run->show);
+                    @endphp
+                    @if ($importedCounts !== null)
+                        <p>Whatnot: {{ $importedCounts['pwe'] }} PWEs · {{ $importedCounts['labels'] }} labels</p>
+                    @else
+                    <p class="vxf-sub">Whatnot counts are incomplete. Verify a physical worksheet for review.</p>
+                    <label class="vxf-field">Total shipments (PWEs + labels)<input type="number" min="0" class="vxf-input" wire:model="reportedShipments"></label>
                     @error('reportedShipments')<p role="alert">{{ $message }}</p>@enderror
                     <label class="vxf-field">PWEs<input type="number" min="0" class="vxf-input" wire:model="reportedPwes"></label>
                     @error('reportedPwes')<p role="alert">{{ $message }}</p>@enderror
                     <label><input type="checkbox" wire:model="hardCopyVerified"> Physical worksheet verified</label>
-                    <button type="button" class="vxf-btn" wire:click="verifyWorksheet" wire:loading.attr="disabled">Verify worksheet</button>
+                    @endif
+                    <button type="button" class="vxf-btn" wire:click="verifyWorksheet" wire:loading.attr="disabled">Verify counts</button>
                     @if ($run->verified_at)
                         <p>Verified counts: {{ $run->reported_shipments }} shipments · {{ $run->reported_pwes }} PWEs</p>
-                        <label class="vxf-field">Packer split<select class="vxf-input" wire:model="splitMethod"><option value="single">Single packer</option><option value="even">Even split</option><option value="custom">Custom split</option></select></label>
+                        <label class="vxf-field">Packer split<select class="vxf-input" wire:model.live="splitMethod"><option value="single">Single packer</option><option value="even">Even split</option><option value="custom">Custom split</option></select></label>
+                        @if ($splitMethod === 'custom')
+                            <p class="vxf-sub">Assign counts to every contributor. Totals must match verified counts.</p>
+                            @foreach ($run->packers as $packer)
+                                <div wire:key="split-{{ $packer->id }}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;align-items:center">
+                                    <strong>{{ $packer->name }}</strong>
+                                    <label class="vxf-field">PWEs<input type="number" min="0" step="1" class="vxf-input" wire:model="splitAllocations.{{ $packer->id }}.pwe"></label>
+                                    <label class="vxf-field">Labels<input type="number" min="0" step="1" class="vxf-input" wire:model="splitAllocations.{{ $packer->id }}.labels"></label>
+                                </div>
+                            @endforeach
+                        @endif
                         <label class="vxf-field">Split notes<textarea class="vxf-textarea" wire:model="splitNotes"></textarea></label>
                         @error('splitNotes')<p role="alert">{{ $message }}</p>@enderror
                         <button type="button" class="vxf-btn vxf-btn--primary" wire:click="handoffToPayroll" wire:loading.attr="disabled">Send to payroll</button>

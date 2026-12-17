@@ -244,6 +244,10 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
 </a>
 @php $onHome = '/'.trim(request()->path(), '/') === '/'.trim((string) parse_url((string) $homeUrl, PHP_URL_PATH), '/'); @endphp
 <a @class(['vx-mega-home', 'is-here' => $onHome]) href="{{ $homeUrl }}" wire:navigate.hover @if($onHome) aria-current="page" @endif><x-filament::icon icon="heroicon-o-home"/><span>{{ $homeLabel }}</span></a>
+@if(!$user?->isAccounting() && config('chatify-preview.available',false) && ((config('chatify-preview.enabled',false) && \App\Services\TeamCommunications::canAccess($user)) || (config('chatify-preview.team_enabled',false) && $user) || \App\Services\TeamCommunications::canAccess($user)))
+    @php($messageUrl = config('chatify-preview.enabled',false) || config('chatify-preview.team_enabled',false) ? url('/chatify') : \App\Filament\Pages\Communications::getUrl(['tab'=>'messages'],panel:'admin'))
+    <a class="vx-mega-trigger" href="{{ $messageUrl }}"><x-filament::icon icon="heroicon-o-chat-bubble-left-right" class="vx-mega-group-icon"/><span>Messages</span><span class="vx-nav-message-unread" data-vx-unread-messages hidden></span></a>
+@endif
 @foreach($groups as $label=>$links)
 @if(in_array($label, $directGroups ?? [], true) && count($links) === 1)
 @php $here = $label === 'Streamer Directory' ? request()->routeIs('filament.admin.pages.streamer-directory') : request()->routeIs('filament.admin.pages.timekeeping', 'filament.admin.pages.time-attendance'); @endphp

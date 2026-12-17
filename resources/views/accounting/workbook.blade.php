@@ -236,22 +236,70 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
 .book .dashboard-table button{background:transparent;color:inherit;border:0;text-align:left;font-weight:650;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .book .dashboard-table tbody tr:hover{background:var(--sheet-band)}
 @media(max-width:600px){.book .book-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.book .book-modes{margin-left:0}.book .book-kpis strong{font-size:15px}}
+/* Final compact report layout: one metric strip, dense worksheet, optional visuals. */
+.book .book-heading{padding:4px 0 7px;border-bottom:0}
+.book .book-heading h2{font-size:21px;line-height:1.2}
+.book .book-heading p{margin:2px 0 0}
+.book .book-exports{align-items:center}
+.book .book-exports :is(button,a,summary){font-size:12px;padding:6px 9px}
+.book .book-export-menu>summary{cursor:pointer;list-style:none;border:1px solid var(--line);border-radius:6px;font-weight:650}
+.book .book-export-menu>div{left:auto;right:0;min-width:215px;display:grid;gap:6px}
+.book .book-export-menu:not([open])>div{display:none}
+.book .book-export-menu :is(button,a){width:100%;text-align:left}
+.book .book-kpis{background:var(--bg);border-radius:7px;margin:6px 0}
+.book .book-kpis>div{padding:6px 12px;min-height:49px}
+.book .book-kpis strong{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.book .book-kpis span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+.book .bar :is(button,input,select,summary,a){font-size:12px;padding:5px 8px;min-height:32px;box-sizing:border-box}
+.book .bar{gap:5px;padding:3px 0}
+.book .bar input[type=search]{flex:1 1 155px;max-width:230px}
+.book .book-modes{margin-left:0}
+.book .tabs{align-items:center;margin-bottom:4px}
+.book .tabs .book-modes{margin-left:auto}
+.book .gridline.head{height:50px}
+.book .gridline.group.depth-0{background:var(--sheet-band);font-weight:750}
+.book .gridline.group.depth-1,.book .gridline.group.depth-2,.book .gridline.group.depth-3{background:color-mix(in srgb,var(--bg) 55%,var(--sheet-band))}
+.book .gridline:not(.group):not(.head):not(.foot):nth-child(even){background:color-mix(in srgb,var(--bg) 93%,var(--sheet-band))}
+.book .gridline.head small{background:var(--bg);color:var(--report-muted,#625975)}
+.book .gridline.foot .positive{color:#bbf7d0}
+.book .viewport{height:clamp(280px,calc(100dvh - 300px),1200px)}
+.book .viewport.is-empty{height:auto}
+.book .dashboard-visuals{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:10px;margin-bottom:14px}
+.book .dashboard-chart{border:1px solid var(--line);border-radius:7px;padding:12px;min-width:0}
+.book .dashboard-chart h4{font-size:13px;font-weight:700;margin:0 0 8px}
+.book .dashboard-bar-row{margin:6px 0}
+.book .dashboard-bar-label,.book .dashboard-total-line{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px}
+.book .dashboard-bar-label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.book .dashboard-bar-label strong,.book .dashboard-total-line strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+.book .dashboard-track{height:6px;border-radius:4px;background:var(--sheet-band);margin-top:4px;overflow:hidden}
+.book .dashboard-fill{height:100%;border-radius:4px;background:#7834cf}
+.book .dashboard-fill.loss{background:#b91c1c}
+.book .dashboard-total-line{padding:7px 0;border-bottom:1px solid var(--line)}
+.book .dashboard-total-line:last-child{border-bottom:0}
+.book .dashboard-table :is(td,th){padding:7px 10px}
+.book .dashboard-table thead,.book .dashboard-table tfoot{background:#30204e;color:#fff}
+.book [data-view-mode]:focus-visible,.book .dashboard-table button:focus-visible{outline:2px solid #9a6de0;outline-offset:2px}
+@media(max-width:700px){.book .dashboard-visuals{grid-template-columns:1fr}.book .tabs .book-modes{margin-left:0}.book .bar :is(button,input,select,summary,a){min-height:44px}.book .book-kpis strong{font-size:15px}.book .book-kpis>div{min-width:0}.book .book-heading h2{font-size:19px}}
 </style>
 <section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}"
     data-url="{{ route('accounting.workbook',['sheet'=>'sales']) }}" data-today="{{ now('America/Chicago')->toDateString() }}"
     data-group="{{ $filters['group']??'' }}">
     <div class="book-heading">
-        <div><h2>Accounting workbook</h2><p>Review financial records, filter by business and period, and export your reports.</p></div>
-        <div class="book-exports">
+        <div><h2>Accounting reports <span aria-hidden="true">/</span> <span data-report-heading>{{ ucfirst($report) }}</span></h2><p>Review financial records and export reports for the selected business and period.</p></div>
+        <div class="book-exports"><details class="book-export-menu"><summary>Export reports</summary><div>
             <button type="button" data-csv><x-filament::icon icon="heroicon-o-arrow-down-tray" class="h-4 w-4 shrink-0" aria-hidden="true" /> Download CSV</button>
             <button type="button" data-summary><x-filament::icon icon="heroicon-o-document-text" class="h-4 w-4 shrink-0" aria-hidden="true" /> Summary CSV</button>
             <a data-book href="{{ route('accounting.workbook',['sheet'=>'xlsx']+$scope) }}"><x-filament::icon icon="heroicon-o-table-cells" class="h-4 w-4 shrink-0" aria-hidden="true" /> Export workbook .xlsx</a>
-        </div>
+        </div></details></div>
     </div>
     <div class="tabs">
         @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses'] as $id=>$name)
             <button data-sheet="{{ $id }}"><x-filament::icon :icon="(['sales'=>'heroicon-o-chart-bar','payroll'=>'heroicon-o-banknotes','loans'=>'heroicon-o-credit-card','expenses'=>'heroicon-o-receipt-percent','profit'=>'heroicon-o-arrow-trending-up'])[$id]" class="h-4 w-4 shrink-0" aria-hidden="true" /> {{ $name }}</button>
         @endforeach
+        <div class="book-modes" role="group" aria-label="Report view">
+            <button type="button" data-view-mode="dashboard" aria-pressed="false">Dashboard</button>
+            <button type="button" data-view-mode="sheet" aria-pressed="true">Spreadsheet</button>
+        </div>
     </div>
     <div class="book-kpis" data-kpis aria-label="Filtered financial totals" hidden></div>
     <form class="bar">
@@ -262,10 +310,7 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
         <input required aria-label="Through" type="date" name="until" value="{{ $filters['until'] }}">
         <button class="primary"><x-filament::icon icon="heroicon-o-check" class="h-4 w-4 shrink-0" aria-hidden="true" /> Apply</button>
         </div></details>
-        <div class="book-modes" role="group" aria-label="Report view">
-            <button type="button" data-view-mode="dashboard" aria-pressed="false">Dashboard</button>
-            <button type="button" data-view-mode="sheet" aria-pressed="true">Spreadsheet</button>
-        </div>
+
         <a data-classic href="{{ request()->fullUrlWithQuery(['classic'=>1]) }}"><x-filament::icon icon="heroicon-o-document-chart-bar" class="h-4 w-4 shrink-0" aria-hidden="true" /> Original reports / PDF</a>
         @if(auth()->user()->isOwner() && !auth()->user()->isAccounting())
         <a data-editor href="{{ route('filament.admin.pages.accounting-reports', ['report'=>'profit','expense_month'=>substr($filters['until'],0,7)]+$scope) }}"><x-filament::icon icon="heroicon-o-cog-6-tooth" class="h-4 w-4 shrink-0" aria-hidden="true" /> Manage expenses</a>
@@ -273,7 +318,7 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
     </form>
     
     <div class="bar">
-        <input type="search" aria-label="Search worksheet" placeholder="Filter by channel, streamer, show or ID…" data-find>
+        <input type="search" aria-label="Search worksheet" placeholder="Search records…" data-find>
         <span class="bar" data-filters></span>
         <select aria-label="Group by" data-grouping></select>
         <button data-expand><x-filament::icon icon="heroicon-o-chevron-double-down" class="h-4 w-4 shrink-0" aria-hidden="true" /> Expand all</button><button data-collapse><x-filament::icon icon="heroicon-o-chevron-double-up" class="h-4 w-4 shrink-0" aria-hidden="true" /> Collapse all</button>
@@ -302,4 +347,4 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
     @endif
     <script type="application/json">{!! json_encode($initial, JSON_HEX_TAG|JSON_HEX_AMP|JSON_THROW_ON_ERROR) !!}</script>
 </section>
-<script src="{{ asset('js/accounting-grid.js') }}?v=10" defer></script>
+<script src="{{ asset('js/accounting-grid.js') }}?v=11" defer></script>

@@ -15,7 +15,9 @@ class AccountingReportController extends Controller
     }
     public function adminViewData(Request $request,string $report): array {
         abort_unless(\App\Filament\Pages\AccountingReports::canAccess(),403);
-        return $this->respond($request,$report,false)->original->getData();
+        // Do not render the standalone Blade here: its Livewire script state would
+        // leak into this same request before Filament renders the real response.
+        return $this->respond($request, $report, false, nativeViewData: true);
     }
     public function download(Request $request, string $report) { return $this->respond($request, $report, true); }
 
@@ -24,7 +26,7 @@ class AccountingReportController extends Controller
         return $this->respond($request, $report, false, true);
     }
 
-    private function respond(Request $request, string $report, bool $download, bool $dataOnly = false)
+    private function respond(Request $request, string $report, bool $download, bool $dataOnly = false, bool $nativeViewData = false)
     {
         abort_unless($request->user()->isAccounting() || ($request->user()->isAdmin() && $request->user()->canSeeBusinessFinancials()), 403);
         abort_unless(in_array($report, ['sales', 'payroll', 'profit'], true), 404);
@@ -244,7 +246,8 @@ class AccountingReportController extends Controller
             },'accounting-'.$report.'.csv',$headers + ['Content-Type'=>'text/csv; charset=UTF-8']);
         }
         if ($dataOnly) return compact('columns','rows','businessProfit','businesses','businessId','filters');
-        return response()->view('accounting.reports',compact('report','businesses','businessId','filters','columns','rows','summary','businessProfit','comparison','expenseEditor','salesOptions'),200,$headers);
+        $viewData = compact('report','businesses','businessId','filters','columns','rows','summary','businessProfit','comparison','expenseEditor','salesOptions');
+        return $nativeViewData ? $viewData : response()->view('accounting.reports', $viewData, 200, $headers);
     }
 }
 

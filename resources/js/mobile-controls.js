@@ -129,6 +129,8 @@ function openPicker(select, trigger) {
     // Wider, with columns, as the list grows, so it fits without scrolling.
     const count = [...select.options].filter(o => !o.hidden).length;
     panel.classList.add(count > 24 ? 'is-xl' : count > 8 ? 'is-wide' : 'is-narrow');
+    // Long show titles and similar descriptive choices need a full-width row.
+    if ([...select.options].some(o => !o.hidden && o.text.length > 55)) panel.classList.add('is-long-labels');
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'true');
     panel.setAttribute('aria-label', labelFor(select));

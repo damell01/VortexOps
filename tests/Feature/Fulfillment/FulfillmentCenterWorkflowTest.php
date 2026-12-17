@@ -64,7 +64,7 @@ class FulfillmentCenterWorkflowTest extends TestCase
     }
 
     /** An ended show with an approved report, orders for the given buyers, and optional shipments. */
-    private function show(array $buyers = ['zoe_cards' => 1, 'Alpha_Rips' => 2, 'bigpullz' => 1], bool $shipments = true, string $date = null): Show
+    private function show(array $buyers = ['zoe_cards' => 1, 'Alpha_Rips' => 2, 'bigpullz' => 1], bool $shipments = true, ?string $date = null): Show
     {
         $show = Show::create(['title' => 'Big Giveys Top Hit Tuesday', 'show_date' => $date ?? today()->subDay()->toDateString(), 'status' => 'reconciled', 'is_operational' => true]);
         $streamer = Streamer::create(['name' => 'Jason', 'status' => 'active']);
@@ -178,6 +178,8 @@ class FulfillmentCenterWorkflowTest extends TestCase
 
     public function test_assigned_packer_can_finish_without_imported_buyers_and_manager_can_verify_worksheet(): void
     {
+        $business = \App\Models\Business::create(['name'=>'Fulfillment payroll test']);
+        $this->packer->streamer()->update(['business_id'=>$business->id,'member_type'=>'fulfillment']);
         $run = $this->started($this->show([], false));
         Livewire::actingAs($this->packer)->test(FulfillmentStationBoard::class, ['runId' => $run->id])
             ->call('confirmDone');

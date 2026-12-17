@@ -27,7 +27,7 @@ const groups = {
     sales:['channel streamer','streamer','streamer month week day','month streamer','year quarter month','month week day','week day','day','channel','source'],
     profit:['year month','streamer month','month streamer','streamer','quarter'],
     payroll:['streamer run','run streamer','month streamer','channel streamer','type','run'],
-    loans:['streamer','current_status streamer'], expenses:['year','quarter']
+    loans:['streamer','current_status streamer'], expenses:['year','quarter','month']
 };
 const iso = d=>d.toISOString().slice(0,10);
 function bucket(r,k) {
@@ -71,12 +71,12 @@ function mount(root) {
         root.querySelectorAll('[data-view-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.viewMode===mode)));
         if(dashboard)dashboard.hidden=mode!=='dashboard'||grid.hidden||!rows?.length;
         try{localStorage.setItem('vx.accounting.view.'+root.dataset.pref,mode)}catch{}
-        if(mode==='sheet'&&!grid.hidden)requestAnimationFrame(paint);
+        if(!grid.hidden&&rows){if(mode==='sheet')requestAnimationFrame(paint);else renderDashboard();}
     }
     root.querySelectorAll('[data-view-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.viewMode));
     setMode(mode);
     function renderDashboard(){
-        if(!dashboard)return;
+        if(!dashboard||mode!=='dashboard')return;
         dashboard.replaceChildren();
         const grouping=group.value.split(' ').filter(Boolean);
         const dimensions={sales:'channel',payroll:'streamer',loans:'streamer',profit:'streamer',expenses:'month'};
@@ -84,9 +84,28 @@ function mount(root) {
         const sets=new Map();
         for(const row of rows){const label=bucket(row,dimension);if(!sets.has(label))sets.set(label,[]);sets.get(label).push(row)}
         const heading=node('h3','Breakdown by '+dimension.replaceAll('_',' '));
-        dashboard.append(heading,node('p','Select a group to review its underlying records in the spreadsheet.','dashboard-note'));
+        const intro=node('div',null,'dashboard-heading');intro.append(heading,node('p','Select a group to review its underlying records in the spreadsheet.','dashboard-note'));dashboard.append(intro);
         const table=node('table'),thead=node('thead'),tr=node('tr');
         const metrics=({sales:['gross','net','sales_revenue','tips'],payroll:['sales_pay','tips_pay','profit_share_pay','other_pay','net'],loans:['original_amount','period_total_payments','current_balance'],profit:['gross','cost','business'],expenses:['business_revenue','recorded_compensation','profit']}[tab]||[]).filter(k=>keys.includes(k));
+        const chartMetric=({sales:'sales_revenue',payroll:'net',loans:'current_balance',profit:'business',expenses:'profit'})[tab];
+        const chartRows=[...sets].map(([label,part])=>({label,value:totals(part,keys)[chartMetric]})).filter(x=>x.value!=null&&Number.isFinite(x.value));
+        if(chartRows.length){
+            const visuals=node('div',null,'dashboard-visuals'), chart=node('section',null,'dashboard-chart'), breakdown=node('section',null,'dashboard-chart');
+            chart.append(node('h4',data.columns[chartMetric]||'Report totals'));
+            const sorted=chartRows.slice().sort((a,b)=>Math.abs(b.value)-Math.abs(a.value));
+            const max=Math.max(1,...sorted.map(x=>Math.abs(x.value)));
+            for(const x of sorted.slice(0,6)){
+                const line=node('div',null,'dashboard-bar-row'), text=node('div',null,'dashboard-bar-label');
+                text.append(node('span',String(x.label)),node('strong',format(chartMetric,x.value)));
+                const track=node('div',null,'dashboard-track'),fill=node('div',null,'dashboard-fill'+(x.value<0?' loss':''));
+                fill.style.width=(100*Math.abs(x.value)/max)+'%';track.setAttribute('aria-hidden','true');track.append(fill);line.append(text,track);chart.append(line);
+            }
+            if(sorted.length>6)chart.append(node('p','Showing 6 of '+sorted.length+' groups. All groups are listed below.','dashboard-note'));
+            breakdown.append(node('h4','Selected period totals'));
+            const total=totals(rows,keys);
+            for(const k of metrics){const line=node('div',null,'dashboard-total-line');line.append(node('span',data.columns[k]),node('strong',format(k,total[k])));breakdown.append(line)}
+            visuals.append(chart,breakdown);dashboard.append(visuals);
+        }
         for(const label of [dimension.replaceAll('_',' '),...metrics.map(k=>data.columns[k])]){const th=node('th',label);th.scope='col';tr.append(th)}
         thead.append(tr);table.append(thead);
         const tbody=node('tbody');
@@ -94,9 +113,10 @@ function mount(root) {
             const row=node('tr'),th=node('th');th.scope='row';
             const button=node('button',String(label)+' ›');button.type='button';
             button.onclick=()=>{
-                if([...group.options].some(o=>o.value===dimension))group.value=dimension;
-                else if(!grouping.length){setMode('sheet');return}
-                current.depth=0;current.expanded.clear();current.expanded.add(JSON.stringify([label]));
+                if(grouping[0]!==dimension){const option=[...group.options].find(o=>o.value===dimension)||[...group.options].find(o=>o.value.split(' ')[0]===dimension);if(option)group.value=option.value;else{setMode('sheet');return}}
+                current.depth=99;current.expanded.clear();
+                // Expand the selected branch only; keep siblings collapsed.
+                for(const other of sets.keys())if(other!==label)current.expanded.add(JSON.stringify([other]));
                 current.by=group.value;save();rebuild();setMode('sheet');
                 const index=visible.findIndex(line=>line.label===String(label)&&line.depth===0);
                 if(index>=0){grid.scrollTop=index*33;paint()}
@@ -165,6 +185,7 @@ function mount(root) {
             if(initial && preset!==undefined && key==='sales') current.by=preset;
             if([...group.options].some(o=>o.value===current.by)) group.value=current.by;
             root.querySelectorAll('[data-sheet]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.sheet===key)));
+            const heading=$('[data-report-heading]');if(heading)heading.textContent=({profit:'Totals / Profit',sales:'Sales',payroll:'Payroll',loans:'Loans',expenses:'Expenses'})[key];
             $('[data-note]').textContent={
                 profit:'Monthly streamer totals · Profit/hr and margin use business revenue. See Expenses for final profit after costs.',
                 sales:'Gross Rev uses completed earnings when available, otherwise estimated net. Sales/hr excludes Marketplace.',
@@ -289,6 +310,7 @@ function mount(root) {
         const empty=$('[data-empty]');
         if(empty){empty.hidden=rows.length>0;empty.textContent=data.rows.length?'No records match the selected filters. Reset filters to see available records.':'No records available for this business and date range. Try another date range or report.';}
         grid.classList.toggle('is-empty',!rows.length);
+        if(dashboard&&!rows.length)dashboard.hidden=true;
         renderDashboard();
         paint();
     }

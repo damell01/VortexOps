@@ -1172,6 +1172,18 @@ class PayoutService
                 throw new \RuntimeException('Only draft batches can be finalized.');
             }
 
+            // Date integrity is not a report sign-off override.
+            $shows = Show::whereIn('id', $locked->payouts()->whereNotNull('show_id')->pluck('show_id'))->get();
+            foreach ($shows as $show) {
+                if ($show->hasPayrollDateConflict()) {
+                    throw new \RuntimeException('Resolve Whatnot show date conflict for show #'.$show->id.' before finalizing payroll.');
+                }
+                if ($locked->kind === null && ($show->payrollDate() < $locked->week_start->toDateString()
+                    || $show->payrollDate() > $locked->week_end->toDateString())) {
+                    throw new \RuntimeException('Show #'.$show->id.' belongs to a different payroll period.');
+                }
+            }
+
             $preserved = $this->preservedPostingDraft($locked);
 
             // Refresh linked marketplace amounts under the same run lock before closing.

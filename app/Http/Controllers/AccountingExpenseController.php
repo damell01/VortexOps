@@ -71,7 +71,7 @@ class AccountingExpenseController extends Controller
         ]);
         $selection = $data['payroll_selection'] ?? [];
         // Only clearly wage-like lines may be added to the existing share-scope report.
-        $allowed = ['show_hours','hourly','pwe_labels','package','flat_rate','run_adjustment'];
+        $allowed = ['show_hours','hourly','pwe_labels','package','flat_rate','run_adjustment','clocked_time',\App\Services\FulfillmentShipmentPayroll::TYPE];
         $selection = array_intersect_key($selection,array_flip($allowed));
         $data['payroll_selection'] = $selection ? json_encode($selection,JSON_THROW_ON_ERROR) : null;
         $through = $data['repeat_through'] ?? $data['month'];

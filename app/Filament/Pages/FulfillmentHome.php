@@ -581,7 +581,7 @@ class FulfillmentHome extends Page
     #[Computed]
     public function teamOptions(): array
     {
-        return collect($this->team)->pluck('name', 'id')->all();
+        return collect($this->team)->filter(fn ($member) => \App\Support\FulfillmentAccess::isMember($member))->pluck('name', 'id')->all();
     }
 
     /** Active stations for the assign picker, with what is on each now. */

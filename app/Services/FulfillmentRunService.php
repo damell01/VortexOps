@@ -99,6 +99,9 @@ class FulfillmentRunService
             if ($stationId === null) {
                 // Shared pool claims are serialized by the run lock above.
                 abort_unless($manager || !$assigned || in_array($actor->id, $assigned, true), 403);
+                if (count($assigned) > 1 || count(array_unique($packerIds)) > 1) {
+                    throw ValidationException::withMessages(['packers' => 'The shared packing pool supports one worker per show. Ask a manager to correct the assignment.']);
+                }
                 if (!$assigned) {
                     $assigned = [$actor->id];
                     $show->fulfillmentUsers()->sync($assigned);
@@ -106,6 +109,9 @@ class FulfillmentRunService
                 }
             }
             $packers = array_values(array_unique(array_map('intval', $packerIds ?: $assigned)));
+            if ($stationId === null && $packers !== $assigned) {
+                throw ValidationException::withMessages(['packers' => 'Packing must be credited to the assigned worker.']);
+            }
             if (! $manager) {
                 if (! in_array($actor->id, $assigned, true) || array_diff($packers, $assigned)) abort(403);
             } elseif (array_diff($packers, User::query()->whereIn('id', $packers)->get()->filter(fn (User $u) => FulfillmentAccess::isMember($u))->pluck('id')->all())) {

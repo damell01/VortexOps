@@ -12,9 +12,9 @@ final class FulfillmentShipmentPayroll
 {
     public const TYPE = 'fulfillment_shipments';
 
-    public function sync(WeeklyPayoutBatch $batch): array
+    public function sync(WeeklyPayoutBatch $batch, bool $checkOnly = false): array
     {
-        return DB::transaction(function () use ($batch) {
+        return DB::transaction(function () use ($batch, $checkOnly) {
             $batch = WeeklyPayoutBatch::query()->lockForUpdate()->findOrFail($batch->id);
             if ($batch->status !== 'draft' || !in_array($batch->kind,[null,'wages'],true)) return [];
             $warnings = [];
@@ -28,8 +28,8 @@ final class FulfillmentShipmentPayroll
                 $members = Streamer::query()->whereIn('user_id',$run->packers->pluck('id'))->where('member_type','fulfillment')->get()->keyBy('user_id');
                 $eligible = $members->filter(fn ($m)=>$m->compensationValue('payout_type')==='pwe_labels'
                     && ($batch->business_id===null || (int)$m->business_id===(int)$batch->business_id));
-                if ($eligible->isEmpty()) continue;
                 $title = $run->show->title ?: "Show #{$run->show_id}";
+                if ($eligible->isEmpty()) continue;
                 if ($group->count()!==1 || $members->count()!==$run->packers->count()) {
                     $warnings[]="$title — conflicting packing runs or missing contributor profiles.";
                     continue;
@@ -84,13 +84,24 @@ final class FulfillmentShipmentPayroll
                         $warnings[]="$title — {$member->name} already has a closed or conflicting shipment payout.";
                         continue;
                     }
+                    $amount = round((float)$pweRate*$a['pwe'],2)+round((float)$labelRate*$a['labels'],2);
+                    if ($checkOnly) {
+                        if (!$line || (int)$line->weekly_payout_batch_id !== (int)$batch->id
+                            || (int)$line->pwe_count !== $a['pwe'] || (int)$line->label_count !== $a['labels']
+                            || (int)round((float)$line->calculated_payout * 100) !== (int)round($amount * 100)) {
+                            $warnings[]="$title — {$member->name}'s fulfillment payout is missing or out of date. Recalculate payroll.";
+                        } else {
+                            $keep[]=$line->id;
+                        }
+                        continue;
+                    }
                     $line ??= new Payout;
                     $line->fill([
                         'show_id'=>$run->show_id,'streamer_id'=>$member->id,'weekly_payout_batch_id'=>$batch->id,
                         'whatnot_channel_id'=>$run->show->whatnot_channel_id,'payout_type'=>self::TYPE,
                         'gross_show_revenue'=>0,'hours_worked'=>0,'pwe_count'=>$a['pwe'],'label_count'=>$a['labels'],
                         'shipments_count'=>$a['pwe']+$a['labels'],'owner_fee_deducted'=>0,'tips_included'=>0,
-                        'calculated_payout'=>round((float)$pweRate*$a['pwe'],2)+round((float)$labelRate*$a['labels'],2),
+                        'calculated_payout'=>$amount,
                         'calculation_notes'=>"Fulfillment run #{$run->id}: Whatnot counts; {$method} allocation; {$a['pwe']} PWE × {$pweRate} + {$a['labels']} labels × {$labelRate}. Clock wages are separate.",
                         'status'=>'draft',
                     ])->save();

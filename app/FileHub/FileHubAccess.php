@@ -75,7 +75,7 @@ final class FileHubAccess
         if ($this->folders !== null) return $this->folders;
 
         $this->folders = [];
-        foreach (FileHubFolder::query()->orderBy('name')->get(['id', 'parent_id', 'inherits_permissions', 'owner_id', 'archived_at', 'name']) as $f) {
+        foreach (FileHubFolder::query()->orderBy('name')->get(['id', 'parent_id', 'inherits_permissions', 'owner_id', 'archived_at', 'name', 'color']) as $f) {
             $this->folders[$f->id] = (object) [
                 'id' => (int) $f->id,
                 'parent_id' => $f->parent_id ? (int) $f->parent_id : null,
@@ -83,6 +83,7 @@ final class FileHubAccess
                 'owner_id' => $f->owner_id ? (int) $f->owner_id : null,
                 'archived_at' => $f->archived_at,
                 'name' => (string) $f->name,
+                'color' => $f->color ?: 'violet',
             ];
         }
 

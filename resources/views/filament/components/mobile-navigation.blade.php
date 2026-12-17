@@ -76,6 +76,9 @@
         <x-filament::icon icon="heroicon-o-chat-bubble-left-right"/><span>Messages</span><span class="vx-nav-message-unread" data-vx-unread-messages hidden></span>
     </a>
 @endif
+@if(!$user?->isAccounting() && \App\Filament\Pages\FileHub::canAccess())
+    <a class="vx-mobile-menu-home" href="{{ \App\Filament\Pages\FileHub::getUrl(panel:'admin') }}" wire:navigate @click="open=false"><x-filament::icon icon="heroicon-o-folder"/><span>Files</span></a>
+@endif
 <div class="vx-mm-search"><label for="vx-mm-search-input" class="sr-only">Find a page</label><input id="vx-mm-search-input" type="search" x-model="query" placeholder="Find a page…" autocomplete="off" /></div>
 @foreach($groups as $label=>$links)
 <div class="vx-mobile-menu-group" x-show="!query.trim() || matches(@js($label)) || @js(array_column($links, 0)).some(text => matches(text))"><button type="button" :aria-expanded="section==={{ $loop->index }}" @click="section=section==={{ $loop->index }}?null:{{ $loop->index }}" :class="section==={{ $loop->index }} && 'is-open'"><span class="vx-mm-gl"><x-filament::icon :icon="$icons[$label] ?? 'heroicon-o-squares-2x2'"/>{{ $label }}</span><x-filament::icon icon="heroicon-m-chevron-down" x-bind:class="section==={{ $loop->index }}&&'rotate-180'"/></button>

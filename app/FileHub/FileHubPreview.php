@@ -6,7 +6,6 @@ use App\Models\FileHubVersion;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
-use PhpOffice\PhpSpreadsheet\Reader\IReader;
 
 /**
  * Builds read-only previews on the server. Nothing from a file is ever
@@ -41,11 +40,12 @@ final class FileHubPreview
             return $this->none('This file is too large to preview. Download it to open it.');
         }
 
-        return Cache::remember('file-hub:preview:v2:'.$version->id.':'.$version->checksum, now()->addHours(6), function () use ($version, $kind, $ext) {
-            $path = Storage::disk($version->disk)->path($version->path);
-            if (! is_file($path)) return $this->none('The file is missing from storage.');
+        // A failure is not cached, so a fix or a retry can still show the preview.
+        try {
+            return Cache::remember('file-hub:preview:v3:'.$version->id.':'.$version->checksum, now()->addHours(6), function () use ($version, $kind, $ext) {
+                $path = Storage::disk($version->disk)->path($version->path);
+                if (! is_file($path)) throw new \RuntimeException('File Hub object missing for version '.$version->id);
 
-            try {
                 return match (true) {
                     $kind === 'spreadsheet' => $this->spreadsheet($path, $ext),
                     $kind === 'csv' => $this->csv($path, $ext === 'tsv' ? "\t" : null),
@@ -53,12 +53,12 @@ final class FileHubPreview
                     $kind === 'text' => $this->text($path, $ext),
                     default => $this->none('There\'s no preview for this kind of file.'),
                 };
-            } catch (\Throwable $e) {
-                report($e);
+            });
+        } catch (\Throwable $e) {
+            report($e);
 
-                return $this->none('This file couldn\'t be read for a preview. Download it to open it.');
-            }
-        });
+            return $this->none('This file couldn\'t be read for a preview. Download it to open it.');
+        }
     }
 
     // ── Spreadsheets ───────────────────────────────────────────────────
@@ -79,12 +79,12 @@ final class FileHubPreview
             $reader->setLoadSheetsOnly([$name]);
             $reader->setReadFilter(new class($maxRows + 1, $maxCols) implements \PhpOffice\PhpSpreadsheet\Reader\IReadFilter {
                 public function __construct(private int $rows, private int $cols) {}
-                public function readCell(string $columnAddress, int $row, string $worksheetName = ''): bool
+                public function readCell($columnAddress, $row, $worksheetName = ''): bool
                 {
                     return $row <= $this->rows && \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($columnAddress) <= $this->cols;
                 }
             });
-            $book = $reader->load($path, IReader::IGNORE_ROWS_WITH_NO_CELLS);
+            $book = $reader->load($path);
             $sheet = $book->getActiveSheet();
             $highRow = min($sheet->getHighestDataRow(), $maxRows + 1);
             $highCol = min(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($sheet->getHighestDataColumn()), $maxCols);

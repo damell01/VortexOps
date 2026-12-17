@@ -17,6 +17,14 @@ final class ReportCatalog
 
     public static function forUser(): array
     {
+        if (auth()->user()?->isAccounting()) {
+            return [['group' => 'Money', 'items' => [[
+                'label' => 'Accounting Reports',
+                'icon' => 'heroicon-o-calculator',
+                'url' => Pages\AccountingReports::getUrl(panel: 'admin'),
+                'class' => Pages\AccountingReports::class,
+            ]]]];
+        }
         if (self::$memo !== null && ! app()->runningUnitTests()) return self::$memo;
 
         $groups = [

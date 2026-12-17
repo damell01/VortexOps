@@ -224,7 +224,7 @@ class AdminPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::BODY_END,
-                fn () => ! config('chatify-preview.available', false) || ! $isAuthenticatedAdminView() ? '' : view('filament.components.global-communications-widget'),
+                fn () => ! config('chatify-preview.available', false) || ! $isAuthenticatedAdminView() || auth()->user()?->isAccounting() ? '' : view('filament.components.global-communications-widget'),
             )
             ->renderHook(
                 PanelsRenderHook::BODY_END,

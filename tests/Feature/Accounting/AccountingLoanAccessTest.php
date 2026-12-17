@@ -32,7 +32,10 @@ class AccountingLoanAccessTest extends TestCase
 
         $this->get('/admin')->assertRedirect(route('filament.admin.pages.accounting-reports', ['report'=>'loans']));
         $this->get(route('filament.admin.pages.accounting-reports', ['report'=>'loans']))->assertOk();
+        $this->get(route('app-version'))->assertOk();
+        $this->get(route('pwa.unread-count'))->assertOk()->assertJson(['count' => 0]);
         $this->get('/admin/users')->assertForbidden();
+        $this->get(route('inline-asset', ['file' => str_repeat('a', 32).'.js']))->assertForbidden();
         $this->post(route('admin.timezone.update'), ['timezone' => 'America/Chicago'])->assertForbidden();
         $this->post(app(HandleRequests::class)->getUpdateUri(), ['components' => []])->assertForbidden();
         $this->post(route('filament.admin.auth.logout'))->assertRedirect();

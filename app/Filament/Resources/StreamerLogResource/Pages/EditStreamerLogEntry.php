@@ -33,10 +33,10 @@ class EditStreamerLogEntry extends EditRecord
         return $record;
     }
 
-    /** Respect report access and lock rules on every save. */
+    /** A show supervisor can read other streamers' reports but never save them. */
     protected function beforeSave(): void
     {
-        abort_if(StreamerLogResource::isLockedForCurrentUser($this->record), 403);
+        abort_if(StreamerLogResource::supervisorViewingOthers($this->record), 403);
     }
 
     public function getView(): string
@@ -47,9 +47,9 @@ class EditStreamerLogEntry extends EditRecord
     protected function getHeaderActions(): array
     {
         $user = auth()->user();
-        $isStreamer = $user?->isStreamer() && !$user->isAdmin() && !$user->isShowSupervisor()
+        $isStreamer = $user?->isStreamer() && !$user->isAdmin()
             && ! StreamerLogResource::supervisorViewingOthers($this->record);
-        $isAdmin = $user?->isAdmin() || $user?->isOwner() || $user?->isShowSupervisor();
+        $isAdmin = $user?->isAdmin();
 
         $actions = [];
 

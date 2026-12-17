@@ -106,6 +106,41 @@ class FulfillmentRunService
         });
     }
 
+    /**
+     * Where a show starts when the packer just presses Start Packing.
+     *
+     * Nobody has to pick a station. In order: the station the person chose (a
+     * manager may still pick one), the station a manager assigned to the show,
+     * then no station at all (the shared pool, exactly as Fulfillment Home
+     * starts a show). Only a show with several assigned packers needs a station
+     * to share; it gets the person's last station, else the first free one.
+     * A show returned to the pool resumes without a station, as start() requires.
+     */
+    public function stationForStart(FulfillmentRun $run, User $actor, ?int $chosen = null): ?int
+    {
+        if ($run->started_at) return null;
+
+        $free = fn (?int $id): bool => $id !== null
+            && DB::table('fulfillment_stations')->where('id', $id)->where('active', true)->exists()
+            && ! DB::table('fulfillment_runs')->where('station_occupied_id', $id)->where('id', '!=', $run->id)->exists();
+
+        foreach ([$chosen, $run->station_id] as $id) {
+            if ($free($id === null ? null : (int) $id)) return (int) $id;
+        }
+        if (DB::table('show_fulfillment_user')->where('show_id', $run->show_id)->count() <= 1) return null;
+
+        $last = FulfillmentRun::query()->whereNotNull('station_id')
+            ->whereHas('packers', fn ($q) => $q->where('users.id', $actor->id))
+            ->latest('started_at')->value('station_id');
+        if ($free($last === null ? null : (int) $last)) return (int) $last;
+
+        $first = DB::table('fulfillment_stations')->where('active', true)
+            ->whereNotIn('id', DB::table('fulfillment_runs')->whereNotNull('station_occupied_id')->select('station_occupied_id'))
+            ->orderBy('sort')->orderBy('id')->value('id');
+
+        return $first === null ? null : (int) $first;
+    }
+
     public function start(Show $show, ?int $stationId, User $actor, array $packerIds = []): int
     {
         if (! FulfillmentAccess::isMember($actor)) abort(403);

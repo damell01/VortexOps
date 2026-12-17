@@ -395,14 +395,7 @@ class Shows extends Page
 
     private function canEndForFulfillment(Show $show): bool
     {
-        $actor = auth()->user();
-        if (!$actor || !static::canAccess() || !\App\Support\FulfillmentAccess::moduleEnabled()
-            || !$show->is_operational || $show->status === 'cancelled' || !$show->show_date
-            || $show->show_date->toDateString() > \App\Support\BusinessTime::local()->toDateString()
-            || $show->scheduleStateAt(\App\Support\BusinessTime::local()) === 'upcoming') return false;
-        if (\App\Support\ChannelContext::isScoped() && (int)$show->whatnot_channel_id !== (int)\App\Support\ChannelContext::currentId()) return false;
-        return ($actor->isOwner() || ($actor->isAdmin() && $actor->canManageShows()))
-            || ($actor->isStreamer() && $actor->streamer && $show->streamers->contains('id', $actor->streamer->id));
+        return static::canAccess() && app(\App\Services\ShowFulfillmentCompletion::class)->canComplete($show,auth()->user());
     }
 
     public function endShowAction(): Action
@@ -421,15 +414,8 @@ class Shows extends Page
 
     public function endShowForFulfillment(int $id): bool
     {
-        $run = \Illuminate\Support\Facades\DB::transaction(function () use ($id) {
-            $show = Show::query()->lockForUpdate()->findOrFail($id);
-            abort_unless($this->canEndForFulfillment($show), 403);
-            if ($show->fulfillment_ended_at) return null;
-            $show->forceFill(['fulfillment_ended_at'=>now(),'fulfillment_ended_by'=>auth()->id()])->save();
-            activity('fulfillment')->causedBy(auth()->user())->performedOn($show)->log('Streamer confirmed show finished');
-            return app(\App\Services\FulfillmentQueue::class)->ensureRun($show,auth()->id());
-        });
-        if ($run) app(\App\Services\FulfillmentQueue::class)->announceReady($run,$run->show);
+        abort_unless(static::canAccess() && auth()->user(),403);
+        app(\App\Services\ShowFulfillmentCompletion::class)->complete($id,auth()->user());
         \Filament\Notifications\Notification::make()->title('Show finished — available for fulfillment')->success()->send();
         return true;
     }

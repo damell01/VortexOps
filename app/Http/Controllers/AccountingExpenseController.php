@@ -63,7 +63,7 @@ class AccountingExpenseController extends Controller
             'mode'=>'nullable|in:totals,items',
             'repeat_through'=>'nullable|date_format:Y-m|after_or_equal:month',
             'payroll_selection'=>'nullable|array',
-            'payroll_selection.*'=>'in:external,covered_salaries,other_salaries',
+            'payroll_selection.*'=>'nullable|in:external,covered_salaries,other_salaries',
             'items'=>'nullable|array|max:200',
             'items.*.category'=>'required_with:items|in:covered_salaries,covered_expenses,other_salaries,other_expenses',
             'items.*.description'=>'required_with:items|string|max:250',
@@ -72,7 +72,7 @@ class AccountingExpenseController extends Controller
         $selection = $data['payroll_selection'] ?? [];
         // Only clearly wage-like lines may be added to the existing share-scope report.
         $allowed = ['show_hours','hourly','pwe_labels','package','flat_rate','run_adjustment','clocked_time',\App\Services\FulfillmentShipmentPayroll::TYPE];
-        $selection = array_intersect_key($selection,array_flip($allowed));
+        $selection = array_filter(array_intersect_key($selection,array_flip($allowed)), fn ($value) => $value !== null && $value !== '');
         $data['payroll_selection'] = $selection ? json_encode($selection,JSON_THROW_ON_ERROR) : null;
         $through = $data['repeat_through'] ?? $data['month'];
         unset($data['repeat_through']);

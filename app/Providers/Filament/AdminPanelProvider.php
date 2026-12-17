@@ -63,19 +63,19 @@ class AdminPanelProvider extends PanelProvider
                 'profile' => \Filament\Actions\Action::make('profile')
                     ->label('Profile')->icon('heroicon-o-user-circle')
                     ->url(fn () => filament()->getProfileUrl())
-                    ->visible(fn (): bool => ! (auth()->user()?->isStreamerAssistant() ?? false)),
+                    ->visible(fn (): bool => ! (auth()->user()?->isStreamerAssistant() ?? false) && ! (auth()->user()?->isAccounting() ?? false)),
                 \Filament\Actions\Action::make('help_guides')
-                    ->visible(fn (): bool => ! (auth()->user()?->isStreamerAssistant() ?? false))
+                    ->visible(fn (): bool => ! (auth()->user()?->isStreamerAssistant() ?? false) && ! (auth()->user()?->isAccounting() ?? false))
                     ->label('Help & Guides')
                     ->icon('heroicon-o-question-mark-circle')
                     ->url(fn (): string => \App\Filament\Pages\HelpCenter::getUrl(panel: 'admin')),
                 \Filament\Actions\Action::make('my_notifications')
-                    ->visible(fn (): bool => ! (auth()->user()?->isStreamerAssistant() ?? false))
+                    ->visible(fn (): bool => ! (auth()->user()?->isStreamerAssistant() ?? false) && ! (auth()->user()?->isAccounting() ?? false))
                     ->label('My notifications')
                     ->icon('heroicon-o-bell')
                     ->url(fn (): string => \App\Filament\Pages\MyNotifications::getUrl(panel: 'admin')),
                 \Filament\Actions\Action::make('my_pokedex')
-                    ->visible(fn (): bool => ! (auth()->user()?->isStreamerAssistant() ?? false))
+                    ->visible(fn (): bool => ! (auth()->user()?->isStreamerAssistant() ?? false) && ! (auth()->user()?->isAccounting() ?? false))
                     ->label('My Pokédex')
                     ->icon('heroicon-o-sparkles')
                     ->url(fn (): string => \App\Filament\Pages\MyPokedex::getUrl(panel: 'admin')),
@@ -95,7 +95,7 @@ class AdminPanelProvider extends PanelProvider
             // sidebar behavior for mobile only; do not render a desktop toggle.
             // Mobile-optimized: 6xl on desktop, full width on mobile
             ->maxContentWidth(\Filament\Support\Enums\Width::Full)
-            ->globalSearch()
+            ->globalSearch(fn (): bool => ! (auth()->user()?->isAccounting() ?? false))
             ->colors([
                 'primary' => Color::hex($primaryColor),
                 'gray'    => Color::Zinc,
@@ -117,7 +117,7 @@ class AdminPanelProvider extends PanelProvider
             ->sidebarLivewireComponent(\App\Livewire\HiddenSidebar::class)
             // Initials avatars drawn in place rather than fetched from ui-avatars.com on every page.
             ->defaultAvatarProvider(\App\Filament\AvatarProviders\InitialsAvatarProvider::class)
-            ->databaseNotifications(fn (): bool => ! (auth()->user()?->isStreamerAssistant() ?? false))
+            ->databaseNotifications(fn (): bool => ! (auth()->user()?->isStreamerAssistant() ?? false) && ! (auth()->user()?->isAccounting() ?? false))
             // 300s meant a streamer could sit for five minutes after an admin
             // requested changes before the bell showed anything, which read as
             // "no notification was sent" when one had been written instantly.
@@ -318,15 +318,15 @@ class AdminPanelProvider extends PanelProvider
             )
             ->renderHook(
                 PanelsRenderHook::CONTENT_START,
-                fn () => ! auth()->check() || auth()->user()->isStreamerAssistant() ? '' : view('filament.components.clock-banner'),
+                fn () => ! auth()->check() || (auth()->user()->isStreamerAssistant() || auth()->user()->isAccounting()) ? '' : view('filament.components.clock-banner'),
             )
             ->renderHook(
                 PanelsRenderHook::CONTENT_START,
-                fn () => (auth()->user()?->canSwitchChannels() ?? false) ? view('filament.components.business-banner') : '',
+                fn () => ((auth()->user()?->canSwitchChannels() ?? false) && ! (auth()->user()?->isAccounting() ?? false)) ? view('filament.components.business-banner') : '',
             )
             ->renderHook(
                 PanelsRenderHook::SIDEBAR_NAV_START,
-                fn (): string => (auth()->user()?->canSwitchChannels() ?? false)
+                fn (): string => ((auth()->user()?->canSwitchChannels() ?? false) && ! (auth()->user()?->isAccounting() ?? false))
                     ? Blade::render("@livewire('channel-switcher')")
                     : '',
             )

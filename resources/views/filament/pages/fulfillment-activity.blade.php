@@ -21,8 +21,8 @@
 <div class="vxf">
     <div class="vxf-head">
         <div>
-            <h1>Schedule &amp; Activity</h1>
-            <p>{{ $manager ? 'Team schedule, show logs, issues and productivity.' : 'Your schedule, your shows and your numbers.' }}</p>
+            <h1>Packing Activity</h1>
+            <p>{{ $manager ? 'Team packing history, issues and productivity.' : 'Your shows, packing history and productivity.' }}</p>
         </div>
         <div class="vxf-actions">
             <a class="vxf-btn" href="{{ \App\Filament\Pages\FulfillmentHome::getUrl() }}"><x-heroicon-o-home /> Fulfillment Home</a>

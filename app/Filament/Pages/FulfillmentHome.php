@@ -190,6 +190,7 @@ class FulfillmentHome extends Page
         return FulfillmentAccess::moduleEnabled() && FulfillmentAccess::isMember(auth()->user());
     }
 
+    #[\Livewire\Attributes\Url(as: 'packing')]
     public string $poolTab = 'ready';
     public array $poolAssignees = [];
     public array $poolIssues = [];
@@ -208,6 +209,7 @@ class FulfillmentHome extends Page
         $query = FulfillmentRun::query()->with(['show.channel:id,name','show.streamers:id,name','show.fulfillmentUsers:id,name','packers:id,name'])
             ->withCount(['flags as open_flags_count'=>fn ($q)=>$q->where('status','open')])
             ->whereHas('show', fn ($q)=>$q->where('is_operational',true)->where('status','!=','cancelled')
+                ->when(in_array($this->jobs,['slow','quick'],true),fn($q)=>$q->where('is_slow_pack',$this->jobs==='slow'))
                 ->when(\App\Support\ChannelContext::isScoped(),fn ($q)=>$q->where('whatnot_channel_id',\App\Support\ChannelContext::currentId()))
                 ->when(trim($this->queueSearch)!=='',fn ($q)=>$q->where('title','like','%'.mb_substr(trim($this->queueSearch),0,120).'%')));
         if ($this->poolTab === 'completed') {
@@ -323,6 +325,7 @@ class FulfillmentHome extends Page
         if (\Illuminate\Support\Facades\Cache::add('fulfillment:home-sync', 1, 120)) {
             app(FulfillmentQueue::class)->sync();
         }
+        if (!$this->isManager() && !request()->has('packing') && FulfillmentRun::query()->whereIn('status',FulfillmentRun::OPEN)->whereHas('show.fulfillmentUsers',fn($q)=>$q->where('users.id',auth()->id()))->exists()) $this->poolTab='mine';
     }
 
     public function isManager(): bool

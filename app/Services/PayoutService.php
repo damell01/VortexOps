@@ -1161,7 +1161,7 @@ class PayoutService
                         throw new \RuntimeException('Previously posted deductions must remain unchanged in a correction draft.');
                     }
                     $deductions = (float) $prior['loan_repayment_deducted'] + (float) $prior['ledger_charges_deducted'];
-                    if ($deductions > 0 && ! str_contains((string) $line->calculation_notes, '[Preserved deductions applied:')
+                    if ($line->show_id && $deductions > 0 && ! str_contains((string) $line->calculation_notes, '[Preserved deductions applied:')
                         && abs((float) $line->calculated_payout - (float) $prior['calculated_payout']) > 0.001) {
                         throw new \RuntimeException('Recalculate the correction draft before finalizing: preserved deductions must be applied to gross pay.');
                     }
@@ -1374,6 +1374,10 @@ class PayoutService
         if (! $line->exists || ! $line->weekly_payout_batch_id) return;
         $batch = $line->batch;
         if (! $batch || $batch->status !== 'draft' || ! $this->preservedPostingDraft($batch)) return;
+        $baseline = collect(data_get($this->preservedPostingDraft($batch)->properties, 'lines', []))->firstWhere('id', $line->id);
+        if (! $baseline) throw new \RuntimeException('Correction draft line has no posting baseline.');
+        $line->loan_repayment_deducted = $baseline['loan_repayment_deducted'];
+        $line->ledger_charges_deducted = $baseline['ledger_charges_deducted'];
         $deductions = round((float) $line->loan_repayment_deducted + (float) $line->ledger_charges_deducted, 2);
         if ($deductions <= 0) return;
         $line->calculated_payout = round((float) $line->calculated_payout - $deductions, 2);

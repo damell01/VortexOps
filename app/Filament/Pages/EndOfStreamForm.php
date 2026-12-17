@@ -562,8 +562,11 @@ class EndOfStreamForm extends Page implements HasForms
         $split = $this->show && in_array($entry->streamer?->payout_type, \App\Models\Streamer::SHIPMENT_SPLIT_TYPES, true)
             ? app(\App\Services\PayoutService::class)->confirmedShipmentSplit($this->show, $entry)
             : null;
-        $this->pweCount = (string) ($entry->pwe_count ?? $split['pwe'] ?? '');
-        $this->labelCount = (string) ($entry->label_count ?? $split['labels'] ?? '');
+        $this->pweCount = (string) ($split['pwe'] ?? $entry->pwe_count ?? '');
+        $this->labelCount = (string) ($split['labels'] ?? $entry->label_count ?? '');
+        if ($split !== null) {
+            $this->shipments = (string) ($split['pwe'] + $split['labels']);
+        }
         $this->packagesOver500 = (string) ($entry->number_of_packages_over_500 ?? ''); $this->logNotes = (string) ($entry->notes ?? '');
         $this->isSlowPack = (bool) ($this->show?->is_slow_pack ?? false); $this->fulfillmentNotes = (string) ($this->show?->fulfillment_notes ?? '');
     }

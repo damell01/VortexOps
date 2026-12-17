@@ -40,11 +40,19 @@ final class FulfillmentShipmentPayroll
                     continue;
                 }
                 $method = $run->packers->count()===1 ? 'single' : $run->payroll_split_method;
-                if ($method==='custom' || !in_array($method,['single','even'],true)) {
+                if (!in_array($method,['single','even','custom'],true) || ($method==='custom' && !$run->payroll_allocations)) {
                     $warnings[]="$title — confirm a structured worker shipment allocation before payroll.";
                     continue;
                 }
-                $allocated = FulfillmentShipmentAllocation::resolve($run->packers->pluck('id')->all(),$counts['pwe'],$counts['labels'],$method);
+                try {
+                    $allocated = FulfillmentShipmentAllocation::resolve(
+                        $run->packers->pluck('id')->all(), $counts['pwe'], $counts['labels'],
+                        $run->payroll_allocations ? 'custom' : $method, $run->payroll_allocations ?? []
+                    );
+                } catch (\Illuminate\Validation\ValidationException $e) {
+                    $warnings[]="$title — saved worker allocation no longer matches Whatnot totals or contributors; review required.";
+                    continue;
+                }
                 foreach ($eligible as $userId=>$member) {
                     if (!$member->business_id) {
                         $warnings[]="$title — {$member->name} needs a payroll business.";

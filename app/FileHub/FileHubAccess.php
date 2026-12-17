@@ -4,8 +4,10 @@ namespace App\FileHub;
 
 use App\Models\FileHubDocument;
 use App\Models\FileHubDocumentPermission;
+use App\Models\FileHubDocumentUserPermission;
 use App\Models\FileHubFolder;
 use App\Models\FileHubFolderPermission;
+use App\Models\FileHubFolderUserPermission;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -19,12 +21,14 @@ use Illuminate\Database\Eloquent\Builder;
  *  - The app owner and super admins can do everything (so nobody can lock the
  *    company out of its own files).
  *  - Whoever owns a folder or document — or any folder above it — manages it.
- *  - Otherwise the person's roles decide. A folder uses its own role rows when
- *    it has them (inherits_permissions = false); one that inherits uses the
- *    nearest folder above it that has its own. Top-level folders always have
- *    their own, so with no rows only owners and super users get in.
+ *  - Otherwise the person's roles, and any rows naming them personally,
+ *    decide. A folder uses its own rows when it has them
+ *    (inherits_permissions = false); one that inherits uses the nearest folder
+ *    above it that has its own. Top-level folders always have their own, so
+ *    with no rows only owners and super users get in.
  *  - A document follows its folder unless it has its own rows, which then
- *    replace (not add to) the folder's.
+ *    replace (not add to) the folder's. A document at the top level (no
+ *    folder) always uses its own rows.
  *  - Archiving changes visibility in lists, never who may open something.
  */
 final class FileHubAccess
@@ -42,6 +46,9 @@ final class FileHubAccess
 
     /** @var array<int, array<int, array{0:bool,1:bool,2:bool,3:bool}>>|null folder_id => role_id => flags */
     private ?array $folderRows = null;
+
+    /** @var array<int, array{0:bool,1:bool,2:bool,3:bool}>|null folder_id => this person's own row */
+    private ?array $folderUserRows = null;
 
     /** @var array<int, Abilities> */
     private array $folderCache = [];
@@ -167,7 +174,7 @@ final class FileHubAccess
 
         $source = $this->permissionSourceFolderId($id);
 
-        return $this->folderCache[$id] = $source === null ? Abilities::none() : $this->combine($this->folderRows()[$source] ?? []);
+        return $this->folderCache[$id] = $source === null ? Abilities::none() : $this->combine($this->folderRows()[$source] ?? [], $this->folderUserRows()[$source] ?? null);
     }
 
     /** May this person create top-level folders? */
@@ -176,15 +183,23 @@ final class FileHubAccess
         return $this->superUser || $this->user->isAdmin();
     }
 
+    /** May this person put documents at the top level, outside any folder? Same people as top-level folders. */
+    public function canAddAtRoot(): bool
+    {
+        return $this->canCreateRootFolders();
+    }
+
     // ── Documents ──────────────────────────────────────────────────────
 
     public function document(FileHubDocument $document): Abilities
     {
         if ($this->superUser) return Abilities::full();
         if ($document->owner_id && (int) $document->owner_id === $this->user->id) return Abilities::full();
-        if ($this->ownsFolderOrAncestor((int) $document->folder_id)) return Abilities::full();
+        $atRoot = $document->folder_id === null;
+        if (! $atRoot && $this->ownsFolderOrAncestor((int) $document->folder_id)) return Abilities::full();
 
-        if ($document->inherits_permissions) return $this->folder((int) $document->folder_id);
+        // A top-level document has no folder to follow, so it always uses its own rows.
+        if ($document->inherits_permissions && ! $atRoot) return $this->folder((int) $document->folder_id);
 
         $rows = FileHubDocumentPermission::query()
             ->where('document_id', $document->id)
@@ -193,7 +208,9 @@ final class FileHubAccess
         $flags = [];
         foreach ($rows as $r) $flags[(int) $r->role_id] = [(bool) $r->can_view, (bool) $r->can_download, (bool) $r->can_upload, (bool) $r->can_manage];
 
-        return $this->combine($flags);
+        $mine = FileHubDocumentUserPermission::query()->where('document_id', $document->id)->where('user_id', $this->user->id)->first();
+
+        return $this->combine($flags, $mine ? [(bool) $mine->can_view, (bool) $mine->can_download, (bool) $mine->can_upload, (bool) $mine->can_manage] : null);
     }
 
     public function can(string $ability, FileHubDocument|FileHubFolder $item): bool
@@ -233,7 +250,8 @@ final class FileHubAccess
         if (! $includeArchived) {
             $q->whereNull('file_hub_documents.archived_at');
             $archivedFolders = array_values(array_filter(array_keys($this->folderTree()), fn (int $id) => $this->folderIsArchived($id)));
-            if ($archivedFolders) $q->whereNotIn('file_hub_documents.folder_id', $archivedFolders);
+            // Top-level documents (no folder) are never inside an archived folder.
+            if ($archivedFolders) $q->where(fn (Builder $w) => $w->whereNull('file_hub_documents.folder_id')->orWhereNotIn('file_hub_documents.folder_id', $archivedFolders));
         }
 
         if ($this->superUser) return $q;
@@ -249,12 +267,22 @@ final class FileHubAccess
             $w->where('file_hub_documents.owner_id', $userId)
                 ->orWhereIn('file_hub_documents.folder_id', $ownedFolders)
                 ->orWhere(fn (Builder $i) => $i->where('file_hub_documents.inherits_permissions', true)->whereIn('file_hub_documents.folder_id', $viewableFolders))
-                ->orWhere(fn (Builder $c) => $c->where('file_hub_documents.inherits_permissions', false)->whereExists(function ($e) use ($roleIds) {
-                    $e->selectRaw('1')->from('file_hub_document_permissions as p')
-                        ->whereColumn('p.document_id', 'file_hub_documents.id')
-                        ->whereIn('p.role_id', $roleIds)
-                        ->where(fn ($f) => $f->where('p.can_view', true)->orWhere('p.can_download', true)->orWhere('p.can_upload', true)->orWhere('p.can_manage', true));
-                }));
+                ->orWhere(fn (Builder $c) => $c
+                    // Own rows: documents that don't follow a folder, and every top-level document.
+                    ->where(fn (Builder $o) => $o->where('file_hub_documents.inherits_permissions', false)->orWhereNull('file_hub_documents.folder_id'))
+                    ->where(fn (Builder $any) => $any
+                        ->whereExists(function ($e) use ($roleIds) {
+                            $e->selectRaw('1')->from('file_hub_document_permissions as p')
+                                ->whereColumn('p.document_id', 'file_hub_documents.id')
+                                ->whereIn('p.role_id', $roleIds)
+                                ->where(fn ($f) => $f->where('p.can_view', true)->orWhere('p.can_download', true)->orWhere('p.can_upload', true)->orWhere('p.can_manage', true));
+                        })
+                        ->orWhereExists(function ($e) use ($userId) {
+                            $e->selectRaw('1')->from('file_hub_document_user_permissions as up')
+                                ->whereColumn('up.document_id', 'file_hub_documents.id')
+                                ->where('up.user_id', $userId)
+                                ->where(fn ($f) => $f->where('up.can_view', true)->orWhere('up.can_download', true)->orWhere('up.can_upload', true)->orWhere('up.can_manage', true));
+                        })));
         });
     }
 
@@ -289,12 +317,32 @@ final class FileHubAccess
         return $this->folderRows;
     }
 
-    /** @param  array<int, array{0:bool,1:bool,2:bool,3:bool}>  $rowsByRole */
-    private function combine(array $rowsByRole): Abilities
+    /** @return array<int, array{0:bool,1:bool,2:bool,3:bool}> folder_id => the row naming this person */
+    private function folderUserRows(): array
+    {
+        if ($this->folderUserRows !== null) return $this->folderUserRows;
+
+        $this->folderUserRows = [];
+        foreach (FileHubFolderUserPermission::query()->where('user_id', $this->user->id)->get() as $r) {
+            $this->folderUserRows[(int) $r->folder_id] = [(bool) $r->can_view, (bool) $r->can_download, (bool) $r->can_upload, (bool) $r->can_manage];
+        }
+
+        return $this->folderUserRows;
+    }
+
+    /**
+     * @param  array<int, array{0:bool,1:bool,2:bool,3:bool}>  $rowsByRole
+     * @param  array{0:bool,1:bool,2:bool,3:bool}|null  $personal  a row naming this person, added to their roles' rows
+     */
+    private function combine(array $rowsByRole, ?array $personal = null): Abilities
     {
         $v = $d = $u = $m = false;
         foreach ($rowsByRole as $roleId => [$cv, $cd, $cu, $cm]) {
             if (! in_array($roleId, $this->roleIds, true)) continue;
+            $v = $v || $cv; $d = $d || $cd; $u = $u || $cu; $m = $m || $cm;
+        }
+        if ($personal) {
+            [$cv, $cd, $cu, $cm] = $personal;
             $v = $v || $cv; $d = $d || $cd; $u = $u || $cu; $m = $m || $cm;
         }
 

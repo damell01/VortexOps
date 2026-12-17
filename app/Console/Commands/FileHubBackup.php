@@ -24,7 +24,7 @@ class FileHubBackup extends Command
     /** Tables in the snapshot. Users, roles and the activity log are covered by db:backup. */
     public const TABLES = [
         'file_hub_folders', 'file_hub_documents', 'file_hub_versions', 'file_hub_folder_permissions',
-        'file_hub_document_permissions', 'file_hub_favorites', 'file_hub_recent_views', 'file_hub_shares',
+        'file_hub_document_permissions', 'file_hub_folder_user_permissions', 'file_hub_document_user_permissions', 'file_hub_favorites', 'file_hub_recent_views', 'file_hub_shares',
     ];
 
     public function handle(): int

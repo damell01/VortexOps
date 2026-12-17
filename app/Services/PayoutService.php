@@ -87,6 +87,13 @@ class PayoutService
                             'routing_bank_label' => $result['routing_bank_label'] ?? null,
                             'status' => 'draft',
                         ]);
+                        // Combined runs own both wage and share lines. Never leave a
+                        // newly generated wage line available to a later pay period.
+                        if ($type === 'show_hours' && ! $splitPayout->weekly_payout_batch_id
+                            && $payout->batch && $payout->batch->kind === null
+                            && $payout->batch->status === 'draft') {
+                            $splitPayout->weekly_payout_batch_id = $payout->weekly_payout_batch_id;
+                        }
                         $this->retainCorrectionDeductions($splitPayout);
                         $splitPayout->save();
                     }
@@ -709,7 +716,14 @@ class PayoutService
         $hourly = round($rate * $hours, 2);
         $shipping = round($pwe * $pweRate + $packages * $packageRate, 2);
         $netSales = round((float) $show->whatnot_net, 2);
-        $productCost = round((float) ($logEntry?->product_cost ?? 0), 2);
+        $recordedCost = $logEntry?->product_cost;
+        if ($recordedCost === null && $countsTowardShare) {
+            $inventory = $show->profitAndLoss();
+            if ($inventory['cogs_recorded'] ?? false) {
+                $recordedCost = $inventory['cogs'];
+            }
+        }
+        $productCost = round((float) ($recordedCost ?? 0), 2);
         $burdenValue = (float) ($streamer->burden_rate_value ?? 0);
         $burden = $burdenValue > 0
             ? round($streamer->burden_rate_type === 'percentage' ? $netSales * $burdenValue / 100 : $burdenValue, 2)
@@ -727,7 +741,7 @@ class PayoutService
             . " − {$money($hourly)} hourly − {$money($shipping)} shipments) = {$money($left)} × {$pct}% = {$money($share)}"
             . (! $countsTowardShare ? ' (non-primary on a collab show — the share goes to the primary)' : '')
             . ($countsTowardShare && $left < 0 ? ' (show did not cover its costs, so no share)' : '')
-            . ($logEntry?->product_cost !== null ? '' : '. PROVISIONAL: product cost missing; $0.00 placeholder is not confirmed cost');
+            . ($recordedCost !== null ? '' : '. PROVISIONAL: product cost missing; $0.00 placeholder is not confirmed cost');
 
         return [
             'earnings' => round($hourly + $shipping + $share, 2), // the whole show; paid as a wage line + a share line
@@ -754,12 +768,22 @@ class PayoutService
      */
     public function confirmedShipmentSplit(Show $show, ?StreamerLogEntry $report): ?array
     {
+        // Fully classified, deduplicated Whatnot shipments take precedence
+        // over manually entered totals. Incomplete imports cannot override reports.
+        $imported = $this->importedShipmentSplit($show);
+        if ($imported !== null) return $imported;
+
         $total = $report?->number_of_shipments;
-        if ($report?->pwe_count !== null && $report?->label_count !== null) {
-            $pwe = (int) $report->pwe_count;
-            $labels = (int) $report->label_count;
-            return $total === null || $pwe + $labels === (int) $total ? ['pwe' => $pwe, 'labels' => $labels] : null;
-        }
+        if ($report?->pwe_count === null || $report?->label_count === null) return null;
+        $pwe = (int) $report->pwe_count;
+        $labels = (int) $report->label_count;
+        return $pwe >= 0 && $labels >= 0 && ($total === null || $pwe + $labels === (int) $total)
+            ? ['pwe' => $pwe, 'labels' => $labels] : null;
+    }
+
+    /** Imported counts for reconciliation, independent of report totals. */
+    public function importedShipmentSplit(Show $show): ?array
+    {
         if (! $show->id) return null;
         $rows = $show->shipments()->get();
         if ($rows->isEmpty()) return null;
@@ -793,12 +817,9 @@ class PayoutService
             if (isset($seen[$id]) && $seen[$id] !== $type) return null;
             $seen[$id] = $type;
         }
-        if ($total !== null && count($seen) !== (int) $total) return null;
+        if ($orders->keys()->diff(array_keys($seen))->isNotEmpty()) return null;
         $pwe = count(array_filter($seen, fn ($type) => $type === 'pwe'));
-        $labels = count($seen) - $pwe;
-        if (($report?->pwe_count !== null && (int) $report->pwe_count !== $pwe)
-            || ($report?->label_count !== null && (int) $report->label_count !== $labels)) return null;
-        return ['pwe' => $pwe, 'labels' => $labels];
+        return ['pwe' => $pwe, 'labels' => count($seen) - $pwe];
     }
 
     public function workedHours(Streamer $streamer, Show $show, ?StreamerLogEntry $logEntry): ?float
@@ -1200,12 +1221,24 @@ class PayoutService
             if ($preserved) {
                 $current = $locked->payouts()->lockForUpdate()->get();
                 $baseline = collect(data_get($preserved->properties, 'lines', []))->keyBy('id');
-                if ($baseline->isEmpty() || $current->count() !== $baseline->count()) {
+                if ($baseline->isEmpty() || $baseline->keys()->diff($current->pluck('id'))->isNotEmpty()) {
                     throw new \RuntimeException('Correction draft payout lines changed; restore the original lines before finalizing.');
                 }
                 foreach ($current as $line) {
                     $prior = $baseline->get($line->id);
-                    if (! $prior || (int) $prior['streamer_id'] !== (int) $line->streamer_id
+                    if (! $prior) {
+                        if ((float) $line->loan_repayment_deducted !== 0.0
+                            || (float) $line->ledger_charges_deducted !== 0.0
+                            || (float) $line->calculated_payout < 0
+                            || ! $line->show_id
+                            || ! in_array($line->payout_type, array_keys(self::SPLIT_LINES), true)
+                            || ! $baseline->contains(fn ($original) => (int) $original['streamer_id'] === (int) $line->streamer_id)) {
+                            throw new \RuntimeException('New correction draft lines must be verified show wage or tip lines without deductions.');
+                        }
+                        Streamer::query()->whereKey($line->streamer_id)->increment('total_earnings_due', round((float) $line->calculated_payout, 2));
+                        continue;
+                    }
+                    if ((int) $prior['streamer_id'] !== (int) $line->streamer_id
                         || abs((float) $prior['loan_repayment_deducted'] - (float) $line->loan_repayment_deducted) > 0.001
                         || abs((float) $prior['ledger_charges_deducted'] - (float) $line->ledger_charges_deducted) > 0.001
                         || (float) $line->calculated_payout < 0) {
@@ -1426,7 +1459,12 @@ class PayoutService
         $batch = $line->batch;
         if (! $batch || $batch->status !== 'draft' || ! $this->preservedPostingDraft($batch)) return;
         $baseline = collect(data_get($this->preservedPostingDraft($batch)->properties, 'lines', []))->firstWhere('id', $line->id);
-        if (! $baseline) throw new \RuntimeException('Correction draft line has no posting baseline.');
+        if (! $baseline) {
+            if ($line->show_id && in_array($line->payout_type, array_keys(self::SPLIT_LINES), true)
+                && (float) $line->loan_repayment_deducted === 0.0
+                && (float) $line->ledger_charges_deducted === 0.0) return;
+            throw new \RuntimeException('Correction draft line has no posting baseline.');
+        }
         $line->loan_repayment_deducted = $baseline['loan_repayment_deducted'];
         $line->ledger_charges_deducted = $baseline['ledger_charges_deducted'];
         $deductions = round((float) $line->loan_repayment_deducted + (float) $line->ledger_charges_deducted, 2);

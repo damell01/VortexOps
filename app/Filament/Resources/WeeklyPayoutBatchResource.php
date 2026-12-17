@@ -235,6 +235,24 @@ class WeeklyPayoutBatchResource extends Resource
                     \Filament\Actions\EditAction::make()->visible(fn ($record) => $record->status === 'draft'),
                     \Filament\Actions\DeleteAction::make()->visible(fn ($record) => $record->status === 'draft'),
                 ])->label('Actions')->icon('heroicon-o-ellipsis-horizontal')->color('gray')->button(),
+                Action::make('undo_finalization')
+                    ->label('Undo')
+                    ->icon('heroicon-o-arrow-uturn-left')
+                    ->color('warning')
+                    ->button()
+                    ->visible(fn (WeeklyPayoutBatch $record) => $record->status === 'finalized' && $record->canUndoFinalization(auth()->user()))
+                    ->requiresConfirmation()
+                    ->modalHeading('Reopen finalized pay run')
+                    ->modalDescription('Return this run to draft for corrections. Existing financial postings are handled by the payroll correction workflow.')
+                    ->schema([Textarea::make('reason')->label('Reason for reopening')->required()->maxLength(1000)->rows(2)])
+                    ->action(function (WeeklyPayoutBatch $record, array $data): void {
+                        try {
+                            app(PayoutService::class)->undoFinalization($record, $data['reason']);
+                            Notification::make()->title('Pay run reopened as draft')->success()->send();
+                        } catch (\RuntimeException $exception) {
+                            Notification::make()->title('Could not reopen pay run')->body($exception->getMessage())->danger()->send();
+                        }
+                    }),
                 ViewAction::make()->label(fn (WeeklyPayoutBatch $record) => match ($record->status) {
                     'draft' => 'Review & finalize',
                     'finalized' => 'Submit to ADP',

@@ -768,20 +768,17 @@ class PayoutService
      */
     public function confirmedShipmentSplit(Show $show, ?StreamerLogEntry $report): ?array
     {
-        $total = $report?->number_of_shipments;
-        if ($report?->pwe_count !== null && $report?->label_count !== null) {
-            $pwe = (int) $report->pwe_count;
-            $labels = (int) $report->label_count;
-            return $total === null || $pwe + $labels === (int) $total ? ['pwe' => $pwe, 'labels' => $labels] : null;
-        }
+        // Fully classified, deduplicated Whatnot shipments take precedence
+        // over manually entered totals. Incomplete imports cannot override reports.
         $imported = $this->importedShipmentSplit($show);
-        if ($imported === null) return null;
-        $pwe = $imported['pwe'];
-        $labels = $imported['labels'];
-        if ($total !== null && $pwe + $labels !== (int) $total) return null;
-        if (($report?->pwe_count !== null && (int) $report->pwe_count !== $pwe)
-            || ($report?->label_count !== null && (int) $report->label_count !== $labels)) return null;
-        return ['pwe' => $pwe, 'labels' => $labels];
+        if ($imported !== null) return $imported;
+
+        $total = $report?->number_of_shipments;
+        if ($report?->pwe_count === null || $report?->label_count === null) return null;
+        $pwe = (int) $report->pwe_count;
+        $labels = (int) $report->label_count;
+        return $pwe >= 0 && $labels >= 0 && ($total === null || $pwe + $labels === (int) $total)
+            ? ['pwe' => $pwe, 'labels' => $labels] : null;
     }
 
     /** Imported counts for reconciliation, independent of report totals. */

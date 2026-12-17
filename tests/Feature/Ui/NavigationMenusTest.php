@@ -94,4 +94,72 @@ class NavigationMenusTest extends TestCase
         $this->assertStringContainsString('Ready to Pack', $desktop);
         $this->assertStringContainsString('Ready to Pack', $phone);
     }
+
+    public function test_built_pages_that_had_no_link_are_in_the_menus_for_who_may_open_them(): void
+    {
+        $owner = $this->owner();
+        [$desktop, $phone] = $this->menus($owner);
+        foreach (['desktop' => $desktop, 'phone' => $phone] as $where => $menu) {
+            foreach (['Whatnot Sync Monitor', 'No-Show Cleanup', 'AI Operations', 'Velocity Analytics', 'TV Whiteboard'] as $label) {
+                $this->assertContains($label, $this->labels($menu), "owner, {$where}: {$label}");
+            }
+        }
+        // The sync monitor is one of the owner's tools, not the shared Admin list.
+        $this->assertMatchesRegularExpression('#<details class="vx-owner-tools">(?:(?!</details>).)*Whatnot Sync Monitor#s', $desktop);
+        // The whiteboard is a TV page outside the panel: its own tab, no SPA hop.
+        $this->assertMatchesRegularExpression('#<a href="[^"]*/fulfillment/whiteboard"\s+target="_blank" rel="noopener"#', $desktop);
+        $this->assertMatchesRegularExpression('#<a href="[^"]*/fulfillment/whiteboard" [^>]*target="_blank" rel="noopener"#', $phone);
+
+        // Admins: everything but the owner's sync monitor and the super-admin cleanup.
+        [$desktop, $phone] = $this->menus($this->withRole('admin'));
+        foreach (['desktop' => $desktop, 'phone' => $phone] as $where => $menu) {
+            $labels = $this->labels($menu);
+            foreach (['AI Operations', 'Velocity Analytics', 'TV Whiteboard'] as $label) {
+                $this->assertContains($label, $labels, "admin, {$where}: {$label}");
+            }
+            $this->assertNotContains('Whatnot Sync Monitor', $labels, "admin, {$where}");
+            $this->assertNotContains('No-Show Cleanup', $labels, "admin, {$where}");
+        }
+
+        [$desktop] = $this->menus($this->withRole('super_admin'));
+        $this->assertContains('No-Show Cleanup', $this->labels($desktop));
+        $this->assertNotContains('Whatnot Sync Monitor', $this->labels($desktop));
+
+        // Packers get the whiteboard, but not the admin and analytics pages.
+        [$desktop, $phone] = $this->menus($this->fulfillmentMember());
+        foreach (['desktop' => $desktop, 'phone' => $phone] as $where => $menu) {
+            $labels = $this->labels($menu);
+            $this->assertContains('TV Whiteboard', $labels, "packer, {$where}");
+            foreach (['AI Operations', 'Velocity Analytics', 'No-Show Cleanup', 'Whatnot Sync Monitor'] as $label) {
+                $this->assertNotContains($label, $labels, "packer, {$where}: {$label}");
+            }
+        }
+    }
+
+    public function test_the_newly_linked_pages_open_for_those_who_see_the_link(): void
+    {
+        $owner = $this->owner();
+        $this->actingAs($owner);
+        foreach ([
+            \App\Filament\Pages\WhatnotSyncMonitor::class,
+            \App\Filament\Pages\NoShowCleanup::class,
+            \App\Filament\Pages\AiOperations::class,
+            \App\Filament\Pages\InventoryVelocityAnalytics::class,
+        ] as $page) {
+            $this->get($page::getUrl(panel: 'admin'))->assertOk();
+        }
+        $this->get(route('fulfillment.whiteboard'))->assertOk();
+
+        $admin = $this->withRole('admin');
+        $this->actingAs($admin);
+        $this->get(\App\Filament\Pages\AiOperations::getUrl(panel: 'admin'))->assertOk();
+        $this->get(\App\Filament\Pages\InventoryVelocityAnalytics::getUrl(panel: 'admin'))->assertOk();
+        $this->get(\App\Filament\Pages\WhatnotSyncMonitor::getUrl(panel: 'admin'))->assertForbidden();
+        $this->get(\App\Filament\Pages\NoShowCleanup::getUrl(panel: 'admin'))->assertForbidden();
+
+        $this->actingAs($this->fulfillmentMember());
+        $this->get(route('fulfillment.whiteboard'))->assertOk();
+        // Stock values: the same audience as Product Insights.
+        $this->get(\App\Filament\Pages\InventoryVelocityAnalytics::getUrl(panel: 'admin'))->assertForbidden();
+    }
 }

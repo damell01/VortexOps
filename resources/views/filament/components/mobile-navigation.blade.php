@@ -72,7 +72,7 @@
 <a class="vx-mobile-menu-home @if($isHere($homeUrl)) is-here @endif" href="{{ $homeUrl }}" wire:navigate @click="open=false"><x-filament::icon icon="heroicon-o-home"/><span>{{ $homeLabel }}</span></a>
 @if(!$user?->isAccounting() && config('chatify-preview.available',false) && (\App\Services\TeamCommunications::canAccess($user) || (config('chatify-preview.team_enabled',false) && $user)))
     @php $nativeMessages = config('chatify-preview.enabled',false) || config('chatify-preview.team_enabled',false); @endphp
-    <a class="vx-mobile-menu-home" href="{{ $nativeMessages ? request()->url().'?messages=1' : \App\Filament\Pages\Communications::getUrl(['tab'=>'messages'],panel:'admin') }}" @if($nativeMessages) @click.prevent="open=false;$dispatch('vx-open-messages')" @else @click="open=false" @endif>
+    <a class="vx-mobile-menu-home" href="{{ $nativeMessages ? \App\Filament\Pages\Messages::getUrl(panel:'admin') : \App\Filament\Pages\Communications::getUrl(['tab'=>'messages'],panel:'admin') }}" @click="open=false">
         <x-filament::icon icon="heroicon-o-chat-bubble-left-right"/><span>Messages</span><span class="vx-nav-message-unread" data-vx-unread-messages hidden></span>
     </a>
 @endif

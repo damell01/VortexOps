@@ -720,13 +720,13 @@ class PayoutService
         $money = fn (float $v) => '$' . number_format($v, 2);
         $note = "Hourly {$money($rate)}/hr × {$hours}hrs = {$money($hourly)}"
             . " + shipments {$pwe} envelopes × {$money($pweRate)} + {$packages} packages × {$money($packageRate)} = {$money($shipping)}"
-            . ($split ? '' : ' (no envelope/package split entered — all counted as packages)')
+            . ($split ? '' : ' (PROVISIONAL: no envelope/package split entered — all counted as packages; confirm before payroll)')
             . ". Share: ({$money($netSales)} net − {$money($productCost)} product"
             . ($burden > 0 ? " − {$money($burden)} burden" : '')
             . " − {$money($hourly)} hourly − {$money($shipping)} shipments) = {$money($left)} × {$pct}% = {$money($share)}"
             . (! $countsTowardShare ? ' (non-primary on a collab show — the share goes to the primary)' : '')
             . ($countsTowardShare && $left < 0 ? ' (show did not cover its costs, so no share)' : '')
-            . ($logEntry ? '' : '. No show report filed, so product cost counted as $0.00');
+            . ($logEntry?->product_cost !== null ? '' : '. PROVISIONAL: product cost missing; $0.00 placeholder is not confirmed cost');
 
         return [
             'earnings' => round($hourly + $shipping + $share, 2), // the whole show; paid as a wage line + a share line
@@ -1053,10 +1053,11 @@ class PayoutService
         }
 
         // Shipment categories are independent; an explicit zero is valid.
-        foreach ($batch->payouts()->where('payout_type', 'pwe_labels')->whereNotNull('show_id')->get() as $line) {
+        foreach ($batch->payouts()->whereIn('payout_type', ['pwe_labels', 'shift_share'])->whereNotNull('show_id')->get() as $line) {
             $entry = $entries->first(fn ($entry) => (int) $entry->show_id === (int) $line->show_id
                 && (int) $entry->streamer_id === (int) $line->streamer_id);
-            if ($entry && $entry->pwe_count !== null && $entry->label_count !== null) continue;
+            if ($entry && $entry->pwe_count !== null && $entry->label_count !== null
+                && ($entry->number_of_shipments === null || (int) $entry->pwe_count + (int) $entry->label_count === (int) $entry->number_of_shipments)) continue;
             $title = $entry?->show?->title ?? "Show #{$line->show_id}";
             $problems[] = [(int) $line->show_id, "{$title} — PWE and label counts must both be confirmed (zero is valid). Review fulfillment and recalculate payroll."];
         }

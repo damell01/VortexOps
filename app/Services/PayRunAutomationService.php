@@ -298,11 +298,12 @@ class PayRunAutomationService
             ->get();
 
         foreach ($members as $member) {
-            // Archived team members must not generate new hourly payroll lines.
-            if ($member->status === 'inactive') {
+            // An inactive fulfillment employee may still have earned wages in
+            // this period. Eligibility comes from approved time, not login status.
+            if ($member->status === 'inactive' && !$member->isFulfillment()) {
                 continue;
             }
-            $rate = $member->user?->isStreamerAssistant()
+            $rate = ($member->user?->isStreamerAssistant() || ($member->isFulfillment() && $member->compensationValue('payout_type') === 'hourly'))
                 ? ((float) $member->compensationValue('hourly_rate') > 0 ? (float) $member->compensationValue('hourly_rate') : null)
                 : $member->paidHourlyRate();
             if ($rate === null) {

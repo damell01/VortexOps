@@ -835,7 +835,7 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
                     </template>
                     <div class="mt-4" x-show="show.canEndForFulfillment || show.fulfillmentEnded">
                         <button type="button" class="vx-btn primary w-full" x-show="show.canEndForFulfillment" style="min-height:44px"
-                            @click="if(confirm('Confirm this show has finished? It will enter the fulfillment pool. Your financial show report remains separate.')) { const id = show.id; await $wire.endShowForFulfillment(id); if(show && show.id === id) { show.fulfillmentEnded = true; show.canEndForFulfillment = false; } }"
+                            @click="const id=show.id; close(); $wire.mountAction('endShow',{id})"
                             wire:loading.attr="disabled" wire:target="endShowForFulfillment">End Show</button>
                         <p x-show="show.fulfillmentEnded" class="mt-2 text-sm font-semibold">Show finished · released to fulfillment</p>
                     </div>

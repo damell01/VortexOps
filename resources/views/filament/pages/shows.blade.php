@@ -808,7 +808,6 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
                     </div>
                     <div class="mt-4 grid grid-cols-2 gap-2">
                         <template x-if="show.whatnotUrl"><a :href="show.whatnotUrl" target="_blank" rel="noopener" class="vx-btn on"><x-filament::icon icon="heroicon-o-arrow-top-right-on-square" class="h-4 w-4" />View on Whatnot</a></template>
-                        <template x-if="show.canReschedule"><button type="button" class="vx-btn col-span-2" @click="const id=show.id; close(); $wire.mountAction('reschedule', {id})"><x-filament::icon icon="heroicon-o-calendar-days" class="h-4 w-4" />Change Schedule</button></template>
                         <template x-if="show.editUrl"><a :href="show.editUrl" wire:navigate class="vx-btn" :class="!show.whatnotUrl && 'col-span-2'"><x-filament::icon icon="heroicon-o-pencil-square" class="h-4 w-4" />Edit Show</a></template>
                     </div>
                     <div class="mt-4" x-show="show.canEndForFulfillment || show.fulfillmentEnded">

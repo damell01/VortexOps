@@ -87,4 +87,4 @@
     @endif
     <script type="application/json">{!! json_encode($initial, JSON_HEX_TAG|JSON_HEX_AMP|JSON_THROW_ON_ERROR) !!}</script>
 </section>
-<script src="{{ asset('js/accounting-grid.js') }}?v=12" defer></script>
+<script src="{{ asset('js/accounting-grid.js') }}?v=13" defer></script>

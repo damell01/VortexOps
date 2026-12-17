@@ -90,6 +90,137 @@ function mount(root) {
         el.removeAttribute('data-icon');el.className=cls||'';el.setAttribute('aria-hidden','true');
         return el;
     }
+    function panel(title,cls){const el=node('section',null,'vxa-panel'+(cls?' '+cls:''));el.append(node('h4',title));return el}
+    function openGroup(dimension,name,sets){
+        const grouping=group.value.split(' ').filter(Boolean);
+        if(grouping[0]!==dimension){const option=[...group.options].find(o=>o.value===dimension)||[...group.options].find(o=>o.value.split(' ')[0]===dimension);if(option)group.value=option.value;else{setMode('sheet');return}}
+        current.depth=99;current.expanded.clear();
+        // Expand the selected branch only; keep siblings collapsed.
+        for(const other of sets.keys())if(other!==name)current.expanded.add(JSON.stringify([other]));
+        current.by=group.value;save();rebuild();setMode('sheet');
+        const index=visible.findIndex(line=>line.label===String(name)&&line.depth===0);
+        if(index>=0){grid.scrollTop=index*ROW;paint()}
+    }
+    function trendChart(){
+        const series=({sales:['gross','sales_revenue'],profit:['gross','basis','business'],payroll:['compensation','net'],expenses:['business_revenue','profit']}[tab]||[]).filter(k=>keys.includes(k));
+        if(!series.length)return null;
+        const days=new Set(rows.map(r=>bucket(r,'day')));
+        const unit=tab==='sales'||tab==='payroll'?(days.size<=62?'day':'month'):'month';
+        const sets=new Map();
+        for(const r of rows){const b=bucket(r,unit);if(b==='Undated')continue;if(!sets.has(b))sets.set(b,[]);sets.get(b).push(r)}
+        const points=[...sets.keys()].sort().map(b=>({b,v:totals(sets.get(b),keys)}));
+        if(points.length<2)return null;
+        const values=points.flatMap(p=>series.map(k=>p.v[k])).filter(v=>v!=null&&Number.isFinite(+v)).map(Number);
+        if(!values.length)return null;
+        let lo=Math.min(0,...values),hi=Math.max(0,...values);if(hi===lo)hi=lo+1;
+        const W=640,H=230,L=58,R=12,T=12,B=28,x=i=>L+i*(W-L-R)/(points.length-1),y=v=>T+(hi-v)*(H-T-B)/(hi-lo);
+        const chart=svg('svg',{viewBox:'0 0 '+W+' '+H,class:'vxa-trend',role:'img','aria-label':series.map(label).join(', ')+' by '+unit+' for the filtered rows'});
+        for(let g=0;g<=4;g++){const v=lo+(hi-lo)*g/4,yy=y(v);chart.append(svg('line',{x1:L,x2:W-R,y1:yy,y2:yy,class:'vxa-grid'+(v===0?' is-zero':'')}));const t=svg('text',{x:L-8,y:yy+4,class:'vxa-axis','text-anchor':'end'});t.textContent=compact(v);chart.append(t)}
+        const step=Math.max(1,Math.ceil(points.length/7));
+        points.forEach((p,i)=>{if(i%step&&i!==points.length-1)return;const t=svg('text',{x:x(i),y:H-8,class:'vxa-axis','text-anchor':i===0?'start':i===points.length-1?'end':'middle'});const d=new Date((p.b.length===7?p.b+'-01':p.b)+'T00:00:00Z');t.textContent=Number.isFinite(d.getTime())?d.toLocaleDateString('en-US',unit==='day'?{month:'short',day:'numeric',timeZone:'UTC'}:{month:'short',year:'2-digit',timeZone:'UTC'}):p.b;chart.append(t)});
+        series.forEach((k,s)=>{
+            const known=points.map((p,i)=>[i,p.v[k]]).filter(([,v])=>v!=null&&Number.isFinite(+v));
+            if(!known.length)return;
+            const d=known.map(([i,v],n)=>(n?'L':'M')+x(i).toFixed(1)+' '+y(+v).toFixed(1)).join(' ');
+            if(!s)chart.append(svg('path',{d:d+' L'+x(known.at(-1)[0]).toFixed(1)+' '+y(Math.max(lo,0))+' L'+x(known[0][0]).toFixed(1)+' '+y(Math.max(lo,0))+' Z',class:'vxa-area'}));
+            chart.append(svg('path',{d,class:'vxa-line s'+s}));
+            for(const [i,v] of known){const c=svg('circle',{cx:x(i),cy:y(+v),r:3,class:'vxa-dot s'+s});const tip=svg('title');tip.textContent=points[i].b+' · '+label(k)+': '+format(k,v);c.append(tip);chart.append(c)}
+        });
+        const box=panel(series.length>1?'Trend':label(series[0])+' trend','vxa-panel--trend');
+        const legend=node('div',null,'vxa-legend');series.forEach((k,s)=>{const item=node('span');item.append(node('i',null,'s'+s),label(k));legend.append(item)});
+        box.firstChild.append(legend);box.append(chart);
+        return box;
+    }
+    function shareChart(dimension,sets,metric){
+        if(!metric||!keys.includes(metric))return null;
+        const parts=[...sets].map(([name,part])=>({name:String(name),v:totals(part,keys)[metric]})).filter(p=>p.v!=null&&Number.isFinite(+p.v));
+        if(parts.length<2||parts.some(p=>+p.v<0))return null;
+        parts.sort((a,b)=>b.v-a.v);
+        const shown=parts.slice(0,5),rest=parts.slice(5);
+        if(rest.length)shown.push({name:rest.length+' more',v:rest.reduce((s,p)=>s+Number(p.v),0)});
+        const sum=shown.reduce((s,p)=>s+Number(p.v),0);
+        if(!(sum>0))return null;
+        const box=panel(label(metric)+' by '+dimension.replaceAll('_',' '),'vxa-panel--share');
+        const wrap=node('div',null,'vxa-share'),ring=svg('svg',{viewBox:'0 0 120 120',class:'vxa-donut',role:'img','aria-label':label(metric)+' share by '+dimension.replaceAll('_',' ')});
+        const C=2*Math.PI*48;let offset=0;
+        ring.append(svg('circle',{cx:60,cy:60,r:48,class:'vxa-donut-track'}));
+        shown.forEach((p,i)=>{const len=C*p.v/sum;const c=svg('circle',{cx:60,cy:60,r:48,class:'vxa-donut-seg c'+i,'stroke-dasharray':len.toFixed(2)+' '+(C-len).toFixed(2),'stroke-dashoffset':(-offset).toFixed(2),transform:'rotate(-90 60 60)'});const tip=svg('title');tip.textContent=p.name+': '+format(metric,p.v);c.append(tip);ring.append(c);offset+=len});
+        const center=node('div',null,'vxa-donut-center');center.append(node('strong',compact(sum)),node('span','Total'));
+        const figure=node('div',null,'vxa-donut-wrap');figure.append(ring,center);
+        const list=node('ul',null,'vxa-share-list');
+        shown.forEach((p,i)=>{const li=node('li');li.append(node('i',null,'c'+i),node('span',p.name),node('em',(100*p.v/sum).toFixed(1)+'%'),node('strong',format(metric,p.v)));list.append(li)});
+        wrap.append(figure,list);box.append(wrap);
+        return box;
+    }
+    function rankChart(sets,metric){
+        if(!metric||!keys.includes(metric))return null;
+        const parts=[...sets].map(([name,part])=>({name:String(name),v:totals(part,keys)[metric]})).filter(p=>p.v!=null&&Number.isFinite(+p.v));
+        if(!parts.length)return null;
+        parts.sort((a,b)=>Math.abs(b.v)-Math.abs(a.v));
+        const max=parts.reduce((m,p)=>Math.max(m,Math.abs(p.v)),0)||1;
+        const box=panel('Top by '+label(metric));
+        for(const p of parts.slice(0,6))box.append(bar(p.name,metric,p.v,max));
+        if(parts.length>6)box.append(node('p','Showing 6 of '+parts.length+' groups. All groups are listed below.','dashboard-note'));
+        return box;
+    }
+    function bar(name,k,v,max){
+        const line=node('div',null,'dashboard-bar-row'),text=node('div',null,'dashboard-bar-label');
+        text.append(node('span',name),node('strong',format(k,v)));
+        const track=node('div',null,'dashboard-track'),fill=node('div',null,'dashboard-fill'+(v<0?' loss':'')+(k==='profit'||k==='business'?' gain':''));
+        fill.style.width=(v==null?0:100*Math.abs(v)/max)+'%';track.setAttribute('aria-hidden','true');track.append(fill);line.append(text,track);
+        return line;
+    }
+    function totalsPanel(metrics){
+        const total=totals(rows,keys);
+        const listed=metrics.filter(k=>keys.includes(k));
+        if(!listed.length)return null;
+        const max=listed.reduce((m,k)=>Math.max(m,Math.abs(+total[k]||0)),0)||1;
+        const box=panel('Selected period totals','vxa-panel--totals');
+        for(const k of listed)box.append(bar(label(k),k,total[k],max));
+        return box;
+    }
+    function payrollRuns(){
+        const runs=new Map();
+        for(const r of rows)if(r.run!=null&&!runs.has(r.run))runs.set(r.run,r);
+        if(!runs.size)return null;
+        const steps=[['Review',null],['Finalized','finalized'],['Sent to ADP','submitted_to_adp'],['Paid','paid']];
+        const order=['finalized','submitted_to_adp','paid'];
+        const box=panel(runs.size===1?'Pay run status':'Pay run status · '+runs.size+' runs','vxa-panel--runs');
+        for(const r of [...runs.values()].sort((a,b)=>String(b.until).localeCompare(String(a.until))).slice(0,4)){
+            const reached=order.indexOf(r.status);
+            const line=node('div',null,'vxa-run');
+            line.append(node('span','#'+r.run+' · '+r.from+' – '+r.until,'vxa-run-label'));
+            const track=node('ol',null,'vxa-steps');
+            steps.forEach(([name,status],i)=>{const done=i===0||order.indexOf(status)<=reached&&reached>=0;const li=node('li',name,done?'is-done':'');if(i&&order.indexOf(status)===reached)li.setAttribute('aria-current','step');track.append(li)});
+            line.append(track);box.append(line);
+        }
+        if(runs.size>4)box.append(node('p','Showing the 4 latest of '+runs.size+' runs.','dashboard-note'));
+        return box;
+    }
+    function payrollPeople(sets){
+        const box=node('section',null,'vxa-people');
+        const head=node('div',null,'dashboard-heading');head.append(node('h3','People in this period'),node('p',sets.size+' '+(sets.size===1?'person':'people')+' · select View lines to open their pay lines in the spreadsheet.','dashboard-note'));
+        box.append(head);
+        const fields=['sales_pay','tips_pay','profit_share_pay','other_pay','compensation','loan','ledger'].filter(k=>keys.includes(k));
+        const people=[...sets].map(([name,part])=>({name,part,t:totals(part,keys)})).sort((a,b)=>(+b.t.net||0)-(+a.t.net||0));
+        people.forEach((p,i)=>{
+            const card=node('details',null,'vxa-person');if(!i)card.open=true;
+            const summary=node('summary'),who=node('span',null,'vxa-person-who');
+            const initials=String(p.name).trim().split(/\s+/).slice(0,2).map(s=>s[0]||'').join('').toUpperCase();
+            who.append(node('span',initials,'book-avatar'),node('strong',String(p.name)));
+            const types=[...new Set(p.part.map(r=>r.type).filter(Boolean))];
+            for(const t of types.slice(0,3))who.append(node('span',String(t).replaceAll('_',' '),'vxa-chip'));
+            if(+p.t.ledger>0)who.append(node('span','Ledger deductions '+format('ledger',p.t.ledger),'vxa-chip is-bad'));
+            if(+p.t.loan>0)who.append(node('span','Loan deductions '+format('loan',p.t.loan),'vxa-chip is-warn'));
+            const pay=node('span',null,'vxa-person-pay');pay.append(node('small',label('net')),node('strong',format('net',p.t.net)));
+            summary.append(who,pay);card.append(summary);
+            const grid2=node('div',null,'vxa-person-grid');
+            for(const k of fields){const cell=node('div',null,(k==='ledger'||k==='loan')&&+p.t[k]>0?'is-bad':'');cell.append(node('span',label(k)),node('strong',format(k,p.t[k])));grid2.append(cell)}
+            const more=node('button',p.part.length+' pay '+(p.part.length===1?'line':'lines')+' · View lines','vxa-link');more.type='button';more.onclick=()=>openGroup('streamer',p.name,sets);
+            card.append(grid2,more);box.append(card);
+        });
+        return box;
+    }
     function renderDashboard(){
         if(!dashboard||mode!=='dashboard')return;
         dashboard.replaceChildren();
@@ -97,56 +228,45 @@ function mount(root) {
         const dimensions={sales:'channel',payroll:'streamer',loans:'streamer',profit:'streamer',expenses:'month'};
         const dimension=grouping[0]||dimensions[tab];
         const sets=new Map();
-        for(const row of rows){const label=bucket(row,dimension);if(!sets.has(label))sets.set(label,[]);sets.get(label).push(row)}
-        const heading=node('h3','Breakdown by '+dimension.replaceAll('_',' '));
-        const intro=node('div',null,'dashboard-heading');intro.append(heading,node('p','Select a group to review its underlying records in the spreadsheet.','dashboard-note'));dashboard.append(intro);
-        const table=node('table'),thead=node('thead'),tr=node('tr');
+        for(const row of rows){const name=bucket(row,dimension);if(!sets.has(name))sets.set(name,[]);sets.get(name).push(row)}
         const metrics=({sales:['gross','net','sales_revenue','tips'],payroll:['sales_pay','tips_pay','profit_share_pay','other_pay','net'],loans:['original_amount','period_total_payments','current_balance'],profit:['gross','cost','business'],expenses:['business_revenue','recorded_compensation','profit']}[tab]||[]).filter(k=>keys.includes(k));
         const chartMetric=({sales:'sales_revenue',payroll:'net',loans:'current_balance',profit:'business',expenses:'profit'})[tab];
-        const chartRows=[...sets].map(([label,part])=>({label,value:totals(part,keys)[chartMetric]})).filter(x=>x.value!=null&&Number.isFinite(x.value));
-        if(chartRows.length){
-            const visuals=node('div',null,'dashboard-visuals'), chart=node('section',null,'dashboard-chart'), breakdown=node('section',null,'dashboard-chart');
-            chart.append(node('h4',data.columns[chartMetric]||'Report totals'));
-            const sorted=chartRows.slice().sort((a,b)=>Math.abs(b.value)-Math.abs(a.value));
-            const max=sorted.reduce((m,x)=>Math.max(m,Math.abs(x.value)),1);
-            for(const x of sorted.slice(0,6)){
-                const line=node('div',null,'dashboard-bar-row'), text=node('div',null,'dashboard-bar-label');
-                text.append(node('span',String(x.label)),node('strong',format(chartMetric,x.value)));
-                const track=node('div',null,'dashboard-track'),fill=node('div',null,'dashboard-fill'+(x.value<0?' loss':''));
-                fill.style.width=(100*Math.abs(x.value)/max)+'%';track.setAttribute('aria-hidden','true');track.append(fill);line.append(text,track);chart.append(line);
+        const breakdown=({sales:['gross','fees','net','settled','sales_revenue','tips'],payroll:['compensation','sales_pay','tips_pay','profit_share_pay','other_pay','loan','ledger','net'],loans:['original_amount','period_total_payments','current_balance'],profit:['gross','cost','basis','burden','business'],expenses:['business_revenue','covered_salaries','other_salaries','covered_expenses','other_expenses','burden_balance','profit']})[tab]||metrics;
+        const visuals=node('div',null,'dashboard-visuals');
+        const runs=tab==='payroll'?payrollRuns():null;
+        // The trend already shows time, so a time grouping shares by the sheet's own dimension instead.
+        const shareBy=['year','quarter','month','week','day'].includes(dimension)?dimensions[tab]:dimension;
+        let shareSets=sets;
+        if(shareBy!==dimension){shareSets=new Map();for(const row of rows){const name=bucket(row,shareBy);if(!shareSets.has(name))shareSets.set(name,[]);shareSets.get(name).push(row)}}
+        const panels=[trendChart(),shareBy!=='month'?(shareChart(shareBy,shareSets,chartMetric)||rankChart(shareSets,chartMetric)):null,totalsPanel(breakdown)].filter(Boolean);
+        for(const p of panels)visuals.append(p);
+        visuals.dataset.count=String(panels.length);
+        if(runs)dashboard.append(runs);
+        if(panels.length)dashboard.append(visuals);
+        if(tab==='payroll'&&dimension==='streamer'){
+            dashboard.append(payrollPeople(sets));
+        }else{
+            const intro=node('div',null,'dashboard-heading');intro.append(node('h3','Breakdown by '+dimension.replaceAll('_',' ')),node('p','Select a group to review its underlying records in the spreadsheet.','dashboard-note'));dashboard.append(intro);
+            const table=node('table'),thead=node('thead'),tr=node('tr');
+            for(const text of [dimension.replaceAll('_',' '),...metrics.map(k=>data.columns[k])]){const th=node('th',text);th.scope='col';tr.append(th)}
+            thead.append(tr);table.append(thead);
+            const tbody=node('tbody');
+            for(const [name,part] of sets){
+                const row=node('tr'),th=node('th');th.scope='row';
+                const button=node('button',String(name)+' ›');button.type='button';
+                button.onclick=()=>openGroup(dimension,name,sets);
+                th.append(button);row.append(th);
+                const values=totals(part,keys);
+                for(const k of metrics){const td=node('td',format(k,values[k]));if(+values[k]<0)td.className='negative';else if((k==='profit'||k==='business')&&+values[k]>0)td.className='positive';row.append(td)}
+                tbody.append(row);
             }
-            if(sorted.length>6)chart.append(node('p','Showing 6 of '+sorted.length+' groups. All groups are listed below.','dashboard-note'));
-            breakdown.append(node('h4','Selected period totals'));
-            const total=totals(rows,keys);
-            for(const k of metrics){const line=node('div',null,'dashboard-total-line');line.append(node('span',data.columns[k]),node('strong',format(k,total[k])));breakdown.append(line)}
-            visuals.append(chart,breakdown);dashboard.append(visuals);
+            table.append(tbody);
+            const foot=node('tfoot'),totalRow=node('tr'),head=node('th','Filtered total');head.scope='row';totalRow.append(head);
+            const values=totals(rows,keys);
+            for(const k of metrics)totalRow.append(node('td',format(k,values[k])));
+            foot.append(totalRow);table.append(foot);
+            const wrap=node('div',null,'dashboard-table');wrap.append(table);dashboard.append(wrap);
         }
-        for(const label of [dimension.replaceAll('_',' '),...metrics.map(k=>data.columns[k])]){const th=node('th',label);th.scope='col';tr.append(th)}
-        thead.append(tr);table.append(thead);
-        const tbody=node('tbody');
-        for(const [label,part] of sets){
-            const row=node('tr'),th=node('th');th.scope='row';
-            const button=node('button',String(label)+' ›');button.type='button';
-            button.onclick=()=>{
-                if(grouping[0]!==dimension){const option=[...group.options].find(o=>o.value===dimension)||[...group.options].find(o=>o.value.split(' ')[0]===dimension);if(option)group.value=option.value;else{setMode('sheet');return}}
-                current.depth=99;current.expanded.clear();
-                // Expand the selected branch only; keep siblings collapsed.
-                for(const other of sets.keys())if(other!==label)current.expanded.add(JSON.stringify([other]));
-                current.by=group.value;save();rebuild();setMode('sheet');
-                const index=visible.findIndex(line=>line.label===String(label)&&line.depth===0);
-                if(index>=0){grid.scrollTop=index*ROW;paint()}
-            };
-            th.append(button);row.append(th);
-            const values=totals(part,keys);
-            for(const k of metrics)row.append(node('td',format(k,values[k])));
-            tbody.append(row);
-        }
-        table.append(tbody);
-        const foot=node('tfoot'),totalRow=node('tr'),label=node('th','Filtered total');label.scope='row';totalRow.append(label);
-        const values=totals(rows,keys);
-        for(const k of metrics)totalRow.append(node('td',format(k,values[k])));
-        foot.append(totalRow);table.append(foot);
-        const wrap=node('div',null,'dashboard-table');wrap.append(table);dashboard.append(wrap);
         dashboard.hidden=mode!=='dashboard'||grid.hidden||!rows.length;
     }
     const preference=()=> 'vx.sheet.'+root.dataset.pref+'.'+tab;

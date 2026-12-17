@@ -97,6 +97,24 @@ class FulfillmentCenterWorkflowTest extends TestCase
         return FulfillmentRun::query()->findOrFail($id);
     }
 
+    public function test_assigned_packer_can_finish_without_imported_buyers_and_manager_can_verify_worksheet(): void
+    {
+        $run = $this->started($this->show([], false));
+        Livewire::actingAs($this->packer)->test(FulfillmentStationBoard::class, ['runId' => $run->id])
+            ->call('confirmDone');
+        $run->refresh();
+        $this->assertSame(FulfillmentRun::COMPLETED, $run->status);
+        $this->assertNotNull($run->finished_at);
+        $this->assertNull($run->station_occupied_id);
+        $this->assertNotEmpty($run->discrepancies);
+
+        Livewire::actingAs($this->manager)->test(FulfillmentStationBoard::class, ['runId' => $run->id])
+            ->set('reportedShipments', 3)->set('reportedPwes', 2)
+            ->set('hardCopyVerified', true)->call('verifyWorksheet')
+            ->call('handoffToPayroll')->assertHasNoErrors();
+        $this->assertNotNull($run->fresh()->payroll_handoff_at);
+    }
+
     public function test_wheres_this_package_finds_a_buyer_by_name_order_or_tracking_and_says_if_it_is_packed(): void
     {
         $run = $this->started($this->show(['zoe_cards' => 1, 'Alpha_Rips' => 2], true));

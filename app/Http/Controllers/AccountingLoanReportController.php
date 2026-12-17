@@ -59,8 +59,12 @@ class AccountingLoanReportController extends Controller
         ]);
 
         if ($validator->fails()) {
+            if ($request->expectsJson()) throw new \Illuminate\Validation\ValidationException($validator);
             if ($request->routeIs('filament.admin.pages.accounting-reports') || !$request->user()->isAccounting()) abort(422,'Invalid loan report filters.');
-            return redirect()->route('accounting.loans')->withErrors($validator)->withInput();
+            // Construct the HTTP response directly: Livewire may replace the redirector.
+            return (new \Illuminate\Http\RedirectResponse(route('accounting.loans')))
+                ->setSession($request->session())
+                ->withErrors($validator)->withInput($request->query());
         }
 
         $filters = $validator->validated();

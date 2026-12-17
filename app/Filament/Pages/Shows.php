@@ -168,6 +168,85 @@ class Shows extends Page
             });
     }
 
+    private function canReschedule(Show $show): bool
+    {
+        $actor = auth()->user();
+        if (!$actor || !static::canAccess() || !$show->is_operational
+            || $show->fulfillment_ended_at || !in_array($show->status, ['draft','scheduled'], true)
+            || $show->scheduleStateAt(\App\Support\BusinessTime::local()) !== 'upcoming') return false;
+        if (\App\Support\ChannelContext::isScoped() && (int)$show->whatnot_channel_id !== (int)\App\Support\ChannelContext::currentId()) return false;
+        return ($actor->canManageShows() && !$actor->isFulfillmentAdmin())
+            || ($actor->isOwner() || $actor->hasAnyRole(['admin','super_admin']))
+            || ($actor->isStreamer() && $actor->streamer && $show->streamers->contains('id',$actor->streamer->id));
+    }
+
+    public function rescheduleAction(): Action
+    {
+        return Action::make('reschedule')
+            ->label('Change Schedule')
+            ->modalHeading('Change show schedule')
+            ->modalSubmitActionLabel('Save schedule')
+            ->fillForm(function (array $arguments): array {
+                $show = $this->scopedQuery()->findOrFail((int)($arguments['id'] ?? 0));
+                abort_unless($this->canReschedule($show),403);
+                return ['show_date'=>$show->show_date?->toDateString(),
+                    'start_time'=>$show->start_time?->format('H:i'), 'end_time'=>$show->end_time?->format('H:i'),
+                    'streamers'=>$show->streamers->pluck('id')->all(), 'reason'=>''];
+            })
+            ->schema([
+                DatePicker::make('show_date')->required(),
+                TimePicker::make('start_time')->seconds(false)->required(),
+                TimePicker::make('end_time')->seconds(false)->nullable(),
+                Select::make('streamers')->multiple()->searchable()
+                    ->options(fn()=>Streamer::query()->inChannelContext()->streamers()->selectableForWork()->orderBy('name')->pluck('name','id'))
+                    ->visible(fn()=>auth()->user()?->canManageShows() ?? false),
+                TextInput::make('reason')->label('Reason for change (optional)')->maxLength(250),
+            ])
+            ->action(function (array $arguments, array $data): void {
+                $this->saveScheduleChange((int)($arguments['id'] ?? 0),$data);
+            });
+    }
+
+    public function saveScheduleChange(int $id,array $data): void
+    {
+        $data = validator($data,[
+            'show_date'=>'required|date_format:Y-m-d',
+            'start_time'=>'required|date_format:H:i',
+            'end_time'=>'nullable|date_format:H:i',
+            'streamers'=>'sometimes|array|max:20',
+            'streamers.*'=>'integer|distinct|exists:streamers,id',
+            'reason'=>'nullable|string|max:250',
+        ])->validate();
+        DB::transaction(function () use ($id,$data) {
+            $show = $this->scopedQuery()->lockForUpdate()->findOrFail($id);
+            abort_unless($this->canReschedule($show),403);
+            if ($show->orders()->exists() || $show->shipments()->exists() || $show->payouts()->exists()
+                || $show->streamerLogEntry()->exists() || $show->fulfillmentRuns()->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['show_date'=>'This show has operational records. Use the existing correction workflow instead.']);
+            }
+            $before = ['show_date'=>$show->show_date?->toDateString(),'start_time'=>$show->start_time?->format('H:i'),
+                'end_time'=>$show->end_time?->format('H:i'),'streamers'=>$show->streamers->pluck('id')->all()];
+            $show->fill(collect($data)->only(['show_date','start_time','end_time'])->all());
+            if ($show->scheduleStateAt(\App\Support\BusinessTime::local()) !== 'upcoming') {
+                throw \Illuminate\Validation\ValidationException::withMessages(['show_date'=>'Choose a future show time.']);
+            }
+            $show->save();
+            if (array_key_exists('streamers',$data) && auth()->user()?->canManageShows()) {
+                $ids = array_map('intval',$data['streamers']);
+                abort_unless(Streamer::query()->inChannelContext()->streamers()->selectableForWork()->whereKey($ids)->count() === count($ids),422);
+                $primary = $show->streamers->firstWhere('pivot.is_primary',true)?->id;
+                if (!in_array($primary,$ids,true)) $primary = $ids[0] ?? null;
+                $show->streamers()->sync(collect($ids)->mapWithKeys(fn($id)=>[$id=>['is_primary'=>$id===$primary]])->all());
+            }
+            $after = ['show_date'=>$show->show_date?->toDateString(),'start_time'=>$show->start_time?->format('H:i'),
+                'end_time'=>$show->end_time?->format('H:i'),'streamers'=>$show->streamers()->pluck('streamers.id')->all()];
+            $log = \App\Models\ShowChangeLog::logChange($show,'schedule',$before,$after,'manual');
+            if (filled($data['reason'] ?? null)) $log->update(['notes'=>$data['reason']]);
+        });
+        $this->resetData();
+        Notification::make()->title('Show schedule updated')->success()->send();
+    }
+
     // ── Navigation ──────────────────────────────────────────────────────────
 
     public function setView(string $view): void
@@ -449,6 +528,7 @@ class Shows extends Page
             'initial' => mb_strtoupper(mb_substr($s->streamers->first()?->name ?? '?', 0, 1)),
             'state' => $state,
             'fulfillmentEnded' => (bool)$s->fulfillment_ended_at,
+            'canReschedule' => $this->canReschedule($s),
             'canEndForFulfillment' => !$s->fulfillment_ended_at && $this->canEndForFulfillment($s),
             'stateLabel' => ['live' => 'Live', 'upcoming' => 'Upcoming', 'done' => 'Ended', 'cancelled' => 'Cancelled'][$state],
             'workflow' => $this->workflowLabel($s),

@@ -63,6 +63,37 @@ class FulfillmentStationBoard extends Page
 
     public string $exceptionNote = '';
     public string $pauseReason = '';
+    public ?int $reportedShipments = null;
+    public ?int $reportedPwes = null;
+    public bool $hardCopyVerified = false;
+    public string $splitMethod = 'single';
+    public string $splitNotes = '';
+
+    public function canManageHandoff(): bool
+    {
+        $user = auth()->user();
+        return (bool) ($user && ($user->isAdmin() || $user->isFulfillmentAdmin()));
+    }
+
+    public function verifyWorksheet(): void
+    {
+        abort_unless($this->canManageHandoff() && $this->run, 403);
+        $this->validate(['reportedShipments' => 'required|integer|min:0', 'reportedPwes' => 'required|integer|min:0']);
+        $this->act(function () {
+            app(\App\Services\FulfillmentPayrollHandoffService::class)->verify(auth()->user(), $this->runId, $this->reportedShipments, $this->reportedPwes, $this->hardCopyVerified);
+            $this->say('Packing worksheet verified', true);
+        });
+    }
+
+    public function handoffToPayroll(): void
+    {
+        abort_unless($this->canManageHandoff() && $this->run, 403);
+        $this->validate(['splitMethod' => 'required|in:single,even,custom', 'splitNotes' => 'nullable|string|max:2000']);
+        $this->act(function () {
+            app(\App\Services\FulfillmentPayrollHandoffService::class)->handoff(auth()->user(), $this->runId, $this->splitMethod, $this->splitNotes);
+            $this->say('Ready for payroll review', true);
+        });
+    }
 
     public static function canAccess(): bool
     {

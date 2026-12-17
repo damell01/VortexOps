@@ -115,6 +115,19 @@ class FulfillmentRunService
                 throw ValidationException::withMessages(['packers' => 'Assign a packer first.']);
             }
 
+            if ($run->started_at) {
+                // A returned run keeps its original start, frozen buyers and past contributors.
+                abort_unless($stationId === null && $run->status === FulfillmentRun::READY && $run->paused_at, 422);
+                $gap = max(0, (int) \Illuminate\Support\Carbon::parse($run->paused_at)->diffInSeconds(now()));
+                DB::table('fulfillment_runs')->where('id', $run->id)->update([
+                    'status' => FulfillmentRun::PACKING, 'paused_at' => null, 'pause_reason' => null,
+                    'paused_seconds' => (int) $run->paused_seconds + $gap, 'updated_at' => now(),
+                ]);
+                foreach ($packers as $id) DB::table('fulfillment_run_packers')->insertOrIgnore(['run_id'=>$run->id,'user_id'=>$id]);
+                FulfillmentLog::record('resumed', $run->id, $actor->id, ['paused_seconds'=>$gap,'packers'=>$packers,'source'=>'pool']);
+                return (int) $run->id;
+            }
+
             $buyers = app(FulfillmentBuyerSource::class)->forShow($show);
 
             $now = now();
@@ -171,6 +184,25 @@ class FulfillmentRunService
             ]);
 
             return (int) $run->id;
+        });
+    }
+
+    /** Release the current assignment without discarding packing records or time. */
+    public function returnToPool(int $runId, User $actor): void
+    {
+        abort_unless(FulfillmentAccess::isMember($actor), 403);
+        DB::transaction(function () use ($runId, $actor) {
+            $run = FulfillmentRun::query()->lockForUpdate()->findOrFail($runId);
+            abort_unless(in_array($run->status, FulfillmentRun::OPEN, true), 422);
+            abort_unless(FulfillmentAccess::isManager($actor) || $run->show->fulfillmentUsers()->where('users.id', $actor->id)->exists(), 403);
+            $previous = $run->show->fulfillmentUsers()->pluck('users.id')->all();
+            $run->show->fulfillmentUsers()->sync([]);
+            $run->forceFill([
+                'status'=>FulfillmentRun::READY, 'station_id'=>null, 'station_occupied_id'=>null,
+                'paused_at'=>$run->started_at ? ($run->paused_at ?? now()) : null,
+                'pause_reason'=>$run->started_at ? 'other' : null,
+            ])->save();
+            FulfillmentLog::record('returned_to_pool', $runId, $actor->id, ['previous_user_ids'=>$previous]);
         });
     }
 

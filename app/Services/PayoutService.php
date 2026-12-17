@@ -774,6 +774,19 @@ class PayoutService
             $labels = (int) $report->label_count;
             return $total === null || $pwe + $labels === (int) $total ? ['pwe' => $pwe, 'labels' => $labels] : null;
         }
+        $imported = $this->importedShipmentSplit($show);
+        if ($imported === null) return null;
+        $pwe = $imported['pwe'];
+        $labels = $imported['labels'];
+        if ($total !== null && $pwe + $labels !== (int) $total) return null;
+        if (($report?->pwe_count !== null && (int) $report->pwe_count !== $pwe)
+            || ($report?->label_count !== null && (int) $report->label_count !== $labels)) return null;
+        return ['pwe' => $pwe, 'labels' => $labels];
+    }
+
+    /** Imported counts for reconciliation, independent of report totals. */
+    public function importedShipmentSplit(Show $show): ?array
+    {
         if (! $show->id) return null;
         $rows = $show->shipments()->get();
         if ($rows->isEmpty()) return null;
@@ -807,12 +820,9 @@ class PayoutService
             if (isset($seen[$id]) && $seen[$id] !== $type) return null;
             $seen[$id] = $type;
         }
-        if ($total !== null && count($seen) !== (int) $total) return null;
+        if ($orders->keys()->diff(array_keys($seen))->isNotEmpty()) return null;
         $pwe = count(array_filter($seen, fn ($type) => $type === 'pwe'));
-        $labels = count($seen) - $pwe;
-        if (($report?->pwe_count !== null && (int) $report->pwe_count !== $pwe)
-            || ($report?->label_count !== null && (int) $report->label_count !== $labels)) return null;
-        return ['pwe' => $pwe, 'labels' => $labels];
+        return ['pwe' => $pwe, 'labels' => count($seen) - $pwe];
     }
 
     public function workedHours(Streamer $streamer, Show $show, ?StreamerLogEntry $logEntry): ?float

@@ -1,6 +1,6 @@
-{{-- Actions for one item. Each one is checked again on the server. --}}
+{{-- Actions for one item. Each one is checked again on the server. Right-clicking the item's card or row opens it too (vxfh-menu). --}}
 @php $archived = $item->archived_at !== null; @endphp
-<div class="vxfh-menu {{ ($inline ?? false) ? 'vxfh-menu--inline' : '' }}" x-data="{ open: false }" x-on:click.outside="open = false" x-on:keydown.escape.window="open = false">
+<div class="vxfh-menu {{ ($inline ?? false) ? 'vxfh-menu--inline' : '' }}" x-data="{ open: false }" x-on:click.outside="open = false" x-on:keydown.escape.window="open = false" @unless ($noContext ?? false) x-on:vxfh-menu.window="open = $event.detail === '{{ $key }}'" @endunless>
     <button type="button" class="vxfh-menu-btn" x-on:click.stop="open = !open" :aria-expanded="open" aria-label="Actions for {{ $item->name }}">{!! $icon('heroicon-m-ellipsis-horizontal') !!}</button>
     <div class="vxfh-menu-pop" x-show="open" x-transition.origin.top.right x-cloak x-on:click="open = false">
         @if ($isDoc)

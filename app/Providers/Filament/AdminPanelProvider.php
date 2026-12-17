@@ -532,6 +532,11 @@ class AdminPanelProvider extends PanelProvider
                     </script>
                     HTML : '',
             )
+            // The read-only accounting page must load the same Livewire/Alpine runtime
+            // even when optional Livewire widgets are absent.
+            ->renderHook(PanelsRenderHook::BODY_END, fn (): string => auth()->user()?->isAccounting()
+                ? Blade::render('@livewireScripts')
+                : '')
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->renderHook(PanelsRenderHook::BODY_END, fn () => auth()->check() ? view('filament.components.guided-help') : '')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')

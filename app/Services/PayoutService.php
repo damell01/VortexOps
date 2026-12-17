@@ -1235,9 +1235,9 @@ class PayoutService
                             || (float) $line->ledger_charges_deducted !== 0.0
                             || (float) $line->calculated_payout < 0
                             || ! $line->show_id
-                            || ! in_array($line->payout_type, array_keys(self::SPLIT_LINES), true)
+                            || ! $this->eligibleCorrectionAddition($line, $locked)
                             || ! $baseline->contains(fn ($original) => (int) $original['streamer_id'] === (int) $line->streamer_id)) {
-                            throw new \RuntimeException('New correction draft lines must be verified show wage or tip lines without deductions.');
+                            throw new \RuntimeException('New correction draft lines must be verified show payouts without deductions.');
                         }
                         Streamer::query()->whereKey($line->streamer_id)->increment('total_earnings_due', round((float) $line->calculated_payout, 2));
                         continue;
@@ -1457,6 +1457,29 @@ class PayoutService
     }
 
     // Called only after a fresh gross calculation, never on an already-net amount.
+    private function eligibleCorrectionAddition(Payout $line, WeeklyPayoutBatch $batch): bool
+    {
+        if (! $line->show_id || (float) $line->loan_repayment_deducted !== 0.0
+            || (float) $line->ledger_charges_deducted !== 0.0
+            || (float) $line->calculated_payout < 0) return false;
+
+        if (in_array($line->payout_type, array_keys(self::SPLIT_LINES), true)) return true;
+
+        // A transferred main line must be explicitly audited by the repair workflow.
+        if ($line->payout_type !== 'shift_share' || $batch->kind !== null
+            || $batch->status !== 'draft' || ! $batch->business_id
+            || (int) $line->streamer?->business_id !== (int) $batch->business_id) return false;
+        $date = $line->show?->payrollDate();
+        if (! $date || $date < $batch->week_start->toDateString()
+            || $date > $batch->week_end->toDateString()) return false;
+        return ! Payout::where('show_id', $line->show_id)->where('streamer_id', $line->streamer_id)
+            ->where('payout_type', 'shift_share')->where('id', '!=', $line->id)->exists()
+            && \\Spatie\\Activitylog\\Models\\Activity::query()
+                ->where('log_name', 'pay_run')->where('description', 'Draft payout reassigned to canonical payroll period')
+                ->where('subject_type', $line->getMorphClass())->where('subject_id', $line->id)
+                ->where('properties->destination_run_id', $batch->id)->exists();
+    }
+
     private function retainCorrectionDeductions(Payout $line): void
     {
         if (! $line->exists || ! $line->weekly_payout_batch_id) return;
@@ -1464,9 +1487,7 @@ class PayoutService
         if (! $batch || $batch->status !== 'draft' || ! $this->preservedPostingDraft($batch)) return;
         $baseline = collect(data_get($this->preservedPostingDraft($batch)->properties, 'lines', []))->firstWhere('id', $line->id);
         if (! $baseline) {
-            if ($line->show_id && in_array($line->payout_type, array_keys(self::SPLIT_LINES), true)
-                && (float) $line->loan_repayment_deducted === 0.0
-                && (float) $line->ledger_charges_deducted === 0.0) return;
+            if ($this->eligibleCorrectionAddition($line, $batch)) return;
             throw new \RuntimeException('Correction draft line has no posting baseline.');
         }
         $line->loan_repayment_deducted = $baseline['loan_repayment_deducted'];

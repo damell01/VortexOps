@@ -16,7 +16,10 @@ final class ShowFulfillmentCompletion
         if (!$actor || !FulfillmentAccess::moduleEnabled() || !$show->is_operational
             || $show->status === 'cancelled' || !$show->show_date
             || $show->show_date->toDateString() > BusinessTime::local()->toDateString()
-            || $show->scheduleStateAt(BusinessTime::local()) === 'upcoming'
+            // Only a known start time can say the show has not begun: a show dated today
+            // with its time still TBD reads as "upcoming" all day, and would otherwise not
+            // release until tomorrow, even after its report was filed.
+            || ($show->start_time && $show->scheduleStateAt(BusinessTime::local()) === 'upcoming')
             || $show->show_date->toDateString() < FulfillmentQueue::earliestShowDate()) return false;
         if (ChannelContext::isScoped() && (int)$show->whatnot_channel_id !== (int)ChannelContext::currentId()) return false;
         return $actor->isOwner() || $actor->isShowSupervisor()

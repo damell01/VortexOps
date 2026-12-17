@@ -30,20 +30,20 @@
         @foreach($charges as $charge)
             @php
                 $entry = $charge->ledgerEntry;
-                $status = $charge->status === 'pending' && in_array($charge->id, $carried, true) ? 'carried' : $charge->status;
+                $status = $charge->displayStatus($plan ?? null);
                 $amount = (float) $charge->amount;
                 $statusLabel = match ($status) {
                     'pending' => $amount < 0 ? 'Gives back' : 'Will deduct',
                     'carried' => 'Next run',
                     default => \App\Models\PayRunLedgerCharge::STATUS_LABELS[$status] ?? ucfirst($status),
                 };
-                $pill = match ($status) { 'deducted' => 'vxw-pill--bad', 'carried' => 'vxw-pill--warn', 'removed' => '', default => $amount < 0 ? 'vxw-pill--ok' : 'vxw-pill--bad' };
+                $pill = match ($status) { 'deducted' => 'vxw-pill--bad', 'carried' => 'vxw-pill--warn', 'removed', 'not_deducted' => '', default => $amount < 0 ? 'vxw-pill--ok' : 'vxw-pill--bad' };
             @endphp
-            <article wire:key="ledger-charge-{{ $charge->id }}" @class(['vx-lc-card', 'is-removed' => $status === 'removed', 'is-carried' => $status === 'carried', 'is-credit' => $amount < 0 && $status !== 'removed'])>
+            <article wire:key="ledger-charge-{{ $charge->id }}" @class(['vx-lc-card', 'is-removed' => in_array($status, ['removed', 'not_deducted'], true), 'is-carried' => $status === 'carried', 'is-credit' => $amount < 0 && $status !== 'removed'])>
                 <div class="vx-lc-top">
                     <div class="vx-lc-what">{{ $labels[$charge->category] ?? ucfirst($charge->category) }}@if($entry?->message) · {{ \Illuminate\Support\Str::limit($entry->message, 60) }}@endif</div>
                     <div class="vx-lc-amt">
-                        @if($status === 'removed')<s>{{ $money(abs($amount)) }}</s>@else{{ $amount < 0 ? '+' : '−' }}{{ $money(abs($amount)) }}@endif
+                        @if(in_array($status, ['removed', 'not_deducted'], true))<s>{{ $money(abs($amount)) }}</s>@else{{ $amount < 0 ? '+' : '−' }}{{ $money(abs($amount)) }}@endif
                     </div>
                 </div>
                 <div class="vx-lc-meta">

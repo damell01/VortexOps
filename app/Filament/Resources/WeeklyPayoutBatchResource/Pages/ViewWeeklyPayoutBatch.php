@@ -232,16 +232,17 @@ class ViewWeeklyPayoutBatch extends ViewRecord
                 $rows = app(\App\Services\PayRunLedgerChargeService::class)->rows($run);
                 $rows->loadMissing(['streamer:id,name', 'show.channel:id,name']);
                 $plan = $run->status === 'draft' ? (app(\App\Services\PayoutService::class)->previewFinalization($run)['ledger_plan'] ?? []) : [];
-                $carriedIds = collect($plan)->pluck('carried')->flatten()->all();
                 $labels = \App\Services\LedgerChargeReport::LABELS;
                 $canManage = $this->canManageLedgerCharges();
 
-                $lines = $rows->map(function ($row) use ($carriedIds, $labels, $canManage) {
+                $lines = $rows->map(function ($row) use ($plan, $labels, $canManage) {
                     $entry = $row->ledgerEntry;
+                    $displayStatus = $row->displayStatus($plan[$row->streamer_id] ?? null);
                     [$status, $tone] = match (true) {
-                        $row->status === 'removed' => ['Removed', null],
-                        $row->status === 'deducted' => ['Withheld', 'ok'],
-                        $row->status === 'carried' || in_array($row->id, $carriedIds, true) => ['Next run', 'warn'],
+                        $displayStatus === 'removed' => ['Removed', null],
+                        $displayStatus === 'deducted' => ['Withheld', 'ok'],
+                        $displayStatus === 'carried' => ['Next run', 'warn'],
+                        $displayStatus === 'not_deducted' => ['Not deducted', null],
                         (float) $row->amount < 0 => ['Gives back', 'ok'],
                         default => ['Will deduct', 'bad'],
                     };

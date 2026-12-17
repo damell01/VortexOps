@@ -12,6 +12,7 @@ class PayRunLedgerCharge extends Model
         'deducted' => 'Deducted',
         'removed' => 'Removed',
         'carried' => 'Next run',
+        'not_deducted' => 'Not deducted',
     ];
 
     protected $fillable = [
@@ -25,6 +26,23 @@ class PayRunLedgerCharge extends Model
         'deducted_amount' => 'decimal:2',
         'edited' => 'boolean',
     ];
+
+    /**
+     * Presentation only: an edited row may stay pending for audit even
+     * when it does not participate in this run's current deduction plan.
+     */
+    public function displayStatus(?array $personPlan): string
+    {
+        if ($this->status !== 'pending') {
+            return $this->status;
+        }
+
+        if (in_array($this->id, $personPlan['carried'] ?? [], true)) {
+            return 'carried';
+        }
+
+        return in_array($this->id, $personPlan['applied'] ?? [], true) ? 'pending' : 'not_deducted';
+    }
 
     public function batch(): BelongsTo { return $this->belongsTo(WeeklyPayoutBatch::class, 'weekly_payout_batch_id'); }
     public function streamer(): BelongsTo { return $this->belongsTo(Streamer::class); }

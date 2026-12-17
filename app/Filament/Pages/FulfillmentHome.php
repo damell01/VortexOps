@@ -218,7 +218,7 @@ class FulfillmentHome extends Page
         } elseif ($this->poolTab === 'issues' && $manager) {
             $query->whereHas('flags',fn ($q)=>$q->where('status','open'))->latest('updated_at');
         } else {
-            $query->where('status',FulfillmentRun::READY)->whereDoesntHave('show.fulfillmentUsers')->latest('ready_at');
+            $query->where('status',FulfillmentRun::READY)->whereDoesntHave('show.fulfillmentUsers')->oldest('ready_at');
         }
         return $query->limit(150)->get();
     }
@@ -233,7 +233,7 @@ class FulfillmentHome extends Page
     public function claimPoolRun(int $id): void
     {
         $this->poolAction(function () use ($id) {
-            $run=FulfillmentRun::query()->with('show')->findOrFail($id);
+            $run=$this->scopedPoolRun($id);
             abort_unless($run->status===FulfillmentRun::READY && $run->show->is_operational && $run->show->status!=='cancelled',422);
             abort_if(\App\Support\ChannelContext::isScoped() && (int)$run->show->whatnot_channel_id !== (int)\App\Support\ChannelContext::currentId(),403);
             app(FulfillmentRunService::class)->start($run->show,null,auth()->user());
@@ -241,14 +241,23 @@ class FulfillmentHome extends Page
         }, 'Packing started');
     }
 
+    private function scopedPoolRun(int $id): FulfillmentRun
+    {
+        abort_unless(static::canAccess(),403);
+        return FulfillmentRun::query()->with('show')->whereHas('show',fn ($q)=>$q
+            ->where('is_operational',true)->where('status','!=','cancelled')
+            ->when(\App\Support\ChannelContext::isScoped(),fn ($q)=>$q->where('whatnot_channel_id',\App\Support\ChannelContext::currentId())))
+            ->findOrFail($id);
+    }
+
     public function finishPoolRun(int $id): void
     {
-        $this->poolAction(fn ()=>app(FulfillmentRunService::class)->confirmDone($id,auth()->user()),'Packing completed');
+        $this->poolAction(fn ()=>app(FulfillmentRunService::class)->confirmDone($this->scopedPoolRun($id)->id,auth()->user()),'Packing completed');
     }
 
     public function releasePoolRun(int $id): void
     {
-        $this->poolAction(fn ()=>app(FulfillmentRunService::class)->returnToPool($id,auth()->user()),'Show returned to pool');
+        $this->poolAction(fn ()=>app(FulfillmentRunService::class)->returnToPool($this->scopedPoolRun($id)->id,auth()->user()),'Show returned to pool');
     }
 
     public function assignPoolRun(int $id): void
@@ -256,7 +265,7 @@ class FulfillmentHome extends Page
         abort_unless($this->isManager(),403);
         $this->validate(["poolAssignees.$id"=>'required|integer|exists:users,id']);
         $this->poolAction(function () use ($id) {
-            $run=FulfillmentRun::query()->findOrFail($id);
+            $run=$this->scopedPoolRun($id);
             abort_unless($run->status===FulfillmentRun::READY,422);
             app(FulfillmentRunService::class)->assign($run->show,[(int)$this->poolAssignees[$id]],auth()->user());
         },'Show assigned');
@@ -266,7 +275,7 @@ class FulfillmentHome extends Page
     {
         $this->validate(["poolIssues.$id"=>'required|string|max:2000']);
         $this->poolAction(function () use ($id) {
-            $run=FulfillmentRun::query()->findOrFail($id);
+            $run=$this->scopedPoolRun($id);
             app(\App\Services\FulfillmentFlagService::class)->report(auth()->user(),$run->show_id,'other',$this->poolIssues[$id],$id);
             unset($this->poolIssues[$id]);
         },'Issue flagged');

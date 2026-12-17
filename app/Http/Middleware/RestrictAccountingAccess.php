@@ -15,7 +15,11 @@ class RestrictAccountingAccess
         }
 
         if ($request->routeIs('filament.admin.pages.dashboard-improved', 'filament.admin.auth.login') && $request->isMethodSafe()) {
-            return redirect()->route('accounting.loans');
+            return redirect()->route('filament.admin.pages.accounting-reports', ['report'=>'loans']);
+        }
+
+        if ($request->routeIs('filament.admin.pages.accounting-reports') && $request->isMethodSafe()) {
+            return $next($request);
         }
 
         abort_unless($request->routeIs(

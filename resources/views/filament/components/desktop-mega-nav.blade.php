@@ -222,6 +222,12 @@ if ($streamerOnly && \App\Filament\Pages\StreamerDirectory::canAccess()) {
 $ownerLabels = ['Import Status','Show Data Audit','Show Ingestion Logs','Whatnot Scraper','Streamer Login Notifications','Whatnot API Control Center','Whatnot API Changes','Email Log'];
 $ownerLinks = $user?->isOwner() ? array_values(array_filter($groups['Admin'] ?? [], fn ($link) => in_array($link[0], $ownerLabels, true))) : [];
 if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($groups['Admin'], fn ($link) => ! in_array($link[0], $ownerLabels, true)));
+ if ($user?->isAccounting()) {
+    $homeUrl=\App\Filament\Pages\AccountingReports::getUrl(panel:'admin');
+    $homeLabel='Accounting';
+    $groups=['Reports'=>[['Accounting Reports',$homeUrl,'Financial','heroicon-o-chart-bar']]];
+    $directGroups=['Reports']; $ownerLinks=[]; $assistantOnly=false; $streamerOnly=false; $fulfillmentOnly=false;
+ }
  return [$groups,$homeUrl,$homeLabel,$navLogo,$assistantOnly,$streamerOnly,$directGroups,$ownerLinks,$fulfillmentOnly];
  });
 @endphp

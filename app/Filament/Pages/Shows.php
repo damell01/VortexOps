@@ -902,6 +902,23 @@ class Shows extends Page
             && !$show->fulfillment_runs_count;
     }
 
+    #[Computed]
+    public function packingAssignmentOptions(): array
+    {
+        if (!\App\Support\FulfillmentAccess::moduleEnabled() || !\App\Support\FulfillmentAccess::isManager(auth()->user())) return [];
+        return \App\Models\User::query()->whereHas('roles',fn($q)=>$q->whereIn('name',['fulfillment','fulfillment_admin']))
+            ->orderBy('name')->get()->filter(fn($user)=>\App\Support\FulfillmentAccess::isMember($user))->pluck('name','id')->all();
+    }
+
+    public function dropPackingAssignment(int $showId, ?int $workerId): void
+    {
+        abort_unless(static::canAccess() && \App\Support\FulfillmentAccess::isManager(auth()->user()),403);
+        $show = Show::query()->inChannelContext()->findOrFail($showId);
+        app(\App\Services\FulfillmentRunService::class)->reserveShow($show,$workerId,auth()->user());
+        $this->resetData();
+        Notification::make()->title('Packing assignment saved')->success()->send();
+    }
+
     public function reservePackingAction(): Action
     {
         return Action::make('reservePacking')
@@ -917,8 +934,7 @@ class Shows extends Page
             })
             ->schema([
                 Select::make('worker_id')->label('Fulfillment worker')->placeholder('Shared packing pool')
-                    ->options(fn()=>\App\Models\User::query()->whereHas('roles',fn($q)=>$q->whereIn('name',['fulfillment','fulfillment_admin']))
-                        ->orderBy('name')->get()->filter(fn($user)=>\App\Support\FulfillmentAccess::isMember($user))->pluck('name','id'))
+                    ->options(fn()=>$this->packingAssignmentOptions)
                     ->searchable()->nullable(),
             ])
             ->action(function(array $arguments,array $data): void {

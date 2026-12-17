@@ -62,6 +62,58 @@ function mount(root) {
     let tab=root.dataset.tab, scope=new URLSearchParams(new FormData(form)).toString();
     let data, keys, cols, rows, visible, summary, current, start, end, drag, request=0, timer;
     const state=new Map();
+    const dashboard=$('[data-dashboard]');
+    let mode='sheet';
+    try{if(localStorage.getItem('vx.accounting.view.'+root.dataset.pref)==='dashboard')mode='dashboard'}catch{}
+    function setMode(next){
+        mode=next;
+        root.dataset.view=mode;
+        root.querySelectorAll('[data-view-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.viewMode===mode)));
+        if(dashboard)dashboard.hidden=mode!=='dashboard'||grid.hidden||!rows?.length;
+        try{localStorage.setItem('vx.accounting.view.'+root.dataset.pref,mode)}catch{}
+        if(mode==='sheet'&&!grid.hidden)requestAnimationFrame(paint);
+    }
+    root.querySelectorAll('[data-view-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.viewMode));
+    setMode(mode);
+    function renderDashboard(){
+        if(!dashboard)return;
+        dashboard.replaceChildren();
+        const grouping=group.value.split(' ').filter(Boolean);
+        const dimensions={sales:'channel',payroll:'streamer',loans:'streamer',profit:'streamer',expenses:'month'};
+        const dimension=grouping[0]||dimensions[tab];
+        const sets=new Map();
+        for(const row of rows){const label=bucket(row,dimension);if(!sets.has(label))sets.set(label,[]);sets.get(label).push(row)}
+        const heading=node('h3','Breakdown by '+dimension.replaceAll('_',' '));
+        dashboard.append(heading,node('p','Select a group to review its underlying records in the spreadsheet.','dashboard-note'));
+        const table=node('table'),thead=node('thead'),tr=node('tr');
+        const metrics=({sales:['gross','net','sales_revenue','tips'],payroll:['sales_pay','tips_pay','profit_share_pay','other_pay','net'],loans:['original_amount','period_total_payments','current_balance'],profit:['gross','cost','business'],expenses:['business_revenue','recorded_compensation','profit']}[tab]||[]).filter(k=>keys.includes(k));
+        for(const label of [dimension.replaceAll('_',' '),...metrics.map(k=>data.columns[k])]){const th=node('th',label);th.scope='col';tr.append(th)}
+        thead.append(tr);table.append(thead);
+        const tbody=node('tbody');
+        for(const [label,part] of sets){
+            const row=node('tr'),th=node('th');th.scope='row';
+            const button=node('button',String(label)+' ›');button.type='button';
+            button.onclick=()=>{
+                if([...group.options].some(o=>o.value===dimension))group.value=dimension;
+                else if(!grouping.length){setMode('sheet');return}
+                current.depth=0;current.expanded.clear();current.expanded.add(JSON.stringify([label]));
+                current.by=group.value;save();rebuild();setMode('sheet');
+                const index=visible.findIndex(line=>line.label===String(label)&&line.depth===0);
+                if(index>=0){grid.scrollTop=index*33;paint()}
+            };
+            th.append(button);row.append(th);
+            const values=totals(part,keys);
+            for(const k of metrics)row.append(node('td',format(k,values[k])));
+            tbody.append(row);
+        }
+        table.append(tbody);
+        const foot=node('tfoot'),totalRow=node('tr'),label=node('th','Filtered total');label.scope='row';totalRow.append(label);
+        const values=totals(rows,keys);
+        for(const k of metrics)totalRow.append(node('td',format(k,values[k])));
+        foot.append(totalRow);table.append(foot);
+        const wrap=node('div',null,'dashboard-table');wrap.append(table);dashboard.append(wrap);
+        dashboard.hidden=mode!=='dashboard'||grid.hidden||!rows.length;
+    }
     const preference=()=> 'vx.sheet.'+root.dataset.pref+'.'+tab;
     function save(){
         try{ localStorage.setItem(preference(),JSON.stringify({width:current.width,hide:current.hide,by:group.value})); }catch{}
@@ -72,7 +124,7 @@ function mount(root) {
         clearTimeout(timer);
         if(current && !grid.hidden) Object.assign(current,{top:grid.scrollTop,left:grid.scrollLeft,query:find.value});
         root.querySelectorAll('[data-csv],[data-summary]').forEach(b=>b.disabled=true);
-        grid.hidden=true;
+        grid.hidden=true;if(dashboard)dashboard.hidden=true;
         if($('[data-empty]'))$('[data-empty]').hidden=true;
         if($('[data-quick-groups]'))$('[data-quick-groups]').replaceChildren();
         if($('[data-kpis]'))$('[data-kpis]').replaceChildren();
@@ -226,7 +278,7 @@ function mount(root) {
         }
         walk(rows,[]);
         const total=totals(rows,keys);
-        const metrics={sales:['sales_revenue','shows','tips','hours','sales_hour'],payroll:['compensation','sales_pay','tips_pay','profit_share_pay','other_pay','net'],profit:['gross','cost','business','burden','margin'],loans:['original_amount','current_balance','period_total_payments'],expenses:['business_revenue','burden','covered_expenses','other_expenses','recorded_compensation','profit']}[tab];
+        const metrics={sales:['gross','fees','net','settled','tips','shows'],payroll:['compensation','sales_pay','tips_pay','profit_share_pay','other_pay','net'],profit:['gross','cost','business','burden','margin'],loans:['original_amount','current_balance','period_total_payments'],expenses:['business_revenue','burden','covered_expenses','other_expenses','recorded_compensation','profit']}[tab];
         const strip=$('[data-kpis]');
         if(strip){strip.replaceChildren();for(const k of metrics.filter(k=>keys.includes(k))){const item=node('div');item.append(node('span',data.columns[k]),node('strong',format(k,total[k])));strip.append(item)}strip.hidden=!strip.children.length;}
         
@@ -237,6 +289,7 @@ function mount(root) {
         const empty=$('[data-empty]');
         if(empty){empty.hidden=rows.length>0;empty.textContent=data.rows.length?'No records match the selected filters. Reset filters to see available records.':'No records available for this business and date range. Try another date range or report.';}
         grid.classList.toggle('is-empty',!rows.length);
+        renderDashboard();
         paint();
     }
     function value(line,k,j){return !j&&line.label!=null?line.label:line.detail&&line.r[k]==null?'':format(k,line.r[k])}

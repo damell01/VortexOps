@@ -6,12 +6,32 @@
     <div><h1>Fulfillment</h1><p>{{ $this->isManager() ? 'Assign a ready show directly to a worker, or leave it available for anyone to claim.' : 'Select a ready show to start packing. No shift or manager assignment is required.' }}</p></div>
     <div class="vx-pool-toolbar">
         <div class="vx-pool-tabs" role="group" aria-label="Packing status">
-            @foreach(['ready'=>'Ready to Pack','mine'=>$this->isManager()?'Assigned Shows':'My Shows','completed'=>'Completed'] + ($this->isManager()?['issues'=>'Open Issues']:[]) as $key=>$label)
+            @foreach(['ready'=>'Ready to Pack','mine'=>$this->isManager()?'Assigned Shows':'My Shows','upcoming'=>'Upcoming Assignments','completed'=>'Completed'] + ($this->isManager()?['issues'=>'Open Issues']:[]) as $key=>$label)
                 <button type="button" wire:click="selectPoolTab('{{ $key }}')" aria-pressed="{{ $poolTab===$key?'true':'false' }}">{{ $label }}</button>
             @endforeach
         </div>
         <input class="vx-pool-search" type="search" wire:model.live.debounce.300ms="queueSearch" aria-label="Search shows" placeholder="Search shows…">
     </div>
+    @if($poolTab==='upcoming')
+    <div class="vx-pool-panel vx-pool-scroll">
+        <table class="vx-pool-table">
+            <thead><tr><th>Show</th><th>Streamer / Channel</th><th>Scheduled time</th><th>Assigned worker</th><th>Status</th></tr></thead>
+            <tbody>
+            @forelse($this->upcomingAssignments as $show)
+                <tr wire:key="upcoming-{{ $show->id }}">
+                    <td><strong>{{ $show->title }}</strong><small>#{{ $show->id }}</small></td>
+                    <td data-label="Streamer / Channel">{{ $show->streamers->pluck('name')->join(', ') ?: 'Unassigned' }}<small>{{ $show->channel?->name }}</small></td>
+                    <td data-label="Scheduled time">{{ $show->show_date?->format('M j, Y') }}<small>{{ $show->start_time?->format('g:i A') ?? 'Time TBD' }}</small></td>
+                    <td data-label="Assigned worker">{{ $show->fulfillmentUsers->pluck('name')->join(', ') }}</td>
+                    <td data-label="Status"><span class="vx-pool-status">Waiting for show to end</span></td>
+                </tr>
+            @empty
+                <tr><td colspan="5" class="vx-pool-empty">No upcoming assignments.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+    @else
     <div class="vx-pool-panel vx-pool-scroll">
         <table class="vx-pool-table">
             <thead><tr><th>Show</th><th>Streamer / Channel</th><th>Show ended</th><th>Orders / Shipments</th><th>Assigned to</th><th>Status / Time</th><th>Actions</th></tr></thead>
@@ -55,6 +75,7 @@
             </tbody>
         </table>
     </div>
+    @endif
     @if($this->isManager())<p><a href="{{ \App\Filament\Pages\FulfillmentActivity::getUrl(['tab'=>'issues']) }}" wire:navigate>Review issues and final sign-off</a></p>@endif
 </div>
 </x-filament-panels::page>

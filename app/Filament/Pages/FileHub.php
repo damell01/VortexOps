@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\FileHub\FileHubAccess;
 use App\FileHub\FileHubException;
+use App\FileHub\FileHubPeople;
 use App\FileHub\FileHubPreview;
 use App\FileHub\FileHubRoles;
 use App\FileHub\FileHubService;
@@ -35,7 +36,7 @@ class FileHub extends Page
     protected static ?string $slug = 'file-hub';
     protected static bool $shouldRegisterNavigation = false;
 
-    public const SECTIONS = ['all' => 'All files', 'recent' => 'Recent', 'favorites' => 'Favorites', 'shared' => 'Shared with me', 'archived' => 'Archived'];
+    public const SECTIONS = ['all' => 'Files', 'recent' => 'Recent', 'favorites' => 'Favorites', 'shared' => 'Shared with me', 'archived' => 'Archived'];
 
     #[Url(except: 'all')]
     public string $section = 'all';
@@ -71,15 +72,27 @@ class FileHub extends Page
     public string $formDescription = '';
     public string $formColor = 'violet';
     public string $formTags = '';
-    public ?int $moveTarget = null;
+    /** A folder id, or MOVE_TO_TOP for the top level ("Files"). */
+    public ?string $moveTarget = null;
     public bool $keepAccess = true;
     public ?int $confirmVersion = null;
     /** @var list<int> */
     public array $shareWith = [];
     public string $shareMessage = '';
-    public bool $accessInherit = true;
-    /** @var array<int|string, array{view?: bool, download?: bool, upload?: bool, manage?: bool}> */
-    public array $accessRows = [];
+
+    // Who-can-see picker, shared by New folder, Upload and Access.
+    /** inherit (same as the folder), admins (only admins) or custom (roles and people below) */
+    public string $pickMode = 'inherit';
+    /** @var array<int|string, string> role id => level ('' = no access) */
+    public array $pickRoles = [];
+    /** @var array<int|string, string> user id => level */
+    public array $pickUsers = [];
+    /** The "Add a person" select; picking someone adds a row and clears it. */
+    public string $pickAddUser = '';
+    /** How many picked files wait for the upload dialog. */
+    public int $pendingUploads = 0;
+
+    public const MOVE_TO_TOP = 'top';
 
     public function getHeading(): string { return ''; }
 
@@ -175,13 +188,15 @@ class FileHub extends Page
     public function startNewFolder(): void
     {
         $this->resetForm();
+        $this->resetPicker();
         $this->modal = 'folder';
     }
 
     public function createFolder(): void
     {
         $this->attempt(function () {
-            $folder = $this->services()->createFolder($this->user(), $this->folder, $this->formName, $this->formDescription ?: null);
+            $choice = $this->canChooseAccessHere() ? $this->pickedChoice() : null;
+            $folder = $this->services()->createFolder($this->user(), $this->folder, $this->formName, $this->formDescription ?: null, $choice);
             if ($this->formColor !== 'violet') $this->services()->updateFolderDetails($this->user(), $folder, $folder->description, $this->formColor);
             $this->closeModal();
             $this->toast('Folder '.$folder->name.' created.');
@@ -263,15 +278,19 @@ class FileHub extends Page
     {
         $this->attempt(function () {
             if (! $this->moveTarget) throw new FileHubException('Pick a folder.');
+            $toTop = $this->moveTarget === self::MOVE_TO_TOP;
+            if ($toTop && $this->modal === 'copy') throw new FileHubException('Pick a folder to copy into.');
+            $target = $toTop ? null : (int) $this->moveTarget;
+            if (! $toTop && $target <= 0) throw new FileHubException('Pick a folder.');
             $done = 0;
             foreach ($this->modalTargets as $key) {
                 $item = $this->resolve($key);
                 if (! $item) continue;
                 if ($this->modal === 'copy') {
                     if (! $item instanceof FileHubDocument) continue;
-                    $this->services()->copy($this->user(), $item, $this->moveTarget);
+                    $this->services()->copy($this->user(), $item, $target);
                 } else {
-                    $this->services()->move($this->user(), $item, $this->moveTarget, $this->keepAccess);
+                    $this->services()->move($this->user(), $item, $target, $this->keepAccess);
                 }
                 $done++;
             }
@@ -369,32 +388,20 @@ class FileHub extends Page
         $this->resetForm();
         $matrix = $this->services()->permissionMatrix($this->user(), $item);
         $this->modalTargets = [$key];
-        $this->accessInherit = $matrix['inherits'];
-        $this->accessRows = [];
-        foreach (FileHubRoles::assignable() as $role) {
-            $row = $matrix['rows'][$role->id] ?? [];
-            $this->accessRows[$role->id] = [
-                'view' => (bool) ($row['view'] ?? false), 'download' => (bool) ($row['download'] ?? false),
-                'upload' => (bool) ($row['upload'] ?? false), 'manage' => (bool) ($row['manage'] ?? false),
-            ];
+        $this->resetPicker();
+        foreach ($matrix['rows'] as $roleId => $flags) {
+            if (array_key_exists($roleId, $this->pickRoles)) $this->pickRoles[$roleId] = FileHubService::levelOf($flags);
         }
+        $this->pickUsers = [];
+        foreach ($matrix['users'] ?? [] as $userId => $flags) {
+            if ($level = FileHubService::levelOf($flags)) $this->pickUsers[(int) $userId] = $level;
+        }
+        $this->pickMode = match (true) {
+            $matrix['inherits'] && ! $this->isTopLevel($item) => 'inherit',
+            $this->isAdminsOnly($matrix['rows'], $matrix['users'] ?? []) => 'admins',
+            default => 'custom',
+        };
         $this->modal = 'access';
-    }
-
-    /** Keeps the matrix consistent as boxes are ticked: manage implies the rest, and nothing works without view. */
-    public function updatedAccessRows(mixed $value, string $key): void
-    {
-        [$roleId, $flag] = array_pad(explode('.', $key, 2), 2, null);
-        if (! isset($this->accessRows[$roleId])) return;
-        $row = &$this->accessRows[$roleId];
-        if ($value) {
-            if ($flag === 'manage') $row = ['view' => true, 'download' => true, 'upload' => true, 'manage' => true];
-            elseif (in_array($flag, ['download', 'upload'], true)) $row['view'] = true;
-        } elseif ($flag === 'view') {
-            $row = ['view' => false, 'download' => false, 'upload' => false, 'manage' => false];
-        } elseif (in_array($flag, ['download', 'upload'], true)) {
-            $row['manage'] = false;
-        }
     }
 
     public function saveAccess(): void
@@ -402,9 +409,68 @@ class FileHub extends Page
         $this->attempt(function () {
             $item = $this->resolve($this->modalTargets[0] ?? '');
             if (! $item) return;
-            $this->services()->setPermissions($this->user(), $item, $this->accessInherit, $this->accessRows);
+            $choice = $this->pickedChoice($this->isTopLevel($item));
+            $normal = $this->services()->normalizeChoice($choice, $this->isTopLevel($item));
+            $inherit = $normal['mode'] === 'inherit';
+            $this->services()->setPermissions($this->user(), $item, $inherit, $normal['roles'], $normal['users']);
             $this->closeModal();
             $this->toast('Access saved.');
+        });
+    }
+
+    // ── Who-can-see picker ─────────────────────────────────────────────
+
+    public function setPickMode(string $mode): void
+    {
+        $this->pickMode = in_array($mode, ['inherit', 'admins', 'custom'], true) ? $mode : 'inherit';
+    }
+
+    /** Picking someone in "Add a person" adds a row for them at View. */
+    public function updatedPickAddUser(mixed $value): void
+    {
+        $id = (int) $value;
+        $this->pickAddUser = '';
+        if ($id <= 0 || isset($this->pickUsers[$id])) return;
+        if (! FileHubPeople::pickable()->contains('id', $id)) return;
+        $this->pickUsers[$id] = 'view';
+        $this->pickMode = 'custom';
+    }
+
+    public function removePickUser(int $id): void
+    {
+        unset($this->pickUsers[$id]);
+    }
+
+    // ── Uploads ────────────────────────────────────────────────────────
+
+    /**
+     * The uploader holds picked files and asks here first when this person may
+     * choose who sees them. The upload route checks the choice again.
+     */
+    public function startUpload(int $count): void
+    {
+        if ($count <= 0) return;
+        if (! $this->canChooseAccessHere()) {
+            // Nothing to ask: the files follow the folder.
+            $this->dispatch('file-hub-upload-go', access: null);
+
+            return;
+        }
+        $this->resetForm();
+        $this->resetPicker();
+        $this->pendingUploads = $count;
+        $this->modal = 'upload';
+    }
+
+    public function confirmUpload(): void
+    {
+        if ($this->modal !== 'upload') return;
+        $this->attempt(function () {
+            $choice = $this->canChooseAccessHere() ? $this->pickedChoice() : null;
+            $this->modal = null;
+            $this->pendingUploads = 0;
+            $this->resetErrorBag();
+            $this->dispatch('file-hub-upload-go', access: $choice);
         });
     }
 
@@ -436,6 +502,9 @@ class FileHub extends Page
 
     public function closeModal(): void
     {
+        // Picked files waiting on the upload dialog are dropped, never sent.
+        if ($this->modal === 'upload') $this->dispatch('file-hub-upload-cancel');
+        $this->pendingUploads = 0;
         $this->modal = null;
         $this->modalTargets = [];
         $this->confirmVersion = null;
@@ -466,7 +535,8 @@ class FileHub extends Page
             'access' => $access,
             'currentFolder' => $folder,
             'folderAbilities' => $folderAbilities,
-            'canUploadHere' => $this->section === 'all' && $folder && ! $access->folderIsArchived($folder->id) && $folderAbilities?->upload,
+            'canUploadHere' => $this->section === 'all' && ($folder ? (! $access->folderIsArchived($folder->id) && $folderAbilities->upload) : $access->canAddAtRoot()),
+            'canChooseAccess' => $this->section === 'all' && $this->canChooseAccessHere(),
             'canAddFolderHere' => $this->section === 'all' && ($folder ? (! $access->folderIsArchived($folder->id) && ($folderAbilities->upload || $folderAbilities->manage)) : $access->canCreateRootFolders()),
             'canChangeFolderAccess' => $folder ? $this->services()->canChangeAccess($user, $folder) : false,
             'breadcrumbs' => $folder ? $this->breadcrumbs($folder->id) : [],
@@ -526,7 +596,7 @@ class FileHub extends Page
                 $heading = 'Archived';
                 break;
             default:
-                $heading = $this->folder ? ($access->folderTree()[$this->folder]->name ?? 'All files') : 'All files';
+                $heading = $this->folder ? ($access->folderTree()[$this->folder]->name ?? 'Files') : 'Files';
                 if ($searching) {
                     // Search reaches the open folder and everything under it, or everywhere.
                     $scope = $this->folder ? [$this->folder, ...$access->descendantIds($this->folder)] : null;
@@ -535,9 +605,17 @@ class FileHub extends Page
                     $folderIds = array_values(array_filter($visible, fn ($id) => ! $scope || (in_array($id, $scope, true) && $id !== $this->folder)));
                     $folders = $this->foldersByIds($folderIds)->filter(fn ($f) => mb_stripos($f->name, $term) !== false)->values();
                 } else {
-                    $docs->where('file_hub_documents.folder_id', $this->folder ?? 0);
                     $visible = array_flip($access->viewableFolderIds());
-                    $children = array_values(array_filter(array_keys($access->folderTree()), fn ($id) => isset($visible[$id]) && $access->folderTree()[$id]->parent_id === $this->folder));
+                    $tree = $access->folderTree();
+                    if ($this->folder) {
+                        $docs->where('file_hub_documents.folder_id', $this->folder);
+                        $children = array_values(array_filter(array_keys($tree), fn ($id) => isset($visible[$id]) && $tree[$id]->parent_id === $this->folder));
+                    } else {
+                        // The top level: documents outside any folder, and the folders this
+                        // person can open whose parent they can't (same rule as the sidebar).
+                        $docs->whereNull('file_hub_documents.folder_id');
+                        $children = array_values(array_filter(array_keys($tree), fn ($id) => isset($visible[$id]) && ($tree[$id]->parent_id === null || ! isset($visible[$tree[$id]->parent_id]))));
+                    }
                     $folders = $this->foldersByIds($children);
                 }
         }
@@ -664,11 +742,96 @@ class FileHub extends Page
             'downloadUrl' => $abilities->download ? route('file-hub.download', ['document' => $doc->id]) : null,
             'versions' => $this->detailTab === 'versions' ? FileHubVersion::where('document_id', $doc->id)->with('uploader:id,name')->orderByDesc('version_number')->get() : collect(),
             'activity' => $this->detailTab === 'activity' ? $this->activityFor($doc) : collect(),
-            'matrix' => $this->detailTab === 'access' && ($canChange = $this->services()->canChangeAccess($user, $doc)) ? $this->services()->permissionMatrix($user, $doc) : null,
+            'matrix' => $matrix = $this->detailTab === 'access' && ($canChange = $this->services()->canChangeAccess($user, $doc)) ? $this->services()->permissionMatrix($user, $doc) : null,
+            'matrixPeople' => $matrix && ! empty($matrix['users']) ? User::whereIn('id', array_keys($matrix['users']))->orderBy('name')->pluck('name', 'id') : collect(),
             'canChangeAccess' => $canChange ?? $this->services()->canChangeAccess($user, $doc),
             'folderIsArchived' => FileHubAccess::for($user)->folderIsArchived((int) $doc->folder_id),
             'roles' => FileHubRoles::assignable(),
         ];
+    }
+
+    /** True when the item sits at the top level, where it can't follow a folder. */
+    private function isTopLevel(FileHubDocument|FileHubFolder $item): bool
+    {
+        return $item instanceof FileHubDocument ? $item->folder_id === null : $item->parent_id === null;
+    }
+
+    /** May this person choose who sees what they add in the open place? */
+    private function canChooseAccessHere(): bool
+    {
+        $access = FileHubAccess::for($this->user());
+        if (! $this->folder) return $access->canAddAtRoot();
+        $folder = $this->safeFolder($this->folder);
+
+        return $folder && ! $access->folderIsArchived($folder->id) && $access->folder($folder)->manage;
+    }
+
+    /** Defaults: inside a folder, the same as the folder; at the top level, only admins. */
+    private function resetPicker(): void
+    {
+        $this->pickMode = $this->folder ? 'inherit' : 'admins';
+        $this->pickRoles = [];
+        foreach (FileHubRoles::assignable() as $role) $this->pickRoles[$role->id] = '';
+        $this->pickUsers = [];
+        $this->pickAddUser = '';
+    }
+
+    /**
+     * The picker's choice in the form the service and upload route take,
+     * with unknown roles, people and levels dropped.
+     *
+     * @return array{mode: string, roles: array<int, string>, users: array<int, string>}
+     */
+    private function pickedChoice(?bool $atTop = null): array
+    {
+        $atTop ??= $this->folder === null;
+        $mode = in_array($this->pickMode, ['inherit', 'admins', 'custom'], true) ? $this->pickMode : 'inherit';
+        if ($mode === 'inherit' && $atTop) $mode = 'admins';
+        if ($mode !== 'custom') return ['mode' => $mode, 'roles' => [], 'users' => []];
+
+        $roleIds = FileHubRoles::assignable()->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $userIds = FileHubPeople::pickable()->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $levels = array_keys(FileHubService::LEVELS);
+        $roles = $users = [];
+        foreach ($this->pickRoles as $id => $level) {
+            if (in_array((int) $id, $roleIds, true) && in_array($level, $levels, true)) $roles[(int) $id] = $level;
+        }
+        foreach ($this->pickUsers as $id => $level) {
+            if (in_array((int) $id, $userIds, true) && in_array($level, $levels, true)) $users[(int) $id] = $level;
+        }
+        if (! $roles && ! $users) throw new FileHubException('Pick at least one role or person, or choose Only admins.');
+
+        return ['mode' => 'custom', 'roles' => $roles, 'users' => $users];
+    }
+
+    /** @param array<int, array<string, bool>> $rows @param array<int, array<string, bool>> $users */
+    private function isAdminsOnly(array $rows, array $users): bool
+    {
+        $admins = $this->services()->normalizeChoice(['mode' => 'admins'], true)['roles'];
+        $rows = array_filter($rows, fn ($flags) => FileHubService::levelOf($flags) !== '');
+        $users = array_filter($users, fn ($flags) => FileHubService::levelOf($flags) !== '');
+        if ($users || count($rows) !== 1 || count($admins) !== 1) return false;
+
+        return array_key_first($rows) === array_key_first($admins) && FileHubService::levelOf(reset($rows)) === 'manage';
+    }
+
+    /** A short line on who rows let in, e.g. "Admin (Can manage), Pat Lee (Can view)". */
+    private function summarizeRows(array $rows, array $users): string
+    {
+        $roleNames = FileHubRoles::assignable()->mapWithKeys(fn ($r) => [(int) $r->id => FileHubRoles::label($r->name)]);
+        $parts = [];
+        foreach ($rows as $id => $flags) {
+            if (($level = FileHubService::levelOf($flags)) && isset($roleNames[(int) $id])) $parts[] = $roleNames[(int) $id].' ('.FileHubService::LEVELS[$level].')';
+        }
+        $names = $users ? User::whereIn('id', array_keys($users))->pluck('name', 'id') : collect();
+        foreach ($users as $id => $flags) {
+            if (($level = FileHubService::levelOf($flags)) && isset($names[$id])) $parts[] = $names[$id].' ('.FileHubService::LEVELS[$level].')';
+        }
+        if (! $parts) return 'Only admins.';
+        $shown = array_slice($parts, 0, 5);
+        $more = count($parts) - count($shown);
+
+        return implode(', ', $shown).($more > 0 ? " and {$more} more" : '').'.';
     }
 
     private function activityFor(FileHubDocument $doc): Collection
@@ -700,9 +863,12 @@ class FileHub extends Page
                 ->filter(fn ($id) => ($a = $access->folder($id)) && ($a->upload || ($this->modal === 'move' && $a->manage)))
                 ->map(fn ($id) => ['id' => $id, 'path' => collect(array_reverse($access->ancestorIds($id)))->filter(fn ($a) => $access->folder($a)->view)->map(fn ($a) => $tree[$a]->name)->join(' / ')])
                 ->sortBy(fn ($r) => mb_strtolower($r['path']))->values();
+            if ($this->modal === 'move' && $access->canAddAtRoot()) {
+                $targets->prepend(['id' => self::MOVE_TO_TOP, 'path' => 'Files (top level)']);
+            }
             $data['targets'] = $targets;
-            if ($this->modal === 'move' && $this->moveTarget) {
-                $data['impact'] = $items->map(fn ($item) => ['name' => $item->name, ...$this->services()->moveImpact($user, $item, $this->moveTarget)])
+            if ($this->modal === 'move' && $this->moveTarget && $this->moveTarget !== self::MOVE_TO_TOP) {
+                $data['impact'] = $items->map(fn ($item) => ['name' => $item->name, ...$this->services()->moveImpact($user, $item, (int) $this->moveTarget)])
                     ->filter(fn ($i) => $i['gained'] || $i['lost'])->values();
             }
         }
@@ -712,15 +878,26 @@ class FileHub extends Page
                 ->sortBy(fn (User $u) => mb_strtolower($u->name))->values();
         }
 
-        if ($this->modal === 'access' && ($item = $items->first())) {
+        if (in_array($this->modal, ['folder', 'upload', 'access'], true)) {
             $data['roles'] = FileHubRoles::assignable();
-            $data['isRoot'] = $item instanceof FileHubFolder && $item->parent_id === null;
-            $data['parentSource'] = null;
-            $parentFolderId = $item instanceof FileHubDocument ? (int) $item->folder_id : $item->parent_id;
-            if ($parentFolderId) {
-                $sourceId = $access->permissionSourceFolderId($parentFolderId);
-                $data['parentSource'] = $sourceId ? $access->folderTree()[$sourceId]->name : null;
-                $data['parentRows'] = $sourceId ? $this->services()->permissionMatrix($user, FileHubFolder::find($sourceId))['rows'] : [];
+            $data['people'] = FileHubPeople::pickable()->keyBy('id');
+            $data['atTop'] = $this->folder === null;
+            $data['canPick'] = $this->canChooseAccessHere();
+            $data['inheritName'] = null;
+            $data['inheritSummary'] = '';
+            $fromFolderId = $this->folder;
+            if ($this->modal === 'access' && ($item = $items->first())) {
+                $data['canPick'] = true;
+                $data['atTop'] = $this->isTopLevel($item);
+                $fromFolderId = $item instanceof FileHubDocument ? ($item->folder_id ? (int) $item->folder_id : null) : $item->parent_id;
+            }
+            if ($fromFolderId && ! $data['atTop']) {
+                $sourceId = $access->permissionSourceFolderId($fromFolderId);
+                $data['inheritName'] = $access->folderTree()[$fromFolderId]->name ?? null;
+                if ($sourceId) {
+                    $m = $this->services()->permissionMatrix($user, FileHubFolder::find($sourceId));
+                    $data['inheritSummary'] = $this->summarizeRows($m['rows'], $m['users'] ?? []);
+                }
             }
         }
 

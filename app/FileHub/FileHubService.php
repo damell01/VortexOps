@@ -4,9 +4,11 @@ namespace App\FileHub;
 
 use App\Models\FileHubDocument;
 use App\Models\FileHubDocumentPermission;
+use App\Models\FileHubDocumentUserPermission;
 use App\Models\FileHubFavorite;
 use App\Models\FileHubFolder;
 use App\Models\FileHubFolderPermission;
+use App\Models\FileHubFolderUserPermission;
 use App\Models\FileHubRecentView;
 use App\Models\FileHubShare;
 use App\Models\FileHubVersion;
@@ -26,9 +28,21 @@ final class FileHubService
 {
     public const LOG = 'file_hub';
 
+    /** The access levels people pick from, lowest first. */
+    public const LEVELS = [
+        'view' => 'Can view',
+        'download' => 'Can view and download',
+        'upload' => 'Can add and edit',
+        'manage' => 'Can manage',
+    ];
+
     // ── Folders ────────────────────────────────────────────────────────
 
-    public function createFolder(User $user, ?int $parentId, string $name, ?string $description = null): FileHubFolder
+    /**
+     * @param  array{mode?: string, roles?: array<int|string, string>, users?: array<int|string, string>}|null  $choice
+     *         who can see it, from the access picker (see normalizeChoice); null keeps the defaults
+     */
+    public function createFolder(User $user, ?int $parentId, string $name, ?string $description = null, ?array $choice = null): FileHubFolder
     {
         $access = FileHubAccess::for($user);
         $name = $this->cleanName($name);
@@ -43,52 +57,80 @@ final class FileHubService
         }
 
         $this->assertUniqueFolderName($parentId, $name);
+        $choice = $this->normalizeChoice($choice, $parentId === null);
+        if ($choice && $choice['mode'] !== 'inherit' && ! ($parentId === null ? $access->canCreateRootFolders() : $access->folder($parentId)->manage)) {
+            throw new FileHubException('You can\'t choose who sees folders here. Leave it on the folder\'s access.');
+        }
 
         // A folder made by someone who manages the place it goes is theirs to
         // manage. Someone who can only upload gets a plain subfolder that
         // follows the parent's access, so they cannot widen who sees it.
         $managesParent = $parentId === null ? $access->canCreateRootFolders() : $access->folder($parentId)->manage;
 
-        $folder = FileHubFolder::create([
-            'parent_id' => $parentId,
-            'name' => $name,
-            'description' => $this->cleanText($description),
-            'inherits_permissions' => $parentId !== null,
-            'owner_id' => $managesParent ? $user->id : null,
-            'created_by' => $user->id,
-        ]);
+        $folder = DB::transaction(function () use ($parentId, $name, $description, $managesParent, $user, $choice) {
+            $folder = FileHubFolder::create([
+                'parent_id' => $parentId,
+                'name' => $name,
+                'description' => $this->cleanText($description),
+                'inherits_permissions' => $parentId !== null,
+                'owner_id' => $managesParent ? $user->id : null,
+                'created_by' => $user->id,
+            ]);
+            if ($choice && $choice['mode'] !== 'inherit') $this->writeRows($folder, $choice['roles'], $choice['users']);
+
+            return $folder;
+        });
 
         FileHubAccess::flush();
-        $this->log($user, $folder, 'created', 'Folder created', ['name' => $name]);
+        $this->log($user, $folder, 'created', 'Folder created', ['name' => $name] + ($choice && $choice['mode'] !== 'inherit' ? ['access' => $this->describeRows($folder)] : []));
 
         return $folder;
     }
 
     // ── Documents ──────────────────────────────────────────────────────
 
-    public function upload(User $user, int $folderId, UploadedFile $file, ?string $description = null, array $tags = []): FileHubDocument
+    /**
+     * @param  int|null  $folderId  null puts the document at the top level, outside any folder (admins only)
+     * @param  array{mode?: string, roles?: array<int|string, string>, users?: array<int|string, string>}|null  $choice
+     *         who can see it, from the access picker. Inside a folder, anything other than
+     *         following the folder needs someone who manages that folder. At the top level the
+     *         default is admins only.
+     */
+    public function upload(User $user, ?int $folderId, UploadedFile $file, ?string $description = null, array $tags = [], ?array $choice = null): FileHubDocument
     {
-        $folder = $this->findFolder($user, $folderId);
         $access = FileHubAccess::for($user);
-        if (! $access->folder($folder)->upload) throw new FileHubException('You can\'t upload to this folder.');
-        if ($access->folderIsArchived($folder->id)) throw new FileHubException('Restore this folder before uploading to it.');
+        $folder = null;
+        if ($folderId === null) {
+            if (! $access->canAddAtRoot()) throw new FileHubException('Only admins can add files outside a folder. Open a folder to upload.');
+        } else {
+            $folder = $this->findFolder($user, $folderId);
+            if (! $access->folder($folder)->upload) throw new FileHubException('You can\'t upload to this folder.');
+            if ($access->folderIsArchived($folder->id)) throw new FileHubException('Restore this folder before uploading to it.');
+        }
+
+        $choice = $this->normalizeChoice($choice, $folder === null) ?? ($folder === null ? $this->adminsOnlyChoice() : null);
+        if ($folder && $choice && $choice['mode'] !== 'inherit' && ! $access->folder($folder)->manage) {
+            throw new FileHubException('You can\'t choose who sees files in this folder. They follow the folder\'s access.');
+        }
 
         [$extension, $originalName] = FileHubUploadValidator::validate($file);
 
-        $document = DB::transaction(function () use ($user, $folder, $file, $extension, $originalName, $description, $tags) {
+        $document = DB::transaction(function () use ($user, $folder, $file, $extension, $originalName, $description, $tags, $choice) {
+            $ownRows = $choice && $choice['mode'] !== 'inherit';
             $document = FileHubDocument::create([
-                'folder_id' => $folder->id,
-                'name' => $this->uniqueDocumentName($folder->id, $originalName),
+                'folder_id' => $folder?->id,
+                'name' => $this->uniqueDocumentName($folder?->id, $originalName),
                 'description' => $this->cleanText($description),
                 'tags' => $this->cleanTags($tags),
                 'extension' => $extension,
                 'mime_type' => FileTypes::serveMime($extension),
                 'size' => (int) $file->getSize(),
-                'inherits_permissions' => true,
+                'inherits_permissions' => ! $ownRows,
                 'owner_id' => $user->id,
                 'created_by' => $user->id,
                 'updated_by' => $user->id,
             ]);
+            if ($ownRows) $this->writeRows($document, $choice['roles'], $choice['users']);
 
             $version = $this->storeVersion($document, $file, $originalName, $extension, $user, 1, null);
             $document->forceFill(['current_version_id' => $version->id])->save();
@@ -96,12 +138,15 @@ final class FileHubService
             return $document;
         });
 
-        $this->log($user, $document, 'created', 'Document created', ['name' => $document->name, 'folder' => $folder->name, 'size' => $document->size]);
+        FileHubAccess::flush();
+        $where = $folder?->name ?? 'Files';
+        $this->log($user, $document, 'created', 'Document created', ['name' => $document->name, 'folder' => $where, 'size' => $document->size]
+            + (! $document->inherits_permissions ? ['access' => $this->describeRows($document)] : []));
 
         FileHubNotifier::send(
             'file_hub_uploaded', $document,
             'New document: '.$document->name,
-            "{$user->name} added {$document->name} to {$folder->name}.",
+            "{$user->name} added {$document->name} to {$where}.",
             actor: $user,
         );
 
@@ -232,29 +277,39 @@ final class FileHubService
      *
      * @return array{broadens: bool, gained: list<string>, lost: list<string>}  role labels
      */
-    public function moveImpact(User $user, FileHubDocument|FileHubFolder $item, int $targetFolderId): array
+    public function moveImpact(User $user, FileHubDocument|FileHubFolder $item, ?int $targetFolderId): array
     {
         $access = FileHubAccess::for($user);
-        if (! $item->inherits_permissions) return ['broadens' => false, 'gained' => [], 'lost' => []];
+        // Moving to the top level always keeps the item's current access (it has no folder to follow there).
+        if (! $item->inherits_permissions || $targetFolderId === null) return ['broadens' => false, 'gained' => [], 'lost' => []];
+        if ($item instanceof FileHubDocument && $item->folder_id === null) return ['broadens' => false, 'gained' => [], 'lost' => []];
 
         $fromFolder = $item instanceof FileHubDocument ? (int) $item->folder_id : (int) ($item->parent_id ?? $item->id);
-        $before = $this->viewingRoleIds($access->permissionSourceFolderId($fromFolder));
-        $after = $this->viewingRoleIds($access->permissionSourceFolderId($targetFolderId));
-
-        $labels = fn (array $ids) => \Spatie\Permission\Models\Role::whereIn('id', $ids ?: [0])->pluck('name')->map(fn ($n) => FileHubRoles::label($n))->values()->all();
+        $before = $this->viewingKeys($access->permissionSourceFolderId($fromFolder));
+        $after = $this->viewingKeys($access->permissionSourceFolderId($targetFolderId));
         $gained = array_values(array_diff($after, $before));
 
-        return ['broadens' => $gained !== [], 'gained' => $labels($gained), 'lost' => $labels(array_values(array_diff($before, $after)))];
+        return ['broadens' => $gained !== [], 'gained' => $this->keyLabels($gained), 'lost' => $this->keyLabels(array_values(array_diff($before, $after)))];
     }
 
     /**
      * @param  bool  $keepAccess  when the item follows its folder's access, pin
      *                            its current access first so the move cannot show it to more people
      */
-    public function move(User $user, FileHubDocument|FileHubFolder $item, int $targetFolderId, bool $keepAccess = true): void
+    /**
+     * @param  int|null  $targetFolderId  null moves it to the top level (admins only); its current access is kept
+     */
+    public function move(User $user, FileHubDocument|FileHubFolder $item, ?int $targetFolderId, bool $keepAccess = true): void
     {
         $access = FileHubAccess::for($user);
         $this->authorize($user, 'manage', $item, 'You can\'t move this.');
+
+        if ($targetFolderId === null) {
+            $this->moveToRoot($user, $item);
+
+            return;
+        }
+
         $target = $this->findFolder($user, $targetFolderId);
         $targetAbilities = $access->folder($target);
         if (! ($targetAbilities->upload || $targetAbilities->manage)) throw new FileHubException('You can\'t move things into that folder.');
@@ -267,8 +322,8 @@ final class FileHubService
             $this->assertUniqueFolderName($target->id, $item->name, $item->id);
             $fromName = $item->parent_id ? (string) FileHubFolder::whereKey($item->parent_id)->value('name') : 'Top level';
         } else {
-            if ((int) $item->folder_id === $target->id) return;
-            $fromName = (string) FileHubFolder::whereKey($item->folder_id)->value('name');
+            if ($item->folder_id !== null && (int) $item->folder_id === $target->id) return;
+            $fromName = $item->folder_id ? (string) FileHubFolder::whereKey($item->folder_id)->value('name') : 'Files';
         }
 
         DB::transaction(function () use ($user, $item, $target, $keepAccess) {
@@ -285,6 +340,34 @@ final class FileHubService
 
         FileHubAccess::flush();
         $this->log($user, $item, 'moved', 'Moved', ['from' => $fromName, 'to' => $target->name, 'kept_access' => $keepAccess]);
+    }
+
+    /** Out of every folder to the top level, keeping exactly who can see it now. */
+    private function moveToRoot(User $user, FileHubDocument|FileHubFolder $item): void
+    {
+        $access = FileHubAccess::for($user);
+        if (! $access->canAddAtRoot()) throw new FileHubException('Only admins can move things to the top level.');
+
+        if ($item instanceof FileHubFolder) {
+            if ($item->parent_id === null) return;
+            $this->assertUniqueFolderName(null, $item->name, $item->id);
+            $fromName = (string) FileHubFolder::whereKey($item->parent_id)->value('name');
+        } else {
+            if ($item->folder_id === null) return;
+            $fromName = (string) FileHubFolder::whereKey($item->folder_id)->value('name');
+        }
+
+        DB::transaction(function () use ($user, $item) {
+            if ($item->inherits_permissions) $this->pinCurrentAccess($user, $item);
+            if ($item instanceof FileHubFolder) {
+                $item->forceFill(['parent_id' => null])->save();
+            } else {
+                $item->forceFill(['folder_id' => null, 'name' => $this->uniqueDocumentName(null, $item->name, $item->id), 'updated_by' => $user->id])->save();
+            }
+        });
+
+        FileHubAccess::flush();
+        $this->log($user, $item, 'moved', 'Moved', ['from' => $fromName, 'to' => 'Files', 'kept_access' => true]);
     }
 
     public function copy(User $user, FileHubDocument $document, int $targetFolderId): FileHubDocument
@@ -346,7 +429,7 @@ final class FileHubService
     {
         $this->authorize($user, 'manage', $item, 'You can\'t restore this.');
         if (! $item->isArchived()) return;
-        if ($item instanceof FileHubDocument && FileHubAccess::for($user)->folderIsArchived((int) $item->folder_id)) {
+        if ($item instanceof FileHubDocument && $item->folder_id !== null && FileHubAccess::for($user)->folderIsArchived((int) $item->folder_id)) {
             throw new FileHubException('Its folder is archived. Restore the folder first.');
         }
         $item->forceFill(['archived_at' => null, 'archived_by' => null])->save();
@@ -366,41 +449,32 @@ final class FileHubService
         $access = FileHubAccess::for($user);
         if ($access->isSuperUser()) return true;
         if ($item instanceof FileHubFolder) return $access->folder($item)->manage;
+        // A top-level document has no folder: admins, and anyone given Manage on it, decide.
+        if ($item->folder_id === null) return $access->canAddAtRoot() || $access->document($item)->manage;
 
         return $access->folder((int) $item->folder_id)->manage;
     }
 
     /**
      * @param  array<int|string, array{view?: bool, download?: bool, upload?: bool, manage?: bool}>  $rows  role_id => flags
+     * @param  array<int|string, array{view?: bool, download?: bool, upload?: bool, manage?: bool}>  $userRows  user_id => flags, for named people
      */
-    public function setPermissions(User $user, FileHubDocument|FileHubFolder $item, bool $inherit, array $rows): void
+    public function setPermissions(User $user, FileHubDocument|FileHubFolder $item, bool $inherit, array $rows, array $userRows = []): void
     {
         if (! $this->canChangeAccess($user, $item)) throw new FileHubException('You can\'t change who has access to this.');
         if ($item instanceof FileHubFolder && $item->parent_id === null) $inherit = false;
+        if ($item instanceof FileHubDocument && $item->folder_id === null) $inherit = false;
 
-        $validRoles = FileHubRoles::assignable()->pluck('id')->map(fn ($id) => (int) $id)->all();
         $isDoc = $item instanceof FileHubDocument;
         $before = $this->viewersOf($item);
 
-        DB::transaction(function () use ($item, $inherit, $rows, $validRoles, $isDoc) {
-            $permissionModel = $isDoc ? FileHubDocumentPermission::class : FileHubFolderPermission::class;
-            $key = $isDoc ? 'document_id' : 'folder_id';
-
-            $permissionModel::where($key, $item->id)->delete();
+        DB::transaction(function () use ($item, $inherit, $rows, $userRows) {
             $item->forceFill(['inherits_permissions' => $inherit])->save();
-            if ($inherit) return;
-
-            foreach ($rows as $roleId => $flags) {
-                $roleId = (int) $roleId;
-                if (! in_array($roleId, $validRoles, true)) continue;
-                $a = Abilities::fromFlags((bool) ($flags['view'] ?? false), (bool) ($flags['download'] ?? false), (bool) ($flags['upload'] ?? false), (bool) ($flags['manage'] ?? false));
-                if (! $a->view) continue;
-                $permissionModel::create([$key => $item->id, 'role_id' => $roleId, 'can_view' => true, 'can_download' => $a->download, 'can_upload' => $a->upload, 'can_manage' => $a->manage]);
-            }
+            $this->writeRows($item, $inherit ? [] : $rows, $inherit ? [] : $userRows);
         });
 
         FileHubAccess::flush();
-        $this->log($user, $item, 'permissions_updated', 'Permissions updated', ['inherits' => $inherit, 'roles' => $this->describeRows($item)]);
+        $this->log($user, $item, 'permissions_updated', 'Permissions updated', ['inherits' => $inherit, 'roles' => $this->describeRows($item), 'people' => $this->describeUserRows($item)]);
 
         $after = $this->viewersOf($item);
         $newcomers = $after->reject(fn (User $u) => $before->contains('id', $u->id))->values();
@@ -418,8 +492,12 @@ final class FileHubService
     public function permissionMatrix(User $user, FileHubDocument|FileHubFolder $item): array
     {
         $access = FileHubAccess::for($user);
-        if ($item instanceof FileHubDocument && ! $item->inherits_permissions) {
-            return ['inherits' => false, 'source' => null, 'rows' => $this->rowsFor(FileHubDocumentPermission::where('document_id', $item->id)->get())];
+        if ($item instanceof FileHubDocument && (! $item->inherits_permissions || $item->folder_id === null)) {
+            return [
+                'inherits' => false, 'source' => null,
+                'rows' => $this->rowsFor(FileHubDocumentPermission::where('document_id', $item->id)->get(), 'role_id'),
+                'users' => $this->rowsFor(FileHubDocumentUserPermission::where('document_id', $item->id)->get(), 'user_id'),
+            ];
         }
 
         $folderId = $item instanceof FileHubDocument ? (int) $item->folder_id : (int) $item->id;
@@ -430,7 +508,8 @@ final class FileHubService
         return [
             'inherits' => $inherits,
             'source' => $inherits ? $source : null,
-            'rows' => $sourceId ? $this->rowsFor(FileHubFolderPermission::where('folder_id', $sourceId)->get()) : [],
+            'rows' => $sourceId ? $this->rowsFor(FileHubFolderPermission::where('folder_id', $sourceId)->get(), 'role_id') : [],
+            'users' => $sourceId ? $this->rowsFor(FileHubFolderUserPermission::where('folder_id', $sourceId)->get(), 'user_id') : [],
         ];
     }
 
@@ -605,25 +684,132 @@ final class FileHubService
         $folderId = $item instanceof FileHubDocument ? (int) $item->folder_id : (int) ($item->parent_id ?? $item->id);
         $access = FileHubAccess::for($user);
         $sourceId = $access->permissionSourceFolderId($folderId);
-        $rows = $sourceId ? FileHubFolderPermission::where('folder_id', $sourceId)->get() : collect();
+        $flags = fn ($r) => ['view' => (bool) $r->can_view, 'download' => (bool) $r->can_download, 'upload' => (bool) $r->can_upload, 'manage' => (bool) $r->can_manage];
+        $roles = $sourceId ? FileHubFolderPermission::where('folder_id', $sourceId)->get()->mapWithKeys(fn ($r) => [(int) $r->role_id => $flags($r)])->all() : [];
+        $people = $sourceId ? FileHubFolderUserPermission::where('folder_id', $sourceId)->get()->mapWithKeys(fn ($r) => [(int) $r->user_id => $flags($r)])->all() : [];
 
-        $permissionModel = $item instanceof FileHubDocument ? FileHubDocumentPermission::class : FileHubFolderPermission::class;
-        $key = $item instanceof FileHubDocument ? 'document_id' : 'folder_id';
-        $permissionModel::where($key, $item->id)->delete();
-        foreach ($rows as $row) {
-            $permissionModel::create([$key => $item->id, 'role_id' => $row->role_id, 'can_view' => $row->can_view, 'can_download' => $row->can_download, 'can_upload' => $row->can_upload, 'can_manage' => $row->can_manage]);
-        }
+        $this->writeRows($item, $roles, $people);
         $item->forceFill(['inherits_permissions' => false])->save();
     }
 
-    /** @return list<int> */
-    private function viewingRoleIds(?int $sourceFolderId): array
+    /**
+     * Replace an item's own role and person rows. Unknown roles, people who
+     * can't sign in, and rows without View are dropped.
+     *
+     * @param  array<int|string, array<string, bool>>  $roles  role_id => flags
+     * @param  array<int|string, array<string, bool>>  $people  user_id => flags
+     */
+    private function writeRows(FileHubDocument|FileHubFolder $item, array $roles, array $people): void
+    {
+        $isDoc = $item instanceof FileHubDocument;
+        $key = $isDoc ? 'document_id' : 'folder_id';
+        $roleModel = $isDoc ? FileHubDocumentPermission::class : FileHubFolderPermission::class;
+        $userModel = $isDoc ? FileHubDocumentUserPermission::class : FileHubFolderUserPermission::class;
+
+        $roleModel::where($key, $item->id)->delete();
+        $userModel::where($key, $item->id)->delete();
+
+        $validRoles = array_flip(FileHubRoles::assignable()->pluck('id')->map(fn ($id) => (int) $id)->all());
+        foreach ($roles as $roleId => $f) {
+            $roleId = (int) $roleId;
+            $a = Abilities::fromFlags((bool) ($f['view'] ?? false), (bool) ($f['download'] ?? false), (bool) ($f['upload'] ?? false), (bool) ($f['manage'] ?? false));
+            if (! isset($validRoles[$roleId]) || ! $a->view) continue;
+            $roleModel::create([$key => $item->id, 'role_id' => $roleId, 'can_view' => true, 'can_download' => $a->download, 'can_upload' => $a->upload, 'can_manage' => $a->manage]);
+        }
+
+        $validPeople = array_flip(FileHubPeople::pickable()->pluck('id')->map(fn ($id) => (int) $id)->all());
+        foreach ($people as $userId => $f) {
+            $userId = (int) $userId;
+            $a = Abilities::fromFlags((bool) ($f['view'] ?? false), (bool) ($f['download'] ?? false), (bool) ($f['upload'] ?? false), (bool) ($f['manage'] ?? false));
+            if (! isset($validPeople[$userId]) || ! $a->view) continue;
+            $userModel::create([$key => $item->id, 'user_id' => $userId, 'can_view' => true, 'can_download' => $a->download, 'can_upload' => $a->upload, 'can_manage' => $a->manage]);
+        }
+    }
+
+    /** The flags a picked level stands for. */
+    public static function levelFlags(?string $level): array
+    {
+        return match ($level) {
+            'manage' => ['view' => true, 'download' => true, 'upload' => true, 'manage' => true],
+            'upload' => ['view' => true, 'download' => true, 'upload' => true, 'manage' => false],
+            'download' => ['view' => true, 'download' => true, 'upload' => false, 'manage' => false],
+            'view' => ['view' => true, 'download' => false, 'upload' => false, 'manage' => false],
+            default => ['view' => false, 'download' => false, 'upload' => false, 'manage' => false],
+        };
+    }
+
+    /** The level a row's flags amount to, for showing a saved row in the picker. */
+    public static function levelOf(array $flags): string
+    {
+        return match (true) {
+            (bool) ($flags['manage'] ?? false) => 'manage',
+            (bool) ($flags['upload'] ?? false) => 'upload',
+            (bool) ($flags['download'] ?? false) => 'download',
+            (bool) ($flags['view'] ?? false) => 'view',
+            default => '',
+        };
+    }
+
+    /**
+     * Who-can-see choice from the picker, cleaned up.
+     *
+     * mode "inherit" follows the folder (not possible at the top level, where it
+     * becomes admins only); "admins" is the Admin role managing it; "custom"
+     * uses the roles and people picked, each with a level.
+     *
+     * @return array{mode: string, roles: array<int, array<string, bool>>, users: array<int, array<string, bool>>}|null
+     */
+    public function normalizeChoice(?array $choice, bool $atRoot): ?array
+    {
+        if ($choice === null) return null;
+        $mode = in_array($choice['mode'] ?? null, ['inherit', 'admins', 'custom'], true) ? $choice['mode'] : 'inherit';
+        if ($mode === 'inherit' && $atRoot) $mode = 'admins';
+        if ($mode === 'admins') return $this->adminsOnlyChoice();
+        if ($mode === 'inherit') return ['mode' => 'inherit', 'roles' => [], 'users' => []];
+
+        $roles = $users = [];
+        foreach ((array) ($choice['roles'] ?? []) as $id => $level) {
+            $flags = self::levelFlags(is_string($level) ? $level : null);
+            if ($flags['view']) $roles[(int) $id] = $flags;
+        }
+        foreach ((array) ($choice['users'] ?? []) as $id => $level) {
+            $flags = self::levelFlags(is_string($level) ? $level : null);
+            if ($flags['view']) $users[(int) $id] = $flags;
+        }
+
+        return ['mode' => 'custom', 'roles' => $roles, 'users' => $users];
+    }
+
+    /** Admin role manages it; nobody else (the owner and super admins always can). */
+    private function adminsOnlyChoice(): array
+    {
+        $adminId = \Spatie\Permission\Models\Role::where('guard_name', 'web')->where('name', 'admin')->value('id');
+
+        return ['mode' => 'admins', 'roles' => $adminId ? [(int) $adminId => self::levelFlags('manage')] : [], 'users' => []];
+    }
+
+    /** @return list<string> "r:{role_id}" and "u:{user_id}" for everyone the folder's rows let in */
+    private function viewingKeys(?int $sourceFolderId): array
     {
         if (! $sourceFolderId) return [];
+        $any = fn ($q) => $q->where('can_view', true)->orWhere('can_download', true)->orWhere('can_upload', true)->orWhere('can_manage', true);
 
-        return FileHubFolderPermission::where('folder_id', $sourceFolderId)
-            ->where(fn ($q) => $q->where('can_view', true)->orWhere('can_download', true)->orWhere('can_upload', true)->orWhere('can_manage', true))
-            ->pluck('role_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        return [
+            ...FileHubFolderPermission::where('folder_id', $sourceFolderId)->where($any)->pluck('role_id')->map(fn ($id) => 'r:'.(int) $id)->all(),
+            ...FileHubFolderUserPermission::where('folder_id', $sourceFolderId)->where($any)->pluck('user_id')->map(fn ($id) => 'u:'.(int) $id)->all(),
+        ];
+    }
+
+    /** @param list<string> $keys @return list<string> role labels and people's names */
+    private function keyLabels(array $keys): array
+    {
+        $roleIds = collect($keys)->filter(fn ($k) => str_starts_with($k, 'r:'))->map(fn ($k) => (int) substr($k, 2))->all();
+        $userIds = collect($keys)->filter(fn ($k) => str_starts_with($k, 'u:'))->map(fn ($k) => (int) substr($k, 2))->all();
+
+        return [
+            ...\Spatie\Permission\Models\Role::whereIn('id', $roleIds ?: [0])->pluck('name')->map(fn ($n) => FileHubRoles::label($n))->all(),
+            ...User::whereIn('id', $userIds ?: [0])->orderBy('name')->pluck('name')->all(),
+        ];
     }
 
     /** @return \Illuminate\Support\Collection<int, User> */
@@ -637,11 +823,11 @@ final class FileHubService
     }
 
     /** @return array<int, array{view: bool, download: bool, upload: bool, manage: bool}> */
-    private function rowsFor(\Illuminate\Support\Collection $rows): array
+    private function rowsFor(\Illuminate\Support\Collection $rows, string $idColumn = 'role_id'): array
     {
         $out = [];
         foreach ($rows as $r) {
-            $out[(int) $r->role_id] = Abilities::fromFlags((bool) $r->can_view, (bool) $r->can_download, (bool) $r->can_upload, (bool) $r->can_manage)->toArray();
+            $out[(int) $r->{$idColumn}] = Abilities::fromFlags((bool) $r->can_view, (bool) $r->can_download, (bool) $r->can_upload, (bool) $r->can_manage)->toArray();
         }
 
         return $out;
@@ -655,6 +841,19 @@ final class FileHubService
         $out = [];
         foreach ($model::with('role')->where($key, $item->id)->get() as $row) {
             $out[FileHubRoles::label((string) $row->role?->name)] = array_keys(array_filter(['view' => $row->can_view, 'download' => $row->can_download, 'upload' => $row->can_upload, 'manage' => $row->can_manage]));
+        }
+
+        return $out;
+    }
+
+    /** @return array<string, list<string>> person => abilities, for the history */
+    private function describeUserRows(FileHubDocument|FileHubFolder $item): array
+    {
+        $model = $item instanceof FileHubDocument ? FileHubDocumentUserPermission::class : FileHubFolderUserPermission::class;
+        $key = $item instanceof FileHubDocument ? 'document_id' : 'folder_id';
+        $out = [];
+        foreach ($model::with('user:id,name')->where($key, $item->id)->get() as $row) {
+            $out[(string) $row->user?->name] = array_keys(array_filter(['view' => $row->can_view, 'download' => $row->can_download, 'upload' => $row->can_upload, 'manage' => $row->can_manage]));
         }
 
         return $out;
@@ -701,16 +900,18 @@ final class FileHubService
         if ($exists) throw new FileHubException('There is already a folder called "'.$name.'" here.');
     }
 
-    private function documentNameTaken(int $folderId, string $name, ?int $exceptId = null): bool
+    private function documentNameTaken(?int $folderId, string $name, ?int $exceptId = null): bool
     {
-        return FileHubDocument::where('folder_id', $folderId)->whereNull('archived_at')
+        return FileHubDocument::query()
+            ->when($folderId === null, fn ($q) => $q->whereNull('folder_id'), fn ($q) => $q->where('folder_id', $folderId))
+            ->whereNull('archived_at')
             ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
             ->when($exceptId, fn ($q) => $q->where('id', '!=', $exceptId))
             ->exists();
     }
 
     /** "Report.pdf" → "Report (2).pdf" when the folder already has one. */
-    private function uniqueDocumentName(int $folderId, string $name, ?int $exceptId = null): string
+    private function uniqueDocumentName(?int $folderId, string $name, ?int $exceptId = null): string
     {
         if (! $this->documentNameTaken($folderId, $name, $exceptId)) return $name;
         $ext = pathinfo($name, PATHINFO_EXTENSION);

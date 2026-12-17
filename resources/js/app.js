@@ -417,12 +417,16 @@ scanFlipbooks();
 
 // File Hub uploads: files go straight to the File Hub upload route (which
 // checks access and validates every file again), a few at a time, with progress.
+// When the person may choose who sees what they add (data-ask-access), picked
+// files wait while the page asks; the page answers with file-hub-upload-go
+// (carrying the choice) or file-hub-upload-cancel, and waiting files are dropped.
 const fileHubCsrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
 document.addEventListener('alpine:init', () => {
     window.Alpine.data('fileHubUploader', () => ({
         dragging: false,
         depth: 0,
         queue: [],
+        pending: [],
         running: 0,
         get active() { return this.queue.some((f) => f.status === 'queued' || f.status === 'uploading'); },
         get doneCount() { return this.queue.filter((f) => f.status === 'done').length; },
@@ -445,14 +449,35 @@ document.addEventListener('alpine:init', () => {
         add(list) {
             const max = Number(this.cfg().maxBytes || 0);
             const allowed = (this.cfg().allowed || '').split(',');
+            const ready = [];
             for (const file of Array.from(list || [])) {
                 const ext = (file.name.split('.').pop() || '').toLowerCase();
-                const item = { id: Math.random().toString(36).slice(2), file, name: file.name, size: file.size, progress: 0, status: 'queued', message: '', folder: this.cfg().folder, url: this.cfg().url };
-                if (!file.name.includes('.') || !allowed.includes(ext)) { item.status = 'error'; item.message = 'This file type isn\'t allowed.'; }
-                else if (max && file.size > max) { item.status = 'error'; item.message = `Larger than ${Math.round(max / 1048576)} MB.`; }
-                this.queue.push(item);
+                const item = { id: Math.random().toString(36).slice(2), file, name: file.name, size: file.size, progress: 0, status: 'queued', message: '', folder: this.cfg().folder, url: this.cfg().url, access: null };
+                if (!file.name.includes('.') || !allowed.includes(ext)) { item.status = 'error'; item.message = 'This file type isn\'t allowed.'; this.queue.push(item); }
+                else if (max && file.size > max) { item.status = 'error'; item.message = `Larger than ${Math.round(max / 1048576)} MB.`; this.queue.push(item); }
+                else ready.push(item);
             }
+            if (!ready.length) { this.pump(); return; }
+            if (this.cfg().askAccess === '1') {
+                // Hold the files and let the page ask who can see them.
+                this.pending.push(...ready);
+                this.$wire.startUpload(this.pending.length);
+                return;
+            }
+            this.queue.push(...ready);
             this.pump();
+        },
+        go(access) {
+            const items = this.pending.splice(0);
+            for (const item of items) { item.access = access || null; this.queue.push(item); }
+            this.pump();
+        },
+        cancelPending() { this.pending = []; },
+        appendAccess(body, access) {
+            if (!access || !access.mode) return;
+            body.append('access[mode]', access.mode);
+            for (const [id, level] of Object.entries(access.roles || {})) body.append(`access[roles][${id}]`, level);
+            for (const [id, level] of Object.entries(access.users || {})) body.append(`access[users][${id}]`, level);
         },
         pump() {
             while (this.running < 3) {
@@ -473,6 +498,7 @@ document.addEventListener('alpine:init', () => {
             const body = new FormData();
             body.append('file', item.file);
             if (item.folder) body.append('folder_id', item.folder);
+            this.appendAccess(body, item.access);
             const xhr = new XMLHttpRequest();
             xhr.open('POST', item.url);
             xhr.setRequestHeader('X-CSRF-TOKEN', fileHubCsrf());

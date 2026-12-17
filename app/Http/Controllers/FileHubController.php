@@ -58,12 +58,22 @@ class FileHubController extends Controller
     {
         $this->ensureModuleAccess();
         $request->validate([
-            'folder_id' => ['required', 'integer'],
+            // Empty = the top level, outside any folder (the service allows that for admins only).
+            'folder_id' => ['nullable', 'integer'],
             'file' => ['required', 'file', 'max:'.(max(1, (int) config('filehub.max_upload_mb', 50)) * 1024)],
+            // Who can see it, from the upload dialog. The service checks the person may choose this.
+            'access' => ['nullable', 'array'],
+            'access.mode' => ['nullable', 'string', 'in:inherit,admins,custom'],
+            'access.roles' => ['nullable', 'array', 'max:50'],
+            'access.roles.*' => ['nullable', 'string', 'in:,view,download,upload,manage'],
+            'access.users' => ['nullable', 'array', 'max:500'],
+            'access.users.*' => ['nullable', 'string', 'in:,view,download,upload,manage'],
         ], ['file.max' => 'Files can be at most '.config('filehub.max_upload_mb', 50).' MB.', 'file.uploaded' => 'The upload didn\'t finish. The file may be larger than the server allows.']);
 
         try {
-            $doc = $this->files->upload($request->user(), $request->integer('folder_id'), $request->file('file'));
+            $folderId = $request->filled('folder_id') ? $request->integer('folder_id') : null;
+            $choice = $request->has('access') ? (array) $request->input('access') : null;
+            $doc = $this->files->upload($request->user(), $folderId, $request->file('file'), choice: $choice);
         } catch (FileHubException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

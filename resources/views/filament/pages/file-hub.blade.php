@@ -11,8 +11,8 @@
         $section === 'favorites' => ['No favorites yet', 'Star a document or folder to keep it here.'],
         $section === 'shared' => ['Nothing shared with you yet', 'When someone shares a document with you, it shows up here.'],
         $section === 'archived' => ['Nothing archived', 'Archived documents and folders stay here until someone restores them.'],
-        $currentFolder !== null => ['This folder is empty', $canUploadHere ? 'Drop files here, or use Upload.' : 'Nothing has been added yet.'],
-        default => ['No folders yet', $canCreateRoot ? 'Start with the suggested folders, or make your own.' : 'Folders you can open will show up here.'],
+        $currentFolder !== null => ['This folder is empty', $canUploadHere ? 'Drop files here, or use New.' : 'Nothing has been added yet.'],
+        default => ['Nothing here yet', $canCreateRoot ? 'Start with the suggested folders, make a folder, or upload files.' : 'Folders and files you can open will show up here.'],
     };
 @endphp
 
@@ -21,13 +21,17 @@
      x-data="fileHubUploader()"
      data-folder="{{ $currentFolder?->id }}"
      data-can-upload="{{ $canUploadHere ? '1' : '0' }}"
+     data-ask-access="{{ $canUploadHere && $canChooseAccess ? '1' : '0' }}"
      data-url="{{ route('file-hub.upload') }}"
      data-max-bytes="{{ $maxUploadMb * 1024 * 1024 }}"
      data-allowed="{{ implode(',', $allowedExtensions) }}"
      x-on:dragenter.prevent="enter($event)"
      x-on:dragover.prevent
      x-on:dragleave.prevent="leave()"
-     x-on:drop.prevent="drop($event)">
+     x-on:drop.prevent="drop($event)"
+     x-on:vxfh-pick="pick()"
+     x-on:file-hub-upload-go.window="go($event.detail?.access ?? null)"
+     x-on:file-hub-upload-cancel.window="cancelPending()">
 
     <input type="file" multiple class="hidden" x-ref="fileInput" x-on:change="picked($event)" accept="{{ collect($allowedExtensions)->map(fn ($e) => '.'.$e)->join(',') }}">
 
@@ -37,6 +41,10 @@
             <span class="vxfh-brand-mark">{!! $icon('heroicon-s-folder-open') !!}</span>
             <div><b>File Hub</b><small>Company documents</small></div>
         </div>
+
+        @if ($canAddFolderHere || $canUploadHere)
+            @include('filament.pages.partials.file-hub-new', ['variant' => 'side'])
+        @endif
 
         <nav class="vxfh-sections">
             @foreach (\App\Filament\Pages\FileHub::SECTIONS as $key => $label)
@@ -62,7 +70,7 @@
             <div class="vxfh-head-title">
                 @if ($section === 'all' && $currentFolder)
                     <nav class="vxfh-crumbs" aria-label="Breadcrumb">
-                        <button type="button" wire:click="openFolder(null)">All files</button>
+                        <button type="button" wire:click="openFolder(null)">Files</button>
                         @foreach ($breadcrumbs as $crumb)
                             {!! $icon('heroicon-m-chevron-right') !!}
                             @if ($loop->last)
@@ -89,11 +97,8 @@
                         <button type="button" class="vxfh-btn" wire:click="startAccess('f:{{ $currentFolder->id }}')">{!! $icon('heroicon-o-lock-closed') !!}<span>Access</span></button>
                     @endif
                 @endif
-                @if ($canAddFolderHere)
-                    <button type="button" class="vxfh-btn" wire:click="startNewFolder">{!! $icon('heroicon-o-folder-plus') !!}<span>New folder</span></button>
-                @endif
-                @if ($canUploadHere)
-                    <button type="button" class="vxfh-btn vxfh-btn--primary" x-on:click="pick()">{!! $icon('heroicon-o-arrow-up-tray') !!}<span>Upload</span></button>
+                @if ($canAddFolderHere || $canUploadHere)
+                    @include('filament.pages.partials.file-hub-new', ['variant' => 'head'])
                 @endif
             </div>
         </header>
@@ -170,7 +175,7 @@
                         <div class="vxfh-grid vxfh-grid--folders">
                             @foreach ($folders as $f)
                                 @php $fa = $access->folder($f); $key = 'f:'.$f->id; $isSel = in_array($key, $selected, true); @endphp
-                                <div wire:key="g{{ $key }}" @class(['vxfh-folder', 'is-selected' => $isSel, 'is-archived' => $f->archived_at]) style="--fc: var(--vxfh-{{ $f->color ?: 'violet' }})">
+                                <div wire:key="g{{ $key }}" x-on:contextmenu.prevent="$dispatch('vxfh-menu', '{{ $key }}')" @class(['vxfh-folder', 'is-selected' => $isSel, 'is-archived' => $f->archived_at]) style="--fc: var(--vxfh-{{ $f->color ?: 'violet' }})">
                                     <button type="button" class="vxfh-hit" wire:click="openFolder({{ $f->id }})" aria-label="Open {{ $f->name }}"></button>
                                     <label class="vxfh-check" title="Select"><input type="checkbox" @checked($isSel) wire:click="toggleSelect('{{ $key }}')" aria-label="Select {{ $f->name }}"></label>
                                     <span class="vxfh-folder-icon">{!! $icon('heroicon-s-folder') !!}@if ($fa->manage && ! $f->inherits_permissions && $f->parent_id !== null)<span class="vxfh-folder-lock" title="Has its own access settings">{!! $icon('heroicon-s-lock-closed') !!}</span>@endif</span>
@@ -189,7 +194,7 @@
                         <div class="vxfh-grid">
                             @foreach ($documents as $d)
                                 @php $da = $access->document($d); $key = 'd:'.$d->id; $isSel = in_array($key, $selected, true); $kind = FileTypes::kind($d->extension); @endphp
-                                <div wire:key="g{{ $key }}" @class(['vxfh-card', 'is-selected' => $isSel, 'is-archived' => $d->archived_at])>
+                                <div wire:key="g{{ $key }}" x-on:contextmenu.prevent="$dispatch('vxfh-menu', '{{ $key }}')" @class(['vxfh-card', 'is-selected' => $isSel, 'is-archived' => $d->archived_at])>
                                     <button type="button" class="vxfh-hit" wire:click="openDocument({{ $d->id }})" aria-label="Open {{ $d->name }}"></button>
                                     <label class="vxfh-check" title="Select"><input type="checkbox" @checked($isSel) wire:click="toggleSelect('{{ $key }}')" aria-label="Select {{ $d->name }}"></label>
                                     <div class="vxfh-thumb vxfh-kind--{{ $kind }}">
@@ -223,7 +228,7 @@
                             <tbody>
                                 @foreach ($folders as $f)
                                     @php $fa = $access->folder($f); $key = 'f:'.$f->id; $isSel = in_array($key, $selected, true); @endphp
-                                    <tr wire:key="l{{ $key }}" @class(['is-selected' => $isSel])>
+                                    <tr wire:key="l{{ $key }}" x-on:contextmenu.prevent="$dispatch('vxfh-menu', '{{ $key }}')" @class(['is-selected' => $isSel])>
                                         <td><input type="checkbox" @checked($isSel) wire:click="toggleSelect('{{ $key }}')" aria-label="Select {{ $f->name }}"></td>
                                         <td><button type="button" class="vxfh-row-name" wire:click="openFolder({{ $f->id }})"><span class="vxfh-row-icon vxfh-row-icon--folder" style="--fc: var(--vxfh-{{ $f->color ?: 'violet' }})">{!! $icon('heroicon-s-folder') !!}</span><span>{{ $f->name }}</span>@if (in_array($f->id, $favoriteFolders, true)){!! $icon('heroicon-s-star', 'is-star') !!}@endif</button></td>
                                         <td class="vxfh-col-md">Folder</td>
@@ -234,7 +239,7 @@
                                 @endforeach
                                 @foreach ($documents as $d)
                                     @php $da = $access->document($d); $key = 'd:'.$d->id; $isSel = in_array($key, $selected, true); $kind = FileTypes::kind($d->extension); @endphp
-                                    <tr wire:key="l{{ $key }}" @class(['is-selected' => $isSel])>
+                                    <tr wire:key="l{{ $key }}" x-on:contextmenu.prevent="$dispatch('vxfh-menu', '{{ $key }}')" @class(['is-selected' => $isSel])>
                                         <td><input type="checkbox" @checked($isSel) wire:click="toggleSelect('{{ $key }}')" aria-label="Select {{ $d->name }}"></td>
                                         <td><button type="button" class="vxfh-row-name" wire:click="openDocument({{ $d->id }})"><span class="vxfh-row-icon vxfh-kind--{{ $kind }}">{!! $icon(FileTypes::icon($d->extension)) !!}</span><span>{{ $d->name }}</span>@if ($da->manage && ! $d->inherits_permissions){!! $icon('heroicon-s-lock-closed', 'is-lock') !!}@endif @if (in_array($d->id, $favoriteDocs, true)){!! $icon('heroicon-s-star', 'is-star') !!}@endif</button></td>
                                         <td class="vxfh-col-md">{{ $section === 'all' && ! $searching ? FileTypes::label($d->extension) : ($visibleFolderName($d->folder_id) ?? '') }}</td>
@@ -254,12 +259,12 @@
         <div class="vxfh-drop" x-show="dragging" x-transition.opacity x-cloak>
             <div x-show="canDrop()">
                 {!! $icon('heroicon-o-cloud-arrow-up') !!}
-                <b>Drop to upload to {{ $currentFolder?->name }}</b>
+                <b>Drop to upload to {{ $currentFolder?->name ?? 'Files' }}</b>
                 <small>Up to {{ $maxUploadMb }} MB per file</small>
             </div>
             <div x-show="!canDrop()">
                 {!! $icon('heroicon-o-no-symbol') !!}
-                <b>{{ $currentFolder ? 'You can\'t upload to this folder' : 'Open a folder to upload' }}</b>
+                <b>{{ $currentFolder ? 'You can\'t upload to this folder' : ($section === 'all' ? 'Open a folder to upload' : 'Open Files or a folder to upload') }}</b>
             </div>
         </div>
     </main>

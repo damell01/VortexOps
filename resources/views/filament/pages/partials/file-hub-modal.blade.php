@@ -2,11 +2,11 @@
     $items = $modalData['items'] ?? collect();
     $first = $items->first();
     $names = $items->count() === 1 ? $first?->name : $items->count().' items';
-    $titles = ['folder' => 'New folder', 'rename' => 'Rename', 'details' => $first instanceof \App\Models\FileHubDocument ? 'Description and tags' : 'Description and color', 'move' => 'Move '.$names, 'copy' => 'Copy '.$names, 'share' => 'Share '.$names, 'access' => 'Who can access '.$names, 'archive' => 'Archive '.$names.'?', 'restore-version' => 'Restore an older version?'];
+    $titles = ['folder' => 'New folder', 'upload' => $pendingUploads === 1 ? 'Upload 1 file' : 'Upload '.$pendingUploads.' files', 'rename' => 'Rename', 'details' => $first instanceof \App\Models\FileHubDocument ? 'Description and tags' : 'Description and color', 'move' => 'Move '.$names, 'copy' => 'Copy '.$names, 'share' => 'Share '.$names, 'access' => 'Who can access '.$names, 'archive' => 'Archive '.$names.'?', 'restore-version' => 'Restore an older version?'];
 @endphp
 <div class="vxfh-modal-wrap" x-data x-on:keydown.escape.window="$wire.closeModal()" x-on:dragenter.stop x-on:drop.prevent.stop>
     <div class="vxfh-scrim" wire:click="closeModal"></div>
-    <div @class(['vxfh-modal', 'vxfh-modal--wide' => $modal === 'access', 'vxfh-modal--confirm' => in_array($modal, ['archive', 'restore-version'], true)]) role="dialog" aria-modal="true" aria-labelledby="vxfh-modal-title">
+    <div @class(['vxfh-modal', 'vxfh-modal--wide' => $modal === 'access' || ($modal === 'upload') || ($modal === 'folder' && ($modalData['canPick'] ?? false)), 'vxfh-modal--confirm' => in_array($modal, ['archive', 'restore-version'], true)]) role="dialog" aria-modal="true" aria-labelledby="vxfh-modal-title">
         <header>
             <h2 id="vxfh-modal-title">{{ $titles[$modal] ?? '' }}</h2>
             <button type="button" class="vxfh-icon-btn" wire:click="closeModal" aria-label="Close">{!! $icon('heroicon-o-x-mark') !!}</button>
@@ -18,7 +18,11 @@
                     <label><span>Name</span><input type="text" wire:model="formName" maxlength="150" required autofocus placeholder="e.g. Policies"></label>
                     <label><span>Description <small>optional</small></span><textarea wire:model="formDescription" rows="2" maxlength="1000"></textarea></label>
                     <fieldset><legend>Color</legend><div class="vxfh-colors">@foreach ($colors as $c)<label style="--fc: var(--vxfh-{{ $c }})"><input type="radio" wire:model="formColor" value="{{ $c }}"><span aria-label="{{ $c }}"></span></label>@endforeach</div></fieldset>
-                    <p class="vxfh-note">{{ $currentFolder ? 'It starts with the same access as '.$currentFolder->name.'.' : 'Top-level folders start with access for admins only. Add roles under Access.' }}</p>
+                    @if ($modalData['canPick'] ?? false)
+                        @include('filament.pages.partials.file-hub-picker')
+                    @else
+                        <p class="vxfh-note">It follows the access of {{ $currentFolder?->name ?? 'its folder' }}.</p>
+                    @endif
                     <footer><button type="button" class="vxfh-btn" wire:click="closeModal">Cancel</button><button type="submit" class="vxfh-btn vxfh-btn--primary">Create folder</button></footer>
                 </form>
                 @break
@@ -64,6 +68,7 @@
                             <label class="vxfh-switch"><input type="checkbox" wire:model.live="keepAccess"><span>Keep today's access, so nobody new can see {{ $items->count() === 1 ? 'it' : 'them' }}</span></label>
                         </div>
                     @endif
+                    @if ($modal === 'move' && $moveTarget === \App\Filament\Pages\FileHub::MOVE_TO_TOP)<p class="vxfh-note">At the top level {{ $items->count() === 1 ? 'it keeps' : 'they keep' }} exactly the access {{ $items->count() === 1 ? 'it has' : 'they have' }} now.</p>@endif
                     @if ($modal === 'copy')<p class="vxfh-note">The copy follows the access of the folder you pick.</p>@endif
                     <footer><button type="button" class="vxfh-btn" wire:click="closeModal">Cancel</button><button type="submit" class="vxfh-btn vxfh-btn--primary" @disabled(! $moveTarget)>{{ $modal === 'copy' ? 'Copy' : 'Move' }}</button></footer>
                 </form>
@@ -84,23 +89,22 @@
                 </form>
                 @break
 
+            @case('upload')
+                <form wire:submit="confirmUpload" class="vxfh-form">
+                    <p class="vxfh-note">{{ $currentFolder ? 'Adding to '.$currentFolder->name.'.' : 'Adding to Files, outside any folder.' }}</p>
+                    @include('filament.pages.partials.file-hub-picker')
+                    <footer><button type="button" class="vxfh-btn" wire:click="closeModal">Cancel</button><button type="submit" class="vxfh-btn vxfh-btn--primary" wire:loading.attr="disabled">{!! $icon('heroicon-o-arrow-up-tray') !!}<span>Upload</span></button></footer>
+                </form>
+                @break
+
             @case('access')
                 <form wire:submit="saveAccess" class="vxfh-form">
-                    @if (! ($modalData['isRoot'] ?? false))
-                        <div class="vxfh-choice">
-                            <button type="button" @class(['is-on' => $accessInherit]) wire:click="$set('accessInherit', true)" aria-pressed="{{ $accessInherit ? 'true' : 'false' }}"><span><b>Same as {{ $modalData['parentSource'] ?? 'its folder' }}</b><small>Changes to that folder's access apply here too.</small></span></button>
-                            <button type="button" @class(['is-on' => ! $accessInherit]) wire:click="$set('accessInherit', false)" aria-pressed="{{ $accessInherit ? 'false' : 'true' }}"><span><b>Its own access</b><small>Only the roles ticked below can see it.</small></span></button>
-                        </div>
-                    @else
-                        <p class="vxfh-note">A top-level folder sets the access its subfolders and files follow unless they're given their own.</p>
+                    @if ($modalData['atTop'] ?? false)
+                        <p class="vxfh-note">{{ $first instanceof \App\Models\FileHubFolder ? 'A top-level folder sets the access its subfolders and files follow, unless they get their own.' : 'This file is at the top level, so it has its own access.' }}</p>
                     @endif
-                    @if ($accessInherit && ! ($modalData['isRoot'] ?? false))
-                        @include('filament.pages.partials.file-hub-access-table', ['rows' => $modalData['parentRows'] ?? [], 'roles' => $modalData['roles'], 'editable' => false])
-                    @else
-                        @include('filament.pages.partials.file-hub-access-table', ['rows' => $accessRows, 'roles' => $modalData['roles'], 'editable' => true])
-                    @endif
+                    @include('filament.pages.partials.file-hub-picker')
                     <ul class="vxfh-legend">
-                        <li><b>View</b> see it and its preview</li><li><b>Download</b> save a copy</li><li><b>Upload</b> add files and new versions</li><li><b>Manage</b> rename, move, archive and change access</li>
+                        @foreach (\App\FileHub\FileHubService::LEVELS as $level => $label)<li><b>{{ $label }}</b>{{ ['view' => 'see it and its preview', 'download' => 'also save a copy', 'upload' => 'also add files and new versions', 'manage' => 'also rename, move, archive and change access'][$level] }}</li>@endforeach
                     </ul>
                     <footer><button type="button" class="vxfh-btn" wire:click="closeModal">Cancel</button><button type="submit" class="vxfh-btn vxfh-btn--primary">Save access</button></footer>
                 </form>

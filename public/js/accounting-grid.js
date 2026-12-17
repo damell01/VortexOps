@@ -30,6 +30,8 @@ const groups = {
     loans:['streamer','current_status streamer'], expenses:['year','quarter','month']
 };
 const iso = d=>d.toISOString().slice(0,10);
+// Row height of the virtual grid; keep in step with .gridline height in workbook-styles.
+const ROW = 36;
 function bucket(r,k) {
     const day=String(r.date||r.month||r.until||r.created_date||'').slice(0,10);
     if(['year','quarter','month','day','week'].includes(k)&&(!day||!Number.isFinite(new Date(day).getTime()))) return 'Undated';
@@ -60,7 +62,7 @@ function mount(root) {
     const group=$('[data-grouping]'), level=$('[data-level]'), find=$('[data-find]'), output=$('output');
     const url=key=>root.dataset.url.replace(/sales$/,key)+'?'+scope;
     let tab=root.dataset.tab, scope=new URLSearchParams(new FormData(form)).toString();
-    let data, keys, cols, rows, visible, summary, current, start, end, drag, request=0, timer;
+    let data, keys, cols, rows, visible, summary, current, start, end, drag, request=0, timer, prior=null, kpiMetrics=null;
     const state=new Map();
     const dashboard=$('[data-dashboard]');
     let mode='sheet';
@@ -75,6 +77,19 @@ function mount(root) {
     }
     root.querySelectorAll('[data-view-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.viewMode));
     setMode(mode);
+    // Presentation only: every figure below comes from totals() over the rows
+    // already loaded for this sheet; nothing here changes how a value is counted.
+    const svgNS='http://www.w3.org/2000/svg';
+    function svg(tag,attrs={}){const el=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el}
+    const compact=v=>{const a=Math.abs(v),s=v<0?'-$':'$';return a>=1e6?s+(a/1e6).toFixed(a>=1e7?0:1)+'M':a>=1e3?s+(a/1e3).toFixed(a>=1e4?0:1)+'k':s+Math.round(a)};
+    const label=k=>data.columns[k]||k.replaceAll('_',' ');
+    function icon(name,cls){
+        const holder=root.querySelector('template[data-icons]');
+        const found=holder&&(holder.content.querySelector('[data-icon="'+name+'"]')||holder.content.querySelector('[data-icon="chart"]'));
+        const el=found?found.cloneNode(true):node('span');
+        el.removeAttribute('data-icon');el.className=cls||'';el.setAttribute('aria-hidden','true');
+        return el;
+    }
     function renderDashboard(){
         if(!dashboard||mode!=='dashboard')return;
         dashboard.replaceChildren();
@@ -119,7 +134,7 @@ function mount(root) {
                 for(const other of sets.keys())if(other!==label)current.expanded.add(JSON.stringify([other]));
                 current.by=group.value;save();rebuild();setMode('sheet');
                 const index=visible.findIndex(line=>line.label===String(label)&&line.depth===0);
-                if(index>=0){grid.scrollTop=index*33;paint()}
+                if(index>=0){grid.scrollTop=index*ROW;paint()}
             };
             th.append(button);row.append(th);
             const values=totals(part,keys);
@@ -140,6 +155,7 @@ function mount(root) {
     }
     async function open(key,initial=null){
         const id=++request;
+        prior=null;
         root.querySelectorAll('[data-filters], [data-find], [data-grouping], [data-level], [data-expand], [data-collapse], [data-reset]').forEach(el=>el.inert=true);
         clearTimeout(timer);
         if(current && !grid.hidden) Object.assign(current,{top:grid.scrollTop,left:grid.scrollLeft,query:find.value});
@@ -201,6 +217,9 @@ function mount(root) {
             grid.scrollTop=current.top||0; grid.scrollLeft=current.left||0;
             paint();
             root.querySelectorAll('[data-csv],[data-summary]').forEach(b=>b.disabled=false);
+            const businessName=$('[data-business-name]');
+            if(businessName)businessName.textContent=form.elements.business.selectedOptions[0]?.textContent||'';
+            loadPrior(key);
         }catch(e){
             if(id===request){root.querySelectorAll('[inert]').forEach(el=>el.inert=false);grid.hidden=true;if(dashboard)dashboard.hidden=true;if($('[data-kpis]'))$('[data-kpis]').hidden=true;console.error(e);output.textContent='Unable to load worksheet. Check dates and access, then apply again.'}
         }
@@ -250,15 +269,71 @@ function mount(root) {
             panel.append(list,actions);menu.append(title,panel);bar.append(menu);
         }
     }
+    // One filter predicate for the sheet and for the prior-period comparison rows.
+    function matcher(){
+        const search=find.value.trim().toLowerCase();
+        const conditions=Object.entries(current.filters);
+        return r=>conditions.every(([k,set])=>set.has(String(r[k]??'Unassigned'))) &&
+            (!search||Object.values(r).join(' ').toLowerCase().includes(search));
+    }
+    // Prior period follows AccountingReportController's "compare to previous"
+    // rule: whole calendar months compare with the same number of preceding
+    // months, any other range with the same number of preceding days.
+    function priorRange(){
+        const q=new URLSearchParams(scope),a=new Date(q.get('from')+'T00:00:00Z'),b=new Date(q.get('until')+'T00:00:00Z');
+        if(!Number.isFinite(a.getTime())||!Number.isFinite(b.getTime())||b-a>400*86400000)return null;
+        const end=new Date(+a-86400000),lastOfMonth=new Date(Date.UTC(b.getUTCFullYear(),b.getUTCMonth()+1,0)).getUTCDate();
+        let begin;
+        if(a.getUTCDate()===1&&b.getUTCDate()===lastOfMonth){begin=new Date(a);begin.setUTCMonth(a.getUTCMonth()-((b.getUTCFullYear()-a.getUTCFullYear())*12+b.getUTCMonth()-a.getUTCMonth()+1))}
+        else begin=new Date(+end-Math.round((b-a)/86400000)*86400000);
+        return [iso(begin),iso(end)];
+    }
+    function loadPrior(key){
+        prior=null;
+        const range=key==='loans'?null:priorRange();
+        if(!range)return;
+        const q=new URLSearchParams(scope);q.set('from',range[0]);q.set('until',range[1]);
+        const id=request;
+        // Same workbook endpoint, same totals() below: only the dates differ.
+        fetch(root.dataset.url.replace(/sales$/,key)+'?'+q,{headers:{Accept:'application/json'},cache:'no-store'})
+            .then(r=>r.ok?r.json():null).then(d=>{
+                if(!d||!Array.isArray(d.rows)||id!==request||tab!==key||!rows)return;
+                prior={range,rows:d.rows};drawKpis(totals(rows,keys));
+            }).catch(()=>{});
+    }
+    const costLike=new Set(['fees','cost','burden','covered_salaries','other_salaries','covered_expenses','other_expenses','current_balance']);
+    const kpiIcons={gross:'cash',sales_revenue:'cash',business_revenue:'cash',settled:'check',net:'scale',basis:'scale',fees:'receipt',burden:'receipt',covered_expenses:'receipt',other_expenses:'receipt',tips:'gift',tips_pay:'gift',shows:'video',cost:'cube',business:'building',margin:'percent',compensation:'users',recorded_compensation:'users',sales_pay:'cash',profit_share_pay:'trend',other_pay:'more',profit:'trend',original_amount:'card',current_balance:'card',period_total_payments:'check'};
+    function delta(k,now,before){
+        if(!prior||now==null||before==null||!Number.isFinite(+now)||!Number.isFinite(+before))return null;
+        const pp=k==='margin',diff=pp?now-before:(+before?100*(now-before)/Math.abs(before):null);
+        if(diff==null||!Number.isFinite(diff))return null;
+        const up=diff>=0,good=tab==='payroll'||Math.abs(diff)<.05?null:costLike.has(k)?!up:up;
+        const wrap=node('span',null,'vxa-delta-row');
+        const chip=node('small',(up?'▲ ':'▼ ')+Math.abs(diff).toFixed(1)+(pp?' pp':'%'),'vxa-delta'+(good===null?'':good?' is-up':' is-down'));
+        wrap.title='Compared with '+prior.range[0]+' – '+prior.range[1];
+        wrap.append(chip,node('span','vs prior period'));
+        return wrap;
+    }
+    function drawKpis(total){
+        const strip=$('[data-kpis]');
+        if(!strip||!kpiMetrics)return;
+        const before=prior?totals(prior.rows.filter(matcher()),keys):null;
+        strip.replaceChildren();
+        for(const k of kpiMetrics.filter(k=>keys.includes(k))){
+            const item=node('div',null,'vxa-kpi'+(+total[k]<0?' is-negative':'')),body=node('div',null,'vxa-kpi-body');
+            body.append(node('span',data.columns[k],'vxa-kpi-label'),node('strong',format(k,total[k]),'vxa-kpi-value'));
+            const chip=before&&delta(k,total[k],before[k]);
+            if(chip)body.append(chip);
+            item.append(icon(kpiIcons[k]||'chart','vxa-kpi-icon'),body);strip.append(item);
+        }
+        strip.hidden=!strip.children.length;
+    }
     function rebuild(){
         const quick=$('[data-quick-groups]');
         if(quick){quick.replaceChildren();for(const [label,value] of (tab==='sales'?[['Channel','channel streamer'],['Streamer','streamer'],['Show',''],['Day','day'],['Week','week day'],['Month','month week day']]:groups[tab].slice(0,4).map(g=>[g.replaceAll(' ',' / '),g]))){const b=node('button',label);b.type='button';b.setAttribute('aria-pressed',String(group.value===value));b.onclick=()=>{group.value=value;group.dispatchEvent(new Event('change'))};quick.append(b)}}
         start=end=null;
         grid.scrollTop=0;
-        const search=find.value.trim().toLowerCase();
-        const conditions=Object.entries(current.filters);
-        rows=data.rows.filter(r=>conditions.every(([k,set])=>set.has(String(r[k]??'Unassigned'))) &&
-            (!search||Object.values(r).join(' ').toLowerCase().includes(search)));
+        rows=data.rows.filter(matcher());
         const k=current.sort;
         if(k) rows.sort((a,b)=>current.dir*(number(k)?a[k]-b[k]:String(a[k]).localeCompare(String(b[k]))));
         const levels=group.value?group.value.split(' '):[];
@@ -301,9 +376,8 @@ function mount(root) {
         walk(rows,[]);
         const total=totals(rows,keys);
         const metrics={sales:['gross','fees','net','settled','tips','shows'],payroll:['compensation','sales_pay','tips_pay','profit_share_pay','other_pay','net'],profit:['gross','cost','business','burden','margin'],loans:['original_amount','current_balance','period_total_payments'],expenses:['business_revenue','burden','covered_expenses','other_expenses','recorded_compensation','profit']}[tab];
-        const strip=$('[data-kpis]');
-        if(strip){strip.replaceChildren();for(const k of metrics.filter(k=>keys.includes(k))){const item=node('div');item.append(node('span',data.columns[k]),node('strong',format(k,total[k])));strip.append(item)}strip.hidden=!strip.children.length;}
-        
+        kpiMetrics=metrics;drawKpis(total);
+
         if(!summary.length) summary.push({label:'Filtered total',r:total});
         render($('.head'),{},-1,'head');
         render($('.foot'),{r:total,label:'Filtered total'},-1,'foot');
@@ -363,7 +437,7 @@ function mount(root) {
                         const initials=line.label.trim().split(/\s+/).slice(0,2).map(s=>s[0]||'').join('').toUpperCase();
                         const avatar=node('span',initials,'book-avatar');avatar.setAttribute('aria-hidden','true');cell.append(avatar);
                     }else if(line.label && line.id && group.value.split(' ')[line.depth]==='channel'){
-                        const mark=node('span','▦','book-channel-mark');mark.setAttribute('aria-hidden','true');cell.append(mark);
+                        const mark=node('span',(line.label.trim()[0]||'#').toUpperCase(),'book-channel-mark');mark.setAttribute('aria-hidden','true');cell.append(mark);
                     }
                 }
                 cell.title=value(line,k,j);cell.append(cell.title);
@@ -376,9 +450,9 @@ function mount(root) {
     }
     function paint(){
         if(!visible||grid.hidden||mode!=='sheet')return;
-        const a=Math.min(visible.length,Math.max(0,Math.floor(grid.scrollTop/33)-6));
-        const b=Math.min(visible.length,a+Math.ceil(grid.clientHeight/33)+14);
-        body.style.paddingTop=a*33+'px';body.style.paddingBottom=(visible.length-b)*33+'px';
+        const a=Math.min(visible.length,Math.max(0,Math.floor(grid.scrollTop/ROW)-6));
+        const b=Math.min(visible.length,a+Math.ceil(grid.clientHeight/ROW)+14);
+        body.style.paddingTop=a*ROW+'px';body.style.paddingBottom=(visible.length-b)*ROW+'px';
         const fragment=document.createDocumentFragment();
         for(let i=a;i<b;i++){
             const el=node('div',null,'gridline'+(visible[i].id?' group':'')+' depth-'+Math.min(visible[i].depth,3));
@@ -424,7 +498,7 @@ function mount(root) {
         end=[Math.min(visible.length-1,Math.max(0,i+(e.key==='ArrowDown')-(e.key==='ArrowUp'))),
             Math.min(cols.length-1,Math.max(0,j+(e.key==='ArrowRight')-(e.key==='ArrowLeft')))];
         if(!start||!e.shiftKey)start=end;
-        const top=end[0]*33;
+        const top=end[0]*ROW;
         if(top<grid.scrollTop)grid.scrollTop=top;
         if(top+116>grid.scrollTop+grid.clientHeight)grid.scrollTop=top+116-grid.clientHeight;
         paint();selection();

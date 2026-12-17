@@ -1457,6 +1457,49 @@ class PayoutService
     }
 
     // Called only after a fresh gross calculation, never on an already-net amount.
+    public function reassignDraftShiftShare(int $payoutId, int $sourceId, int $destinationId): void
+    {
+        DB::transaction(function () use ($payoutId, $sourceId, $destinationId) {
+            $runs = WeeklyPayoutBatch::whereIn('id', [$sourceId, $destinationId])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $source = $runs->get($sourceId);
+            $destination = $runs->get($destinationId);
+            $line = Payout::lockForUpdate()->findOrFail($payoutId);
+            $date = $line->show?->payrollDate();
+            if (! $source || ! $destination || $sourceId === $destinationId
+                || $source->status !== 'draft' || $destination->status !== 'draft'
+                || $source->kind !== null || $destination->kind !== null
+                || ! $source->business_id || $source->business_id !== $destination->business_id
+                || (int) $line->streamer?->business_id !== (int) $source->business_id
+                || (int) $line->weekly_payout_batch_id !== $sourceId || $line->status !== 'draft'
+                || $line->payout_type !== 'shift_share' || ! $date
+                || ($date >= $source->week_start->toDateString() && $date <= $source->week_end->toDateString())
+                || $date < $destination->week_start->toDateString() || $date > $destination->week_end->toDateString()
+                || (float) $line->loan_repayment_deducted !== 0.0 || (float) $line->ledger_charges_deducted !== 0.0
+                || (float) $line->calculated_payout < 0 || $this->preservedPostingDraft($source)
+                || Payout::where('show_id', $line->show_id)->where('streamer_id', $line->streamer_id)
+                    ->where('payout_type', 'shift_share')->where('id', '!=', $line->id)->exists()) {
+                throw new \\RuntimeException('Draft payout reassignment failed safety checks.');
+            }
+            // Never move a line with evidence of a prior preserved posting.
+            if (\\Spatie\\Activitylog\\Models\\Activity::query()->where('log_name', 'pay_run')
+                ->where('description', 'Pay run correction draft opened with preserved postings')
+                ->get()->contains(fn ($event) => collect(data_get($event->properties, 'lines', []))->contains('id', $line->id))) {
+                throw new \\RuntimeException('Payout has prior posting evidence.');
+            }
+            $baseline = collect(data_get($this->preservedPostingDraft($destination)?->properties, 'lines', []));
+            if ($this->preservedPostingDraft($destination) && ! $baseline->contains(fn ($prior) => (int) $prior['streamer_id'] === (int) $line->streamer_id)) {
+                throw new \\RuntimeException('Streamer is absent from destination posting baseline.');
+            }
+            $line->weekly_payout_batch_id = $destinationId;
+            $line->save();
+            activity('pay_run')->performedOn($line)->withProperties([
+                'source_run_id' => $sourceId, 'destination_run_id' => $destinationId, 'payroll_date' => $date,
+            ])->log('Draft payout reassigned to canonical payroll period');
+            $source->recalculateTotal();
+            $destination->recalculateTotal();
+        });
+    }
+
     private function eligibleCorrectionAddition(Payout $line, WeeklyPayoutBatch $batch): bool
     {
         if (! $line->show_id || (float) $line->loan_repayment_deducted !== 0.0

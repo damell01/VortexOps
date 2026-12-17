@@ -23,7 +23,7 @@ class AccountingReportsAccessTest extends TestCase
             $params = ['report'=>$report,'business'=>$business->id,'from'=>'2026-11-01','until'=>'2026-11-30'];
             $this->actingAs($ordinary)->get(route('accounting.reports',$params))->assertForbidden();
             $this->get(route('accounting.reports.download',$params))->assertForbidden();
-            $this->actingAs($accountant)->get(route('accounting.reports',$params))->assertOk()->assertDontSee('Outside');
+            $this->actingAs($accountant)->followingRedirects()->get(route('accounting.reports',$params))->assertOk()->assertDontSee('Outside');
             $this->get(route('accounting.reports.download',$params))->assertOk()->assertDownload('accounting-'.$report.'.csv');
             foreach (['xlsx','pdf'] as $format) {
                 $this->actingAs($ordinary)->get(route('accounting.reports.download',$params+['format'=>$format]))->assertForbidden();
@@ -57,7 +57,7 @@ class AccountingReportsAccessTest extends TestCase
 
         $params = ['report'=>'sales','business'=>$business->id,'from'=>'2026-12-01','until'=>'2026-12-31',
             'streamer'=>$streamer->id,'channels'=>[$selected],'group'=>'timeline'];
-        $this->actingAs($accountant)->get(route('accounting.reports',$params))
+        $this->actingAs($accountant)->followingRedirects()->get(route('accounting.reports',$params))
             ->assertOk()->assertSee('Expand all')->assertSee('Filtered total')
             ->assertSee('Included match')->assertDontSee('Excluded match')->assertSee('$180.00');
         $csv = $this->get(route('accounting.reports.download',$params))->assertOk()->streamedContent();

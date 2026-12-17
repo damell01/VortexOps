@@ -22,16 +22,19 @@ class LedgerTipReport
                 $join->on('attribution.whatnot_ledger_entry_id', '=', 'whatnot_ledger_entries.id')
                     ->where('attribution.status', '=', 'approved');
             })
-            ->whereRaw('LOWER(TRIM(transaction_type)) IN (?, ?)', ['tip', 'tips'])
-            ->where('created_date', '>=', Carbon::parse($from, 'America/Chicago')->startOfDay()->utc())
-            ->where('created_date', '<', Carbon::parse($until, 'America/Chicago')->startOfDay()->addDay()->utc())
+            ->whereRaw('LOWER(TRIM(whatnot_ledger_entries.transaction_type)) IN (?, ?)', ['tip', 'tips'])
+            ->leftJoin('shows as tip_show', 'tip_show.id', '=', 'attribution.show_id')
+            ->where(fn ($q) => $q->whereBetween('tip_show.show_date', [$from, $until])
+                ->orWhere(fn ($q) => $q->whereNull('tip_show.show_date')
+                    ->where('whatnot_ledger_entries.created_date', '>=', Carbon::parse($from, 'America/Chicago')->startOfDay()->utc())
+                    ->where('whatnot_ledger_entries.created_date', '<', Carbon::parse($until, 'America/Chicago')->startOfDay()->addDay()->utc())))
             ->when($channel === 'unassigned', fn ($q) => $q->whereNull('whatnot_ledger_entries.whatnot_channel_id'))
             ->when(ctype_digit($channel), fn ($q) => $q->where('whatnot_ledger_entries.whatnot_channel_id', (int) $channel));
 
         // Group by local calendar day in PHP so DST and SQLite/MySQL agree.
         $daily = [];
-        foreach ($query->toBase()->select('whatnot_ledger_entries.created_date', 'whatnot_ledger_entries.whatnot_channel_id as channel_id', 'attribution.business_id', 'whatnot_ledger_entries.amount', 'whatnot_ledger_entries.status')->orderBy('whatnot_ledger_entries.created_date')->cursor() as $entry) {
-            $day = Carbon::parse($entry->created_date, 'UTC')->setTimezone('America/Chicago')->toDateString();
+        foreach ($query->toBase()->select('tip_show.show_date as payroll_day', 'whatnot_ledger_entries.created_date', 'whatnot_ledger_entries.whatnot_channel_id as channel_id', 'attribution.business_id', 'whatnot_ledger_entries.amount', 'whatnot_ledger_entries.status')->orderBy('whatnot_ledger_entries.created_date')->cursor() as $entry) {
+            $day = $entry->payroll_day ? Carbon::parse($entry->payroll_day)->toDateString() : Carbon::parse($entry->created_date, 'UTC')->setTimezone('America/Chicago')->toDateString();
             $key = $day.':'.($entry->channel_id ?? 'unassigned').':'.($entry->business_id ?? 'unassigned');
             $daily[$key] ??= (object) ['day' => $day, 'channel_id' => $entry->channel_id, 'business_id' => $entry->business_id, 'credits' => 0, 'debits' => 0, 'entries' => 0, 'missing_amounts' => 0, 'pending' => 0];
             $row = $daily[$key];
@@ -99,8 +102,11 @@ class LedgerTipReport
             ->join('streamers', 'streamers.id', '=', 'attribution.streamer_id')
             ->when(ctype_digit($business), fn ($q) => $q->where('attribution.business_id', (int) $business))
             ->whereRaw('LOWER(TRIM(whatnot_ledger_entries.transaction_type)) IN (?, ?)', ['tip', 'tips'])
-            ->where('whatnot_ledger_entries.created_date', '>=', Carbon::parse($from, 'America/Chicago')->startOfDay()->utc())
-            ->where('whatnot_ledger_entries.created_date', '<', Carbon::parse($until, 'America/Chicago')->startOfDay()->addDay()->utc())
+            ->leftJoin('shows as tip_show', 'tip_show.id', '=', 'attribution.show_id')
+            ->where(fn ($q) => $q->whereBetween('tip_show.show_date', [$from, $until])
+                ->orWhere(fn ($q) => $q->whereNull('tip_show.show_date')
+                    ->where('whatnot_ledger_entries.created_date', '>=', Carbon::parse($from, 'America/Chicago')->startOfDay()->utc())
+                    ->where('whatnot_ledger_entries.created_date', '<', Carbon::parse($until, 'America/Chicago')->startOfDay()->addDay()->utc())))
             ->when(ctype_digit($channel), fn ($q) => $q->where('whatnot_ledger_entries.whatnot_channel_id', (int) $channel))
             ->when($channel === 'unassigned', fn ($q) => $q->whereNull('whatnot_ledger_entries.whatnot_channel_id'))
             ->selectRaw('streamers.id as streamer_id, streamers.name as streamer_name, streamers.business_id, COUNT(*) as entries')

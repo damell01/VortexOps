@@ -181,6 +181,7 @@
 .vxr.vx-accounting .workbook-table tbody th:first-child{min-width:145px}
 @include('accounting.overview-styles')
 @include('accounting.mockup-styles')
+@include('accounting.classic-styles')
 </style>
 <div class="vxr vx-accounting" data-vx-no-pagination>@if($report==='loans')
     @include('accounting.native-loans')

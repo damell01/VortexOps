@@ -1478,17 +1478,17 @@ class PayoutService
                 || (float) $line->calculated_payout < 0 || $this->preservedPostingDraft($source)
                 || Payout::where('show_id', $line->show_id)->where('streamer_id', $line->streamer_id)
                     ->where('payout_type', 'shift_share')->where('id', '!=', $line->id)->exists()) {
-                throw new \\RuntimeException('Draft payout reassignment failed safety checks.');
+                throw new \RuntimeException('Draft payout reassignment failed safety checks.');
             }
             // Never move a line with evidence of a prior preserved posting.
-            if (\\Spatie\\Activitylog\\Models\\Activity::query()->where('log_name', 'pay_run')
+            if (\Spatie\Activitylog\Models\Activity::query()->where('log_name', 'pay_run')
                 ->where('description', 'Pay run correction draft opened with preserved postings')
                 ->get()->contains(fn ($event) => collect(data_get($event->properties, 'lines', []))->contains('id', $line->id))) {
-                throw new \\RuntimeException('Payout has prior posting evidence.');
+                throw new \RuntimeException('Payout has prior posting evidence.');
             }
             $baseline = collect(data_get($this->preservedPostingDraft($destination)?->properties, 'lines', []));
             if ($this->preservedPostingDraft($destination) && ! $baseline->contains(fn ($prior) => (int) $prior['streamer_id'] === (int) $line->streamer_id)) {
-                throw new \\RuntimeException('Streamer is absent from destination posting baseline.');
+                throw new \RuntimeException('Streamer is absent from destination posting baseline.');
             }
             $line->weekly_payout_batch_id = $destinationId;
             $line->save();
@@ -1517,7 +1517,7 @@ class PayoutService
             || $date > $batch->week_end->toDateString()) return false;
         return ! Payout::where('show_id', $line->show_id)->where('streamer_id', $line->streamer_id)
             ->where('payout_type', 'shift_share')->where('id', '!=', $line->id)->exists()
-            && \\Spatie\\Activitylog\\Models\\Activity::query()
+            && \Spatie\Activitylog\Models\Activity::query()
                 ->where('log_name', 'pay_run')->where('description', 'Draft payout reassigned to canonical payroll period')
                 ->where('subject_type', $line->getMorphClass())->where('subject_id', $line->id)
                 ->where('properties->destination_run_id', $batch->id)->exists();

@@ -138,7 +138,7 @@ class NotificationCatalog
             'fulfillment_returned_to_pool' => [
                 'group' => 'Fulfillment', 'label' => 'Show returned to pool', 'level' => 'action',
                 'description' => 'A packing assignment was released and is available to claim again.',
-                'roles' => ['fulfillment'], 'involved' => false, 'in_app' => true, 'email' => false,
+                'roles' => ['fulfillment'], 'involved' => false, 'in_app' => true, 'email' => true,
             ],
             'fulfillment_schedule_changed' => [
                 'group' => 'Fulfillment', 'label' => 'Fulfillment schedule changed', 'level' => 'fyi',
@@ -148,7 +148,7 @@ class NotificationCatalog
             'fulfillment_issue_flagged' => [
                 'group' => 'Fulfillment', 'label' => 'Packing issue flagged', 'level' => 'alert',
                 'description' => 'A packer flagged a missing, damaged or wrong item, or an order problem.',
-                'roles' => ['role:fulfillment_admin'], 'involved' => false, 'in_app' => true, 'email' => false,
+                'roles' => ['role:fulfillment_admin'], 'involved' => false, 'in_app' => true, 'email' => true,
             ],
             'fulfillment_issue_resolved' => [
                 'group' => 'Fulfillment', 'label' => 'Packing issue resolved', 'level' => 'fyi',
@@ -158,7 +158,7 @@ class NotificationCatalog
             'fulfillment_show_finished' => [
                 'group' => 'Fulfillment', 'label' => 'Show packed · approval needed', 'level' => 'action',
                 'description' => 'A show finished packing and its completion record is waiting for manager approval.',
-                'roles' => ['role:fulfillment_admin'], 'involved' => false, 'in_app' => true, 'email' => false,
+                'roles' => ['role:fulfillment_admin'], 'involved' => false, 'in_app' => true, 'email' => true,
             ],
 
             // ── Payroll ──────────────────────────────────────────────────

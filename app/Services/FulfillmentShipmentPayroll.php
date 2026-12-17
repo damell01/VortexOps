@@ -39,6 +39,14 @@ final class FulfillmentShipmentPayroll
                     $warnings[]="$title — complete Whatnot PWE and label counts are required.";
                     continue;
                 }
+                // Returned pool shows can have historical contributors, but
+                // only one worker is normally responsible for the shipment pay.
+                // Never infer an even split for a reassigned show.
+                if ($run->station_id === null && $run->packers->count() > 1
+                    && (!$run->payroll_handoff_at || !$run->payroll_allocations)) {
+                    $warnings[]="$title — returned show has multiple historical contributors; confirm shipment credit before payroll.";
+                    continue;
+                }
                 $method = $run->packers->count()===1 ? 'single' : $run->payroll_split_method;
                 if (!in_array($method,['single','even','custom'],true) || ($method==='custom' && !$run->payroll_allocations)) {
                     $warnings[]="$title — confirm a structured worker shipment allocation before payroll.";

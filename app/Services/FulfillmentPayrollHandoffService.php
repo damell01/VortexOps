@@ -20,8 +20,8 @@ final class FulfillmentPayrollHandoffService
             }
             $packedBuyers = DB::table('fulfillment_run_buyers')
                 ->where('run_id', $runId)->where('status', 'packed')->count();
-            if ($packedBuyers === 0) {
-                throw ValidationException::withMessages(['run' => 'No completed buyer packing records were found.']);
+            if ($packedBuyers === 0 && ! $hardCopy) {
+                throw ValidationException::withMessages(['run' => 'No completed buyer records; verify the physical worksheet first.']);
             }
             DB::table('fulfillment_runs')->where('id', $runId)->update([
                 'reported_shipments' => $shipments, 'reported_pwes' => $pwes,

@@ -18,14 +18,23 @@ final class FulfillmentPayrollHandoffService
             if (! $run || ! in_array($run->status, ['completed', 'approved'], true) || $run->payroll_handoff_at) {
                 throw ValidationException::withMessages(['run' => 'Run must be completed and not handed off.']);
             }
+            $show = \App\Models\Show::findOrFail($run->show_id);
+            $imported = app(PayoutService::class)->importedShipmentSplit($show);
+            if ($imported !== null) {
+                $pwes = $imported['pwe'];
+                $shipments = $pwes + $imported['labels'];
+            }
+            if ($pwes > $shipments) {
+                throw ValidationException::withMessages(['counts'=>'PWE count cannot exceed total shipments.']);
+            }
             $packedBuyers = DB::table('fulfillment_run_buyers')
                 ->where('run_id', $runId)->where('status', 'packed')->count();
-            if ($packedBuyers === 0 && ! $hardCopy) {
+            if ($packedBuyers === 0 && ! $hardCopy && $imported === null) {
                 throw ValidationException::withMessages(['run' => 'No completed buyer records; verify the physical worksheet first.']);
             }
             DB::table('fulfillment_runs')->where('id', $runId)->update([
                 'reported_shipments' => $shipments, 'reported_pwes' => $pwes,
-                'hard_copy_verified' => $hardCopy, 'verified_by' => $actor->id,
+                'hard_copy_verified' => $hardCopy || $imported !== null, 'verified_by' => $actor->id,
                 'verified_at' => now(), 'updated_at' => now(),
             ]);
         });
@@ -39,7 +48,7 @@ final class FulfillmentPayrollHandoffService
         DB::transaction(function () use ($actor, $runId, $method, $notes) {
             $run = DB::table('fulfillment_runs')->where('id', $runId)->lockForUpdate()->first();
             if (! $run || ! $run->verified_at || $run->payroll_handoff_at || ! $run->hard_copy_verified) {
-                throw ValidationException::withMessages(['run' => 'Manager verification and hard copy are required.']);
+                throw ValidationException::withMessages(['run' => 'Manager verification and confirmed Whatnot counts or a verified worksheet are required.']);
             }
             if (!in_array($run->status,['completed','approved'],true) || $run->reported_shipments === null || $run->reported_pwes === null) {
                 throw ValidationException::withMessages(['run'=>'A completed run with verified shipment and PWE counts is required.']);

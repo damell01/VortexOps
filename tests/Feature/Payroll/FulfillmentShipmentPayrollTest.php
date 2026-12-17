@@ -79,6 +79,35 @@ class FulfillmentShipmentPayrollTest extends TestCase
         $this->assertSame(0,$batch->payouts()->count());
     }
 
+    public function test_readiness_does_not_create_payouts_and_detects_missing_or_changed_counts(): void
+    {
+        [$batch,$show]=$this->fixture();
+        $service=app(FulfillmentShipmentPayroll::class);
+        $this->assertNotEmpty($service->sync($batch,true));
+        $this->assertSame(0,$batch->payouts()->count());
+        $this->assertSame([],$service->sync($batch));
+        $this->assertSame([],$service->sync($batch,true));
+        Shipment::where('show_id',$show->id)->firstOrFail()->update([
+            'raw_payload'=>['shipment_id'=>'fixture-0','shipping_service'=>'Ground Advantage'],
+        ]);
+        $this->assertNotEmpty($service->sync($batch,true));
+        $this->assertSame(2,$batch->payouts()->sole()->pwe_count);
+        $this->assertSame(3,$batch->payouts()->sole()->label_count);
+    }
+
+    public function test_unreconciled_fulfillment_blocks_even_forced_finalization(): void
+    {
+        [$batch]=$this->fixture();
+        try {
+            app(\App\Services\PayoutService::class)->finalizeBatch($batch,true);
+            $this->fail('Missing fulfillment compensation must block finalization.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('fulfillment payout', $e->getMessage());
+        }
+        $this->assertSame('draft',$batch->fresh()->status);
+        $this->assertSame(0,$batch->payouts()->count());
+    }
+
     public function test_closed_run_is_not_changed(): void
     {
         [$batch,$show]=$this->fixture();

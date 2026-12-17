@@ -93,7 +93,7 @@ function mount(root) {
             const visuals=node('div',null,'dashboard-visuals'), chart=node('section',null,'dashboard-chart'), breakdown=node('section',null,'dashboard-chart');
             chart.append(node('h4',data.columns[chartMetric]||'Report totals'));
             const sorted=chartRows.slice().sort((a,b)=>Math.abs(b.value)-Math.abs(a.value));
-            const max=Math.max(1,...sorted.map(x=>Math.abs(x.value)));
+            const max=sorted.reduce((m,x)=>Math.max(m,Math.abs(x.value)),1);
             for(const x of sorted.slice(0,6)){
                 const line=node('div',null,'dashboard-bar-row'), text=node('div',null,'dashboard-bar-label');
                 text.append(node('span',String(x.label)),node('strong',format(chartMetric,x.value)));
@@ -147,7 +147,7 @@ function mount(root) {
         grid.hidden=true;if(dashboard)dashboard.hidden=true;
         if($('[data-empty]'))$('[data-empty]').hidden=true;
         if($('[data-quick-groups]'))$('[data-quick-groups]').replaceChildren();
-        if($('[data-kpis]'))$('[data-kpis]').replaceChildren();
+        if($('[data-kpis]')){$('[data-kpis]').replaceChildren();$('[data-kpis]').hidden=true;}
         output.textContent='Loading worksheet…';
         try{
             const next=initial||await fetch(url(key),{headers:{Accept:'application/json'},cache:'no-store'}).then(r=>{
@@ -184,6 +184,7 @@ function mount(root) {
             const preset={timeline:'streamer month week day',streamer:'streamer',none:''}[root.dataset.group];
             if(initial && preset!==undefined && key==='sales') current.by=preset;
             if([...group.options].some(o=>o.value===current.by)) group.value=current.by;
+            current.by=group.value;
             root.querySelectorAll('[data-sheet]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.sheet===key)));
             const heading=$('[data-report-heading]');if(heading)heading.textContent=({profit:'Totals / Profit',sales:'Sales',payroll:'Payroll',loans:'Loans',expenses:'Expenses'})[key];
             $('[data-note]').textContent={
@@ -201,7 +202,7 @@ function mount(root) {
             paint();
             root.querySelectorAll('[data-csv],[data-summary]').forEach(b=>b.disabled=false);
         }catch(e){
-            if(id===request){root.querySelectorAll('[inert]').forEach(el=>el.inert=false);console.error(e);output.textContent='Unable to load worksheet. Check dates and access, then apply again.'}
+            if(id===request){root.querySelectorAll('[inert]').forEach(el=>el.inert=false);grid.hidden=true;if(dashboard)dashboard.hidden=true;if($('[data-kpis]'))$('[data-kpis]').hidden=true;console.error(e);output.textContent='Unable to load worksheet. Check dates and access, then apply again.'}
         }
     }
     function filters(){
@@ -214,7 +215,7 @@ function mount(root) {
             const options=columns?keys.slice(1):[...new Set([...defaults,...(data.filterOptions?.[k]||[]),...data.rows.map(r=>String(r[k]??'Unassigned'))])].sort();
             if(!columns && current.filters[k]){
                 const valid=new Set([...current.filters[k]].filter(v=>options.includes(v)));
-                if(!valid.size || valid.size===options.length) delete current.filters[k];
+                if(valid.size===options.length) delete current.filters[k];
                 else current.filters[k]=valid;
             }
             const menu=node('details'), title=node('summary',columns?'Columns':data.columns[k]), panel=node('div');
@@ -374,8 +375,8 @@ function mount(root) {
         });
     }
     function paint(){
-        if(!visible)return;
-        const a=Math.max(0,Math.floor(grid.scrollTop/33)-6);
+        if(!visible||grid.hidden||mode!=='sheet')return;
+        const a=Math.min(visible.length,Math.max(0,Math.floor(grid.scrollTop/33)-6));
         const b=Math.min(visible.length,a+Math.ceil(grid.clientHeight/33)+14);
         body.style.paddingTop=a*33+'px';body.style.paddingBottom=(visible.length-b)*33+'px';
         const fragment=document.createDocumentFragment();

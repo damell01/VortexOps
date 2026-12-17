@@ -1,6 +1,7 @@
 @php
     $scope = ['business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']];
     $initial = $report==='loans' ? \App\Http\Controllers\AccountingWorkbookController::loans($workbookLoans,$filters) : \App\Http\Controllers\AccountingWorkbookController::project($report,$columns,$rows,$businessProfit);
+    $initial['filterOptions'] = \App\Http\Controllers\AccountingWorkbookController::filterOptions((int) $businessId);
 @endphp
 <style>
 .vx-accounting .book{--line:var(--report-border,#dbd6e5);--bg:var(--report-panel,white);--tint:var(--report-tint,#f5f0fc);background:var(--bg);font:14px/1.4 system-ui;position:relative;max-width:100%;min-width:0;contain:inline-size}

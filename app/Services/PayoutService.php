@@ -1200,12 +1200,24 @@ class PayoutService
             if ($preserved) {
                 $current = $locked->payouts()->lockForUpdate()->get();
                 $baseline = collect(data_get($preserved->properties, 'lines', []))->keyBy('id');
-                if ($baseline->isEmpty() || $current->count() !== $baseline->count()) {
+                if ($baseline->isEmpty() || $baseline->keys()->diff($current->pluck('id'))->isNotEmpty()) {
                     throw new \RuntimeException('Correction draft payout lines changed; restore the original lines before finalizing.');
                 }
                 foreach ($current as $line) {
                     $prior = $baseline->get($line->id);
-                    if (! $prior || (int) $prior['streamer_id'] !== (int) $line->streamer_id
+                    if (! $prior) {
+                        if ((float) $line->loan_repayment_deducted !== 0.0
+                            || (float) $line->ledger_charges_deducted !== 0.0
+                            || (float) $line->calculated_payout < 0
+                            || ! $line->show_id
+                            || ! in_array($line->payout_type, array_keys(self::SPLIT_LINES), true)
+                            || ! $baseline->contains(fn ($original) => (int) $original['streamer_id'] === (int) $line->streamer_id)) {
+                            throw new \RuntimeException('New correction draft lines must be verified show wage or tip lines without deductions.');
+                        }
+                        Streamer::query()->whereKey($line->streamer_id)->increment('total_earnings_due', round((float) $line->calculated_payout, 2));
+                        continue;
+                    }
+                    if ((int) $prior['streamer_id'] !== (int) $line->streamer_id
                         || abs((float) $prior['loan_repayment_deducted'] - (float) $line->loan_repayment_deducted) > 0.001
                         || abs((float) $prior['ledger_charges_deducted'] - (float) $line->ledger_charges_deducted) > 0.001
                         || (float) $line->calculated_payout < 0) {
@@ -1426,7 +1438,12 @@ class PayoutService
         $batch = $line->batch;
         if (! $batch || $batch->status !== 'draft' || ! $this->preservedPostingDraft($batch)) return;
         $baseline = collect(data_get($this->preservedPostingDraft($batch)->properties, 'lines', []))->firstWhere('id', $line->id);
-        if (! $baseline) throw new \RuntimeException('Correction draft line has no posting baseline.');
+        if (! $baseline) {
+            if ($line->show_id && in_array($line->payout_type, array_keys(self::SPLIT_LINES), true)
+                && (float) $line->loan_repayment_deducted === 0.0
+                && (float) $line->ledger_charges_deducted === 0.0) return;
+            throw new \RuntimeException('Correction draft line has no posting baseline.');
+        }
         $line->loan_repayment_deducted = $baseline['loan_repayment_deducted'];
         $line->ledger_charges_deducted = $baseline['ledger_charges_deducted'];
         $deductions = round((float) $line->loan_repayment_deducted + (float) $line->ledger_charges_deducted, 2);

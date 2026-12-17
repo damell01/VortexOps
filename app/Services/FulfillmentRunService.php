@@ -38,6 +38,9 @@ class FulfillmentRunService
 
         DB::transaction(function () use ($show, $run, $userIds, $stationId, $actor) {
             $run = FulfillmentRun::query()->lockForUpdate()->findOrFail($run->id);
+            if ($stationId === null && $run->station_id === null && count($userIds) > 1) {
+                throw ValidationException::withMessages(['packers' => 'Assign only one worker to a shared pool show.']);
+            }
             $show->fulfillmentUsers()->sync($userIds);
             if ($stationId !== null && $run->status === FulfillmentRun::READY) {
                 $run->forceFill(['station_id' => $stationId])->save();

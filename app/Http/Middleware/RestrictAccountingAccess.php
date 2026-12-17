@@ -24,6 +24,15 @@ class RestrictAccountingAccess
             return $response;
         }
 
+        // Native panel styles, scripts and public branding are read-only infrastructure.
+        if ($request->isMethodSafe() && $request->routeIs('inline-asset', 'brand.icon', 'brand.manifest', 'app-version')) {
+            return $next($request);
+        }
+
+        if ($request->isMethodSafe() && $request->routeIs('pwa.unread-count')) {
+            return response()->json(['count' => 0])->header('Cache-Control', 'private, no-store');
+        }
+
         abort_unless($request->routeIs(
             'accounting.reports',
             'accounting.workbook',

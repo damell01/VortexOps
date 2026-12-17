@@ -343,8 +343,8 @@ class PayoutService
                 $shiftWages = $shift['columns']['hourly_pay'] + $shift['columns']['shipment_pay'] > 0 ? [
                     'calculated_payout' => round($shift['columns']['hourly_pay'] + $shift['columns']['shipment_pay'], 2),
                     'hours_worked' => $hours,
-                    'pwe_count' => $shift['pwe'] > 0 || $logEntry?->pwe_count !== null ? $shift['pwe'] : null,
-                    'label_count' => $shift['packages'] > 0 || $logEntry?->label_count !== null ? $shift['packages'] : null,
+                    'pwe_count' => $shift['pwe'],
+                    'label_count' => $shift['packages'],
                     'calculation_notes' => 'Hourly and shipments for this show: $' . number_format($shift['columns']['hourly_pay'], 2) . ' hourly + $'
                         . number_format($shift['columns']['shipment_pay'], 2) . ' shipments. The profit share is its own line.',
                 ] : null;
@@ -391,9 +391,10 @@ class PayoutService
                 // Per-package (PWE) + per-label model, with optional hourly component.
                 // Never treat units sold as either shipment category. Missing counts
                 // remain incomplete until fulfillment records the actual split.
-                $countsAreActual = $logEntry && $logEntry->pwe_count !== null && $logEntry->label_count !== null;
-                $pweCount   = (int) ($logEntry?->pwe_count ?? 0);
-                $labelCount = (int) ($logEntry?->label_count ?? 0);
+                $counts = $this->confirmedShipmentSplit($show, $logEntry);
+                $countsAreActual = $counts !== null;
+                $pweCount = $counts['pwe'] ?? (int) ($logEntry?->pwe_count ?? 0);
+                $labelCount = $counts['labels'] ?? (int) ($logEntry?->label_count ?? 0);
                 $pweEarned    = round((float) ($streamer->pwe_rate ?? 0) * $pweCount, 2);
                 $labelEarned  = round((float) ($streamer->label_rate ?? 0) * $labelCount, 2);
                 $hourlyEarned = $hours > 0 ? round((float) ($streamer->hourly_rate ?? 0) * $hours, 2) : 0;

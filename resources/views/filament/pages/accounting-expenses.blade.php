@@ -2,6 +2,27 @@
 <style>
 .vx-expenses label{display:grid;gap:.35rem;margin:.75rem 0;font-weight:500}.vx-expenses input:not([type=hidden]),.vx-expenses select,.vx-expenses textarea{display:block;width:100%;max-width:36rem;min-height:2.5rem;border:1px solid #9ca3af;border-radius:.5rem;padding:.5rem .75rem;background:transparent;color:inherit}.vx-expenses fieldset{border:1px solid #9ca3af66;border-radius:.75rem;padding:1rem;margin:1rem 0}.vx-expenses fieldset[hidden]{display:none}.vx-expenses legend{padding:0 .5rem;font-weight:600}.vx-expenses button{background:#6941b5;color:white;border-radius:.5rem;padding:.5rem 1rem}.vx-expenses h2{font-size:1.25rem;font-weight:600;margin:1rem 0}.vx-expenses p{margin:.75rem 0}.vx-expenses .table{overflow:auto}.vx-expenses table{width:100%;border-collapse:collapse}.vx-expenses th,.vx-expenses td{padding:.75rem;text-align:left;border-bottom:1px solid #9ca3af44}.vx-expenses a{text-decoration:underline}
 .vx-expenses .period-grid,.vx-expenses .expense-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1rem}.vx-expenses .period-grid label,.vx-expenses .expense-grid label{margin:0}.vx-expenses input:not([type=hidden]),.vx-expenses select,.vx-expenses textarea{max-width:none}.vx-expenses fieldset{padding:1.25rem;margin:1.25rem 0}.vx-expenses .form-intro{font-size:.875rem;opacity:.85}.vx-expenses .actions{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-top:1.25rem}.vx-expenses thead th{background:#9ca3af15;font-size:.8rem}.vx-expenses tbody tr:nth-child(even){background:#9ca3af0c}.vx-expenses .table{border:1px solid #9ca3af44;border-radius:.75rem}.vx-expenses nav a{display:inline-block;padding:.5rem .75rem;border:1px solid #9ca3af55;border-radius:.5rem;text-decoration:none}
+/* Same tokens and shapes as the accounting reports (accounting/workbook-styles). */
+.vx-expenses{color:var(--vxw-text);font-size:14px}
+.vx-expenses fieldset{border:1px solid var(--vxw-border);border-radius:var(--vxw-radius,14px);background:var(--vxw-surface);box-shadow:var(--vxw-shadow);padding:16px 18px}
+.vx-expenses legend{padding:0 6px;font-size:15px;font-weight:700}
+.vx-expenses label{font-size:13px;font-weight:600;color:var(--vxw-muted)}
+.vx-expenses input:not([type=hidden]),.vx-expenses select,.vx-expenses textarea{min-height:38px;border:1px solid var(--vxw-border);border-radius:var(--vxw-radius-sm,10px);background-color:var(--vxw-surface);color:var(--vxw-text);font-size:14px;font-weight:500}
+.vx-expenses :is(input,select,textarea):focus{outline:none;border-color:var(--vxw-accent);box-shadow:var(--vxw-ring)}
+.vx-expenses button{min-height:38px;padding:0 16px;border:1px solid var(--vxw-accent);border-radius:var(--vxw-radius-sm,10px);background:var(--vxw-accent);color:#fff;font-weight:650}
+.vx-expenses button[type=button]{background:var(--vxw-surface);color:var(--vxw-accent-ink);border-color:var(--vxw-border)}
+.vx-expenses button[data-remove]{color:var(--vxw-bad)}
+.vx-expenses #item-list>div{border:1px solid var(--vxw-border)!important;border-radius:var(--vxw-radius-sm,10px);background:var(--vxw-surface-2)}
+.vx-expenses nav a,.vx-expenses .actions a{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1px solid var(--vxw-border);border-radius:var(--vxw-radius-sm,10px);background:var(--vxw-surface);color:var(--vxw-accent-ink);font-weight:600;text-decoration:none}
+.vx-expenses h2{font-size:17px;font-weight:700}
+.vx-expenses p{color:var(--vxw-muted)}
+.vx-expenses .table{border:1px solid var(--vxw-border);border-radius:var(--vxw-radius,14px);background:var(--vxw-surface);box-shadow:var(--vxw-shadow)}
+.vx-expenses thead th{background:color-mix(in oklab,var(--vxw-accent) 6%,var(--vxw-surface));color:var(--vxw-muted);font-size:12px;font-weight:700;white-space:nowrap}
+.vx-expenses :is(th,td){border-bottom-color:var(--vxw-border)}
+.vx-expenses tbody td:nth-child(n+3):nth-child(-n+6),.vx-expenses thead th:nth-child(n+3):nth-child(-n+6){text-align:right;font-variant-numeric:tabular-nums}
+.vx-expenses tbody tr:hover{background:color-mix(in oklab,var(--vxw-accent) 5%,var(--vxw-surface))}
+.vx-expenses td a{color:var(--vxw-accent-ink);font-weight:600}
+@media(max-width:700px){.vx-expenses :is(input:not([type=hidden]),select,button,nav a,.actions a){min-height:44px}}
 </style>
 <x-filament::section><div class="vx-expenses">
 <nav><a href="{{ route('filament.admin.pages.accounting-reports',['report'=>'profit']) }}">← Totals / Profit</a></nav><p>Enter salaries and operating expenses not already included in VortexOps payroll. Use zero where no expense applies.</p>

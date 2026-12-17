@@ -89,6 +89,48 @@ class FulfillmentCenterWorkflowTest extends TestCase
         return $show->fresh();
     }
 
+    public function test_pool_claim_release_and_resume_preserves_history_and_excludes_waiting_time(): void
+    {
+        $show = $this->show();
+        $show->fulfillmentUsers()->sync([]);
+        $service = app(FulfillmentRunService::class);
+        $this->freezeTime();
+        $id = $service->start($show, null, $this->packer);
+        $this->assertSame([$this->packer->id], $show->fulfillmentUsers()->pluck('users.id')->all());
+        $original = FulfillmentRun::findOrFail($id)->started_at;
+        $this->travel(10)->minutes();
+        $service->returnToPool($id, $this->packer);
+        $this->assertSame(FulfillmentRun::READY, FulfillmentRun::findOrFail($id)->status);
+        $this->assertSame(0, $show->fulfillmentUsers()->count());
+        $this->assertFalse(\App\Support\FulfillmentAccess::canWorkRun($this->packer, $id));
+        $this->travel(20)->minutes();
+        $this->assertSame(600, FulfillmentRun::findOrFail($id)->activeSeconds());
+        $this->assertSame($id, $service->start($show->fresh(), null, $this->helper));
+        $this->travel(5)->minutes();
+        $service->confirmDone($id, $this->helper);
+        $run = FulfillmentRun::findOrFail($id);
+        $this->assertSame(FulfillmentRun::COMPLETED, $run->status);
+        $this->assertTrue($original->equalTo($run->started_at));
+        $this->assertSame(900, $run->activeSeconds());
+        $this->assertEqualsCanonicalizing([$this->packer->id, $this->helper->id], $run->packers()->pluck('users.id')->all());
+    }
+
+    public function test_second_pool_claim_is_rejected_without_changing_assignment(): void
+    {
+        $show = $this->show();
+        $show->fulfillmentUsers()->sync([]);
+        $service = app(FulfillmentRunService::class);
+        $id = $service->start($show, null, $this->packer);
+        try {
+            $service->start($show->fresh(), null, $this->helper);
+            $this->fail('A second worker must not be able to claim an active show.');
+        } catch (ValidationException $e) {
+            $this->assertSame([$this->packer->id], $show->fulfillmentUsers()->pluck('users.id')->all());
+            $this->assertSame(FulfillmentRun::PACKING, FulfillmentRun::findOrFail($id)->status);
+            $this->assertSame(1, FulfillmentRun::where('show_id',$show->id)->count());
+        }
+    }
+
     private function started(?Show $show = null, ?User $by = null): FulfillmentRun
     {
         $show ??= $this->show();

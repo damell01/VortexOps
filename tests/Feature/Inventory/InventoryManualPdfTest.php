@@ -3,6 +3,7 @@
 namespace Tests\Feature\Inventory;
 
 use App\Models\User;
+use App\Support\HelpCenterScreenshots;
 use App\Support\InventoryManual;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -56,7 +57,7 @@ class InventoryManualPdfTest extends TestCase
         // becomes a 90-file folder nobody dares tidy.
         $referenced = [];
 
-        // The folder is shared by every module's handbook.
+        // Printed manuals, the Help Center, and published viewer captures share this directory.
         $manuals = [InventoryManual::class, \App\Support\PayrollManual::class, \App\Support\ShowsManual::class, \App\Support\FulfillmentManual::class, \App\Support\ReportsManual::class];
         foreach ($manuals as $manual) {
             foreach ($manual::sections() as $section) {
@@ -68,16 +69,16 @@ class InventoryManualPdfTest extends TestCase
             }
         }
 
-        // The directory also contains screenshots used by the interactive
-        // Help Center and its capture workflow, not just the printed manuals.
-        // Keep the PDF reference check strict for the PDF's own image set.
+        foreach (HelpCenterScreenshots::ownedFiles() as $shot) {
+            $referenced[$shot] = true;
+        }
+
         $onDisk = array_map('basename', glob(public_path(InventoryManual::IMAGE_DIR . '/*.png')) ?: []);
-        $onDisk = array_values(array_filter($onDisk, fn ($name) => ! str_starts_with($name, 'ops-')));
 
         $this->assertSame(
             [],
             array_values(array_diff($onDisk, array_keys($referenced))),
-            'screenshots on disk that the handbook never shows',
+            'screenshots on disk without a printed, interactive, or published QA handbook reference',
         );
     }
 

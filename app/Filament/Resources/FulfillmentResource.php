@@ -69,7 +69,14 @@ class FulfillmentResource extends Resource
         return $query;
     }
 
-    /** Labels remain accessible for authorized shows already in the packing workflow. */
+    /**
+     * Labels remain accessible for authorized shows in the packing workflow.
+     *
+     * A show is released for packing when its report is submitted or it is
+     * ended (a ready run is opened then), without waiting for the report to be
+     * approved. So any show with a packing run, ready, being packed or already
+     * packed, has a Labels page, as well as shows with an approved report.
+     */
     public static function shippingQuery(): Builder
     {
         $user = auth()->user();
@@ -78,7 +85,7 @@ class FulfillmentResource extends Resource
             ->whereNotIn('status', ['cancelled'])
             ->where(function (Builder $q) use ($eligible) {
                 $q->whereIn('shows.id', $eligible)
-                    ->orWhereHas('fulfillmentRuns', fn (Builder $run) => $run->whereIn('status', \App\Models\FulfillmentRun::ON_STATION));
+                    ->orWhereHas('fulfillmentRuns', fn (Builder $run) => $run->where('status', '!=', \App\Models\FulfillmentRun::CANCELLED));
             });
         if (! $user || ! static::canAccess()) return $shipping->whereRaw('1 = 0');
         if (! \App\Support\FulfillmentAccess::isManager($user)) {

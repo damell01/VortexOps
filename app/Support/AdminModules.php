@@ -74,6 +74,12 @@ class AdminModules
                 'group'       => 'System',
                 'order'       => 42,
             ],
+            'files' => [
+                'label'       => 'File Hub',
+                'description' => 'Company documents in folders, with role permissions per folder and document, previews and version history. (Off until the owner turns it on)',
+                'group'       => 'System',
+                'order'       => 44,
+            ],
         ];
     }
 

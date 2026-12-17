@@ -269,3 +269,14 @@ Route::middleware(['web', 'auth'])->get('/admin/inline-assets/{file}', function 
     return $response;
 })->where('file', '[a-f0-9]{32}\.(js|css)')->name('inline-asset');
 
+
+// File Hub: every file goes through FileHubController, which checks access to
+// that exact document on each request (see App\FileHub\FileHubAccess).
+Route::middleware(['web', 'auth', 'auth.session', \App\Http\Middleware\RestrictAccountingAccess::class, \App\Http\Middleware\RequirePasswordChange::class])
+    ->prefix('admin/file-hub')->name('file-hub.')->group(function () {
+        Route::get('documents/{document}/download', [\App\Http\Controllers\FileHubController::class, 'download'])->whereNumber('document')->middleware('throttle:120,1')->name('download');
+        Route::get('documents/{document}/inline', [\App\Http\Controllers\FileHubController::class, 'inline'])->whereNumber('document')->middleware('throttle:240,1')->name('inline');
+        Route::post('upload', [\App\Http\Controllers\FileHubController::class, 'upload'])->middleware('throttle:120,1')->name('upload');
+        Route::post('documents/{document}/versions', [\App\Http\Controllers\FileHubController::class, 'replace'])->whereNumber('document')->middleware('throttle:60,1')->name('replace');
+        Route::post('download-zip', [\App\Http\Controllers\FileHubController::class, 'zip'])->middleware('throttle:20,1')->name('zip');
+    });

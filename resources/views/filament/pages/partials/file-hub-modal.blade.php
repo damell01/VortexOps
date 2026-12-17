@@ -1,0 +1,130 @@
+@php
+    $items = $modalData['items'] ?? collect();
+    $first = $items->first();
+    $names = $items->count() === 1 ? $first?->name : $items->count().' items';
+    $titles = ['folder' => 'New folder', 'rename' => 'Rename', 'details' => $first instanceof \App\Models\FileHubDocument ? 'Description and tags' : 'Description and color', 'move' => 'Move '.$names, 'copy' => 'Copy '.$names, 'share' => 'Share '.$names, 'access' => 'Who can access '.$names, 'archive' => 'Archive '.$names.'?', 'restore-version' => 'Restore an older version?'];
+@endphp
+<div class="vxfh-modal-wrap" x-data x-on:keydown.escape.window="$wire.closeModal()" x-on:dragenter.stop x-on:drop.prevent.stop>
+    <div class="vxfh-scrim" wire:click="closeModal"></div>
+    <div @class(['vxfh-modal', 'vxfh-modal--wide' => $modal === 'access', 'vxfh-modal--confirm' => in_array($modal, ['archive', 'restore-version'], true)]) role="dialog" aria-modal="true" aria-labelledby="vxfh-modal-title">
+        <header>
+            <h2 id="vxfh-modal-title">{{ $titles[$modal] ?? '' }}</h2>
+            <button type="button" class="vxfh-icon-btn" wire:click="closeModal" aria-label="Close">{!! $icon('heroicon-o-x-mark') !!}</button>
+        </header>
+
+        @switch($modal)
+            @case('folder')
+                <form wire:submit="createFolder" class="vxfh-form">
+                    <label><span>Name</span><input type="text" wire:model="formName" maxlength="150" required autofocus placeholder="e.g. Policies"></label>
+                    <label><span>Description <small>optional</small></span><textarea wire:model="formDescription" rows="2" maxlength="1000"></textarea></label>
+                    <fieldset><legend>Color</legend><div class="vxfh-colors">@foreach ($colors as $c)<label style="--fc: var(--vxfh-{{ $c }})"><input type="radio" wire:model="formColor" value="{{ $c }}"><span aria-label="{{ $c }}"></span></label>@endforeach</div></fieldset>
+                    <p class="vxfh-note">{{ $currentFolder ? 'It starts with the same access as '.$currentFolder->name.'.' : 'Top-level folders start with access for admins only. Add roles under Access.' }}</p>
+                    <footer><button type="button" class="vxfh-btn" wire:click="closeModal">Cancel</button><button type="submit" class="vxfh-btn vxfh-btn--primary">Create folder</button></footer>
+                </form>
+                @break
+
+            @case('rename')
+                <form wire:submit="saveRename" class="vxfh-form">
+                    <label><span>Name</span>
+                        <div class="vxfh-input-suffix"><input type="text" wire:model="formName" maxlength="150" required autofocus>@if ($first instanceof \App\Models\FileHubDocument && $first->extension)<span>.{{ $first->extension }}</span>@endif</div>
+                    </label>
+                    <footer><button type="button" class="vxfh-btn" wire:click="closeModal">Cancel</button><button type="submit" class="vxfh-btn vxfh-btn--primary">Rename</button></footer>
+                </form>
+                @break
+
+            @case('details')
+                <form wire:submit="saveDetails" class="vxfh-form">
+                    <label><span>Description</span><textarea wire:model="formDescription" rows="3" maxlength="1000"></textarea></label>
+                    @if ($first instanceof \App\Models\FileHubDocument)
+                        <label><span>Tags <small>separated by commas</small></span><input type="text" wire:model="formTags" placeholder="e.g. policy, 2026, onboarding"></label>
+                    @else
+                        <fieldset><legend>Color</legend><div class="vxfh-colors">@foreach ($colors as $c)<label style="--fc: var(--vxfh-{{ $c }})"><input type="radio" wire:model="formColor" value="{{ $c }}"><span aria-label="{{ $c }}"></span></label>@endforeach</div></fieldset>
+                    @endif
+                    <footer><button type="button" class="vxfh-btn" wire:click="closeModal">Cancel</button><button type="submit" class="vxfh-btn vxfh-btn--primary">Save</button></footer>
+                </form>
+                @break
+
+            @case('move')
+            @case('copy')
+                <form wire:submit="confirmMove" class="vxfh-form">
+                    <label><span>{{ $modal === 'copy' ? 'Copy to' : 'Move to' }}</span>
+                        <select wire:model.live="moveTarget" required>
+                            <option value="">Pick a folder…</option>
+                            @foreach ($modalData['targets'] as $t)<option value="{{ $t['id'] }}">{{ $t['path'] }}</option>@endforeach
+                        </select>
+                    </label>
+                    @if ($modal === 'move' && ($modalData['impact'] ?? collect())->isNotEmpty())
+                        <div class="vxfh-impact">
+                            <b>{!! $icon('heroicon-o-exclamation-triangle') !!} This changes who can see {{ $items->count() === 1 ? 'it' : 'some of these' }}</b>
+                            <ul>
+                                @foreach ($modalData['impact'] as $imp)
+                                    <li><b>{{ $imp['name'] }}</b>@if ($imp['gained']) · would open to {{ implode(', ', $imp['gained']) }}@endif @if ($imp['lost']) · would close to {{ implode(', ', $imp['lost']) }}@endif</li>
+                                @endforeach
+                            </ul>
+                            <label class="vxfh-switch"><input type="checkbox" wire:model.live="keepAccess"><span>Keep today's access, so nobody new can see {{ $items->count() === 1 ? 'it' : 'them' }}</span></label>
+                        </div>
+                    @endif
+                    @if ($modal === 'copy')<p class="vxfh-note">The copy follows the access of the folder you pick.</p>@endif
+                    <footer><button type="button" class="vxfh-btn" wire:click="closeModal">Cancel</button><button type="submit" class="vxfh-btn vxfh-btn--primary" @disabled(! $moveTarget)>{{ $modal === 'copy' ? 'Copy' : 'Move' }}</button></footer>
+                </form>
+                @break
+
+            @case('share')
+                <form wire:submit="confirmShare" class="vxfh-form">
+                    <p class="vxfh-note">Sharing points people to this document and adds it to their Shared with me. It doesn't change access, so only people who can already open it are listed.</p>
+                    <div class="vxfh-people">
+                        @forelse ($modalData['people'] ?? [] as $person)
+                            <label wire:key="p-{{ $person->id }}"><input type="checkbox" wire:model="shareWith" value="{{ $person->id }}"><span class="vxfh-avatar">{{ \Illuminate\Support\Str::of($person->name)->explode(' ')->map(fn ($p) => mb_substr($p, 0, 1))->take(2)->join('') }}</span><span>{{ $person->name }}</span></label>
+                        @empty
+                            <p class="vxfh-noprev-msg">Nobody else can open this document yet.</p>
+                        @endforelse
+                    </div>
+                    <label><span>Message <small>optional</small></span><textarea wire:model="shareMessage" rows="2" maxlength="500"></textarea></label>
+                    <footer><button type="button" class="vxfh-btn" wire:click="closeModal">Cancel</button><button type="submit" class="vxfh-btn vxfh-btn--primary">Share</button></footer>
+                </form>
+                @break
+
+            @case('access')
+                <form wire:submit="saveAccess" class="vxfh-form">
+                    @if (! ($modalData['isRoot'] ?? false))
+                        <div class="vxfh-choice">
+                            <button type="button" @class(['is-on' => $accessInherit]) wire:click="$set('accessInherit', true)" aria-pressed="{{ $accessInherit ? 'true' : 'false' }}"><span><b>Same as {{ $modalData['parentSource'] ?? 'its folder' }}</b><small>Changes to that folder's access apply here too.</small></span></button>
+                            <button type="button" @class(['is-on' => ! $accessInherit]) wire:click="$set('accessInherit', false)" aria-pressed="{{ $accessInherit ? 'false' : 'true' }}"><span><b>Its own access</b><small>Only the roles ticked below can see it.</small></span></button>
+                        </div>
+                    @else
+                        <p class="vxfh-note">A top-level folder sets the access its subfolders and files follow unless they're given their own.</p>
+                    @endif
+                    @if ($accessInherit && ! ($modalData['isRoot'] ?? false))
+                        @include('filament.pages.partials.file-hub-access-table', ['rows' => $modalData['parentRows'] ?? [], 'roles' => $modalData['roles'], 'editable' => false])
+                    @else
+                        @include('filament.pages.partials.file-hub-access-table', ['rows' => $accessRows, 'roles' => $modalData['roles'], 'editable' => true])
+                    @endif
+                    <ul class="vxfh-legend">
+                        <li><b>View</b> see it and its preview</li><li><b>Download</b> save a copy</li><li><b>Upload</b> add files and new versions</li><li><b>Manage</b> rename, move, archive and change access</li>
+                    </ul>
+                    <footer><button type="button" class="vxfh-btn" wire:click="closeModal">Cancel</button><button type="submit" class="vxfh-btn vxfh-btn--primary">Save access</button></footer>
+                </form>
+                @break
+            @case('archive')
+                <div class="vxfh-form">
+                    <div class="vxfh-confirm">
+                        <span class="vxfh-confirm-icon">{!! $icon('heroicon-o-archive-box') !!}</span>
+                        <p>{{ $items->count() === 1 ? 'It moves to Archived and keeps its access settings.' : 'They move to Archived and keep their access settings.' }} Anyone who manages {{ $items->count() === 1 ? 'it' : 'them' }} can restore {{ $items->count() === 1 ? 'it' : 'them' }} later.</p>
+                    </div>
+                    <footer><button type="button" class="vxfh-btn" wire:click="closeModal">Cancel</button><button type="button" class="vxfh-btn vxfh-btn--danger" wire:click="confirmArchive" wire:loading.attr="disabled" autofocus>Archive</button></footer>
+                </div>
+                @break
+
+            @case('restore-version')
+                @php $restoring = $first instanceof \App\Models\FileHubDocument ? $first->versions()->whereKey($confirmVersion)->first() : null; @endphp
+                <div class="vxfh-form">
+                    <div class="vxfh-confirm">
+                        <span class="vxfh-confirm-icon">{!! $icon('heroicon-o-arrow-uturn-left') !!}</span>
+                        <p>Version {{ $restoring?->version_number }} of {{ $first?->name }} becomes the current version. The current one stays in the history, so nothing is lost.</p>
+                    </div>
+                    <footer><button type="button" class="vxfh-btn" wire:click="closeModal">Cancel</button><button type="button" class="vxfh-btn vxfh-btn--primary" wire:click="confirmRestoreVersion" wire:loading.attr="disabled" autofocus>Restore version {{ $restoring?->version_number }}</button></footer>
+                </div>
+                @break
+        @endswitch
+    </div>
+</div>

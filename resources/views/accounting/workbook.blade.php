@@ -202,6 +202,40 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
 .book .bar[data-filters]{flex-wrap:wrap}
 .book .bar details>div{min-width:min(280px,80vw)}
 .book .bar details label input{flex-shrink:0}
+/* Compact accounting report modes. Keep grid row height aligned with virtual scrolling. */
+.book .book-heading{padding:4px 0 8px;gap:8px}
+.book .book-heading h2{font-size:22px}
+.book .book-heading p{font-size:12px}
+.book .tabs{margin-bottom:5px}
+.book .tabs button{padding:6px 12px;font-size:13px}
+.book .book-kpis{margin:5px 0 8px;grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}
+.book .book-kpis>div{padding:7px 12px;min-height:48px;box-sizing:border-box}
+.book .book-kpis span{font-size:11px}
+.book .book-kpis strong{font-size:17px;line-height:1.3}
+.book .book-modes{display:flex;gap:0;align-items:center;margin-left:auto}
+.book .book-modes button{padding:6px 10px;border:1px solid var(--line);background:var(--bg);color:inherit;font-size:12px;font-weight:650}
+.book .book-modes button:first-child{border-radius:6px 0 0 6px}
+.book .book-modes button:last-child{border-radius:0 6px 6px 0;border-left:0}
+.book .book-modes button[aria-pressed=true]{background:var(--sheet-purple);color:white}
+.book .viewport{height:clamp(280px,calc(100dvh - 320px),1200px)}
+.book .viewport.is-empty{height:auto}
+.book .gridline.head,.book .gridline.foot{background:#30204e;color:#fff}
+.book .gridline.head small{color:var(--report-muted,#625975)}
+.book .gridline.head>.sheet-gutter,.book .gridline.foot>.sheet-gutter{background:#30204e;color:#fff}
+.book .gridline.foot .negative{color:#ffb4b4}
+.book[data-view=dashboard] .viewport{display:none}
+.book .book-dashboard{margin:8px 0;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:14px;min-width:0}
+.book .book-dashboard[hidden]{display:none}
+.book .book-dashboard h3{margin:0;font-size:16px;font-weight:700;text-transform:capitalize}
+.book .dashboard-note{font-size:12px;color:var(--report-muted,#625975);margin:4px 0 12px}
+.book .dashboard-table{overflow:auto}
+.book .dashboard-table table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px}
+.book .dashboard-table :is(th,td){padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right}
+.book .dashboard-table th:first-child{text-align:left}
+.book .dashboard-table thead,.book .dashboard-table tfoot{background:var(--sheet-band);font-weight:700}
+.book .dashboard-table button{background:transparent;color:inherit;border:0;text-align:left;font-weight:650;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.book .dashboard-table tbody tr:hover{background:var(--sheet-band)}
+@media(max-width:600px){.book .book-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.book .book-modes{margin-left:0}.book .book-kpis strong{font-size:15px}}
 </style>
 <section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}"
     data-url="{{ route('accounting.workbook',['sheet'=>'sales']) }}" data-today="{{ now('America/Chicago')->toDateString() }}"
@@ -219,6 +253,7 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
             <button data-sheet="{{ $id }}"><x-filament::icon :icon="(['sales'=>'heroicon-o-chart-bar','payroll'=>'heroicon-o-banknotes','loans'=>'heroicon-o-credit-card','expenses'=>'heroicon-o-receipt-percent','profit'=>'heroicon-o-arrow-trending-up'])[$id]" class="h-4 w-4 shrink-0" aria-hidden="true" /> {{ $name }}</button>
         @endforeach
     </div>
+    <div class="book-kpis" data-kpis aria-label="Filtered financial totals" hidden></div>
     <form class="bar">
         <select name="business" aria-label="Business">@foreach($businesses as $id=>$name)<option value="{{ $id }}" @selected($businessId==$id)>{{ $name }}</option>@endforeach</select>
         <details class="book-date"><summary><span data-date-label>{{ $filters['from'] }} – {{ $filters['until'] }}</span></summary><div>
@@ -227,6 +262,10 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
         <input required aria-label="Through" type="date" name="until" value="{{ $filters['until'] }}">
         <button class="primary"><x-filament::icon icon="heroicon-o-check" class="h-4 w-4 shrink-0" aria-hidden="true" /> Apply</button>
         </div></details>
+        <div class="book-modes" role="group" aria-label="Report view">
+            <button type="button" data-view-mode="dashboard" aria-pressed="false">Dashboard</button>
+            <button type="button" data-view-mode="sheet" aria-pressed="true">Spreadsheet</button>
+        </div>
         <a data-classic href="{{ request()->fullUrlWithQuery(['classic'=>1]) }}"><x-filament::icon icon="heroicon-o-document-chart-bar" class="h-4 w-4 shrink-0" aria-hidden="true" /> Original reports / PDF</a>
         @if(auth()->user()->isOwner() && !auth()->user()->isAccounting())
         <a data-editor href="{{ route('filament.admin.pages.accounting-reports', ['report'=>'profit','expense_month'=>substr($filters['until'],0,7)]+$scope) }}"><x-filament::icon icon="heroicon-o-cog-6-tooth" class="h-4 w-4 shrink-0" aria-hidden="true" /> Manage expenses</a>
@@ -247,11 +286,12 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
     </div>
     <div data-note></div>
     <div data-empty hidden role="status"></div>
+    <section class="book-dashboard" data-dashboard aria-label="Report summary" hidden></section>
     <div class="viewport" role="grid" tabindex="0" aria-label="Accounting worksheet" aria-readonly="true">
         <div class="gridline head"></div><div data-body></div><div class="gridline foot">Filtered total</div>
     </div>
     <output aria-live="polite"></output>
-    <details class="book-totals"><summary>Financial summary</summary><div class="book-kpis" data-kpis aria-label="Filtered financial totals"></div></details>
+
 
 
     @if($report==='sales')
@@ -262,4 +302,4 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
     @endif
     <script type="application/json">{!! json_encode($initial, JSON_HEX_TAG|JSON_HEX_AMP|JSON_THROW_ON_ERROR) !!}</script>
 </section>
-<script src="{{ asset('js/accounting-grid.js') }}?v=9" defer></script>
+<script src="{{ asset('js/accounting-grid.js') }}?v=10" defer></script>

@@ -5,7 +5,7 @@
 // worked out on each page, below.
 $user=auth()->user();
 [$groups,$homeUrl,$homeLabel,$navLogo,$assistantOnly,$streamerOnly,$directGroups,$ownerLinks,$fulfillmentOnly] = \Illuminate\Support\Facades\Cache::remember(
- 'nav:mega:v7:'.($user?->id ?? 0).':'.(\App\Support\ChannelContext::currentId() ?? 'all').':'.md5((string) \App\Models\Setting::get('enabled_admin_modules') . '|' . \App\Models\Setting::get('role_visible_nav') . '|' . \App\Models\Setting::get('role_hidden_nav') . '|' . \App\Models\Setting::get('role_readonly_nav')).':'.md5(json_encode($user?->getRoleNames()?->all() ?? [])).':'.(int) $user?->updated_at?->timestamp,
+ 'nav:mega:v8:'.($user?->id ?? 0).':'.(\App\Support\ChannelContext::currentId() ?? 'all').':'.md5((string) \App\Models\Setting::get('enabled_admin_modules') . '|' . \App\Models\Setting::get('role_visible_nav') . '|' . \App\Models\Setting::get('role_hidden_nav') . '|' . \App\Models\Setting::get('role_readonly_nav')).':'.md5(json_encode($user?->getRoleNames()?->all() ?? [])).':'.(int) $user?->updated_at?->timestamp,
  120,
  function () use ($user) {
  $groups=[]; $directGroups=[]; $fulfillmentOnly=false;
@@ -167,16 +167,9 @@ if ($fulfillmentOnly) {
         $groups = isset($groups['Inventory']) ? ['Inventory' => $groups['Inventory']] : [];
     }
     if (\App\Support\AdminModules::isEnabled('fulfillment') && \App\Filament\Resources\FulfillmentResource::canAccess()) {
+        // "Fulfillment Center" (the resource's list) only redirects to Ready to
+        // Pack, so it is not listed a second time here.
         $groups['Fulfillment'] = \App\Support\FulfillmentNav::links();
-        // Make the full Fulfillment Center queue directly accessible to managers.
-        if ($user?->isFulfillmentAdmin() && \App\Filament\Resources\FulfillmentResource::canAccess()) {
-            array_unshift($groups['Fulfillment'], [
-                'Fulfillment Center',
-                \App\Filament\Resources\FulfillmentResource::getUrl('index'),
-                'Fulfillment',
-                'heroicon-o-truck',
-            ]);
-        }
     }
     if (\App\Filament\Pages\Timekeeping::canAccess()) {
         $groups['Timekeeping'] = [['My Timekeeping', \App\Filament\Pages\Timekeeping::getUrl(panel:'admin')]];

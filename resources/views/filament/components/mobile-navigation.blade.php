@@ -25,10 +25,6 @@
         && ! collect($groups['Shows'] ?? [])->contains(fn ($link) => $link[0] === 'Stream Review')) {
         $groups['Shows'][] = ['Stream Review', \App\Filament\Resources\ShowResource::getUrl('stream-review')];
     }
-    // Hide the Fulfillment navigation section for now without changing route permissions.
-    if (! ($fulfillmentOnly ?? false)) {
-        unset($groups['Fulfillment']);
-    }
     if (\App\Filament\Pages\AccountingReports::canAccess() && !$user?->isAccounting()) {
         $financialLinks = [
             'Accounting Reports'=>\App\Filament\Pages\AccountingReports::getUrl(['report'=>'profit'],panel:'admin'),

@@ -20,6 +20,21 @@ use Illuminate\Validation\ValidationException;
  */
 class FulfillmentRunService
 {
+    /** Serialize new work against worker deactivation, locking profiles before run rows. */
+    private function lockActiveWorkers(array $userIds): void
+    {
+        $profiles = \App\Models\Streamer::query()->whereIn('user_id', $userIds)
+            ->orderBy('id')->lockForUpdate()->get();
+        $users = User::query()->whereIn('id', $userIds)->get();
+        foreach ($users as $user) {
+            if (!FulfillmentAccess::isManager($user)
+                && (!$user->isFulfillment() || !$profiles->contains(fn ($profile) =>
+                    (int)$profile->user_id === (int)$user->id && $profile->status !== 'inactive'))) {
+                throw ValidationException::withMessages(['packers' => 'An assigned worker is inactive or is no longer a fulfillment member.']);
+            }
+        }
+    }
+
     /** Assign (or reassign) people, and optionally a station, to a show. Managers only. */
     public function assign(Show $show, array $userIds, User $actor, ?int $stationId = null): FulfillmentRun
     {
@@ -37,6 +52,7 @@ class FulfillmentRunService
         $before = $show->fulfillmentUsers()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
 
         DB::transaction(function () use ($show, $run, $userIds, $stationId, $actor) {
+            $this->lockActiveWorkers($userIds);
             $run = FulfillmentRun::query()->lockForUpdate()->findOrFail($run->id);
             if ($stationId === null && $run->station_id === null && count($userIds) > 1) {
                 throw ValidationException::withMessages(['packers' => 'Assign only one worker to a shared pool show.']);
@@ -83,6 +99,8 @@ class FulfillmentRunService
         $readyRun = app(FulfillmentQueue::class)->ensureRun($show, $actor->id);
 
         return DB::transaction(function () use ($show, $stationId, $actor, $packerIds, $manager, $readyRun) {
+            $this->lockActiveWorkers(array_unique(array_merge([$actor->id], $packerIds,
+                $show->fulfillmentUsers()->pluck('users.id')->all())));
             $station = $stationId === null ? null : DB::table('fulfillment_stations')->where('id', $stationId)->lockForUpdate()->first();
             if ($stationId !== null && (! $station || ! $station->active)) {
                 throw ValidationException::withMessages(['station' => 'Station is unavailable.']);

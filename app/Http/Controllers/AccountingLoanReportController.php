@@ -39,10 +39,11 @@ class AccountingLoanReportController extends Controller
     public function adminViewData(Request $request): array
     {
         abort_unless(\App\Filament\Pages\AccountingReports::canAccess(),403);
-        return $this->respond($request,app(AccountingLoanReport::class),false)->original->getData();
+        // Native Filament renders the final response; do not render the standalone view first.
+        return $this->respond($request, app(AccountingLoanReport::class), false, nativeViewData: true);
     }
 
-    private function respond(Request $request, AccountingLoanReport $report, bool $download)
+    private function respond(Request $request, AccountingLoanReport $report, bool $download, bool $nativeViewData = false)
     {
         abort_unless($request->user()->isAccounting() || \App\Filament\Pages\AccountingReports::canAccess(), 403);
 
@@ -114,14 +115,15 @@ class AccountingLoanReportController extends Controller
             }, 'accounting-loans-'.$filters['from'].'-to-'.$filters['until'].'.csv', $headers + ['Content-Type' => 'text/csv; charset=UTF-8']);
         }
 
-        return response()->view('accounting.loans', [
+        $viewData = [
             'businesses' => $businesses,
             'businessId' => $businessId,
             'filters' => $filters,
             'columns' => self::COLUMNS,
             'workbookLoans' => $rows,
             'rows' => $rows->map(fn (array $row) => array_map($this->formatCell(...), $row)),
-        ], 200, $headers);
+        ];
+        return $nativeViewData ? $viewData : response()->view('accounting.loans', $viewData, 200, $headers);
     }
 
     private function formatCell(mixed $value): mixed

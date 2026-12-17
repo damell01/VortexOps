@@ -29,9 +29,13 @@
     if (! ($fulfillmentOnly ?? false)) {
         unset($groups['Fulfillment']);
     }
-    if ($user?->isAdmin() && $user?->canSeeBusinessFinancials() && !$user?->isAccounting()) {
-        $financialLinks = ['Totals / Profit Report'=>route('accounting.reports',['report'=>'profit'])];
-        if ($user->isOwner()) $financialLinks['Monthly Operating Expenses'] = route('accounting.expenses.manage');
+    if (\App\Filament\Pages\AccountingReports::canAccess() && !$user?->isAccounting()) {
+        $financialLinks = [
+            'Accounting Reports'=>\App\Filament\Pages\AccountingReports::getUrl(['report'=>'profit'],panel:'admin'),
+            'Monthly Operating Expenses'=>\App\Filament\Pages\AccountingExpenses::canAccess()
+                ? \App\Filament\Pages\AccountingExpenses::getUrl(panel:'admin')
+                : \App\Filament\Pages\AccountingReports::getUrl(['report'=>'profit','worksheet'=>'expenses'],panel:'admin'),
+        ];
         foreach ($financialLinks as $label=>$url) {
             if (!collect($groups)->flatten(1)->contains(fn ($link) => is_array($link) && ($link[0] ?? null) === $label)) {
                 $groups['Reports'][] = [$label,$url];

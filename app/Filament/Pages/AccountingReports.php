@@ -20,6 +20,7 @@ class AccountingReports extends Page
     public static function canAccess(): bool
     {
         $user = auth()->user();
+        if ($user?->isAccounting()) return true;
         return AdminModules::isEnabled('reporting') && $user && !$user->isAccounting() && $user->isAdmin() && $user->canSeeBusinessFinancials() && !\App\Support\NavVisibility::isHiddenForUser(static::class,$user);
     }
 

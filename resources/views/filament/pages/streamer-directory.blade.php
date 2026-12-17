@@ -128,9 +128,9 @@ a.vx-sd-show:hover{border-color:var(--primary-400,#818cf8)}
         @endphp
         {{-- Closing hides the modal at once in the browser, then tells the server;
              a slow or failed request (e.g. during a deploy) can't leave it stuck open. --}}
-        <div wire:key="profile-{{ $p->id }}-{{ $this->profileOpenCount }}" x-data="{ open: true, tab: @js($profile['upcoming']->isEmpty() && $profile['recent']->isNotEmpty() ? 'past' : 'upcoming'), close() { this.open = false; const u = new URL(location.href); u.searchParams.delete('streamer'); history.replaceState(history.state, '', u); $wire.closeStreamer().catch(() => {}); } }" x-show="open" x-on:keydown.escape.window="close()">
+        <div wire:key="profile-{{ $p->id }}-{{ $this->profileOpenCount }}" x-data="{ open: true, tab: @js($profile['upcoming']->isEmpty() && $profile['recent']->isNotEmpty() ? 'past' : 'upcoming'), close() { if (!this.open) return; this.open = false; const u = new URL(location.href); u.searchParams.delete('streamer'); history.replaceState(history.state, '', u); $wire.closeStreamer().catch(() => {}); } }" x-show="open" x-cloak x-on:keydown.escape.window="close()">
             <div class="vx-sd-veil" x-on:click.self="close()">
-                <div class="vx-sd-panel" role="dialog" aria-modal="true" aria-label="{{ $p->name }}’s schedule and shows">
+                <div class="vx-sd-panel" role="dialog" aria-modal="true" aria-label="{{ $p->name }}’s schedule and shows" x-trap.inert.noscroll="open">
                     <div class="vx-sd-panel-head">
                         <div class="vx-sd-avatar" aria-hidden="true">{{ $initials($p->name) }}</div>
                         <div class="min-w-0">

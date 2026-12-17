@@ -220,12 +220,6 @@ class ListShows extends ListRecords
         return $tabs;
     }
 
-    #[\Livewire\Attributes\On('open-show')]
-    public function openShowLog(Show $show): void
-    {
-        $this->dispatch('open-show', $show);
-    }
-
     protected function getHeaderActions(): array
     {
         if (auth()->user()?->isStreamerAssistant()) return [];

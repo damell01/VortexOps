@@ -273,7 +273,7 @@
                         </div>
                     @endif
                 @else
-                    <p class="vxf-empty">No buyers loaded.</p>
+                    <p class="vxf-empty">No imported buyers. Use the physical packing worksheet, flag any issues, then finish the show.</p>
                 @endif
             </section>
 
@@ -464,6 +464,29 @@
         </dl>
         @if ($run->discrepancies)
             <div class="vxf-alert" role="note"><div><strong>For the sign-off</strong><ul style="margin:4px 0 0;padding-left:18px">@foreach ($run->discrepancies as $d)<li>{{ $d }}</li>@endforeach</ul></div></div>
+        @endif
+        @if ($this->canManageHandoff() && in_array($run->status, ['completed', 'approved'], true))
+            <section style="display:grid;gap:10px">
+                <h2>Payroll handoff</h2>
+                @if ($run->payroll_handoff_at)
+                    <p>Sent for payroll review.</p>
+                @else
+                    <p class="vxf-sub">Verify the physical worksheet before sending counts to payroll.</p>
+                    <label class="vxf-field">Shipping labels<input type="number" min="0" class="vxf-input" wire:model="reportedShipments"></label>
+                    @error('reportedShipments')<p role="alert">{{ $message }}</p>@enderror
+                    <label class="vxf-field">PWEs<input type="number" min="0" class="vxf-input" wire:model="reportedPwes"></label>
+                    @error('reportedPwes')<p role="alert">{{ $message }}</p>@enderror
+                    <label><input type="checkbox" wire:model="hardCopyVerified"> Physical worksheet verified</label>
+                    <button type="button" class="vxf-btn" wire:click="verifyWorksheet" wire:loading.attr="disabled">Verify worksheet</button>
+                    @if ($run->verified_at)
+                        <p>Verified counts: {{ $run->reported_shipments }} shipments · {{ $run->reported_pwes }} PWEs</p>
+                        <label class="vxf-field">Packer split<select class="vxf-input" wire:model="splitMethod"><option value="single">Single packer</option><option value="even">Even split</option><option value="custom">Custom split</option></select></label>
+                        <label class="vxf-field">Split notes<textarea class="vxf-textarea" wire:model="splitNotes"></textarea></label>
+                        @error('splitNotes')<p role="alert">{{ $message }}</p>@enderror
+                        <button type="button" class="vxf-btn vxf-btn--primary" wire:click="handoffToPayroll" wire:loading.attr="disabled">Send to payroll</button>
+                    @endif
+                @endif
+            </section>
         @endif
         @if ($run->acknowledged_at)
             <p class="vxf-sub" style="margin:0">Confirmed done by {{ $run->acknowledger?->name }} · {{ $run->acknowledged_at->timezone($tz)->format('M j, g:i A') }}</p>

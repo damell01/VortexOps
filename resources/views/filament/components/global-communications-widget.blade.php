@@ -179,10 +179,7 @@
         </div>
         @once
             <style>
-                .vx-messages-page .vx-chatify-page-shell{position:relative!important;inset:auto!important;width:100%!important;height:auto!important;z-index:auto!important}
-                .vx-messages-page .vx-chatify-page-shell .vx-chatify-drawer{position:relative!important;inset:auto!important;transform:none!important;width:100%!important;max-width:none!important;height:clamp(480px,76dvh,1000px)!important;max-height:none!important;margin:0!important}
-                .vx-messages-page .vx-chatify-page-shell .vx-chatify-launch{display:none!important}
-                @media(max-width:767px){.vx-messages-page .vx-chatify-page-shell .vx-chatify-drawer{height:calc(100dvh - 150px)!important;min-height:320px}}
+                /* Messages page layout lives in resources/css/communications.css ("Messages page" section). */
                 /* Dedicated centered composer; floating chat remains unchanged behind it. */
                 .vx-chatify-shell.is-composing{z-index:2147482999!important}
                 .vx-chatify-compose-backdrop .vx-chatify-conversation-head button{margin-left:auto;flex:0 0 auto}

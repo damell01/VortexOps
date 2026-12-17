@@ -56,6 +56,17 @@ class ExternalizeInlineAssets
             // get the cached files.
             $html = (string) $response->getContent();
             if (! $request->user()->isAccounting() && ! $request->headers->has('X-Livewire-Navigate')) $html = $this->rewrite($html);
+            // A full panel document must contain the runtime, even if an earlier
+            // Blade render consumed Livewire's once-per-request scripts directive.
+            if (! $request->headers->has('X-Livewire-Navigate')
+                && str_contains($html, '</body>')
+                && ! preg_match('/<script\\b[^>]*\\bdata-update-uri\\s*=/i', $html)
+                && ! str_contains($html, 'window.livewireScriptConfig =')) {
+                $runtime = \Livewire\Mechanisms\FrontendAssets\FrontendAssets::js([]);
+                $at = strrpos($html, '</body>');
+                $html = substr($html, 0, $at).$runtime.substr($html, $at);
+                app(\Livewire\Mechanisms\FrontendAssets\FrontendAssets::class)->hasRenderedScripts = true;
+            }
             $response->setContent($this->dedupeSvgs($html));
         } catch (\Throwable $e) {
             report($e); // never break a page over an optimisation

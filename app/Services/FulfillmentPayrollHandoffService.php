@@ -41,7 +41,18 @@ final class FulfillmentPayrollHandoffService
             if (! $run || ! $run->verified_at || $run->payroll_handoff_at || ! $run->hard_copy_verified) {
                 throw ValidationException::withMessages(['run' => 'Manager verification and hard copy are required.']);
             }
-            $count = DB::table('fulfillment_run_packers')->where('run_id', $runId)->count();
+            if (!in_array($run->status,['completed','approved'],true) || $run->reported_shipments === null || $run->reported_pwes === null) {
+                throw ValidationException::withMessages(['run'=>'A completed run with verified shipment and PWE counts is required.']);
+            }
+            $packerIds = DB::table('fulfillment_run_packers')->where('run_id',$runId)->pluck('user_id')->unique();
+            $count = $packerIds->count();
+            if (!$count) {
+                throw ValidationException::withMessages(['packers'=>'No packing contributors have been recorded.']);
+            }
+            $profiles = \App\Models\Streamer::query()->whereIn('user_id',$packerIds)->where('member_type','fulfillment')->whereNotNull('business_id')->get()->keyBy('user_id');
+            if ($packerIds->contains(fn ($id)=>!$profiles->has($id))) {
+                throw ValidationException::withMessages(['packers'=>'Every contributing worker needs a linked fulfillment payroll profile and business before handoff.']);
+            }
             if ($count > 1 && $method === 'single') {
                 throw ValidationException::withMessages(['method' => 'Select an even or custom split for multiple packers.']);
             }

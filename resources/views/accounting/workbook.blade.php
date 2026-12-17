@@ -312,7 +312,7 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
         </div></details>
 
         <a data-classic href="{{ request()->fullUrlWithQuery(['classic'=>1]) }}"><x-filament::icon icon="heroicon-o-document-chart-bar" class="h-4 w-4 shrink-0" aria-hidden="true" /> Original reports / PDF</a>
-        @if(auth()->user()->isOwner() && !auth()->user()->isAccounting())
+        @if(\App\Filament\Pages\AccountingExpenses::canAccess())
         <a data-editor href="{{ route('filament.admin.pages.accounting-reports', ['report'=>'profit','expense_month'=>substr($filters['until'],0,7)]+$scope) }}"><x-filament::icon icon="heroicon-o-cog-6-tooth" class="h-4 w-4 shrink-0" aria-hidden="true" /> Manage expenses</a>
         @endif
     </form>

@@ -52,12 +52,23 @@ class FulfillmentShipmentPayrollTest extends TestCase
 
     public function test_even_split_conserves_imported_counts(): void
     {
-        [$batch]=$this->fixture(2);
+        [$batch,$show,$run]=$this->fixture(2);
+        $run->update([
+            'payroll_handoff_at'=>now(),
+            'payroll_allocations'=>\App\Services\FulfillmentShipmentAllocation::resolve($run->packers()->pluck('users.id')->all(),2,3,'even'),
+        ]);
         $this->assertSame([],app(FulfillmentShipmentPayroll::class)->sync($batch));
         $this->assertSame(2,$batch->payouts()->count());
         $this->assertEquals(2,$batch->payouts()->sum('pwe_count'));
         $this->assertEquals(3,$batch->payouts()->sum('label_count'));
         $this->assertSame(145,(int) round((float)$batch->payouts()->sum('calculated_payout') * 100));
+    }
+
+    public function test_reassigned_pool_show_requires_explicit_review(): void
+    {
+        [$batch]=$this->fixture(2);
+        $this->assertNotEmpty(app(FulfillmentShipmentPayroll::class)->sync($batch));
+        $this->assertSame(0,$batch->payouts()->count());
     }
 
     public function test_incomplete_classification_creates_no_pay(): void

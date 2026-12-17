@@ -1,6 +1,7 @@
 @php
     $scope = ['business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']];
     $initial = $report==='loans' ? \App\Http\Controllers\AccountingWorkbookController::loans($workbookLoans,$filters) : \App\Http\Controllers\AccountingWorkbookController::project($report,$columns,$rows,$businessProfit);
+    $initial['filterOptions'] = \App\Http\Controllers\AccountingWorkbookController::filterOptions((int) $businessId);
 @endphp
 <style>
 .vx-accounting .book{--line:var(--report-border,#dbd6e5);--bg:var(--report-panel,white);--tint:var(--report-tint,#f5f0fc);background:var(--bg);font:14px/1.4 system-ui;position:relative;max-width:100%;min-width:0;contain:inline-size}
@@ -183,17 +184,40 @@
 .book [data-note]{padding:4px 0;font-size:11px}
 .book .book-exports [data-csv]{color:white}
 @media(max-width:600px){.book .bar details>summary{min-height:44px}.book .tabs button{padding:10px 12px}.book .book-exports{width:100%}.book .book-exports :is(button,a){min-height:40px}}
+/* Accounting workspace navigation and visible filter choices. */
+.book .tabs{margin:0 0 12px;gap:4px;flex-wrap:wrap}
+.book .tabs button{border:1px solid var(--line);border-radius:7px;padding:9px 15px;background:var(--bg)}
+.book .tabs button svg{display:block}
+.book .tabs [aria-pressed=true]{background:var(--sheet-purple);color:white;border-color:var(--sheet-purple)}
+.book [data-filters] details section{min-height:0;max-height:240px}
+.book [data-filters] details label{white-space:normal;overflow-wrap:anywhere}
+.book .sheet-filter-empty{padding:10px 4px;color:var(--report-muted,#625975)}
+.book [data-empty]{padding:22px;border:1px solid var(--line);background:var(--bg);border-radius:8px;margin:8px 0;color:var(--report-muted,#625975)}
+.book [data-empty][hidden]{display:none}
+.book .viewport.is-empty{height:auto;min-height:0}
+.book .bar{row-gap:8px}
+.book .book-heading p{font-size:13px}
+body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;width:100%;padding-inline:clamp(12px,2vw,32px);grid-template-columns:minmax(0,1fr)}
+.accounting-portal .book .tabs{position:sticky;top:0;z-index:16;background:var(--report-panel,#fff);padding:8px 0}
+.book .bar[data-filters]{flex-wrap:wrap}
+.book .bar details>div{min-width:min(280px,80vw)}
+.book .bar details label input{flex-shrink:0}
 </style>
 <section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}"
     data-url="{{ route('accounting.workbook',['sheet'=>'sales']) }}" data-today="{{ now('America/Chicago')->toDateString() }}"
     data-group="{{ $filters['group']??'' }}">
     <div class="book-heading">
-        <div><h2>Accounting workbook</h2></div>
+        <div><h2>Accounting workbook</h2><p>Review financial records, filter by business and period, and export your reports.</p></div>
         <div class="book-exports">
             <button type="button" data-csv><x-filament::icon icon="heroicon-o-arrow-down-tray" class="h-4 w-4 shrink-0" aria-hidden="true" /> Download CSV</button>
             <button type="button" data-summary><x-filament::icon icon="heroicon-o-document-text" class="h-4 w-4 shrink-0" aria-hidden="true" /> Summary CSV</button>
             <a data-book href="{{ route('accounting.workbook',['sheet'=>'xlsx']+$scope) }}"><x-filament::icon icon="heroicon-o-table-cells" class="h-4 w-4 shrink-0" aria-hidden="true" /> Export workbook .xlsx</a>
         </div>
+    </div>
+    <div class="tabs">
+        @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses'] as $id=>$name)
+            <button data-sheet="{{ $id }}"><x-filament::icon :icon="(['sales'=>'heroicon-o-chart-bar','payroll'=>'heroicon-o-banknotes','loans'=>'heroicon-o-credit-card','expenses'=>'heroicon-o-receipt-percent','profit'=>'heroicon-o-arrow-trending-up'])[$id]" class="h-4 w-4 shrink-0" aria-hidden="true" /> {{ $name }}</button>
+        @endforeach
     </div>
     <form class="bar">
         <select name="business" aria-label="Business">@foreach($businesses as $id=>$name)<option value="{{ $id }}" @selected($businessId==$id)>{{ $name }}</option>@endforeach</select>
@@ -214,20 +238,17 @@
         <span class="bar" data-filters></span>
         <select aria-label="Group by" data-grouping></select>
         <button data-expand><x-filament::icon icon="heroicon-o-chevron-double-down" class="h-4 w-4 shrink-0" aria-hidden="true" /> Expand all</button><button data-collapse><x-filament::icon icon="heroicon-o-chevron-double-up" class="h-4 w-4 shrink-0" aria-hidden="true" /> Collapse all</button>
+        <button type="button" data-reset>Reset filters &amp; layout</button>
         <details class="book-more"><summary>More options</summary><div>
         <select aria-label="Expand to level" data-level></select>
-        <button data-reset><x-filament::icon icon="heroicon-o-arrow-path" class="h-4 w-4 shrink-0" aria-hidden="true" /> Reset</button><button data-full><x-filament::icon icon="heroicon-o-arrows-pointing-out" class="h-4 w-4 shrink-0" aria-hidden="true" /> Full screen</button>
+        <button data-full><x-filament::icon icon="heroicon-o-arrows-pointing-out" class="h-4 w-4 shrink-0" aria-hidden="true" /> Full screen</button>
         <div class="book-group-bar"><strong>Quick groups</strong><div class="book-quick-groups" data-quick-groups></div></div>
         </div></details>
     </div>
     <div data-note></div>
+    <div data-empty hidden role="status"></div>
     <div class="viewport" role="grid" tabindex="0" aria-label="Accounting worksheet" aria-readonly="true">
         <div class="gridline head"></div><div data-body></div><div class="gridline foot">Filtered total</div>
-    </div>
-    <div class="tabs">
-        @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses'] as $id=>$name)
-            <button data-sheet="{{ $id }}"><x-filament::icon :icon="(['sales'=>'heroicon-o-chart-bar','payroll'=>'heroicon-o-banknotes','loans'=>'heroicon-o-credit-card','expenses'=>'heroicon-o-receipt-percent','profit'=>'heroicon-o-arrow-trending-up'])[$id]" class="h-4 w-4 shrink-0" aria-hidden="true" /> {{ $name }}</button>
-        @endforeach
     </div>
     <output aria-live="polite"></output>
     <details class="book-totals"><summary>Financial summary</summary><div class="book-kpis" data-kpis aria-label="Filtered financial totals"></div></details>
@@ -241,4 +262,4 @@
     @endif
     <script type="application/json">{!! json_encode($initial, JSON_HEX_TAG|JSON_HEX_AMP|JSON_THROW_ON_ERROR) !!}</script>
 </section>
-<script src="{{ asset('js/accounting-grid.js') }}?v=7" defer></script>
+<script src="{{ asset('js/accounting-grid.js') }}?v=9" defer></script>

@@ -73,6 +73,7 @@ function mount(root) {
         if(current && !grid.hidden) Object.assign(current,{top:grid.scrollTop,left:grid.scrollLeft,query:find.value});
         root.querySelectorAll('[data-csv],[data-summary]').forEach(b=>b.disabled=true);
         grid.hidden=true;
+        if($('[data-empty]'))$('[data-empty]').hidden=true;
         if($('[data-quick-groups]'))$('[data-quick-groups]').replaceChildren();
         if($('[data-kpis]'))$('[data-kpis]').replaceChildren();
         output.textContent='Loading worksheet…';
@@ -136,7 +137,13 @@ function mount(root) {
         for(const k of ['streamer','channel','source','status','current_status','type','columns']){
             const columns=k==='columns';
             if(!columns&&!keys.includes(k)) continue;
-            const options=columns?keys.slice(1):[...new Set(data.rows.map(r=>String(r[k]??'Unassigned')))].sort();
+            const defaults=tab==='payroll'&&k==='status'?['finalized','submitted_to_adp','paid']:[];
+            const options=columns?keys.slice(1):[...new Set([...defaults,...(data.filterOptions?.[k]||[]),...data.rows.map(r=>String(r[k]??'Unassigned'))])].sort();
+            if(!columns && current.filters[k]){
+                const valid=new Set([...current.filters[k]].filter(v=>options.includes(v)));
+                if(!valid.size || valid.size===options.length) delete current.filters[k];
+                else current.filters[k]=valid;
+            }
             const menu=node('details'), title=node('summary',columns?'Columns':data.columns[k]), panel=node('div');
             const search=node('input'), list=node('section');
             search.placeholder='Search '+title.textContent;
@@ -155,7 +162,7 @@ function mount(root) {
                 const l=node('label'), input=node('input');
                 input.type='checkbox';input.value=value;
                 input.checked=columns?!current.hide.includes(value):!current.filters[k]||current.filters[k].has(value);
-                l.append(input,columns?data.columns[value]:value);list.append(l);
+                l.append(input,columns?data.columns[value]:k==='status'?value.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase()):value);list.append(l);
             }
             apply.onclick=()=>{
                 const chosen=new Set([...list.querySelectorAll('input:checked')].map(i=>i.value));
@@ -164,7 +171,9 @@ function mount(root) {
                 else current.filters[k]=chosen;
                 menu.open=false;update();save();rebuild();
             };
-            panel.append(search,list,actions);menu.append(title,panel);bar.append(menu);
+            if(options.length>8) panel.append(search);
+            if(!options.length) list.append(node('p','No options available for this date range.','sheet-filter-empty'));
+            panel.append(list,actions);menu.append(title,panel);bar.append(menu);
         }
     }
     function rebuild(){
@@ -225,6 +234,9 @@ function mount(root) {
         render($('.head'),{},-1,'head');
         render($('.foot'),{r:total,label:'Filtered total'},-1,'foot');
         output.textContent=rows.length+' matching records · '+visible.length+' visible rows';
+        const empty=$('[data-empty]');
+        if(empty){empty.hidden=rows.length>0;empty.textContent=data.rows.length?'No records match the selected filters. Reset filters to see available records.':'No records available for this business and date range. Try another date range or report.';}
+        grid.classList.toggle('is-empty',!rows.length);
         paint();
     }
     function value(line,k,j){return !j&&line.label!=null?line.label:line.detail&&line.r[k]==null?'':format(k,line.r[k])}
@@ -414,6 +426,7 @@ function mount(root) {
         current=null;
         open(tab);
     };
+    form.elements.business.onchange=()=>form.requestSubmit();
     root.querySelectorAll('[data-sheet]').forEach(b=>b.onclick=()=>{
         if(scope!==new URLSearchParams(new FormData(form)).toString()){output.textContent='Apply business and date changes first.';return}
         open(b.dataset.sheet);

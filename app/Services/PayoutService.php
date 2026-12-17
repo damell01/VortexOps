@@ -69,6 +69,7 @@ class PayoutService
                 ]));
 
             if (! $protectedMain) {
+                $this->retainCorrectionDeductions($payout);
                 $payout->save();
             }
             $payouts[] = $payout;
@@ -85,7 +86,9 @@ class PayoutService
                             'tips_included' => 0,
                             'routing_bank_label' => $result['routing_bank_label'] ?? null,
                             'status' => 'draft',
-                        ])->save();
+                        ]);
+                        $this->retainCorrectionDeductions($splitPayout);
+                        $splitPayout->save();
                     }
                     $payouts[] = $splitPayout;
                 } elseif ($editable($splitPayout)) {
@@ -896,6 +899,19 @@ class PayoutService
     {
         $payouts = $batch->payouts()->with('streamer.loans')->orderBy('id')->get();
 
+        if ($this->preservedPostingDraft($batch)) {
+            $rows = $payouts->groupBy('streamer_id')->map(function ($lines, $sid) {
+                $loan = (float) $lines->sum('loan_repayment_deducted');
+                $ledger = (float) $lines->sum('ledger_charges_deducted');
+                $net = (float) $lines->sum('calculated_payout');
+                return ['streamer_id' => $sid, 'streamer' => $lines->first()->streamer?->name ?? 'Unknown streamer',
+                    'gross' => round($net + $loan + $ledger, 2), 'loan' => $loan, 'ledger' => $ledger, 'net' => $net];
+            })->values();
+            return ['rows' => $rows->all(), 'gross' => round($rows->sum('gross'), 2),
+                'loan' => round($rows->sum('loan'), 2), 'ledger' => round($rows->sum('ledger'), 2),
+                'net' => round($rows->sum('net'), 2), 'ledger_plan' => []];
+        }
+
         $byStreamer = [];   // streamer_id => [streamer, gross, loan]
         $loanApplied = [];  // streamer_id => already computed loan deduction
 
@@ -1144,6 +1160,11 @@ class PayoutService
                         || (float) $line->calculated_payout < 0) {
                         throw new \RuntimeException('Previously posted deductions must remain unchanged in a correction draft.');
                     }
+                    $deductions = (float) $prior['loan_repayment_deducted'] + (float) $prior['ledger_charges_deducted'];
+                    if ($deductions > 0 && ! str_contains((string) $line->calculation_notes, '[Preserved deductions applied:')
+                        && abs((float) $line->calculated_payout - (float) $prior['calculated_payout']) > 0.001) {
+                        throw new \RuntimeException('Recalculate the correction draft before finalizing: preserved deductions must be applied to gross pay.');
+                    }
                     Streamer::query()->whereKey($line->streamer_id)->increment('total_earnings_due',
                         round((float) $line->calculated_payout - (float) $prior['calculated_payout'], 2));
                 }
@@ -1345,6 +1366,18 @@ class PayoutService
                 ->withProperties(['reason' => trim($reason), 'previous' => $previous])
                 ->log('Pay run finalization undone');
         });
+    }
+
+    // Called only after a fresh gross calculation, never on an already-net amount.
+    private function retainCorrectionDeductions(Payout $line): void
+    {
+        if (! $line->exists || ! $line->weekly_payout_batch_id) return;
+        $batch = $line->batch;
+        if (! $batch || $batch->status !== 'draft' || ! $this->preservedPostingDraft($batch)) return;
+        $deductions = round((float) $line->loan_repayment_deducted + (float) $line->ledger_charges_deducted, 2);
+        if ($deductions <= 0) return;
+        $line->calculated_payout = round((float) $line->calculated_payout - $deductions, 2);
+        $line->calculation_notes .= ' [Preserved deductions applied: $'.number_format($deductions, 2).']';
     }
 
     private function openPreservedPostingDraft(WeeklyPayoutBatch $run, $lines, string $reason): void

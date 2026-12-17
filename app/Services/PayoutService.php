@@ -709,7 +709,14 @@ class PayoutService
         $hourly = round($rate * $hours, 2);
         $shipping = round($pwe * $pweRate + $packages * $packageRate, 2);
         $netSales = round((float) $show->whatnot_net, 2);
-        $productCost = round((float) ($logEntry?->product_cost ?? 0), 2);
+        $recordedCost = $logEntry?->product_cost;
+        if ($recordedCost === null && $countsTowardShare) {
+            $inventory = $show->profitAndLoss();
+            if ($inventory['cogs_recorded'] ?? false) {
+                $recordedCost = $inventory['cogs'];
+            }
+        }
+        $productCost = round((float) ($recordedCost ?? 0), 2);
         $burdenValue = (float) ($streamer->burden_rate_value ?? 0);
         $burden = $burdenValue > 0
             ? round($streamer->burden_rate_type === 'percentage' ? $netSales * $burdenValue / 100 : $burdenValue, 2)
@@ -727,7 +734,7 @@ class PayoutService
             . " − {$money($hourly)} hourly − {$money($shipping)} shipments) = {$money($left)} × {$pct}% = {$money($share)}"
             . (! $countsTowardShare ? ' (non-primary on a collab show — the share goes to the primary)' : '')
             . ($countsTowardShare && $left < 0 ? ' (show did not cover its costs, so no share)' : '')
-            . ($logEntry?->product_cost !== null ? '' : '. PROVISIONAL: product cost missing; $0.00 placeholder is not confirmed cost');
+            . ($recordedCost !== null ? '' : '. PROVISIONAL: product cost missing; $0.00 placeholder is not confirmed cost');
 
         return [
             'earnings' => round($hourly + $shipping + $share, 2), // the whole show; paid as a wage line + a share line

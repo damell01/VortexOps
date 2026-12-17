@@ -84,6 +84,28 @@ class FulfillmentRunService
         return $run->fresh();
     }
 
+    /** Reserve a scheduled show without creating a ready packing run. */
+    public function reserveShow(Show $show, ?int $workerId, User $actor): void
+    {
+        abort_unless(FulfillmentAccess::moduleEnabled() && FulfillmentAccess::isManager($actor),403);
+        DB::transaction(function () use ($show,$workerId,$actor) {
+            $ids = $workerId === null ? [] : [$workerId];
+            if ($workerId !== null) {
+                abort_unless(User::query()->whereKey($workerId)->whereHas('roles',fn($q)=>$q->whereIn('name',['fulfillment','fulfillment_admin']))->exists(),422);
+                $this->lockActiveWorkers($ids);
+            }
+            $show = Show::query()->inChannelContext()->lockForUpdate()->findOrFail($show->id);
+            abort_unless($show->is_operational && !$show->fulfillment_ended_at
+                && $show->scheduleStateAt(\App\Support\BusinessTime::local()) === 'upcoming'
+                && !$show->fulfillmentRuns()->exists(),422,'Only upcoming shows without a packing run can be reserved.');
+            $before = $show->fulfillmentUsers()->pluck('users.id')->map(fn($id)=>(int)$id)->all();
+            if ($before === $ids) return;
+            $show->fulfillmentUsers()->sync($ids);
+            activity('fulfillment')->causedBy($actor)->performedOn($show)
+                ->withProperties(['previous_worker_ids'=>$before,'worker_ids'=>$ids])->log('Scheduled show packing assignment changed');
+        });
+    }
+
     public function start(Show $show, ?int $stationId, User $actor, array $packerIds = []): int
     {
         if (! FulfillmentAccess::isMember($actor)) abort(403);

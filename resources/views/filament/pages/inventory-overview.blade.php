@@ -154,7 +154,9 @@
             </div>
             <div class="mt-2 flex gap-2">
                 <div class="ivx-search"><x-heroicon-o-magnifying-glass /><input type="search" wire:model.live.debounce.450ms="reportSearch" placeholder="Search items, SKU, or name…"></div>
-                <a href="{{ $this->exportUrl() }}" target="_blank" class="ivx-btn ic" title="Export Excel" aria-label="Export Excel"><x-heroicon-o-arrow-down-tray /></a>
+                @if($this->canExport())
+                <a href="{{ $this->exportUrl() }}" target="_blank" class="ivx-btn ic" title="Export CSV" aria-label="Export CSV"><x-heroicon-o-arrow-down-tray /></a>
+                @endif
             </div>
         </section>
         <section class="ivx-card" style="overflow:hidden">

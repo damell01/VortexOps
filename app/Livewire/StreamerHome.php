@@ -191,6 +191,24 @@ class StreamerHome extends Component
         return (new static)->applyTab((new static)->aired(), 'to_complete')->count();
     }
 
+    // ── Ending a show for fulfillment ────────────────────────────────────────
+
+    /** Their aired shows not yet released to packing, which they may end now. */
+    public function finishableShows(): \Illuminate\Support\Collection
+    {
+        return app(\App\Services\ShowFulfillmentCompletion::class)->finishableFor(auth()->user());
+    }
+
+    /** End one of their own shows: packing can start now, the report stays separate. */
+    public function endShow(int $showId): void
+    {
+        $user = auth()->user();
+        abort_unless($user?->isStreamer() && $this->streamer(), 403);
+        abort_unless($this->streamer()->shows()->whereKey($showId)->exists(), 403);
+        app(\App\Services\ShowFulfillmentCompletion::class)->complete($showId, $user);
+        \Filament\Notifications\Notification::make()->title('Show released to fulfillment')->success()->send();
+    }
+
     // ── Asking for a filed report back ───────────────────────────────────────
 
     public function askForChanges(int $showId): void

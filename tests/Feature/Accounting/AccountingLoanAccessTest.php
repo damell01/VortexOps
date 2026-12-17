@@ -30,7 +30,8 @@ class AccountingLoanAccessTest extends TestCase
         $user = $this->accountant();
         $user->assignRole(Role::findOrCreate('admin', 'web'));
 
-        $this->get('/admin')->assertRedirect(route('accounting.loans'));
+        $this->get('/admin')->assertRedirect(route('filament.admin.pages.accounting-reports', ['report'=>'loans']));
+        $this->get(route('filament.admin.pages.accounting-reports', ['report'=>'loans']))->assertOk();
         $this->get('/admin/users')->assertForbidden();
         $this->post(route('admin.timezone.update'), ['timezone' => 'America/Chicago'])->assertForbidden();
         $this->post(app(HandleRequests::class)->getUpdateUri(), ['components' => []])->assertForbidden();

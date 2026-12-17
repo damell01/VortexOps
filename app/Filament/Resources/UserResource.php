@@ -544,6 +544,12 @@ class UserResource extends Resource
                         ->whereHas('show.fulfillmentUsers',fn ($q)=>$q->where('users.id',$record->id))->exists()) {
                         throw \Illuminate\Validation\ValidationException::withMessages(['worker'=>'Return unfinished shows to the pool before deactivating this worker.']);
                     }
+                    if ($status === 'inactive' && \App\Models\Show::query()
+                        ->where('is_operational',true)->where('status','!=','cancelled')
+                        ->whereDoesntHave('fulfillmentRuns')
+                        ->whereHas('fulfillmentUsers',fn($q)=>$q->where('users.id',$record->id))->exists()) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['worker'=>'Clear or reassign this worker’s reserved shows before deactivation.']);
+                    }
                     $profile->forceFill(['status'=>$status])->save();
                     activity('fulfillment')->causedBy(auth()->user())->performedOn($record)->withProperties(['status'=>$status])->log('Fulfillment worker access changed');
                 });

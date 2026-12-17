@@ -190,9 +190,98 @@ class FulfillmentHome extends Page
         return FulfillmentAccess::moduleEnabled() && FulfillmentAccess::isMember(auth()->user());
     }
 
+    public string $poolTab = 'ready';
+    public array $poolAssignees = [];
+    public array $poolIssues = [];
+
     public function getView(): string
     {
-        return 'filament.pages.fulfillment-home';
+        return 'filament.pages.fulfillment-pool';
+    }
+
+    #[Computed]
+    public function poolRows(): \Illuminate\Support\Collection
+    {
+        abort_unless(static::canAccess(), 403);
+        $me = auth()->id();
+        $manager = $this->isManager();
+        $query = FulfillmentRun::query()->with(['show.channel:id,name','show.streamers:id,name','show.fulfillmentUsers:id,name','packers:id,name'])
+            ->withCount(['flags as open_flags_count'=>fn ($q)=>$q->where('status','open')])
+            ->whereHas('show', fn ($q)=>$q->where('is_operational',true)->where('status','!=','cancelled')
+                ->when(\App\Support\ChannelContext::isScoped(),fn ($q)=>$q->where('whatnot_channel_id',\App\Support\ChannelContext::currentId()))
+                ->when(trim($this->queueSearch)!=='',fn ($q)=>$q->where('title','like','%'.mb_substr(trim($this->queueSearch),0,120).'%')));
+        if ($this->poolTab === 'completed') {
+            $query->whereIn('status',[FulfillmentRun::COMPLETED,FulfillmentRun::APPROVED])
+                ->when(!$manager,fn ($q)=>$q->whereHas('packers',fn ($p)=>$p->where('users.id',$me)))->latest('finished_at');
+        } elseif ($this->poolTab === 'mine') {
+            $query->whereIn('status',FulfillmentRun::OPEN)->whereHas('show.fulfillmentUsers',fn ($q)=>$q->when(!$manager,fn ($q)=>$q->where('users.id',$me)))->latest('started_at');
+        } elseif ($this->poolTab === 'issues' && $manager) {
+            $query->whereHas('flags',fn ($q)=>$q->where('status','open'))->latest('updated_at');
+        } else {
+            $query->where('status',FulfillmentRun::READY)->whereDoesntHave('show.fulfillmentUsers')->latest('ready_at');
+        }
+        return $query->limit(150)->get();
+    }
+
+    public function selectPoolTab(string $tab): void
+    {
+        abort_unless(static::canAccess() && in_array($tab,['ready','mine','completed','issues'],true),403);
+        abort_if($tab==='issues' && !$this->isManager(),403);
+        $this->poolTab=$tab;
+    }
+
+    public function claimPoolRun(int $id): void
+    {
+        $this->poolAction(function () use ($id) {
+            $run=FulfillmentRun::query()->with('show')->findOrFail($id);
+            abort_unless($run->status===FulfillmentRun::READY && $run->show->is_operational && $run->show->status!=='cancelled',422);
+            abort_if(\App\Support\ChannelContext::isScoped() && (int)$run->show->whatnot_channel_id !== (int)\App\Support\ChannelContext::currentId(),403);
+            app(FulfillmentRunService::class)->start($run->show,null,auth()->user());
+            $this->poolTab='mine';
+        }, 'Packing started');
+    }
+
+    public function finishPoolRun(int $id): void
+    {
+        $this->poolAction(fn ()=>app(FulfillmentRunService::class)->confirmDone($id,auth()->user()),'Packing completed');
+    }
+
+    public function releasePoolRun(int $id): void
+    {
+        $this->poolAction(fn ()=>app(FulfillmentRunService::class)->returnToPool($id,auth()->user()),'Show returned to pool');
+    }
+
+    public function assignPoolRun(int $id): void
+    {
+        abort_unless($this->isManager(),403);
+        $this->validate(["poolAssignees.$id"=>'required|integer|exists:users,id']);
+        $this->poolAction(function () use ($id) {
+            $run=FulfillmentRun::query()->findOrFail($id);
+            abort_unless($run->status===FulfillmentRun::READY,422);
+            app(FulfillmentRunService::class)->assign($run->show,[(int)$this->poolAssignees[$id]],auth()->user());
+        },'Show assigned');
+    }
+
+    public function flagPoolRun(int $id): void
+    {
+        $this->validate(["poolIssues.$id"=>'required|string|max:2000']);
+        $this->poolAction(function () use ($id) {
+            $run=FulfillmentRun::query()->findOrFail($id);
+            app(\App\Services\FulfillmentFlagService::class)->report(auth()->user(),$run->show_id,'other',$this->poolIssues[$id],$id);
+            unset($this->poolIssues[$id]);
+        },'Issue flagged');
+    }
+
+    private function poolAction(callable $action,string $message): void
+    {
+        abort_unless(static::canAccess(),403);
+        try {
+            $action();
+            Notification::make()->title($message)->success()->send();
+        } catch (ValidationException $e) {
+            Notification::make()->title(collect($e->errors())->flatten()->first() ?: 'Unable to update show')->danger()->send();
+        }
+        unset($this->poolRows);
     }
 
     public function getTitle(): string

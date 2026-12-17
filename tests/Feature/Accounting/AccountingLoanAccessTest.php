@@ -63,9 +63,10 @@ class AccountingLoanAccessTest extends TestCase
         $this->accountant()->accountingBusinesses()->attach([$actual->id, $second->id]);
 
         $filters = ['business' => $actual->id, 'from' => '2026-11-24', 'until' => '2026-11-30'];
-        $this->followingRedirects()->get(route('accounting.loans', $filters))
-            ->assertOk()
-            ->assertHeader('Cache-Control', 'no-store, private')
+        $response = $this->followingRedirects()->get(route('accounting.loans', $filters));
+        $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        $this->assertTrue($response->headers->hasCacheControlDirective('private'));
+        $response->assertOk()
             ->assertSee('Allowed streamer')
             ->assertSee('12.34')
             ->assertDontSee('22.22')

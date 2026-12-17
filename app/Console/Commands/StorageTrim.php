@@ -73,7 +73,9 @@ class StorageTrim extends Command
         $rows[] = $this->deleteWhere('whatnot_api_sync_audits', 'sync audits older than 30 days', fn ($q) => $q->where('created_at', '<', now()->subDays(30)));
         $rows[] = $this->deleteWhere('failed_jobs', 'failed jobs older than 30 days', fn ($q) => $q->where('failed_at', '<', now()->subDays(30)));
         $rows[] = $this->deleteWhere('notifications', 'read notifications older than 60 days', fn ($q) => $q->whereNotNull('read_at')->where('read_at', '<', now()->subDays(60)));
-        $rows[] = $this->deleteWhere('activity_log', 'activity log older than 90 days', fn ($q) => $q->where('created_at', '<', now()->subDays(90)));
+        // File Hub history (downloads, permission changes, versions) is an audit trail, so it stays.
+        $rows[] = $this->deleteWhere('activity_log', 'activity log older than 90 days (File Hub history stays)',
+            fn ($q) => $q->where('created_at', '<', now()->subDays(90))->where(fn ($w) => $w->whereNull('log_name')->orWhere('log_name', '!=', 'file_hub')));
         $rows[] = $this->clearColumn('email_logs', 'html', 'email copies older than 30 days', fn ($q) => $q->where('created_at', '<', now()->subDays(30)));
         $rows[] = $this->deleteWhere('whatnot_api_webhook_events', 'handled webhook deliveries older than 30 days (failed: 90)',
             fn ($q) => $q->where(fn ($w) => $w->where(fn ($done) => $done->whereNotNull('processed_at')->where('received_at', '<', now()->subDays(30)))

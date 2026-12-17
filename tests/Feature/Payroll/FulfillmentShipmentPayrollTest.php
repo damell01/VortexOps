@@ -57,7 +57,7 @@ class FulfillmentShipmentPayrollTest extends TestCase
         $this->assertSame(2,$batch->payouts()->count());
         $this->assertEquals(2,$batch->payouts()->sum('pwe_count'));
         $this->assertEquals(3,$batch->payouts()->sum('label_count'));
-        $this->assertEquals(1.45,(float)$batch->payouts()->sum('calculated_payout'));
+        $this->assertSame(145,(int) round((float)$batch->payouts()->sum('calculated_payout') * 100));
     }
 
     public function test_incomplete_classification_creates_no_pay(): void

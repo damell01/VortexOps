@@ -27,6 +27,25 @@ final class ShowFulfillmentCompletion
             || ($actor->isStreamer() && $actor->streamer && $show->streamers()->whereKey($actor->streamer->id)->exists());
     }
 
+    /**
+     * The streamer's own shows that can be ended now (newest first): aired, not
+     * yet released to fulfillment, inside the packing window.
+     *
+     * @return \Illuminate\Support\Collection<int, Show>
+     */
+    public function finishableFor(?User $actor): \Illuminate\Support\Collection
+    {
+        $streamer = $actor?->isStreamer() ? $actor->streamer : null;
+        if (! $streamer || ! FulfillmentAccess::moduleEnabled()) return collect();
+
+        return $streamer->shows()->inChannelContext()
+            ->whereNull('fulfillment_ended_at')->where('is_operational', true)
+            ->whereDate('show_date', '>=', FulfillmentQueue::earliestShowDate())
+            ->whereDate('show_date', '<=', BusinessTime::local()->toDateString())
+            ->orderByDesc('show_date')->orderByDesc('start_time')->limit(30)->get()
+            ->filter(fn (Show $show) => $this->canComplete($show, $actor))->values();
+    }
+
     public function complete(int $showId, User $actor, bool $fromReport = false): bool
     {
         return DB::transaction(function () use ($showId,$actor,$fromReport) {

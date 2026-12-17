@@ -70,14 +70,8 @@ class StreamerHub extends Page
     #[\Livewire\Attributes\Computed]
     public function finishableShows(): \Illuminate\Support\Collection
     {
-        if (!static::canAccess() || !auth()->user()?->isStreamer()) return collect();
-        $completion = app(\App\Services\ShowFulfillmentCompletion::class);
-        return $this->getStreamer()->shows()->inChannelContext()
-            ->whereNull('fulfillment_ended_at')->where('is_operational',true)
-            ->whereDate('show_date','>=',\App\Services\FulfillmentQueue::earliestShowDate())
-            ->whereDate('show_date','<=',\App\Support\BusinessTime::local()->toDateString())
-            ->orderByDesc('show_date')->limit(30)->get()
-            ->filter(fn($show)=>$completion->canComplete($show,auth()->user()));
+        if (!static::canAccess()) return collect();
+        return app(\App\Services\ShowFulfillmentCompletion::class)->finishableFor(auth()->user());
     }
 
     public function endShowAction(): \Filament\Actions\Action

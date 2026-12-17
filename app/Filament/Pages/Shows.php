@@ -405,6 +405,20 @@ class Shows extends Page
             || ($actor->isStreamer() && $actor->streamer && $show->streamers->contains('id', $actor->streamer->id));
     }
 
+    public function endShowAction(): Action
+    {
+        return Action::make('endShow')
+            ->label('End Show')
+            ->requiresConfirmation()
+            ->modalHeading('Confirm show finished')
+            ->modalDescription('The show will enter the fulfillment pool. Your financial show report remains separate.')
+            ->modalSubmitActionLabel('End Show')
+            ->action(function(array $arguments): void {
+                $this->endShowForFulfillment((int)($arguments['id'] ?? 0));
+                $this->resetData();
+            });
+    }
+
     public function endShowForFulfillment(int $id): bool
     {
         $run = \Illuminate\Support\Facades\DB::transaction(function () use ($id) {

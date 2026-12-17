@@ -110,7 +110,7 @@ class CustomRoleGrantsAreObeyedTest extends TestCase
             'AccountingExpenses', 'AccountingReports', 'AppSettings', 'Businesses', 'Communications', 'CrossChannelPayouts', 'FulfillmentActivity', 'FulfillmentHome', 'FulfillmentOperations', 'FulfillmentReports', 'FulfillmentSchedule', 'FulfillmentStationBoard', 'ImportStatus', 'InventoryCount', 'InventoryImporter', 'InventoryPopupSettings',
             // My Charges is only for streamers charged for ledger corrections; Changed after
             // payout is admin-only, like Payroll.
-            'MarketplaceReconciliation', 'MyLedgerCharges', 'NavigationManager', 'NoShowCleanup', 'OwnerMessageAudit', 'OwnerTools', 'PayChangedSincePaid', 'PayRunBackfill', 'PaymentStructures',
+            'MarketplaceReconciliation', 'Messages', 'MyLedgerCharges', 'NavigationManager', 'NoShowCleanup', 'OwnerMessageAudit', 'OwnerTools', 'PayChangedSincePaid', 'PayRunBackfill', 'PaymentStructures',
             'PayrollOverview', 'PayrollSimulator', 'RoleResource', 'ShipmentOverview', 'ShowDataAudit', 'StreamerLoanResource', 'TimeAttendance',
             'Timekeeping', 'UnchargedLedgers', 'WhatnotApiChanges', 'WhatnotApiDashboard', 'WhatnotScraperPage', 'WhatnotSheetCheck', 'WhatnotSyncMonitor', 'WhatnotSyncPage', 'YearEndPay',
         ], $denied);

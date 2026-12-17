@@ -27,7 +27,8 @@ class AccountingLoanReportController extends Controller
 
     public function show(Request $request, AccountingLoanReport $report)
     {
-        return $this->respond($request, $report, download: false);
+        abort_unless($request->user()->isAccounting() || \App\Filament\Pages\AccountingReports::canAccess(), 403);
+        return redirect()->route('filament.admin.pages.accounting-reports', ['report'=>'loans'] + $request->query());
     }
 
     public function download(Request $request, AccountingLoanReport $report)
@@ -58,7 +59,7 @@ class AccountingLoanReportController extends Controller
         ]);
 
         if ($validator->fails()) {
-            if (!$request->user()->isAccounting()) abort(422,'Invalid loan report filters.');
+            if ($request->routeIs('filament.admin.pages.accounting-reports') || !$request->user()->isAccounting()) abort(422,'Invalid loan report filters.');
             return redirect()->route('accounting.loans')->withErrors($validator)->withInput();
         }
 

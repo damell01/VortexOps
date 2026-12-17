@@ -26,7 +26,7 @@ class NotificationCatalog
         'digest' => 'Summary',
     ];
 
-    public const GROUPS = ['Shows', 'Reports', 'Inventory', 'Fulfillment', 'Payroll', 'Summaries', 'System'];
+    public const GROUPS = ['Shows', 'Reports', 'Inventory', 'Fulfillment', 'Payroll', 'Files', 'Summaries', 'System'];
 
     public static function events(): array
     {
@@ -221,6 +221,35 @@ class NotificationCatalog
                 'group' => 'System', 'label' => 'System health problem', 'level' => 'alert',
                 'description' => 'The queue, worker, disk or Whatnot import needs attention.',
                 'roles' => ['admins'], 'involved' => false, 'in_app' => true, 'email' => true,
+            ],
+            // ── Files (File Hub) ─────────────────────────────────────────
+            // Every File Hub notification goes only to people who can open
+            // the document or folder (FileHubNotifier filters again), so the
+            // audience here can only narrow who hears, never widen who sees.
+            'file_hub_shared' => [
+                'group' => 'Files', 'label' => 'Document shared with you', 'level' => 'fyi',
+                'description' => 'Someone shared a File Hub document with you.',
+                'roles' => [], 'involved' => true, 'involved_label' => 'The people it was shared with', 'in_app' => true, 'email' => true,
+            ],
+            'file_hub_uploaded' => [
+                'group' => 'Files', 'label' => 'New document in File Hub', 'level' => 'fyi',
+                'description' => 'A new document was uploaded to a folder you can open. Off by default; turn it on for the roles that should hear.',
+                'roles' => [], 'involved' => false, 'involved_label' => 'Everyone who can open the folder', 'in_app' => true, 'email' => false,
+            ],
+            'file_hub_updated' => [
+                'group' => 'Files', 'label' => 'Document updated', 'level' => 'fyi',
+                'description' => 'A new version of a File Hub document you can open was uploaded. Off by default.',
+                'roles' => [], 'involved' => false, 'involved_label' => 'Everyone who can open the document', 'in_app' => true, 'email' => false,
+            ],
+            'file_hub_access_granted' => [
+                'group' => 'Files', 'label' => 'New file access', 'level' => 'fyi',
+                'description' => 'You were given access to a File Hub folder or document.',
+                'roles' => [], 'involved' => true, 'involved_label' => 'The people newly given access', 'in_app' => true, 'email' => false,
+            ],
+            'file_hub_archived' => [
+                'group' => 'Files', 'label' => 'Document archived', 'level' => 'fyi',
+                'description' => 'A File Hub document or folder was archived. Sent to managers who can open it.',
+                'roles' => ['admins'], 'involved' => false, 'in_app' => true, 'email' => false,
             ],
             'app_error' => [
                 'group' => 'System', 'label' => 'Page or job crashed', 'level' => 'alert',

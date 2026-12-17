@@ -67,10 +67,8 @@
                             {!! $icon('heroicon-m-chevron-right') !!}
                             @if ($loop->last)
                                 <span aria-current="page">{{ $crumb['name'] }}</span>
-                            @elseif ($crumb['id'])
-                                <button type="button" wire:click="openFolder({{ $crumb['id'] }})">{{ $crumb['name'] }}</button>
                             @else
-                                <span>{{ $crumb['name'] }}</span>
+                                <button type="button" wire:click="openFolder({{ $crumb['id'] }})">{{ $crumb['name'] }}</button>
                             @endif
                         @endforeach
                     </nav>
@@ -175,7 +173,7 @@
                                 <div wire:key="g{{ $key }}" @class(['vxfh-folder', 'is-selected' => $isSel, 'is-archived' => $f->archived_at]) style="--fc: var(--vxfh-{{ $f->color ?: 'violet' }})">
                                     <button type="button" class="vxfh-hit" wire:click="openFolder({{ $f->id }})" aria-label="Open {{ $f->name }}"></button>
                                     <label class="vxfh-check" title="Select"><input type="checkbox" @checked($isSel) wire:click="toggleSelect('{{ $key }}')" aria-label="Select {{ $f->name }}"></label>
-                                    <span class="vxfh-folder-icon">{!! $icon('heroicon-s-folder') !!}@if (! $f->inherits_permissions && $f->parent_id !== null)<span class="vxfh-folder-lock" title="Has its own access settings">{!! $icon('heroicon-s-lock-closed') !!}</span>@endif</span>
+                                    <span class="vxfh-folder-icon">{!! $icon('heroicon-s-folder') !!}@if ($fa->manage && ! $f->inherits_permissions && $f->parent_id !== null)<span class="vxfh-folder-lock" title="Has its own access settings">{!! $icon('heroicon-s-lock-closed') !!}</span>@endif</span>
                                     <div class="vxfh-folder-text">
                                         <b>{{ $f->name }}</b>
                                         <small>{{ $f->doc_count }} {{ \Illuminate\Support\Str::plural('file', $f->doc_count) }}@if ($f->child_count) · {{ $f->child_count }} {{ \Illuminate\Support\Str::plural('folder', $f->child_count) }}@endif</small>
@@ -204,10 +202,10 @@
                                     </div>
                                     <div class="vxfh-card-text">
                                         <b title="{{ $d->name }}">{{ $d->name }}</b>
-                                        <small>{{ FileTypes::humanSize((int) $d->size) }} · {{ $d->updated_at?->diffForHumans(short: true) }}@if ($section !== 'all' || $searching) · {{ $d->folder?->name }}@endif</small>
+                                        <small>{{ FileTypes::humanSize((int) $d->size) }} · {{ $d->updated_at?->diffForHumans(short: true) }}@if (($section !== 'all' || $searching) && ($where = $visibleFolderName($d->folder_id))) · {{ $where }}@endif</small>
                                     </div>
                                     <div class="vxfh-card-flags">
-                                        @if (! $d->inherits_permissions)<span title="Has its own access settings">{!! $icon('heroicon-s-lock-closed') !!}</span>@endif
+                                        @if ($da->manage && ! $d->inherits_permissions)<span title="Has its own access settings">{!! $icon('heroicon-s-lock-closed') !!}</span>@endif
                                         @if (in_array($d->id, $favoriteDocs, true))<span class="vxfh-fav">{!! $icon('heroicon-s-star') !!}</span>@endif
                                     </div>
                                     @include('filament.pages.partials.file-hub-menu', ['key' => $key, 'item' => $d, 'abilities' => $da, 'isDoc' => true, 'icon' => $icon, 'isFav' => in_array($d->id, $favoriteDocs, true)])
@@ -238,8 +236,8 @@
                                     @php $da = $access->document($d); $key = 'd:'.$d->id; $isSel = in_array($key, $selected, true); $kind = FileTypes::kind($d->extension); @endphp
                                     <tr wire:key="l{{ $key }}" @class(['is-selected' => $isSel])>
                                         <td><input type="checkbox" @checked($isSel) wire:click="toggleSelect('{{ $key }}')" aria-label="Select {{ $d->name }}"></td>
-                                        <td><button type="button" class="vxfh-row-name" wire:click="openDocument({{ $d->id }})"><span class="vxfh-row-icon vxfh-kind--{{ $kind }}">{!! $icon(FileTypes::icon($d->extension)) !!}</span><span>{{ $d->name }}</span>@if (! $d->inherits_permissions){!! $icon('heroicon-s-lock-closed', 'is-lock') !!}@endif @if (in_array($d->id, $favoriteDocs, true)){!! $icon('heroicon-s-star', 'is-star') !!}@endif</button></td>
-                                        <td class="vxfh-col-md">{{ $section === 'all' && ! $searching ? FileTypes::label($d->extension) : $d->folder?->name }}</td>
+                                        <td><button type="button" class="vxfh-row-name" wire:click="openDocument({{ $d->id }})"><span class="vxfh-row-icon vxfh-kind--{{ $kind }}">{!! $icon(FileTypes::icon($d->extension)) !!}</span><span>{{ $d->name }}</span>@if ($da->manage && ! $d->inherits_permissions){!! $icon('heroicon-s-lock-closed', 'is-lock') !!}@endif @if (in_array($d->id, $favoriteDocs, true)){!! $icon('heroicon-s-star', 'is-star') !!}@endif</button></td>
+                                        <td class="vxfh-col-md">{{ $section === 'all' && ! $searching ? FileTypes::label($d->extension) : ($visibleFolderName($d->folder_id) ?? '') }}</td>
                                         <td class="vxfh-col-md"><span title="{{ $d->updated_at?->format('M j, Y g:i A') }}">{{ $d->updated_at?->format('M j, Y') }}</span>@if ($d->updater)<small> by {{ $d->updater->name }}</small>@endif</td>
                                         <td class="vxfh-col-sm text-right">{{ FileTypes::humanSize((int) $d->size) }}</td>
                                         <td>@include('filament.pages.partials.file-hub-menu', ['key' => $key, 'item' => $d, 'abilities' => $da, 'isDoc' => true, 'icon' => $icon, 'isFav' => in_array($d->id, $favoriteDocs, true), 'inline' => true])</td>

@@ -481,6 +481,7 @@ class FileHub extends Page
             'colors' => FileHubService::FOLDER_COLORS,
             'isEmptyHub' => ! FileHubFolder::query()->exists(),
             'canCreateRoot' => $access->canCreateRootFolders(),
+            'visibleFolderName' => $this->visibleFolderNameLookup(),
         ];
     }
 
@@ -543,7 +544,8 @@ class FileHub extends Page
 
         if ($searching) {
             $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_strtolower($term)).'%';
-            $matchingFolders = array_keys(array_filter($access->folderTree(), fn ($f) => mb_stripos($f->name, $term) !== false));
+            $visibleForSearch = array_flip($access->viewableFolderIds($archived));
+            $matchingFolders = array_keys(array_filter($access->folderTree(), fn ($f) => isset($visibleForSearch[$f->id]) && mb_stripos($f->name, $term) !== false));
             $docs->where(fn (Builder $w) => $w->whereRaw('lower(file_hub_documents.name) like ?', [$like])
                 ->orWhereRaw('lower(coalesce(file_hub_documents.description, \'\')) like ?', [$like])
                 ->orWhereRaw($this->tagsText().' like ?', [$like])
@@ -596,6 +598,16 @@ class FileHub extends Page
         });
     }
 
+    /** Folder names only for folders this person can open; null for any other. */
+    private function visibleFolderNameLookup(): \Closure
+    {
+        $access = FileHubAccess::for($this->user());
+        $visible = array_flip($access->viewableFolderIds(true));
+        $tree = $access->folderTree();
+
+        return fn (?int $id) => $id && isset($visible[$id]) ? ($tree[$id]->name ?? null) : null;
+    }
+
     /** @return list<array{id: int, name: string}> */
     private function breadcrumbs(int $folderId): array
     {
@@ -603,8 +615,8 @@ class FileHub extends Page
         $tree = $access->folderTree();
         $crumbs = [];
         foreach (array_reverse($access->ancestorIds($folderId)) as $id) {
-            // A parent this person cannot open is shown without a name or link.
-            $crumbs[] = $access->folder($id)->view ? ['id' => $id, 'name' => $tree[$id]->name] : ['id' => null, 'name' => '…'];
+            // A parent this person cannot open is left out entirely: no name, no placeholder.
+            if ($access->folder($id)->view) $crumbs[] = ['id' => $id, 'name' => $tree[$id]->name];
         }
 
         return $crumbs;
@@ -652,8 +664,8 @@ class FileHub extends Page
             'downloadUrl' => $abilities->download ? route('file-hub.download', ['document' => $doc->id]) : null,
             'versions' => $this->detailTab === 'versions' ? FileHubVersion::where('document_id', $doc->id)->with('uploader:id,name')->orderByDesc('version_number')->get() : collect(),
             'activity' => $this->detailTab === 'activity' ? $this->activityFor($doc) : collect(),
-            'matrix' => $this->detailTab === 'access' ? $this->services()->permissionMatrix($user, $doc) : null,
-            'canChangeAccess' => $this->services()->canChangeAccess($user, $doc),
+            'matrix' => $this->detailTab === 'access' && ($canChange = $this->services()->canChangeAccess($user, $doc)) ? $this->services()->permissionMatrix($user, $doc) : null,
+            'canChangeAccess' => $canChange ?? $this->services()->canChangeAccess($user, $doc),
             'folderIsArchived' => FileHubAccess::for($user)->folderIsArchived((int) $doc->folder_id),
             'roles' => FileHubRoles::assignable(),
         ];
@@ -686,7 +698,7 @@ class FileHub extends Page
             $targets = collect($access->viewableFolderIds())
                 ->reject(fn ($id) => isset($excluded[$id]))
                 ->filter(fn ($id) => ($a = $access->folder($id)) && ($a->upload || ($this->modal === 'move' && $a->manage)))
-                ->map(fn ($id) => ['id' => $id, 'path' => collect(array_reverse($access->ancestorIds($id)))->map(fn ($a) => $tree[$a]->name)->join(' / ')])
+                ->map(fn ($id) => ['id' => $id, 'path' => collect(array_reverse($access->ancestorIds($id)))->filter(fn ($a) => $access->folder($a)->view)->map(fn ($a) => $tree[$a]->name)->join(' / ')])
                 ->sortBy(fn ($r) => mb_strtolower($r['path']))->values();
             $data['targets'] = $targets;
             if ($this->modal === 'move' && $this->moveTarget) {

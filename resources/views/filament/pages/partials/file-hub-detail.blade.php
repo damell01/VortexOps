@@ -4,7 +4,8 @@
     $a = $detail['abilities'];
     $isFav = in_array($d->id, $favoriteDocs, true);
     $archived = $d->archived_at !== null || $detail['folderIsArchived'];
-    $tabs = ['preview' => 'Preview', 'details' => 'Details', 'versions' => 'Versions', 'activity' => 'Activity', 'access' => 'Access'];
+    $tabs = ['preview' => 'Preview', 'details' => 'Details', 'versions' => 'Versions', 'activity' => 'Activity'] + ($detail['canChangeAccess'] ? ['access' => 'Access'] : []);
+    $where = $visibleFolderName($d->folder_id);
     $activityIcons = ['created' => 'heroicon-o-arrow-up-tray', 'version_uploaded' => 'heroicon-o-arrow-path', 'version_restored' => 'heroicon-o-arrow-uturn-left', 'updated' => 'heroicon-o-pencil', 'renamed' => 'heroicon-o-pencil-square', 'moved' => 'heroicon-o-arrows-right-left', 'copied' => 'heroicon-o-document-duplicate', 'archived' => 'heroicon-o-archive-box', 'restored' => 'heroicon-o-arrow-uturn-left', 'permissions_updated' => 'heroicon-o-lock-closed', 'shared' => 'heroicon-o-share', 'downloaded' => 'heroicon-o-arrow-down-tray'];
 @endphp
 <div class="vxfh-drawer-wrap" wire:key="drawer-{{ $d->id }}" x-on:keydown.escape.window="$wire.closeDocument()" x-on:dragenter.stop x-on:dragover.prevent.stop x-on:drop.prevent.stop>
@@ -17,7 +18,7 @@
             <span class="vxfh-row-icon vxfh-row-icon--lg vxfh-kind--{{ $detail['kind'] }}">{!! $icon(FileTypes::icon($d->extension)) !!}</span>
             <div class="vxfh-drawer-title">
                 <h2 title="{{ $d->name }}">{{ $d->name }}</h2>
-                <p>{{ $d->folder?->name }} · {{ FileTypes::label($d->extension) }} · {{ FileTypes::humanSize((int) $d->size) }} · version {{ $d->currentVersion?->version_number ?? 1 }}</p>
+                <p>@if ($where){{ $where }} · @endif{{ FileTypes::label($d->extension) }} · {{ FileTypes::humanSize((int) $d->size) }} · version {{ $d->currentVersion?->version_number ?? 1 }}</p>
             </div>
             <button type="button" class="vxfh-icon-btn" wire:click="closeDocument" aria-label="Close">{!! $icon('heroicon-o-x-mark') !!}</button>
         </header>
@@ -160,7 +161,7 @@
 
             @elseif ($detailTab === 'details')
                 <dl class="vxfh-facts">
-                    <div><dt>Folder</dt><dd>{{ $d->folder?->name }}</dd></div>
+                    @if ($where)<div><dt>Folder</dt><dd>{{ $where }}</dd></div>@endif
                     <div><dt>Type</dt><dd>{{ FileTypes::label($d->extension) }} (.{{ $d->extension }})</dd></div>
                     <div><dt>Size</dt><dd>{{ FileTypes::humanSize((int) $d->size) }}</dd></div>
                     <div><dt>Owner</dt><dd>{{ $d->owner?->name ?? '—' }}</dd></div>
@@ -206,7 +207,8 @@
                             <div>
                                 <b>{{ $act->description }}</b>
                                 <small>{{ $act->causer?->name ?? 'Someone' }} · {{ $act->created_at?->format('M j, Y g:i A') }}</small>
-                                @if (isset($props['from'], $props['to']))<p>{{ $props['from'] }} → {{ $props['to'] }}</p>
+                                @if (! $a->manage && (isset($props['from']) || isset($props['to'])))
+                                @elseif (isset($props['from'], $props['to']))<p>{{ $props['from'] }} → {{ $props['to'] }}</p>
                                 @elseif (isset($props['to']))<p>To {{ $props['to'] }}</p>
                                 @elseif (isset($props['version']) && $act->event !== 'created')<p>Version {{ $props['version'] }}@if (! empty($props['note'])) · {{ $props['note'] }}@endif</p>
                                 @elseif (! empty($props['with']))<p>With {{ implode(', ', (array) $props['with']) }}</p>
@@ -219,7 +221,7 @@
                     @endforelse
                 </ol>
 
-            @elseif ($detailTab === 'access')
+            @elseif ($detailTab === 'access' && $detail['matrix'])
                 @php $m = $detail['matrix']; @endphp
                 <div class="vxfh-access-summary">
                     @if ($m['inherits'])

@@ -34,6 +34,9 @@ class AccountingLoanAccessTest extends TestCase
         $this->get(route('filament.admin.pages.accounting-reports', ['report'=>'loans']))->assertOk();
         $this->get(route('app-version'))->assertOk();
         $this->get(route('pwa.unread-count'))->assertOk()->assertJson(['count' => 0]);
+        $runtime = collect(app('router')->getRoutes()->getRoutes())->first(fn ($route) => in_array('GET', $route->methods(), true) && str_ends_with($route->uri(), '/livewire.js'));
+        $this->assertNotNull($runtime);
+        $this->get('/'.$runtime->uri())->assertOk();
         $this->get('/admin/users')->assertForbidden();
         $this->get(route('inline-asset', ['file' => str_repeat('a', 32).'.js']))->assertForbidden();
         $this->post(route('admin.timezone.update'), ['timezone' => 'America/Chicago'])->assertForbidden();

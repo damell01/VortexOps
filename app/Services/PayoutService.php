@@ -1080,6 +1080,10 @@ class PayoutService
                 throw new \RuntimeException('Only draft batches can be finalized.');
             }
 
+            if ($this->hasPreservedPostingDraft($locked)) {
+                throw new \RuntimeException('This correction draft retains previously posted deductions. Reconcile the original postings before finalizing again.');
+            }
+
             // Refresh linked marketplace amounts under the same run lock before closing.
             $marketplaceWarnings = app(MarketplacePayroll::class)->sync($locked);
             if ($marketplaceWarnings !== []) throw new \RuntimeException(implode(' ', $marketplaceWarnings));
@@ -1228,7 +1232,10 @@ class PayoutService
                     || $loan->status !== $postedState['status']
                     || $loan->payments()->where('id', '>', $payment->id)->exists()
                     || isset($loanRestorations[$loan->id])) {
-                    throw new \RuntimeException('Loan #'.$loan->id.' has missing reversal evidence or subsequent activity. Reconcile before reopening.');
+                    // A legacy posting may be irreversible without historical evidence.
+                    // Preserve all financial postings and open a correction draft.
+                    $this->openPreservedPostingDraft($run, $lines, $reason);
+                    return;
                 }
                 $loanRestorations[$loan->id] = [$loan, $payment, $prior];
                 $loanTotals[$line->id] = ($loanTotals[$line->id] ?? 0) + (float) $payment->amount;
@@ -1320,10 +1327,32 @@ class PayoutService
         });
     }
 
+    private function openPreservedPostingDraft(WeeklyPayoutBatch $run, $lines, string $reason): void
+    {
+        // Keep the finalized snapshot as the immutable posting baseline.
+        // Do not change loan balances, ledger records or earnings due here.
+        activity('pay_run')->causedBy(Auth::user())->performedOn($run)
+            ->withProperties(['reason' => trim($reason), 'pay_run_id' => $run->id])
+            ->log('Pay run correction draft opened with preserved postings');
+        $run->update(['status' => 'draft', 'finalized_at' => null, 'finalized_by' => null]);
+        $run->payouts()->update(['status' => 'draft']);
+    }
+
+    private function hasPreservedPostingDraft(WeeklyPayoutBatch $run): bool
+    {
+        return \Spatie\Activitylog\Models\Activity::query()
+            ->where('log_name', 'pay_run')
+            ->where('description', 'Pay run correction draft opened with preserved postings')
+            ->where('subject_type', $run->getMorphClass())->where('subject_id', $run->id)->exists();
+    }
+
     public function markBatchPaid(WeeklyPayoutBatch $batch): void
     {
         DB::transaction(function () use ($batch) {
             $locked = WeeklyPayoutBatch::lockForUpdate()->findOrFail($batch->id);
+            if ($locked->status === 'draft' && $this->hasPreservedPostingDraft($locked)) {
+                throw new \RuntimeException('Finalize the correction draft before marking it paid.');
+            }
             if ($locked->status === 'paid') {
                 return;
             }

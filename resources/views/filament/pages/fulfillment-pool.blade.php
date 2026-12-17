@@ -10,8 +10,15 @@
                 <button type="button" wire:click="selectPoolTab('{{ $key }}')" aria-pressed="{{ $poolTab===$key?'true':'false' }}">{{ $label }}</button>
             @endforeach
         </div>
-        <input class="vx-pool-search" type="search" wire:model.live.debounce.300ms="queueSearch" aria-label="Search shows" placeholder="Search shows…">
+        <div class="vx-pool-actions">
+            <label class="sr-only" for="vx-pool-length">Job length</label>
+            <select id="vx-pool-length" wire:model.live="jobs"><option value="all">All jobs</option><option value="slow">Long jobs</option><option value="quick">Quick jobs</option></select>
+            <input class="vx-pool-search" type="search" wire:model.live.debounce.300ms="queueSearch" aria-label="Search shows" placeholder="Search shows…">
+        </div>
     </div>
+    @if($this->isManager())
+        @include('filament.pages.partials.fulfillment-package-search')
+    @endif
     @if($poolTab==='upcoming')
     <div class="vx-pool-panel vx-pool-scroll">
         <table class="vx-pool-table">
@@ -40,7 +47,7 @@
                 @php $assigned=$run->show->fulfillmentUsers; @endphp
                 @php $canPack=$this->isManager() || $assigned->contains('id',auth()->id()); @endphp
                 <tr wire:key="pool-{{ $run->id }}">
-                    <td><strong>{{ $run->show->title }}</strong><small>#{{ $run->show_id }} · {{ $run->show->show_date?->format('M j, Y') }}</small></td>
+                    <td><strong>{{ $run->show->title }}</strong>@if($run->show->is_slow_pack)<small>Long job</small>@endif<small>#{{ $run->show_id }} · {{ $run->show->show_date?->format('M j, Y') }}</small></td>
                     <td data-label="Streamer / Channel">{{ $run->show->streamers->pluck('name')->join(', ') ?: 'Unassigned' }}<small>{{ $run->show->channel?->name }}</small></td>
                     <td data-label="Show ended">{{ $run->show->fulfillment_ended_at?->timezone(\App\Support\BusinessTime::zone())->format('M j, g:i A') ?? $run->show->end_time?->format('g:i A') ?? 'Not recorded' }}</td>
                     <td data-label="Orders / Shipments">{{ $run->order_count ?? 'Pending' }} / {{ $run->expected_packages ?? 'Pending' }}</td>
@@ -63,6 +70,9 @@
                     @endif
                     @if($canPack && in_array($run->status,['packing','paused']))
                         <details><summary>Flag Issue</summary><textarea aria-label="Issue details" wire:model="poolIssues.{{ $run->id }}" placeholder="Describe the issue"></textarea><x-filament::button size="sm" color="danger" wire:click="flagPoolRun({{ $run->id }})">Report Issue</x-filament::button>@error('poolIssues.'.$run->id)<small>{{ $message }}</small>@enderror</details>
+                    @endif
+                    @if($this->isManager() && $run->status==='completed')
+                        <a href="{{ \App\Filament\Pages\FulfillmentActivity::getUrl(['tab'=>'shows','signoff'=>$run->id]) }}" wire:navigate>Ready for sign-off</a>
                     @endif
                     @if($canPack || $poolTab==='completed')
                         <a href="{{ \App\Filament\Pages\FulfillmentStationBoard::getUrl(['run'=>$run->id]) }}" wire:navigate>Details</a>

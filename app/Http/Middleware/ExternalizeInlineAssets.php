@@ -55,7 +55,7 @@ class ExternalizeInlineAssets
             // full page loads, where an external script blocks like an inline one,
             // get the cached files.
             $html = (string) $response->getContent();
-            if (! $request->headers->has('X-Livewire-Navigate')) $html = $this->rewrite($html);
+            if (! $request->user()->isAccounting() && ! $request->headers->has('X-Livewire-Navigate')) $html = $this->rewrite($html);
             $response->setContent($this->dedupeSvgs($html));
         } catch (\Throwable $e) {
             report($e); // never break a page over an optimisation

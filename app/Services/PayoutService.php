@@ -700,10 +700,10 @@ class PayoutService
         $packageRate = (float) ($streamer->label_rate ?? 0);
         $pct = (float) ($streamer->payout_percentage ?? 0);
 
-        $split = $logEntry && ($logEntry->pwe_count !== null || $logEntry->label_count !== null);
-        $shipments = $logEntry?->number_of_shipments !== null ? (int) $logEntry->number_of_shipments : (int) $show->shipments()->count();
-        $pwe = $split ? (int) ($logEntry->pwe_count ?? 0) : 0;
-        $packages = $split ? (int) ($logEntry->label_count ?? 0) : $shipments;
+        $counts = $this->confirmedShipmentSplit($show, $logEntry);
+        $split = $counts !== null;
+        $pwe = $counts['pwe'] ?? 0;
+        $packages = $counts['labels'] ?? 0;
 
         $hourly = round($rate * $hours, 2);
         $shipping = round($pwe * $pweRate + $packages * $packageRate, 2);
@@ -720,7 +720,7 @@ class PayoutService
         $money = fn (float $v) => '$' . number_format($v, 2);
         $note = "Hourly {$money($rate)}/hr × {$hours}hrs = {$money($hourly)}"
             . " + shipments {$pwe} envelopes × {$money($pweRate)} + {$packages} packages × {$money($packageRate)} = {$money($shipping)}"
-            . ($split ? '' : ' (PROVISIONAL: no envelope/package split entered — all counted as packages; confirm before payroll)')
+            . ($split ? '' : ' (PROVISIONAL: shipment split unknown; shipment compensation excluded pending confirmation)')
             . ". Share: ({$money($netSales)} net − {$money($productCost)} product"
             . ($burden > 0 ? " − {$money($burden)} burden" : '')
             . " − {$money($hourly)} hourly − {$money($shipping)} shipments) = {$money($left)} × {$pct}% = {$money($share)}"
@@ -731,8 +731,8 @@ class PayoutService
         return [
             'earnings' => round($hourly + $shipping + $share, 2), // the whole show; paid as a wage line + a share line
             'note' => $note,
-            'pwe' => $pwe,
-            'packages' => $packages,
+            'pwe' => $split ? $pwe : null,
+            'packages' => $split ? $packages : null,
             'columns' => [
                 'product_cost' => $productCost,
                 'hours_worked' => $hours,
@@ -751,6 +751,33 @@ class PayoutService
      * there are none: the report's figure (as an admin settled it, if they
      * did), else the time this person clocked against the show.
      */
+    public function confirmedShipmentSplit(Show $show, ?StreamerLogEntry $report): ?array
+    {
+        $total = $report?->number_of_shipments;
+        if ($report?->pwe_count !== null && $report?->label_count !== null) {
+            $pwe = (int) $report->pwe_count;
+            $labels = (int) $report->label_count;
+            return $total === null || $pwe + $labels === (int) $total ? ['pwe' => $pwe, 'labels' => $labels] : null;
+        }
+        if (! $show->id || ! $show->last_shipments_synced_at) return null;
+        $rows = $show->shipments()->get();
+        if ($rows->isEmpty() || ($total !== null && $rows->count() !== (int) $total)) return null;
+        $pwe = $labels = 0;
+        $seen = [];
+        foreach ($rows as $row) {
+            $id = data_get($row->raw_payload, 'whatnot_shipment_id');
+            if (! $id || isset($seen[$id])) return null;
+            $seen[$id] = true;
+            $service = strtolower(trim((string) data_get($row->raw_payload, 'shipping_service')));
+            if (in_array($service, ['pwe', 'plain white envelope', 'first class letter', 'first-class letter'], true)) $pwe++;
+            elseif (in_array($service, ['ground advantage', 'priority mail', 'priority mail express', 'ups ground'], true)) $labels++;
+            else return null;
+        }
+        if (($report?->pwe_count !== null && (int) $report->pwe_count !== $pwe)
+            || ($report?->label_count !== null && (int) $report->label_count !== $labels)) return null;
+        return ['pwe' => $pwe, 'labels' => $labels];
+    }
+
     public function workedHours(Streamer $streamer, Show $show, ?StreamerLogEntry $logEntry): ?float
     {
         if ($logEntry?->hours_streamed !== null) {
@@ -1056,8 +1083,8 @@ class PayoutService
         foreach ($batch->payouts()->whereIn('payout_type', ['pwe_labels', 'shift_share'])->whereNotNull('show_id')->get() as $line) {
             $entry = $entries->first(fn ($entry) => (int) $entry->show_id === (int) $line->show_id
                 && (int) $entry->streamer_id === (int) $line->streamer_id);
-            if ($entry && $entry->pwe_count !== null && $entry->label_count !== null
-                && ($entry->number_of_shipments === null || (int) $entry->pwe_count + (int) $entry->label_count === (int) $entry->number_of_shipments)) continue;
+            $show = $entry?->show ?? Show::find($line->show_id);
+            if ($show && $this->confirmedShipmentSplit($show, $entry) !== null) continue;
             $title = $entry?->show?->title ?? "Show #{$line->show_id}";
             $problems[] = [(int) $line->show_id, "{$title} — PWE and label counts must both be confirmed (zero is valid). Review fulfillment and recalculate payroll."];
         }

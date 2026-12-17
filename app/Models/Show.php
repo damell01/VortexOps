@@ -290,6 +290,21 @@ class Show extends Model
 
     /** Limit to the admin's currently active channel (App\Support\ChannelContext), if any. */
     /** Payroll uses the UTC start date; the calendar retains the local show date. */
+    /** A scheduled date later than a verified end date cannot be the actual show date. */
+    public function hasPayrollDateConflict(): bool
+    {
+        $meta = $this->raw_import_payload ?? [];
+        $end = $meta['_whatnot_ended_at'] ?? null;
+        if (! $this->show_date || ($meta['_whatnot_api_state'] ?? null) !== 'ended' || ! is_string($end)
+            || ! preg_match('/(?:Z|[+-]\d{2}:\d{2})$/i', $end)) return false;
+        try {
+            return $this->show_date->toDateString() > \Illuminate\Support\Carbon::parse($end)
+                ->setTimezone(config('vortex.whatnot.timezone', 'America/Chicago'))->toDateString();
+        } catch (\Throwable $e) {
+            return true;
+        }
+    }
+
     public function payrollDate(): ?string
     {
         return $this->show_date?->toDateString();

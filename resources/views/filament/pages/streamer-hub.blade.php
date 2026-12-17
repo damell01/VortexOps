@@ -21,6 +21,16 @@
             </div>
         </div>
 
+        @if($this->finishableShows->isNotEmpty())
+            <x-filament::section heading="Finish a show" description="End a show to notify fulfillment, or submit its report to release it automatically.">
+                @foreach($this->finishableShows as $show)
+                    <div class="flex flex-wrap items-center justify-between gap-3 py-2" wire:key="finish-show-{{ $show->id }}">
+                        <div><p class="font-semibold">{{ $show->title }}</p><p class="text-sm text-gray-500">{{ $show->show_date?->format('M j, Y') }}</p></div>
+                        <x-filament::button wire:click="mountAction('endShow', { id: {{ $show->id }} })">End Show</x-filament::button>
+                    </div>
+                @endforeach
+            </x-filament::section>
+        @endif
         <!-- Quick Stats -->
         <div class="vxr-stats">
             <x-vxr.stat label="Total Shows" :value="number_format($stats['total_shows'])" icon="heroicon-o-video-camera" tone="accent" :note="$stats['upcoming_shows'].' upcoming'" />

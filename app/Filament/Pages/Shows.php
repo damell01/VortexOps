@@ -355,8 +355,8 @@ class Shows extends Page
             $q->where(fn ($x) => $x->where('title', 'like', "%{$n}%")->orWhere('notes', 'like', "%{$n}%")->orWhere('whatnot_show_id', 'like', "%{$n}%"));
         }
 
-        return $q->with(['streamers:id,name', 'streamerLogEntry.streamer:id,payout_type', 'channel:id,name,display_title'])
-            ->withCount(['orders', 'deductionRequests'])
+        return $q->with(['streamers:id,name', 'streamerLogEntry.streamer:id,payout_type', 'channel:id,name,display_title', 'fulfillmentUsers:id,name'])
+            ->withCount(['orders', 'deductionRequests', 'fulfillmentRuns'])
             ->orderBy('show_date')->orderBy('start_time')
             ->limit(500)->get();
     }
@@ -449,6 +449,8 @@ class Shows extends Page
             'initial' => mb_strtoupper(mb_substr($s->streamers->first()?->name ?? '?', 0, 1)),
             'state' => $state,
             'fulfillmentEnded' => (bool)$s->fulfillment_ended_at,
+            'canReservePacking' => $this->canReservePacking($s),
+            'packingWorker' => \App\Support\FulfillmentAccess::isManager(auth()->user()) ? $s->fulfillmentUsers->pluck('name')->join(', ') : null,
             'canEndForFulfillment' => !$s->fulfillment_ended_at && $this->canEndForFulfillment($s),
             'stateLabel' => ['live' => 'Live', 'upcoming' => 'Upcoming', 'done' => 'Ended', 'cancelled' => 'Cancelled'][$state],
             'workflow' => $this->workflowLabel($s),
@@ -888,6 +890,42 @@ class Shows extends Page
         $show->save();
         \App\Jobs\RetryShowAnalytics::dispatch($show->id, true);
         Notification::make()->title('Analytics retry queued')->body('The Whatnot API check has been queued. Analytics will appear once Whatnot generates them and the queue worker processes the job.')->success()->send();
+    }
+
+    private function canReservePacking(Show $show): bool
+    {
+        return \App\Support\FulfillmentAccess::moduleEnabled()
+            && \App\Support\FulfillmentAccess::isManager(auth()->user())
+            && $show->is_operational && !$show->fulfillment_ended_at
+            && $show->scheduleStateAt(\App\Support\BusinessTime::local()) === 'upcoming'
+            && !$show->fulfillment_runs_count;
+    }
+
+    public function reservePackingAction(): Action
+    {
+        return Action::make('reservePacking')
+            ->label('Assign Fulfillment')
+            ->modalHeading('Assign fulfillment worker')
+            ->modalDescription('Choose one worker for this show. Packing becomes available after the show ends. Leave empty to use the shared pool.')
+            ->modalSubmitActionLabel('Save assignment')
+            ->fillForm(function (array $arguments): array {
+                abort_unless(\App\Support\FulfillmentAccess::isManager(auth()->user()),403);
+                $show = Show::query()->inChannelContext()->withCount('fulfillmentRuns')->findOrFail((int)($arguments['id'] ?? 0));
+                abort_unless($this->canReservePacking($show),403);
+                return ['worker_id'=>$show->fulfillmentUsers()->first()?->id];
+            })
+            ->schema([
+                Select::make('worker_id')->label('Fulfillment worker')->placeholder('Shared packing pool')
+                    ->options(fn()=>\App\Models\User::query()->whereHas('roles',fn($q)=>$q->whereIn('name',['fulfillment','fulfillment_admin']))
+                        ->orderBy('name')->get()->filter(fn($user)=>\App\Support\FulfillmentAccess::isMember($user))->pluck('name','id'))
+                    ->searchable()->nullable(),
+            ])
+            ->action(function(array $arguments,array $data): void {
+                $show = Show::query()->inChannelContext()->findOrFail((int)($arguments['id'] ?? 0));
+                app(\App\Services\FulfillmentRunService::class)->reserveShow($show,filled($data['worker_id'] ?? null)?(int)$data['worker_id']:null,auth()->user());
+                $this->resetData();
+                Notification::make()->title('Packing assignment saved')->success()->send();
+            });
     }
 
     public function assignStreamer(int $showId, int $streamerId): void

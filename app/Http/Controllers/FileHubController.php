@@ -79,8 +79,10 @@ class FileHubController extends Controller
             'note' => ['nullable', 'string', 'max:500'],
         ]);
 
+        // A document they can't open answers 404 like every other file route.
+        $doc = $this->viewable($document);
+
         try {
-            $doc = $this->files->findDocument($request->user(), $document);
             $version = $this->files->replaceVersion($request->user(), $doc, $request->file('file'), $request->string('note')->toString());
         } catch (FileHubException $e) {
             return response()->json(['message' => $e->getMessage()], 422);

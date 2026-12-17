@@ -70,6 +70,12 @@
 <div class="vx-mm-user"><span class="vx-mm-avatar">{{ $initial }}</span><span class="min-w-0"><span class="vx-mm-name">{{ $user->name }}</span><span class="vx-mm-role">{{ $role }}</span></span></div>
 @endif
 <a class="vx-mobile-menu-home @if($isHere($homeUrl)) is-here @endif" href="{{ $homeUrl }}" wire:navigate @click="open=false"><x-filament::icon icon="heroicon-o-home"/><span>{{ $homeLabel }}</span></a>
+@if(!$user?->isAccounting() && config('chatify-preview.available',false) && (\App\Services\TeamCommunications::canAccess($user) || (config('chatify-preview.team_enabled',false) && $user)))
+    @php($nativeMessages = config('chatify-preview.enabled',false) || config('chatify-preview.team_enabled',false))
+    <a class="vx-mobile-menu-home" href="{{ $nativeMessages ? request()->url().'?messages=1' : \App\Filament\Pages\Communications::getUrl(['tab'=>'messages'],panel:'admin') }}" @if($nativeMessages) @click.prevent="open=false;$dispatch('vx-open-messages')" @else @click="open=false" @endif>
+        <x-filament::icon icon="heroicon-o-chat-bubble-left-right"/><span>Messages</span><span class="vx-nav-message-unread" data-vx-unread-messages hidden></span>
+    </a>
+@endif
 <div class="vx-mm-search"><label for="vx-mm-search-input" class="sr-only">Find a page</label><input id="vx-mm-search-input" type="search" x-model="query" placeholder="Find a page…" autocomplete="off" /></div>
 @foreach($groups as $label=>$links)
 <div class="vx-mobile-menu-group" x-show="!query.trim() || matches(@js($label)) || @js(array_column($links, 0)).some(text => matches(text))"><button type="button" :aria-expanded="section==={{ $loop->index }}" @click="section=section==={{ $loop->index }}?null:{{ $loop->index }}" :class="section==={{ $loop->index }} && 'is-open'"><span class="vx-mm-gl"><x-filament::icon :icon="$icons[$label] ?? 'heroicon-o-squares-2x2'"/>{{ $label }}</span><x-filament::icon icon="heroicon-m-chevron-down" x-bind:class="section==={{ $loop->index }}&&'rotate-180'"/></button>

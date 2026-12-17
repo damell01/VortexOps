@@ -47,7 +47,11 @@ class AccountingWorkbookController extends Controller
             }
             return $result;
         };
-        if ($sheet !== 'xlsx') return response()->json($load($sheet),200,$headers);
+        if ($sheet !== 'xlsx') {
+            $result = $load($sheet);
+            $result['filterOptions'] = self::filterOptions((int) $filters['business']);
+            return response()->json($result,200,$headers);
+        }
 
         $book = new Spreadsheet();
         foreach (self::TABS as $key=>$title) {
@@ -77,6 +81,13 @@ class AccountingWorkbookController extends Controller
         }
         return response()->streamDownload(fn()=>(new Xlsx($book))->save('php://output'),'Accounting-'.$filters['until'].'.xlsx',
             $headers+['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    }
+
+    public static function filterOptions(int $business): array
+    {
+        return [
+            'streamer' => \App\Models\Streamer::query()->where('business_id', $business)->orderBy('name')->pluck('name')->unique()->values()->all(),
+        ];
     }
 
     public static function loans($rows, array $filters): array

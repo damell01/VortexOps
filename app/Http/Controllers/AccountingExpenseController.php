@@ -6,18 +6,18 @@ use Illuminate\Support\Facades\DB;
 class AccountingExpenseController extends Controller
 {
     public function show(Request $request) {
-        abort_unless($request->user()->isOwner() && !$request->user()->isAccounting(),403);
+        abort_unless(\App\Filament\Pages\AccountingExpenses::canAccess(),403);
         return redirect()->route('filament.admin.pages.accounting-expenses',$request->query());
     }
     public function adminViewData(Request $request): array {
-        abort_unless($request->user()->isOwner() && !$request->user()->isAccounting(),403);
+        abort_unless(\App\Filament\Pages\AccountingExpenses::canAccess(),403);
         $businesses = Business::orderBy('name')->pluck('name','id');
         $rows = DB::table('accounting_monthly_expenses')->orderByDesc('month')->get();
         $edit = $rows->first(fn ($r)=>(string)$r->business_id === (string)$request->query('business') && substr($r->month,0,7) === $request->query('month'));
         return compact('businesses','rows','edit');
     }
     public function recurring(Request $request) {
-        abort_unless($request->user()->isOwner() && !$request->user()->isAccounting(),403);
+        abort_unless(\App\Filament\Pages\AccountingExpenses::canAccess(),403);
         $data = $request->validate([
             'business_id'=>'required|exists:businesses,id','month'=>'required|date_format:Y-m',
             'action'=>'nullable|in:stop,restart,edit','schedule_id'=>'nullable|integer','description'=>'required_without:schedule_id|nullable|string|max:250',
@@ -52,7 +52,7 @@ class AccountingExpenseController extends Controller
         return back()->with('status','Recurring expense updated.');
     }
     public function store(Request $request) {
-        abort_unless($request->user()->isOwner() && !$request->user()->isAccounting(),403);
+        abort_unless(\App\Filament\Pages\AccountingExpenses::canAccess(),403);
         $data = $request->validate([
             'business_id'=>'required|exists:businesses,id','month'=>'required|date_format:Y-m',
             'covered_salaries'=>'required_unless:mode,items|nullable|numeric|decimal:0,2|min:0|max:99999999999.99',

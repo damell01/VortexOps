@@ -245,8 +245,8 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
 @php $onHome = '/'.trim(request()->path(), '/') === '/'.trim((string) parse_url((string) $homeUrl, PHP_URL_PATH), '/'); @endphp
 <a @class(['vx-mega-home', 'is-here' => $onHome]) href="{{ $homeUrl }}" wire:navigate.hover @if($onHome) aria-current="page" @endif><x-filament::icon icon="heroicon-o-home"/><span>{{ $homeLabel }}</span></a>
 @if(!$user?->isAccounting() && config('chatify-preview.available',false) && ((config('chatify-preview.enabled',false) && \App\Services\TeamCommunications::canAccess($user)) || (config('chatify-preview.team_enabled',false) && $user) || \App\Services\TeamCommunications::canAccess($user)))
-    @php $messageUrl = config('chatify-preview.enabled',false) || config('chatify-preview.team_enabled',false) ? request()->url().'?messages=1' : \App\Filament\Pages\Communications::getUrl(['tab'=>'messages'],panel:'admin'); @endphp
-    <a class="vx-mega-trigger" href="{{ $messageUrl }}" @if(config('chatify-preview.enabled',false) || config('chatify-preview.team_enabled',false)) x-data x-on:click.prevent="$dispatch('vx-open-messages')" @endif><x-filament::icon icon="heroicon-o-chat-bubble-left-right" class="vx-mega-group-icon"/><span>Messages</span><span class="vx-nav-message-unread" data-vx-unread-messages hidden></span></a>
+    @php $messageUrl = config('chatify-preview.enabled',false) || config('chatify-preview.team_enabled',false) ? \App\Filament\Pages\Messages::getUrl(panel:'admin') : \App\Filament\Pages\Communications::getUrl(['tab'=>'messages'],panel:'admin'); @endphp
+    <a class="vx-mega-trigger" href="{{ $messageUrl }}"><x-filament::icon icon="heroicon-o-chat-bubble-left-right" class="vx-mega-group-icon"/><span>Messages</span><span class="vx-nav-message-unread" data-vx-unread-messages hidden></span></a>
 @endif
 @foreach($groups as $label=>$links)
 @if(in_array($label, $directGroups ?? [], true) && count($links) === 1)

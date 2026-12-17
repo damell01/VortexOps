@@ -68,6 +68,7 @@ class FulfillmentStationBoard extends Page
     public bool $hardCopyVerified = false;
     public string $splitMethod = 'single';
     public string $splitNotes = '';
+    public array $splitAllocations = [];
 
     public function canManageHandoff(): bool
     {
@@ -78,6 +79,11 @@ class FulfillmentStationBoard extends Page
     public function verifyWorksheet(): void
     {
         abort_unless($this->canManageHandoff() && $this->run, 403);
+        $counts = app(\App\Services\PayoutService::class)->importedShipmentSplit($this->run->show);
+        if ($counts !== null) {
+            $this->reportedPwes = $counts['pwe'];
+            $this->reportedShipments = $counts['pwe'] + $counts['labels'];
+        }
         $this->validate(['reportedShipments' => 'required|integer|min:0', 'reportedPwes' => 'required|integer|min:0']);
         $this->act(function () {
             app(\App\Services\FulfillmentPayrollHandoffService::class)->verify(auth()->user(), $this->runId, $this->reportedShipments, $this->reportedPwes, $this->hardCopyVerified);
@@ -90,7 +96,7 @@ class FulfillmentStationBoard extends Page
         abort_unless($this->canManageHandoff() && $this->run, 403);
         $this->validate(['splitMethod' => 'required|in:single,even,custom', 'splitNotes' => 'nullable|string|max:2000']);
         $this->act(function () {
-            app(\App\Services\FulfillmentPayrollHandoffService::class)->handoff(auth()->user(), $this->runId, $this->splitMethod, $this->splitNotes);
+            app(\App\Services\FulfillmentPayrollHandoffService::class)->handoff(auth()->user(), $this->runId, $this->splitMethod, $this->splitNotes, $this->splitAllocations);
             $this->say('Ready for payroll review', true);
         });
     }

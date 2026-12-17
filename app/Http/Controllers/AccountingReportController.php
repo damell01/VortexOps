@@ -177,7 +177,7 @@ class AccountingReportController extends Controller
             ])->values();
         }
         $expenseEditor = null;
-        if (!$download && $report === 'profit' && $businessId && $request->user()->isOwner() && !$request->user()->isAccounting()) {
+        if (!$download && $report === 'profit' && $businessId && \App\Filament\Pages\AccountingExpenses::canAccess()) {
             $editMonth = $request->query('expense_month');
             if (is_string($editMonth) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D',$editMonth)) {
                 $expenseEditor = ['month'=>$editMonth,'record'=>DB::table('accounting_monthly_expenses')->where('business_id',$businessId)->where('month',$editMonth.'-01')->first(),'recurring'=>DB::table('accounting_recurring_expenses')->where('business_id',$businessId)->orderByDesc('id')->get()];

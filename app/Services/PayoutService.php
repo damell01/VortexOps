@@ -762,18 +762,40 @@ class PayoutService
         }
         if (! $show->id || ! $show->last_shipments_synced_at) return null;
         $rows = $show->shipments()->get();
-        if ($rows->isEmpty() || ($total !== null && $rows->count() !== (int) $total)) return null;
-        $pwe = $labels = 0;
+        if ($rows->isEmpty()) return null;
+
+        $orders = \App\Models\WhatnotShowOrder::where('show_id', $show->id)
+            ->whereNotNull('whatnot_shipment_id')
+            ->get(['whatnot_shipment_id', 'shipping_service'])
+            ->groupBy(fn ($order) => (string) $order->whatnot_shipment_id);
+        $classify = static function ($service): ?string {
+            $service = strtolower(trim((string) $service));
+            return match ($service) {
+                'pwe', 'plain white envelope', 'first class letter', 'first-class letter',
+                'usps_first_class_mail_letter' => 'pwe',
+                'ground advantage', 'priority mail', 'priority mail express', 'ups ground',
+                'usps_ground_advantage', 'usps_priority_mail', 'usps_priority_mail_express',
+                'ups_ground' => 'labels',
+                default => null,
+            };
+        };
         $seen = [];
         foreach ($rows as $row) {
-            $id = data_get($row->raw_payload, 'whatnot_shipment_id');
-            if (! $id || isset($seen[$id])) return null;
-            $seen[$id] = true;
-            $service = strtolower(trim((string) data_get($row->raw_payload, 'shipping_service')));
-            if (in_array($service, ['pwe', 'plain white envelope', 'first class letter', 'first-class letter'], true)) $pwe++;
-            elseif (in_array($service, ['ground advantage', 'priority mail', 'priority mail express', 'ups ground'], true)) $labels++;
-            else return null;
+            $id = (string) (data_get($row->raw_payload, 'shipment_id')
+                ?? data_get($row->raw_payload, 'whatnot_shipment_id') ?? '');
+            if ($id === '') return null;
+            $services = collect([data_get($row->raw_payload, 'shipping_service')])
+                ->merge($orders->get($id, collect())->pluck('shipping_service'))
+                ->filter(fn ($value) => trim((string) $value) !== '')
+                ->map($classify)->unique()->values();
+            if ($services->count() !== 1 || $services->first() === null) return null;
+            $type = $services->first();
+            if (isset($seen[$id]) && $seen[$id] !== $type) return null;
+            $seen[$id] = $type;
         }
+        if ($total !== null && count($seen) !== (int) $total) return null;
+        $pwe = count(array_filter($seen, fn ($type) => $type === 'pwe'));
+        $labels = count($seen) - $pwe;
         if (($report?->pwe_count !== null && (int) $report->pwe_count !== $pwe)
             || ($report?->label_count !== null && (int) $report->label_count !== $labels)) return null;
         return ['pwe' => $pwe, 'labels' => $labels];

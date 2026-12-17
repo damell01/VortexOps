@@ -98,6 +98,7 @@ class Show extends Model
         'show_date'                   => 'date',
         'start_time'                  => 'datetime',
         'end_time'                    => 'datetime',
+        'fulfillment_ended_at'        => 'datetime',
         'status_changed_at'           => 'datetime',
         'channel_attribution_suspect' => 'boolean',
         'title_tags'                  => 'array',

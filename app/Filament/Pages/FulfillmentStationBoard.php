@@ -282,10 +282,16 @@ class FulfillmentStationBoard extends Page
         $run = $this->run;
         abort_unless($run, 404);
         $this->authorizeView($run);
-        $this->validate(['stationId' => ['required', 'integer', 'exists:fulfillment_stations,id']], ['stationId.required' => 'Choose the station you are packing at.']);
+        // No station to pick first: Start Packing starts the show (and its timer) straight away.
+        // A manager may still choose one; otherwise the service picks a sensible default.
+        $this->validate(['stationId' => ['nullable', 'integer', 'exists:fulfillment_stations,id']]);
         $this->act(function () use ($run) {
-            app(FulfillmentRunService::class)->start($run->show, (int) $this->stationId, auth()->user());
-            $this->say('Packing started at ' . FulfillmentStation::query()->whereKey($this->stationId)->value('name'), true);
+            $service = app(FulfillmentRunService::class);
+            $stationId = $service->stationForStart($run, auth()->user(), $this->isManager() ? $this->stationId : null);
+            $service->start($run->show, $stationId, auth()->user());
+            $this->stationId = $stationId;
+            $name = $stationId ? FulfillmentStation::query()->whereKey($stationId)->value('name') : null;
+            $this->say('Packing started' . ($name ? ' at ' . $name : ''), true);
         });
     }
 

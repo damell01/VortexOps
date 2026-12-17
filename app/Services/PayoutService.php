@@ -1172,6 +1172,18 @@ class PayoutService
                 throw new \RuntimeException('Only draft batches can be finalized.');
             }
 
+            // Date integrity is not a report sign-off override.
+            $shows = Show::whereIn('id', $locked->payouts()->whereNotNull('show_id')->pluck('show_id'))->get();
+            foreach ($shows as $show) {
+                if ($show->hasPayrollDateConflict()) {
+                    throw new \RuntimeException('Resolve Whatnot show date conflict for show #'.$show->id.' before finalizing payroll.');
+                }
+                if ($locked->kind === null && ($show->payrollDate() < $locked->week_start->toDateString()
+                    || $show->payrollDate() > $locked->week_end->toDateString())) {
+                    throw new \RuntimeException('Show #'.$show->id.' belongs to a different payroll period.');
+                }
+            }
+
             $preserved = $this->preservedPostingDraft($locked);
 
             // Refresh linked marketplace amounts under the same run lock before closing.
@@ -1457,6 +1469,61 @@ class PayoutService
     }
 
     // Called only after a fresh gross calculation, never on an already-net amount.
+    /** Targeted repair of the December 2026 correction draft; no historical backfill. */
+    public function repairDecemberShowPeriods(): void
+    {
+        DB::transaction(function () {
+            $runs = WeeklyPayoutBatch::whereIn('id', [73, 81, 84])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $source = $runs->get(84);
+            $event = $source ? $this->preservedPostingDraft($source) : null;
+            if ($runs->count() !== 3 || ! $event || $runs->contains(fn ($run) => $run->status !== 'draft' || $run->kind !== null || (int) $run->business_id !== 2)
+                || $this->preservedPostingDraft($runs->get(73)) || $this->preservedPostingDraft($runs->get(81))) {
+                throw new \RuntimeException('Expected three compatible draft runs and original posting evidence.');
+            }
+            $baseline = collect(data_get($event->properties, 'lines', []))->keyBy('id');
+            $prior = $baseline->get(1766);
+            if (! $prior || (int) $prior['streamer_id'] !== 8 || (float) $prior['calculated_payout'] !== 152.51
+                || (float) $prior['loan_repayment_deducted'] !== 0.0 || (float) $prior['ledger_charges_deducted'] !== 0.0
+                || $baseline->has(1758) || $baseline->has(1815)) {
+                throw new \RuntimeException('Unexpected original posting baseline.');
+            }
+            $show = \App\Models\Show::lockForUpdate()->findOrFail(3337);
+            $meta = $show->raw_import_payload;
+            if ($show->payrollDate() !== '2026-12-09' || ($meta['_whatnot_api_state'] ?? null) !== 'ended'
+                || ($meta['_whatnot_ended_at'] ?? null) !== '2026-11-11T13:08:52-06:00') {
+                throw new \RuntimeException('Unexpected Whatnot event evidence.');
+            }
+            $show->show_date = '2026-11-11';
+            $show->save();
+            foreach ([1758 => [25055, 81, 'shift_share', 1011.89], 1815 => [25055, 81, 'show_hours', 93.50], 1766 => [3337, 73, 'shift_share', 152.51]] as $id => [$showId, $destination, $type, $amount]) {
+                $line = Payout::lockForUpdate()->findOrFail($id);
+                $target = $runs->get($destination);
+                $date = $line->show?->payrollDate();
+                if ((int) $line->weekly_payout_batch_id !== 84 || $line->status !== 'draft' || (int) $line->streamer_id !== 8
+                    || (int) $line->show_id !== $showId || $line->payout_type !== $type || (float) $line->calculated_payout !== $amount
+                    || (float) $line->loan_repayment_deducted !== 0.0 || (float) $line->ledger_charges_deducted !== 0.0
+                    || ! $date || $date < $target->week_start->toDateString() || $date > $target->week_end->toDateString()
+                    || Payout::where('show_id', $showId)->where('streamer_id', 8)->where('payout_type', $type)->where('id', '!=', $id)->exists()) {
+                    throw new \RuntimeException('Unexpected payout state: '.$id);
+                }
+                $line->weekly_payout_batch_id = $destination;
+                $line->save();
+                activity('pay_run')->performedOn($line)->withProperties(['source_run_id' => 84, 'destination_run_id' => $destination, 'payroll_date' => $date])->log('Draft payout reassigned to canonical payroll period');
+            }
+            $streamer = Streamer::lockForUpdate()->findOrFail(8);
+            if ((int) $streamer->business_id !== 2 || (float) $streamer->total_earnings_due - (float) $streamer->total_earnings_paid < 152.51) {
+                throw new \RuntimeException('Insufficient outstanding earnings for posting reversal.');
+            }
+            $streamer->decrement('total_earnings_due', 152.51);
+            activity('pay_run')->performedOn($source)->withProperties([
+                'pay_run_id' => 84, 'reason' => 'Correct verified show periods; reverse posting 1766 before destination finalization',
+                'previous_baseline_id' => $event->id, 'reversed_earnings' => 152.51,
+                'lines' => $baseline->forget(1766)->values()->all(),
+            ])->log('Pay run correction draft opened with preserved postings');
+            foreach ($runs as $run) $run->recalculateTotal();
+        });
+    }
+
     public function reassignDraftShiftShare(int $payoutId, int $sourceId, int $destinationId): void
     {
         DB::transaction(function () use ($payoutId, $sourceId, $destinationId) {

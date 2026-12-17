@@ -810,6 +810,13 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
                         <template x-if="show.whatnotUrl"><a :href="show.whatnotUrl" target="_blank" rel="noopener" class="vx-btn on"><x-filament::icon icon="heroicon-o-arrow-top-right-on-square" class="h-4 w-4" />View on Whatnot</a></template>
                         <template x-if="show.editUrl"><a :href="show.editUrl" wire:navigate class="vx-btn" :class="!show.whatnotUrl && 'col-span-2'"><x-filament::icon icon="heroicon-o-pencil-square" class="h-4 w-4" />Edit Show</a></template>
                     </div>
+                    <template x-if="show.canReservePacking || show.packingWorker">
+                        <div class="mt-4 rounded-lg border p-3" style="border-color:var(--vx-line)">
+                            <p class="text-xs font-semibold" style="color:var(--vx-muted)">Fulfillment assignment</p>
+                            <p class="mt-1 text-sm font-semibold" x-text="show.packingWorker || 'Shared packing pool'"></p>
+                            <button type="button" class="vx-btn mt-2 w-full" x-show="show.canReservePacking" @click="const id=show.id; close(); $wire.mountAction('reservePacking',{id})"><x-filament::icon icon="heroicon-o-user-plus" class="h-4 w-4" />Assign Fulfillment</button>
+                        </div>
+                    </template>
                     <div class="mt-4" x-show="show.canEndForFulfillment || show.fulfillmentEnded">
                         <button type="button" class="vx-btn primary w-full" x-show="show.canEndForFulfillment" style="min-height:44px"
                             @click="if(confirm('Confirm this show has finished? It will enter the fulfillment pool. Your financial show report remains separate.')) { const id = show.id; await $wire.endShowForFulfillment(id); if(show && show.id === id) { show.fulfillmentEnded = true; show.canEndForFulfillment = false; } }"

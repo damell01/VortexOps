@@ -23,7 +23,7 @@ Kept up to date on `feature/file-hub` (draft PR #669 into `Dev`). Read this firs
 - `database/seeders/FileHubDemoSeeder.php` (local/testing only, password `file-hub-demo`)
 - `storage:trim` keeps `file_hub` activity history (test in `StorageRetentionTest`)
 - `file-hub:backup` (copies new stored files + a gzipped JSON snapshot of the File Hub tables to `filehub.backup_path`, prunes snapshots after 30 days) and `file-hub:verify [--backup]` (checks every version against its sha256), scheduled in `routes/console.php`
-- Tests in `tests/Feature/FileHub/` (access, routes, backup): 26 passing
+- Tests in `tests/Feature/FileHub/` (access, routes, backup, page render): 28 passing
 - Version replace (`file-hub.replace`) answers 404 without access, like the other file routes
 
 ## Run locally

@@ -82,12 +82,14 @@ class ViewFulfillmentShow extends ViewRecord
                     ->color('gray')
                     ->url(fn () => \App\Filament\Pages\FulfillmentHome::getUrl())
                     ->visible(fn () => \App\Filament\Pages\FulfillmentHome::canAccess()),
+                // Who is packing which upcoming show: the pool's Upcoming Assignments tab
+                // (the old schedule page only redirects to Fulfillment Home now).
                 Action::make('fulfillment_schedule')
                     ->label('Team Schedule')
                     ->icon('heroicon-o-calendar-days')
                     ->color('gray')
-                    ->url(fn () => \App\Filament\Pages\FulfillmentSchedule::getUrl())
-                    ->visible(fn () => \App\Filament\Pages\FulfillmentSchedule::canAccess()),
+                    ->url(fn () => \App\Filament\Pages\FulfillmentHome::getUrl(['packing' => 'upcoming']))
+                    ->visible(fn () => \App\Filament\Pages\FulfillmentHome::canAccess()),
                 Action::make('shipment_overview')
                     ->label('All Shipment Tracking')
                     ->icon('heroicon-o-truck')

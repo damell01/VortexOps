@@ -19,7 +19,24 @@
             @endforeach
         </dl>
         @if($repurchase['problems'])
-            <div class="vxw-alert vxw-alert--warn mt-3" role="alert"><div><strong>Do not use as a bank transfer yet.</strong><ul>@foreach($repurchase['problems'] as $problem)<li>{{ $problem }}</li>@endforeach</ul></div></div>
+            <div class="vxw-alert vxw-alert--warn mt-3"><strong>Do not use as a bank transfer yet.</strong></div>
+            <details class="mt-3">
+                <summary class="vxw-meta cursor-pointer font-semibold">{{ count($repurchase['problems']) }} show issues · Review shows</summary>
+                <div class="mt-2 space-y-2" style="max-height:320px;overflow:auto">
+                    @foreach($repurchase['problem_shows'] ?? [] as $problem)
+                        <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+                            <div class="text-sm font-semibold">{{ $problem['title'] }}</div>
+                            <p class="vxw-meta mt-1">{{ $problem['message'] }}</p>
+                            @if($problem['id'])
+                                <a class="text-sm font-semibold text-primary-600 dark:text-primary-400 underline" href="{{ \App\Filament\Resources\ShowResource::getUrl('view', ['record' => $problem['id']]) }}" target="_blank" rel="noopener">Open show #{{ $problem['id'] }} ↗</a>
+                            @endif
+                        </div>
+                    @endforeach
+                    @if(empty($repurchase['problem_shows']))
+                        @foreach($repurchase['problems'] as $problem)<p class="vxw-meta">{{ $problem }}</p>@endforeach
+                    @endif
+                </div>
+            </details>
         @endif
         @if($repurchase['estimated_net'])
             <p class="vxw-meta mt-3">Earnings for {{ $repurchase['estimated_net'] }} of {{ $repurchase['known_net'] }} shows with amounts are estimated. Do not use these totals for a bank transfer until Whatnot records Completed Earnings.</p>

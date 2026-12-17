@@ -110,11 +110,9 @@ class PayoutServiceTest extends TestCase
 
         $payouts = $this->service->calculateForShow($this->show);
 
-        // units_sold=25, so pwe_count=25, label_count=25, hours=2
-        // (0.75*25) + (0.25*25) + (15*2) = 18.75 + 6.25 + 30 = 55
-        $this->assertEquals(55.00, (float) $payouts[0]->calculated_payout);
-        $this->assertEquals(25, $payouts[0]->pwe_count);
-        $this->assertEquals(25, $payouts[0]->label_count);
+        // Units sold cannot establish either shipment category.
+        $this->assertEquals(30.00, (float) $payouts[0]->calculated_payout);
+        $this->assertStringContainsString('incomplete fulfillment counts', $payouts[0]->calculation_notes);
     }
 
     public function test_pwe_labels_payout_prefers_real_counts_from_streamer_log(): void

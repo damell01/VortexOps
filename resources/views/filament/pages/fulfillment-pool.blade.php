@@ -17,8 +17,8 @@
             <thead><tr><th>Show</th><th>Streamer / Channel</th><th>Show ended</th><th>Orders / Shipments</th><th>Assigned to</th><th>Status / Time</th><th>Actions</th></tr></thead>
             <tbody>
             @forelse($this->poolRows as $run)
-                @php($assigned=$run->show->fulfillmentUsers)
-                @php($canPack=$this->isManager() || $assigned->contains('id',auth()->id()))
+                @php $assigned=$run->show->fulfillmentUsers; @endphp
+                @php $canPack=$this->isManager() || $assigned->contains('id',auth()->id()); @endphp
                 <tr wire:key="pool-{{ $run->id }}">
                     <td><strong>{{ $run->show->title }}</strong><small>#{{ $run->show_id }} · {{ $run->show->show_date?->format('M j, Y') }}</small></td>
                     <td data-label="Streamer / Channel">{{ $run->show->streamers->pluck('name')->join(', ') ?: 'Unassigned' }}<small>{{ $run->show->channel?->name }}</small></td>

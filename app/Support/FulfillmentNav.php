@@ -11,11 +11,9 @@ final class FulfillmentNav
         $user = auth()->user();
 
         return array_values(array_filter([
-            ['Fulfillment Home', \App\Filament\Pages\FulfillmentHome::getUrl(panel: 'admin'), 'Fulfillment', 'heroicon-o-home'],
-            ['Station Board', \App\Filament\Pages\FulfillmentStationBoard::getUrl(panel: 'admin'), 'Fulfillment', 'heroicon-o-qr-code'],
+            ['Ready to Pack', \App\Filament\Pages\FulfillmentHome::getUrl(panel: 'admin'), 'Fulfillment', 'heroicon-o-home'],
             ['Schedule & Activity', \App\Filament\Pages\FulfillmentActivity::getUrl(panel: 'admin'), 'Fulfillment', 'heroicon-o-calendar-days'],
             ['Reports', \App\Filament\Pages\FulfillmentReports::getUrl(panel: 'admin'), 'Fulfillment', 'heroicon-o-chart-bar'],
-            ['TV Whiteboard', route('fulfillment.whiteboard'), 'Fulfillment', 'heroicon-o-tv'],
             \App\Filament\Pages\ShipmentOverview::canAccess() ? ['Shipment Tracking', \App\Filament\Pages\ShipmentOverview::getUrl(panel: 'admin'), 'Management', 'heroicon-o-truck'] : null,
         ]));
     }

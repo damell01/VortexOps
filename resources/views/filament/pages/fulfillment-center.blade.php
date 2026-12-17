@@ -5,7 +5,7 @@
   @foreach([
    ['Open',$s['open'],'Active work'],['Ready / Packed',$s['ready'],'Ready for carrier'],['In Transit',$s['inTransit'],'Shipped orders'],['Delivered',$s['delivered'],'Completed'],['Exceptions',$s['exceptions'],'Needs review'],['Open Units',$s['unitsOpen'],'Units still moving']
   ] as [$label,$value,$sub])
-   <div class="vx-card p-3 sm:p-4"><div class="text-xs font-medium text-gray-500">{{$label}}</div><div class="mt-1 text-xl font-bold tabular-nums">{{number_format($value)}}</div><div class="mt-1 text-xs text-gray-500">{{$sub}}</div></div>
+   <div class="vx-card p-3 sm:p-4"><div class="text-xs font-medium text-gray-500 dark:text-gray-400">{{$label}}</div><div class="mt-1 text-xl font-bold tabular-nums">{{number_format($value)}}</div><div class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{$sub}}</div></div>
   @endforeach
  </div>
 
@@ -26,7 +26,7 @@
  </section>
 
  <section class="vx-card overflow-hidden" wire:loading.class="opacity-60" wire:target="setTab,searchQuery,statusFilter,markPacked,markReady">
-  <div class="hidden h-10 grid-cols-[minmax(220px,1.5fr)_minmax(150px,.8fr)_90px_120px_140px_minmax(180px,.9fr)] items-center gap-3 bg-[#fafafc] px-4 text-xs font-semibold text-[var(--vx-muted)] lg:grid"><div>Show / Buyer</div><div>Order</div><div>Items</div><div>Status</div><div class="vx-hide-tablet">Tracking</div><div class="text-right">Actions</div></div>
+  <div class="hidden h-10 grid-cols-[minmax(220px,1.5fr)_minmax(150px,.8fr)_90px_120px_140px_minmax(180px,.9fr)] items-center gap-3 bg-[var(--vxw-sunken)] px-4 text-xs font-semibold text-[var(--vx-muted)] lg:grid"><div>Show / Buyer</div><div>Order</div><div>Items</div><div>Status</div><div class="vx-hide-tablet">Tracking</div><div class="text-right">Actions</div></div>
   <div wire:loading.flex wire:target="setTab,searchQuery,statusFilter" role="status" aria-live="polite" class="flex flex-col gap-2 border-t border-[var(--vx-divider)] p-4"><span class="sr-only">Loading shipments</span><div class="h-4 w-2/3 animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div><div class="h-3 w-1/2 animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div><div class="h-3 w-4/5 animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div></div>
   @forelse($this->shipments as $shipment)
    @php $show=$shipment->show; $status=strtolower((string)$shipment->status); @endphp
@@ -34,7 +34,7 @@
     <div class="min-w-0"><div class="truncate text-sm font-bold">{{$show?->title ?? 'Unknown Show'}}</div><div class="mt-1 truncate text-xs text-gray-500">{{$shipment->buyer_username ?: 'Buyer missing'}}@if($show?->show_date) · {{$show->show_date->format('M j')}}@endif</div></div>
     <div class="min-w-0"><div class="truncate text-xs font-mono">{{$shipment->whatnot_order_id ?: '—'}}</div><div class="mt-1 text-xs text-gray-500">{{$shipment->carrier ?: 'Carrier TBD'}}</div></div>
     <div class="vx-f-mobile-grid"><div><span class="text-xs text-gray-500 md:hidden">Items</span><div class="font-bold">{{number_format((int)$shipment->item_count)}}</div></div></div>
-    <div><span class="vx-status vx-status--draft">{{ucwords(str_replace('_',' ',$status ?: 'unknown'))}}</span></div>
+    <div><span @class(['vxf-pill', 'vxf-pill--approved' => $status==='delivered', 'vxf-pill--packing' => in_array($status,['shipped','in_transit'],true), 'vxf-pill--issue' => in_array($status,['returned','exception'],true), 'vxf-pill--paused' => $status==='packed'])>{{ucwords(str_replace('_',' ',$status ?: 'unknown'))}}</span></div>
     <div class="vx-hide-tablet min-w-0"><div class="truncate text-xs">{{$shipment->tracking_number ?: 'No tracking yet'}}</div></div>
     <div class="flex flex-wrap gap-2 lg:justify-end">
      @if(!in_array($status,['delivered','returned'],true))
@@ -45,7 +45,7 @@
     </div>
    </div>
   @empty
-   <div class="p-8 text-center"><div class="text-sm font-semibold">No shipments in this view.</div><div class="mt-1 text-xs text-gray-500">Try another tab, status, or search.</div></div>
+   <div class="border-t border-[var(--vx-divider)] p-10 text-center"><div class="text-sm font-semibold">No shipments in this view.</div><div class="mt-1 text-xs text-gray-500 dark:text-gray-400">Try another tab, status, or search.</div></div>
   @endforelse
  </section>
 </div>

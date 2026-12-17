@@ -121,3 +121,18 @@ html body .fi-main .fi-ta-table > tbody > tr.fi-ta-row > td.fi-ta-cell.vx-mobile
 .dark .vx-compact-picker{background:#182033;color:#e7eaf2;border-color:#354158}
 .dark .vx-compact-picker .vx-picker-options button[aria-pressed=true]{color:#ddd6fe;background:#352658}
 @media(max-width:767px){.vx-compact-picker .vx-picker-options button{min-height:44px;font-size:15px}}
+
+/* Picker rows must grow with wrapped option labels, even inside a short viewport.
+   Do not let grid tracks or flex items shrink into each other when scrolling. */
+.vx-mobile-picker-sheet{overflow:hidden;box-sizing:border-box}
+.vx-mobile-picker-sheet>header,.vx-mobile-picker-sheet>input{flex-shrink:0}
+.vx-mobile-picker-sheet .vx-picker-options{flex:1 1 auto;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;align-content:start}
+.vx-mobile-picker-sheet .vx-picker-options>button{height:auto;min-width:0;max-height:none;flex-shrink:0;box-sizing:border-box;line-height:1.45;align-items:center}
+.vx-mobile-picker-sheet .vx-picker-options>button>span:first-child{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:inherit}
+.vx-mobile-picker-sheet.is-wide .vx-picker-options,.vx-mobile-picker-sheet.is-xl .vx-picker-options{grid-auto-rows:max-content;align-items:stretch}
+.vx-mobile-picker-sheet.is-long-labels{max-width:min(760px,calc(100vw - 32px))}
+.vx-mobile-picker-sheet.is-long-labels .vx-picker-options{display:flex;flex-direction:column;gap:4px}
+.vx-mobile-picker-sheet.is-long-labels .vx-picker-options>button{min-height:44px;padding:10px 12px;border:1px solid #e8e3f2;border-radius:8px}
+.dark .vx-mobile-picker-sheet.is-long-labels .vx-picker-options>button{border-color:#354158}
+.vx-mobile-picker-sheet .vx-picker-options>button:focus-visible{outline:2px solid #8b5cf6;outline-offset:-2px}
+@media(max-width:767px){.vx-mobile-picker-sheet.is-long-labels .vx-picker-options>button{min-height:48px}}

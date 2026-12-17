@@ -135,7 +135,7 @@ class AccountingWorkbookController extends Controller
             $rows = $rows->reject(fn($r)=>$r->streamer==='Total');
         }
         if ($key==='sales') {
-            $columns = ['date'=>'Date','streamer'=>'Streamer','channel'=>'Channel','title'=>'Show','shows'=>'Shows','gross'=>'Customer gross',
+            $columns = ['date'=>'Date','streamer'=>'Streamer','channel'=>'Channel','title'=>'Show','shows'=>'Shows','gross'=>'Whatnot gross',
                 'fees'=>'Fees','net'=>'Estimated net','settled'=>'Completed earnings','sales_revenue'=>'Gross Rev']+$columns;
         }
         $rows = $rows->map(function ($row) use ($key,$columns) {

@@ -87,6 +87,13 @@ class PayoutService
                             'routing_bank_label' => $result['routing_bank_label'] ?? null,
                             'status' => 'draft',
                         ]);
+                        // Combined runs own both wage and share lines. Never leave a
+                        // newly generated wage line available to a later pay period.
+                        if ($type === 'show_hours' && ! $splitPayout->weekly_payout_batch_id
+                            && $payout->batch && $payout->batch->kind === null
+                            && $payout->batch->status === 'draft') {
+                            $splitPayout->weekly_payout_batch_id = $payout->weekly_payout_batch_id;
+                        }
                         $this->retainCorrectionDeductions($splitPayout);
                         $splitPayout->save();
                     }

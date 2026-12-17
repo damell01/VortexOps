@@ -14,7 +14,7 @@ class Messages extends Page
     public static function canAccess(): bool
     {
         $user = auth()->user();
-        return (bool) ($user && !$user->isAccounting()
+        return (bool) ($user && !$user->isAccounting() && !$user->isInactiveFulfillmentWorker()
             && config('chatify-preview.available', false)
             && ((config('chatify-preview.enabled', false) && TeamCommunications::canAccess($user))
                 || config('chatify-preview.team_enabled', false)));

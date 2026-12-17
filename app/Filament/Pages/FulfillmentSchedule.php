@@ -36,8 +36,8 @@ class FulfillmentSchedule extends Page
 
     public function mount(): void
     {
-        // The schedule now lives on Schedule & Activity.
-        $this->redirect(FulfillmentActivity::getUrl(['tab' => 'schedule']));
+        // Normal fulfillment assignments are made directly against shows.
+        $this->redirect(FulfillmentHome::getUrl());
     }
 
     public function changeWeek(int $weeks): void

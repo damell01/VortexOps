@@ -468,9 +468,20 @@
         @if ($this->canManageHandoff() && in_array($run->status, ['completed', 'approved'], true))
             <section style="display:grid;gap:10px">
                 <h2>Payroll handoff</h2>
-                @if ($run->payroll_handoff_at)
+                @if ($run->packers->count() === 1)
+                    @php
+                        $singleCounts = app(\App\Services\PayoutService::class)->importedShipmentSplit($run->show);
+                    @endphp
+                    <p>Assigned worker: {{ $run->packers->first()->name }}</p>
+                    @if ($singleCounts !== null)
+                        <p>{{ $singleCounts['pwe'] }} PWEs · {{ $singleCounts['labels'] }} labels — imported from Whatnot. Shipment-based compensation is calculated in the weekly draft pay run.</p>
+                    @else
+                        <p class="vxf-sub">Waiting for complete Whatnot shipment counts. Payroll will flag missing counts for review.</p>
+                    @endif
+                @elseif ($run->payroll_handoff_at)
                     <p>Sent for payroll review.</p>
                 @else
+                    <p class="vxf-sub">Multiple historical contributors — manager review is required only for this exception.</p>
                     @php
                         $importedCounts = app(\App\Services\PayoutService::class)->importedShipmentSplit($run->show);
                     @endphp

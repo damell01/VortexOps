@@ -620,11 +620,15 @@
                     </div>
                 </section>
             @endif
-            @php $bizNet = $this->businessNet(); @endphp
+            @php
+                $bizNet = $this->businessNet();
+                $isVcx = in_array(strtolower(trim($run->business?->short_name ?? '')), ['vcx'], true)
+                    || strtolower(trim($run->business?->name ?? '')) === 'vortex collects';
+            @endphp
             <?php if ($bizNet['business']): ?>
                 <section class="vxw-card" data-vx-business-net>
                     <div class="vxw-card-head">
-                        <h3 class="vxw-h2">{{ $bizNet['business'] }} streams · Whatnot net</h3>
+                        <h3 class="vxw-h2">{{ $isVcx ? 'VCX Transfer Amount' : $bizNet['business'] . ' streams · Whatnot net' }}</h3>
                         <span class="vxw-pill vxw-pill--accent">{{ $money($bizNet['total']) }}</span>
                     </div>
                     <div class="vxw-card-body">
@@ -697,10 +701,10 @@
                     </details>
                 </div>
             </section>
-            @if(auth()->user()?->canSeeBusinessFinancials())
+            @if(!$isVcx && auth()->user()?->canSeeBusinessFinancials())
                 @include('accounting.inventory-repurchase-transfer',['repurchase'=>\App\Support\InventoryRepurchaseTransfer::forRun($run)])
             @endif
-            <?php if (auth()->user()?->canSeeBusinessFinancials() && ($transfer = \App\Support\BusinessTransfer::forRun($run))): ?>
+            <?php if (!$isVcx && auth()->user()?->canSeeBusinessFinancials() && ($transfer = \App\Support\BusinessTransfer::forRun($run))): ?>
             @php
                 $signed = fn ($v) => ((float) $v < 0 ? '−' : '') . '$' . number_format(abs((float) $v), 2);
             @endphp

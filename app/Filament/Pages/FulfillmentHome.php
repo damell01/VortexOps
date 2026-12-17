@@ -223,9 +223,24 @@ class FulfillmentHome extends Page
         return $query->limit(150)->get();
     }
 
+    #[Computed]
+    public function upcomingAssignments(): \Illuminate\Support\Collection
+    {
+        abort_unless(static::canAccess(),403);
+        $now = \App\Support\BusinessTime::local();
+        return \App\Models\Show::query()->inChannelContext()->where('is_operational',true)
+            ->where('status','!=','cancelled')->whereNull('fulfillment_ended_at')
+            ->whereDate('show_date','>=',$now->toDateString())->whereDoesntHave('fulfillmentRuns')
+            ->whereHas('fulfillmentUsers',fn($q)=>$q->when(!$this->isManager(),fn($q)=>$q->where('users.id',auth()->id())))
+            ->when(trim($this->queueSearch)!=='',fn($q)=>$q->where('title','like','%'.mb_substr(trim($this->queueSearch),0,120).'%'))
+            ->with(['channel:id,name','streamers:id,name','fulfillmentUsers:id,name'])
+            ->orderBy('show_date')->orderBy('start_time')->limit(200)->get()
+            ->filter(fn($show)=>$show->scheduleStateAt($now)==='upcoming')->values();
+    }
+
     public function selectPoolTab(string $tab): void
     {
-        abort_unless(static::canAccess() && in_array($tab,['ready','mine','completed','issues'],true),403);
+        abort_unless(static::canAccess() && in_array($tab,['ready','mine','upcoming','completed','issues'],true),403);
         abort_if($tab==='issues' && !$this->isManager(),403);
         $this->poolTab=$tab;
     }

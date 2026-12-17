@@ -16,28 +16,33 @@
     >
         @if($pageMode === 'fulfillment')
             <div data-vx-workspace="fulfillment" class="space-y-4">
-                <section class="overflow-hidden rounded-2xl border border-violet-200 bg-white shadow-sm dark:border-violet-900 dark:bg-gray-900">
-                    <div class="flex flex-wrap items-start justify-between gap-4 bg-gradient-to-r from-violet-50 to-white p-5 dark:from-violet-950/40 dark:to-gray-900 sm:p-6">
+                {{--
+                    One header and one row of tiles. This used to be drawn twice
+                    (a violet hero here and a second hero further down with the
+                    same tiles); the tiles below carry every figure from both.
+                --}}
+                <section class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 sm:rounded-2xl">
+                    <div class="flex flex-wrap items-start justify-between gap-3 p-4 sm:p-6">
                         <div class="min-w-0">
-                            <p class="text-xs font-bold uppercase tracking-widest text-violet-700 dark:text-violet-300">Vortex Ops / Fulfillment Center</p>
-                            <h1 class="mt-2 text-2xl font-bold tracking-tight text-gray-950 dark:text-white sm:text-3xl">{{ $fulfillmentIsManager ?? false ? 'Fulfillment Command Center' : 'My Packing Workspace' }}</h1>
-                            <p class="mt-2 max-w-2xl text-sm text-gray-600 dark:text-gray-300">{{ $fulfillmentIsManager ?? false ? 'Manage stations, packers, exceptions and shipments across your operation.' : 'Your assigned shows, packing stations and shipment tasks in one place.' }}</p>
+                            <div class="text-[10px] font-bold uppercase tracking-[.12em] text-primary-600 sm:text-xs">Fulfillment Operations</div>
+                            <h1 class="mt-1 text-xl font-semibold leading-tight text-gray-950 dark:text-white sm:text-2xl">{{ $fulfillmentIsManager ?? false ? 'Fulfillment Command Center' : 'My Packing Workspace' }}</h1>
+                            <p class="mt-1 max-w-2xl text-xs leading-5 text-gray-500 dark:text-gray-400 sm:text-sm">{{ $fulfillmentIsManager ?? false ? 'Manage stations, packers, exceptions and shipments across your operation.' : 'Your assigned shows, packing stations and shipment tasks in one place.' }}</p>
                         </div>
-                        <span class="rounded-full border border-violet-200 bg-white px-3 py-1.5 text-xs font-bold text-violet-800 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-200">{{ $fulfillmentIsManager ?? false ? 'Fulfillment admin' : 'Fulfillment team' }}</span>
+                        <span class="rounded-full border border-gray-200 px-3 py-1 text-xs font-semibold text-gray-700 dark:border-gray-700 dark:text-gray-200">{{ $fulfillmentIsManager ?? false ? 'Fulfillment admin' : 'Fulfillment team' }}</span>
                     </div>
-                    <div class="grid grid-cols-2 gap-3 border-t border-gray-100 p-4 dark:border-gray-800 sm:grid-cols-3 xl:grid-cols-6">
-                        @foreach([
-                            ['Shows to work', $showsToFulfill ?? 0],
-                            ['Active stations', $fulfillmentActiveStations ?? 0],
-                            ['Buyers waiting', $fulfillmentPendingBuyers ?? 0],
-                            ['Open shipments', $openShipments ?? 0],
-                            ['Open issues', $fulfillmentOpenIssues ?? 0],
-                            ['Delivered today', $deliveredToday ?? 0],
-                        ] as [$label, $value])
-                            <div class="rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800/60">
-                                <p class="text-xs font-medium text-gray-600 dark:text-gray-300">{{ $label }}</p>
-                                <p class="mt-1 text-2xl font-bold tabular-nums text-gray-950 dark:text-white">{{ number_format((int) $value) }}</p>
-                            </div>
+
+                    <div class="vxr-stats border-t border-gray-100 p-4 dark:border-gray-800 sm:p-5" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">
+                        @foreach (array_filter([
+                            ['Shows to work', $showsToFulfill ?? 0, 'heroicon-o-video-camera', 'accent'],
+                            ['Active stations', $fulfillmentActiveStations ?? 0, 'heroicon-o-squares-2x2', 'info'],
+                            ['Buyers waiting', $fulfillmentPendingBuyers ?? 0, 'heroicon-o-user-group', 'warn'],
+                            ['Open shipments', $openShipments ?? 0, 'heroicon-o-truck', 'info'],
+                            ['Open issues', $fulfillmentOpenIssues ?? 0, 'heroicon-o-exclamation-triangle', 'bad'],
+                            ['Delivered today', $deliveredToday ?? 0, 'heroicon-o-check-circle', 'ok'],
+                            // Only managers assign shows; for packers this is always 0.
+                            ($fulfillmentIsManager ?? false) ? ['Unassigned', $unassignedShows ?? 0, 'heroicon-o-user-minus', 'warn'] : null,
+                        ]) as [$label, $value, $icon, $tone])
+                            <x-vxr.stat :label="$label" :value="number_format((float) $value)" :icon="$icon" :tone="$tone" compact />
                         @endforeach
                     </div>
                 </section>
@@ -93,25 +98,6 @@
         @elseif($pageMode === 'streamer')
             <livewire:streamer-home :key="'streamer-home'" />
         @elseif($pageMode === 'fulfillment')
-            <section class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 sm:rounded-2xl">
-                <div class="p-4 sm:p-6">
-                    <div class="text-[10px] font-bold uppercase tracking-[.12em] text-primary-600 sm:text-xs">Fulfillment Operations</div>
-                    <h1 class="mt-1 text-xl font-semibold leading-tight text-gray-950 dark:text-white sm:text-2xl">Shipping work that needs attention</h1>
-                    <p class="mt-1 max-w-2xl text-xs leading-5 text-gray-500 dark:text-gray-400 sm:text-sm">Work by show first. Open the show, then handle its Whatnot shipments and packing lines.</p>
-                </div>
-
-                <div class="vxr-stats border-t border-gray-100 p-4 dark:border-gray-800 sm:p-5" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">
-                    @foreach ([
-                        ['Shows to Work', $showsToFulfill ?? 0, 'heroicon-o-video-camera', 'accent'],
-                        ['Open Shipments', $openShipments ?? 0, 'heroicon-o-truck', 'info'],
-                        ['Delivered Today', $deliveredToday ?? 0, 'heroicon-o-check-circle', 'ok'],
-                        ['Unassigned', $unassignedShows ?? 0, 'heroicon-o-user-minus', 'warn'],
-                    ] as [$label, $value, $icon, $tone])
-                        <x-vxr.stat :label="$label" :value="number_format((float) $value)" :icon="$icon" :tone="$tone" compact />
-                    @endforeach
-                </div>
-            </section>
-
             <section class="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-900 sm:p-4">
                 <div class="grid gap-1 text-[11px] leading-4 text-gray-500 dark:text-gray-400 sm:grid-cols-3 sm:gap-3">
                     <span><strong class="text-gray-700 dark:text-gray-200">1.</strong> Open a show with work.</span>

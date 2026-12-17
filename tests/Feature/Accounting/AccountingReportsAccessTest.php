@@ -11,6 +11,12 @@ class AccountingReportsAccessTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+    }
+
     public function test_report_routes_require_accounting_role_and_assigned_business(): void
     {
         $business = Business::create(['name'=>'Assigned']);

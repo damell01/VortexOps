@@ -450,6 +450,7 @@ class Shows extends Page
             'state' => $state,
             'fulfillmentEnded' => (bool)$s->fulfillment_ended_at,
             'canReservePacking' => $this->canReservePacking($s),
+            'canAssignScheduledStreamers' => $this->canAssignScheduledStreamers($s),
             'packingWorker' => \App\Support\FulfillmentAccess::isManager(auth()->user()) ? $s->fulfillmentUsers->pluck('name')->join(', ') : null,
             'canEndForFulfillment' => !$s->fulfillment_ended_at && $this->canEndForFulfillment($s),
             'stateLabel' => ['live' => 'Live', 'upcoming' => 'Upcoming', 'done' => 'Ended', 'cancelled' => 'Cancelled'][$state],
@@ -925,6 +926,59 @@ class Shows extends Page
                 app(\App\Services\FulfillmentRunService::class)->reserveShow($show,filled($data['worker_id'] ?? null)?(int)$data['worker_id']:null,auth()->user());
                 $this->resetData();
                 Notification::make()->title('Packing assignment saved')->success()->send();
+            });
+    }
+
+    private function canAssignScheduledStreamers(Show $show): bool
+    {
+        $actor = auth()->user();
+        return (bool) ($actor && static::canAccess()
+            && ($actor->isOwner() || $actor->hasAnyRole(['admin','super_admin']) || $actor->isShowSupervisor())
+            && $show->is_operational && !$show->fulfillment_ended_at
+            && $show->scheduleStateAt(\App\Support\BusinessTime::local()) === 'upcoming');
+    }
+
+    public function assignScheduledStreamersAction(): Action
+    {
+        return Action::make('assignScheduledStreamers')
+            ->label('Assign Streamers')
+            ->modalHeading('Assign streamers to show')
+            ->modalDescription('Change the internal streamer assignment. The Whatnot date and time stay unchanged.')
+            ->modalSubmitActionLabel('Save assignment')
+            ->fillForm(function(array $arguments): array {
+                $show = Show::query()->inChannelContext()->findOrFail((int)($arguments['id'] ?? 0));
+                abort_unless($this->canAssignScheduledStreamers($show),403);
+                return ['streamers'=>$show->streamers()->pluck('streamers.id')->all(),
+                    'primary_id'=>$show->streamers()->wherePivot('is_primary',true)->first()?->id];
+            })
+            ->schema([
+                Select::make('streamers')->label('Assigned streamers')->multiple()->searchable()
+                    ->options(fn()=>Streamer::query()->inChannelContext()->streamers()->selectableForWork()->orderBy('name')->pluck('name','id')),
+                Select::make('primary_id')->label('Primary streamer (optional)')->searchable()->nullable()
+                    ->options(fn()=>Streamer::query()->inChannelContext()->streamers()->selectableForWork()->orderBy('name')->pluck('name','id')),
+            ])
+            ->action(function(array $arguments,array $data): void {
+                $data = validator($data,['streamers'=>'nullable|array|max:20','streamers.*'=>'integer|distinct|exists:streamers,id','primary_id'=>'nullable|integer|exists:streamers,id'])->validate();
+                DB::transaction(function () use ($arguments,$data) {
+                    $show = Show::query()->inChannelContext()->lockForUpdate()->findOrFail((int)($arguments['id'] ?? 0));
+                    abort_unless($this->canAssignScheduledStreamers($show),403);
+                    if ($show->orders()->exists() || $show->shipments()->exists() || $show->payouts()->exists()
+                        || $show->streamerLogEntry()->exists() || $show->fulfillmentRuns()->exists()) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['streamers'=>'This show has operational records. Use the existing correction workflow.']);
+                    }
+                    $ids = array_map('intval',$data['streamers'] ?? []);
+                    abort_unless(Streamer::query()->inChannelContext()->streamers()->selectableForWork()->whereKey($ids)->count() === count($ids),422);
+                    $primary = filled($data['primary_id'] ?? null) ? (int)$data['primary_id'] : ($ids[0] ?? null);
+                    if ($primary !== null && !in_array($primary,$ids,true)) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['primary_id'=>'Choose a primary streamer from the assigned streamers.']);
+                    }
+                    $before = $show->streamers()->get()->mapWithKeys(fn($s)=>[$s->id=>['is_primary'=>(bool)$s->pivot->is_primary]])->all();
+                    $after = collect($ids)->mapWithKeys(fn($id)=>[$id=>['is_primary'=>$id===$primary]])->all();
+                    $show->streamers()->sync($after);
+                    if ($before != $after) \App\Models\ShowChangeLog::logChange($show,'streamer_assignment',$before,$after,'manual');
+                });
+                $this->resetData();
+                Notification::make()->title('Streamer assignment saved')->success()->send();
             });
     }
 

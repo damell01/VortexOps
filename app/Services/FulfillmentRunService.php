@@ -107,9 +107,6 @@ class FulfillmentRunService
             }
 
             $buyers = app(FulfillmentBuyerSource::class)->forShow($show);
-            if ($buyers->isEmpty()) {
-                throw ValidationException::withMessages(['show' => 'No buyer data is available. Sync orders or shipments before starting.']);
-            }
 
             $now = now();
             DB::table('fulfillment_runs')->where('id', $run->id)->update([
@@ -313,9 +310,6 @@ class FulfillmentRunService
             if (DB::table('fulfillment_flags')->where('run_id', $runId)->where('status', 'open')->where('blocking', true)->exists()) {
                 throw ValidationException::withMessages(['issues' => 'Resolve open issues before finishing the show.']);
             }
-            if (! DB::table('fulfillment_run_buyers')->where('run_id', $runId)->exists()) {
-                throw ValidationException::withMessages(['buyers' => 'A run cannot finish without any buyers.']);
-            }
             // Show completion is a single attestation, not individual package scans.
             // Preserve existing per-buyer audit records; do not invent packing timestamps.
             $confirmedBuyers = DB::table('fulfillment_run_buyers')->where('run_id', $runId)
@@ -418,6 +412,9 @@ class FulfillmentRunService
     private function discrepancies(object $run, int $packedPackages): array
     {
         $issues = [];
+        if (! $run->buyer_count) {
+            $issues[] = 'No imported buyers at packing start; verify physical worksheet and shipment counts.';
+        }
         if ($run->expected_packages !== null && (int) $run->expected_packages !== $packedPackages) {
             $issues[] = "Expected {$run->expected_packages} packages, {$packedPackages} marked packed.";
         }

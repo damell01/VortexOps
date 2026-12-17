@@ -65,7 +65,7 @@ class FulfillmentRunService
         return $run->fresh();
     }
 
-    public function start(Show $show, int $stationId, User $actor, array $packerIds = []): int
+    public function start(Show $show, ?int $stationId, User $actor, array $packerIds = []): int
     {
         if (! FulfillmentAccess::isMember($actor)) abort(403);
         $manager = FulfillmentAccess::isManager($actor);
@@ -80,8 +80,8 @@ class FulfillmentRunService
         $readyRun = app(FulfillmentQueue::class)->ensureRun($show, $actor->id);
 
         return DB::transaction(function () use ($show, $stationId, $actor, $packerIds, $manager, $readyRun) {
-            $station = DB::table('fulfillment_stations')->where('id', $stationId)->lockForUpdate()->first();
-            if (! $station || ! $station->active) {
+            $station = $stationId === null ? null : DB::table('fulfillment_stations')->where('id', $stationId)->lockForUpdate()->first();
+            if ($stationId !== null && (! $station || ! $station->active)) {
                 throw ValidationException::withMessages(['station' => 'Station is unavailable.']);
             }
             $run = DB::table('fulfillment_runs')->where('id', $readyRun->id)->lockForUpdate()->first();
@@ -91,11 +91,20 @@ class FulfillmentRunService
             if (in_array($run->status, [FulfillmentRun::COMPLETED, FulfillmentRun::APPROVED, FulfillmentRun::CANCELLED], true)) {
                 throw ValidationException::withMessages(['show' => 'This show has already been packed.']);
             }
-            if (DB::table('fulfillment_runs')->where('station_occupied_id', $stationId)->exists()) {
+            if ($stationId !== null && DB::table('fulfillment_runs')->where('station_occupied_id', $stationId)->exists()) {
                 throw ValidationException::withMessages(['station' => 'Station is already packing another show.']);
             }
 
             $assigned = $show->fulfillmentUsers()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
+            if ($stationId === null) {
+                // Shared pool claims are serialized by the run lock above.
+                abort_unless($manager || !$assigned || in_array($actor->id, $assigned, true), 403);
+                if (!$assigned) {
+                    $assigned = [$actor->id];
+                    $show->fulfillmentUsers()->sync($assigned);
+                    FulfillmentLog::record('assigned', $run->id, $actor->id, ['user_ids' => $assigned, 'source' => 'pool']);
+                }
+            }
             $packers = array_values(array_unique(array_map('intval', $packerIds ?: $assigned)));
             if (! $manager) {
                 if (! in_array($actor->id, $assigned, true) || array_diff($packers, $assigned)) abort(403);

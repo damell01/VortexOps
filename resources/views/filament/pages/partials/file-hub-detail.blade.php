@@ -5,7 +5,7 @@
     $isFav = in_array($d->id, $favoriteDocs, true);
     $archived = $d->archived_at !== null || $detail['folderIsArchived'];
     $tabs = ['preview' => 'Preview', 'details' => 'Details', 'versions' => 'Versions', 'activity' => 'Activity'] + ($detail['canChangeAccess'] ? ['access' => 'Access'] : []);
-    $where = $visibleFolderName($d->folder_id);
+    $where = $d->folder_id === null ? 'Files' : $visibleFolderName($d->folder_id);
     $activityIcons = ['created' => 'heroicon-o-arrow-up-tray', 'version_uploaded' => 'heroicon-o-arrow-path', 'version_restored' => 'heroicon-o-arrow-uturn-left', 'updated' => 'heroicon-o-pencil', 'renamed' => 'heroicon-o-pencil-square', 'moved' => 'heroicon-o-arrows-right-left', 'copied' => 'heroicon-o-document-duplicate', 'archived' => 'heroicon-o-archive-box', 'restored' => 'heroicon-o-arrow-uturn-left', 'permissions_updated' => 'heroicon-o-lock-closed', 'shared' => 'heroicon-o-share', 'downloaded' => 'heroicon-o-arrow-down-tray'];
 @endphp
 <div class="vxfh-drawer-wrap" wire:key="drawer-{{ $d->id }}" x-on:keydown.escape.window="$wire.closeDocument()" x-on:dragenter.stop x-on:dragover.prevent.stop x-on:drop.prevent.stop>
@@ -38,7 +38,7 @@
                 @if ($d->archived_at)
                     <button type="button" class="vxfh-btn vxfh-btn--sm" wire:click="restore('d:{{ $d->id }}')">{!! $icon('heroicon-o-arrow-uturn-left') !!}<span>Restore</span></button>
                 @elseif (! $archived)
-                    @include('filament.pages.partials.file-hub-menu', ['key' => 'd:'.$d->id, 'item' => $d, 'abilities' => $a, 'isDoc' => true, 'icon' => $icon, 'isFav' => $isFav, 'inline' => true])
+                    @include('filament.pages.partials.file-hub-menu', ['key' => 'd:'.$d->id, 'item' => $d, 'abilities' => $a, 'isDoc' => true, 'icon' => $icon, 'isFav' => $isFav, 'inline' => true, 'noContext' => true])
                 @endif
             @endif
         </div>
@@ -227,10 +227,10 @@
                     @if ($m['inherits'])
                         <p>{!! $icon('heroicon-o-arrow-turn-down-right') !!} Follows the access of <b>{{ $m['source'] ?? 'its folder' }}</b>.</p>
                     @else
-                        <p>{!! $icon('heroicon-s-lock-closed') !!} This document has its own access settings.</p>
+                        <p>{!! $icon('heroicon-s-lock-closed') !!} {{ $d->folder_id === null ? 'This file is at the top level and has its own access settings.' : 'This document has its own access settings.' }}</p>
                     @endif
                 </div>
-                @include('filament.pages.partials.file-hub-access-table', ['rows' => $m['rows'], 'roles' => $detail['roles'], 'editable' => false])
+                @include('filament.pages.partials.file-hub-access-table', ['rows' => $m['rows'], 'roles' => $detail['roles'], 'people' => $detail['matrixPeople'], 'userRows' => $m['users'] ?? []])
                 @if ($detail['canChangeAccess'] && ! $archived)
                     <button type="button" class="vxfh-btn vxfh-btn--sm" wire:click="startAccess('d:{{ $d->id }}')">{!! $icon('heroicon-o-pencil') !!}<span>Change access</span></button>
                 @endif

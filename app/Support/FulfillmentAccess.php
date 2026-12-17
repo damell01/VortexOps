@@ -17,7 +17,7 @@ final class FulfillmentAccess
     /** Anyone who works in fulfillment, managers included. */
     public static function isMember(?User $user): bool
     {
-        return (bool) ($user && (self::isManager($user) || $user->isFulfillment()));
+        return (bool) ($user && (self::isManager($user) || ($user->isFulfillment() && $user->streamer()->where('status','!=','inactive')->exists())));
     }
 
     /** May this person act on this run (pack, scan, flag)? Managers always; members when they are on it. */
@@ -25,7 +25,7 @@ final class FulfillmentAccess
     {
         if (! $user) return false;
         if (self::isManager($user)) return true;
-        if (! $user->isFulfillment()) return false;
+        if (! self::isMember($user)) return false;
 
         // Historical contributors retain their audit records, not control of a released show.
         $run = DB::table('fulfillment_runs')->where('id', $runId)->first();

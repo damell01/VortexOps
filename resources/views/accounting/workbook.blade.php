@@ -196,6 +196,11 @@
 .book .viewport.is-empty{height:auto;min-height:0}
 .book .bar{row-gap:8px}
 .book .book-heading p{font-size:13px}
+body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;width:100%;padding-inline:clamp(12px,2vw,32px);grid-template-columns:minmax(0,1fr)}
+.accounting-portal .book .tabs{position:sticky;top:0;z-index:16;background:var(--report-panel,#fff);padding:8px 0}
+.book .bar[data-filters]{flex-wrap:wrap}
+.book .bar details>div{min-width:min(280px,80vw)}
+.book .bar details label input{flex-shrink:0}
 </style>
 <section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}"
     data-url="{{ route('accounting.workbook',['sheet'=>'sales']) }}" data-today="{{ now('America/Chicago')->toDateString() }}"
@@ -232,9 +237,10 @@
         <span class="bar" data-filters></span>
         <select aria-label="Group by" data-grouping></select>
         <button data-expand><x-filament::icon icon="heroicon-o-chevron-double-down" class="h-4 w-4 shrink-0" aria-hidden="true" /> Expand all</button><button data-collapse><x-filament::icon icon="heroicon-o-chevron-double-up" class="h-4 w-4 shrink-0" aria-hidden="true" /> Collapse all</button>
+        <button type="button" data-reset>Reset filters &amp; layout</button>
         <details class="book-more"><summary>More options</summary><div>
         <select aria-label="Expand to level" data-level></select>
-        <button data-reset><x-filament::icon icon="heroicon-o-arrow-path" class="h-4 w-4 shrink-0" aria-hidden="true" /> Reset</button><button data-full><x-filament::icon icon="heroicon-o-arrows-pointing-out" class="h-4 w-4 shrink-0" aria-hidden="true" /> Full screen</button>
+        <button data-full><x-filament::icon icon="heroicon-o-arrows-pointing-out" class="h-4 w-4 shrink-0" aria-hidden="true" /> Full screen</button>
         <div class="book-group-bar"><strong>Quick groups</strong><div class="book-quick-groups" data-quick-groups></div></div>
         </div></details>
     </div>
@@ -255,4 +261,4 @@
     @endif
     <script type="application/json">{!! json_encode($initial, JSON_HEX_TAG|JSON_HEX_AMP|JSON_THROW_ON_ERROR) !!}</script>
 </section>
-<script src="{{ asset('js/accounting-grid.js') }}?v=8" defer></script>
+<script src="{{ asset('js/accounting-grid.js') }}?v=9" defer></script>

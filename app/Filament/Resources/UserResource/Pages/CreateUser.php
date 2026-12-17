@@ -23,6 +23,16 @@ class CreateUser extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
+        if (UserResource::fulfillmentOnlyManager(auth()->user())) {
+            $allowed = \Spatie\Permission\Models\Role::where('name','fulfillment')->where('guard_name','web')->value('id');
+            $roles = array_map('intval',(array)($this->data['roles'] ?? []));
+            if (!$allowed || $roles !== [(int)$allowed]) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['data.roles'=>'Only the Fulfillment role may be assigned.']);
+            }
+            $ownerEmail = config('app.owner_email') ?: 'dbellcreations@gmail.com';
+            abort_if(strcasecmp((string)($this->data['email'] ?? ''), $ownerEmail) === 0,403);
+            abort_if(!empty($this->data['accountingBusinesses']) || !empty($this->data['assistedStreamers']),403);
+        }
         $this->temporaryPassword = filled($data['password'] ?? null);
         if (! $this->temporaryPassword) {
             // Nobody knows this one: they set their own from the invite.
@@ -63,7 +73,7 @@ class CreateUser extends CreateRecord
         );
 
         // The Pay section: blank boxes follow the team default.
-        if ($profile) {
+        if ($profile && !UserResource::fulfillmentOnlyManager(auth()->user())) {
             \App\Support\UserPayFields::apply($profile, $this->data);
         }
     }

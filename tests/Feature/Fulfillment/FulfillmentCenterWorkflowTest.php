@@ -89,6 +89,43 @@ class FulfillmentCenterWorkflowTest extends TestCase
         return $show->fresh();
     }
 
+    public function test_scheduled_reservation_is_not_a_packing_run_and_releases_when_show_ends(): void
+    {
+        $show = Show::create(['title'=>'Upcoming imported show','show_date'=>today()->addDays(3)->toDateString(),
+            'start_time'=>'18:00:00','end_time'=>'21:00:00','status'=>'draft','is_operational'=>true]);
+        $service = app(FulfillmentRunService::class);
+        $queue = app(FulfillmentQueue::class);
+        $date = $show->show_date->toDateString();
+        $service->reserveShow($show,$this->packer->id,$this->manager);
+        $this->assertSame([$this->packer->id],$show->fulfillmentUsers()->pluck('users.id')->all());
+        $this->assertFalse($show->fulfillmentRuns()->exists());
+        $this->assertFalse($queue->readyShowsQuery()->whereKey($show->id)->exists());
+        $service->reserveShow($show,$this->helper->id,$this->manager);
+        $this->assertSame([$this->helper->id],$show->fulfillmentUsers()->pluck('users.id')->all());
+        $service->reserveShow($show,null,$this->manager);
+        $this->assertFalse($show->fulfillmentUsers()->exists());
+        $service->reserveShow($show,$this->packer->id,$this->manager);
+        $this->assertSame($date,$show->fresh()->show_date->toDateString());
+        $this->assertSame('18:00',$show->fresh()->start_time->format('H:i'));
+        $this->assertSame('21:00',$show->fresh()->end_time->format('H:i'));
+        $show->forceFill(['show_date'=>today()->toDateString(),'fulfillment_ended_at'=>now()])->save();
+        $this->assertTrue($queue->readyShowsQuery()->whereKey($show->id)->exists());
+        $queue->sync();
+        $run = $show->fulfillmentRuns()->sole();
+        $this->assertSame(FulfillmentRun::READY,$run->status);
+        $this->assertNotNull($run->ready_notified_at);
+        $queue->sync();
+        $this->assertSame(1,$show->fulfillmentRuns()->count());
+        $this->assertSame([$this->packer->id],$show->fulfillmentUsers()->pluck('users.id')->all());
+    }
+
+    public function test_scheduled_reservation_rejects_worker_without_manager_permission(): void
+    {
+        $show = Show::create(['title'=>'Future show','show_date'=>today()->addDays(3)->toDateString(),'status'=>'draft','is_operational'=>true]);
+        $this->expectException(HttpException::class);
+        app(FulfillmentRunService::class)->reserveShow($show,$this->packer->id,$this->packer);
+    }
+
     public function test_pool_claim_release_and_resume_preserves_history_and_excludes_waiting_time(): void
     {
         $show = $this->show();

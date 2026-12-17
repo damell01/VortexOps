@@ -115,7 +115,7 @@
 .vxfh-check input, .vxfh-table input[type="checkbox"] { width: 18px; height: 18px; border-radius: 5px; accent-color: var(--vxw-accent); cursor: pointer; }
 
 .vxfh-folder { display: flex; align-items: center; gap: 12px; padding: 14px 12px 14px 14px; min-height: 72px; }
-.vxfh-folder-icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; color: var(--fc); background: color-mix(in oklab, var(--fc) 13%, transparent); }
+.vxfh-folder-icon { position: relative; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; color: var(--fc); background: color-mix(in oklab, var(--fc) 13%, transparent); }
 .vxfh-folder-icon svg { width: 24px; height: 24px; }
 .vxfh-folder-text { flex: 1; min-width: 0; }
 .vxfh-folder-text b, .vxfh-card-text b { display: block; font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -338,6 +338,27 @@
 .vxfh-choice button.is-on { border-color: var(--vxw-accent); background: var(--vxw-accent-soft); }
 .vxfh-choice b { display: block; font-size: 14px; } .vxfh-choice small { display: block; margin-top: 3px; font-size: 12.5px; color: var(--vxw-muted); }
 
+/* Confirm dialogs (in place of the browser's own confirm box) */
+.vxfh-btn--danger { background: var(--vxw-bad); border-color: var(--vxw-bad); color: #fff; }
+.vxfh-btn--danger:hover { background: var(--vxw-bad); border-color: var(--vxw-bad); filter: brightness(1.08); }
+.vxfh-modal--confirm { width: min(420px, 100%); }
+.vxfh-modal--confirm h2 { white-space: normal; }
+.vxfh-confirm { display: flex; gap: 14px; align-items: flex-start; }
+.vxfh-confirm p { margin: 2px 0 0; font-size: 14px; line-height: 1.55; color: var(--vxw-muted); }
+.vxfh-confirm-icon { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 12px; background: var(--vxw-neutral-soft); color: var(--vxw-muted); }
+.vxfh-confirm-icon svg { width: 20px; height: 20px; }
+.vxfh-folder-lock { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 999px; background: var(--vxw-surface); color: var(--vxw-muted); box-shadow: 0 0 0 1px var(--vxw-border); }
+.vxfh-folder-lock svg { width: 11px; height: 11px; }
+
+/* Keyboard focus: every control shows where it is */
+.vxfh :is(button, a, input, select, textarea, label):focus-visible { outline: 2px solid var(--vxw-accent); outline-offset: 2px; }
+.vxfh .vxfh-hit:focus-visible { outline: none; }
+.vxfh :is(.vxfh-card, .vxfh-folder):focus-within .vxfh-check { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .vxfh *, .vxfh *::before, .vxfh *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+}
+
 /* Narrow screens */
 @media (max-width: 1100px) {
   .vxfh { grid-template-columns: 220px minmax(0, 1fr); gap: 14px; }
@@ -366,5 +387,5 @@
   .vxfh-facts, .vxfh-choice { grid-template-columns: 1fr; }
   .vxfh-bulk { top: 64px; }
   .vxfh-modal-wrap { place-items: end center; padding: 0; }
-  .vxfh-modal { width: 100%; border-radius: 18px 18px 0 0; }
+  .vxfh-modal { width: 100%; border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); }
 }

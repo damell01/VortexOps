@@ -187,7 +187,7 @@
                                 @if ($v->id === $d->current_version_id)
                                     <span class="vxfh-chip">Current</span>
                                 @elseif ($a->manage && ! $archived)
-                                    <button type="button" class="vxfh-btn vxfh-btn--sm" wire:click="restoreVersion({{ $v->id }})" wire:confirm="Make version {{ $v->version_number }} the current version? The current one stays in the history.">Restore</button>
+                                    <button type="button" class="vxfh-btn vxfh-btn--sm" wire:click="startRestoreVersion({{ $v->id }})">Restore</button>
                                 @endif
                                 @if ($a->download)
                                     <a class="vxfh-icon-btn" href="{{ route('file-hub.download', ['document' => $d->id, 'version' => $v->id]) }}" aria-label="Download version {{ $v->version_number }}">{!! $icon('heroicon-o-arrow-down-tray') !!}</a>

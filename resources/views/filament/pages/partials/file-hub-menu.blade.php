@@ -32,7 +32,7 @@
             @if ($archived)
                 <button type="button" wire:click="restore('{{ $key }}')">{!! $icon('heroicon-o-arrow-uturn-left') !!}Restore</button>
             @else
-                <button type="button" class="is-danger" wire:click="archive('{{ $key }}')" wire:confirm="Archive {{ $item->name }}? You can restore it from Archived.">{!! $icon('heroicon-o-archive-box') !!}Archive</button>
+                <button type="button" class="is-danger" wire:click="startArchive('{{ $key }}')">{!! $icon('heroicon-o-archive-box') !!}Archive</button>
             @endif
         @endif
     </div>

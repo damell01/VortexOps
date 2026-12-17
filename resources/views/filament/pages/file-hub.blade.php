@@ -142,7 +142,7 @@
                     @if (collect($selected)->every(fn ($k) => str_starts_with($k, 'd:')))
                         <button type="button" class="vxfh-btn vxfh-btn--sm" wire:click="startMove(null, true)">{!! $icon('heroicon-o-document-duplicate') !!}<span>Copy</span></button>
                     @endif
-                    <button type="button" class="vxfh-btn vxfh-btn--sm" wire:click="archive" wire:confirm="Archive {{ $selectedCount }} {{ \Illuminate\Support\Str::plural('item', $selectedCount) }}? You can restore them from Archived.">{!! $icon('heroicon-o-archive-box') !!}<span>Archive</span></button>
+                    <button type="button" class="vxfh-btn vxfh-btn--sm" wire:click="startArchive">{!! $icon('heroicon-o-archive-box') !!}<span>Archive</span></button>
                 @endif
                 <button type="button" class="vxfh-link" wire:click="clearSelection">Clear</button>
             </div>
@@ -175,7 +175,7 @@
                                 <div wire:key="g{{ $key }}" @class(['vxfh-folder', 'is-selected' => $isSel, 'is-archived' => $f->archived_at]) style="--fc: var(--vxfh-{{ $f->color ?: 'violet' }})">
                                     <button type="button" class="vxfh-hit" wire:click="openFolder({{ $f->id }})" aria-label="Open {{ $f->name }}"></button>
                                     <label class="vxfh-check" title="Select"><input type="checkbox" @checked($isSel) wire:click="toggleSelect('{{ $key }}')" aria-label="Select {{ $f->name }}"></label>
-                                    <span class="vxfh-folder-icon">{!! $icon('heroicon-s-folder') !!}@if (! $f->inherits_permissions || $f->parent_id === null)@endif</span>
+                                    <span class="vxfh-folder-icon">{!! $icon('heroicon-s-folder') !!}@if (! $f->inherits_permissions && $f->parent_id !== null)<span class="vxfh-folder-lock" title="Has its own access settings">{!! $icon('heroicon-s-lock-closed') !!}</span>@endif</span>
                                     <div class="vxfh-folder-text">
                                         <b>{{ $f->name }}</b>
                                         <small>{{ $f->doc_count }} {{ \Illuminate\Support\Str::plural('file', $f->doc_count) }}@if ($f->child_count) · {{ $f->child_count }} {{ \Illuminate\Support\Str::plural('folder', $f->child_count) }}@endif</small>

@@ -2,11 +2,11 @@
     $items = $modalData['items'] ?? collect();
     $first = $items->first();
     $names = $items->count() === 1 ? $first?->name : $items->count().' items';
-    $titles = ['folder' => 'New folder', 'rename' => 'Rename', 'details' => $first instanceof \App\Models\FileHubDocument ? 'Description and tags' : 'Description and color', 'move' => 'Move '.$names, 'copy' => 'Copy '.$names, 'share' => 'Share '.$names, 'access' => 'Who can access '.$names];
+    $titles = ['folder' => 'New folder', 'rename' => 'Rename', 'details' => $first instanceof \App\Models\FileHubDocument ? 'Description and tags' : 'Description and color', 'move' => 'Move '.$names, 'copy' => 'Copy '.$names, 'share' => 'Share '.$names, 'access' => 'Who can access '.$names, 'archive' => 'Archive '.$names.'?', 'restore-version' => 'Restore an older version?'];
 @endphp
 <div class="vxfh-modal-wrap" x-data x-on:keydown.escape.window="$wire.closeModal()" x-on:dragenter.stop x-on:drop.prevent.stop>
     <div class="vxfh-scrim" wire:click="closeModal"></div>
-    <div @class(['vxfh-modal', 'vxfh-modal--wide' => $modal === 'access']) role="dialog" aria-modal="true" aria-labelledby="vxfh-modal-title">
+    <div @class(['vxfh-modal', 'vxfh-modal--wide' => $modal === 'access', 'vxfh-modal--confirm' => in_array($modal, ['archive', 'restore-version'], true)]) role="dialog" aria-modal="true" aria-labelledby="vxfh-modal-title">
         <header>
             <h2 id="vxfh-modal-title">{{ $titles[$modal] ?? '' }}</h2>
             <button type="button" class="vxfh-icon-btn" wire:click="closeModal" aria-label="Close">{!! $icon('heroicon-o-x-mark') !!}</button>
@@ -104,6 +104,26 @@
                     </ul>
                     <footer><button type="button" class="vxfh-btn" wire:click="closeModal">Cancel</button><button type="submit" class="vxfh-btn vxfh-btn--primary">Save access</button></footer>
                 </form>
+                @break
+            @case('archive')
+                <div class="vxfh-form">
+                    <div class="vxfh-confirm">
+                        <span class="vxfh-confirm-icon">{!! $icon('heroicon-o-archive-box') !!}</span>
+                        <p>{{ $items->count() === 1 ? 'It moves to Archived and keeps its access settings.' : 'They move to Archived and keep their access settings.' }} Anyone who manages {{ $items->count() === 1 ? 'it' : 'them' }} can restore {{ $items->count() === 1 ? 'it' : 'them' }} later.</p>
+                    </div>
+                    <footer><button type="button" class="vxfh-btn" wire:click="closeModal">Cancel</button><button type="button" class="vxfh-btn vxfh-btn--danger" wire:click="confirmArchive" wire:loading.attr="disabled" autofocus>Archive</button></footer>
+                </div>
+                @break
+
+            @case('restore-version')
+                @php $restoring = $first instanceof \App\Models\FileHubDocument ? $first->versions()->whereKey($confirmVersion)->first() : null; @endphp
+                <div class="vxfh-form">
+                    <div class="vxfh-confirm">
+                        <span class="vxfh-confirm-icon">{!! $icon('heroicon-o-arrow-uturn-left') !!}</span>
+                        <p>Version {{ $restoring?->version_number }} of {{ $first?->name }} becomes the current version. The current one stays in the history, so nothing is lost.</p>
+                    </div>
+                    <footer><button type="button" class="vxfh-btn" wire:click="closeModal">Cancel</button><button type="button" class="vxfh-btn vxfh-btn--primary" wire:click="confirmRestoreVersion" wire:loading.attr="disabled" autofocus>Restore version {{ $restoring?->version_number }}</button></footer>
+                </div>
                 @break
         @endswitch
     </div>

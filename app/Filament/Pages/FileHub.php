@@ -73,6 +73,7 @@ class FileHub extends Page
     public string $formTags = '';
     public ?int $moveTarget = null;
     public bool $keepAccess = true;
+    public ?int $confirmVersion = null;
     /** @var list<int> */
     public array $shareWith = [];
     public string $shareMessage = '';
@@ -281,6 +282,23 @@ class FileHub extends Page
         });
     }
 
+    /** Asks in the page's own dialog before archiving, never with a browser dialog. */
+    public function startArchive(array|string|null $keys = null): void
+    {
+        $keys = $this->targetsFrom($keys);
+        if (! $keys) return;
+        $this->resetForm();
+        $this->modalTargets = $keys;
+        $this->modal = 'archive';
+    }
+
+    public function confirmArchive(): void
+    {
+        $keys = $this->modalTargets;
+        $this->closeModal();
+        $this->archive($keys);
+    }
+
     /** @param list<string>|string|null $keys */
     public function archive(array|string|null $keys = null): void
     {
@@ -390,6 +408,22 @@ class FileHub extends Page
         });
     }
 
+    public function startRestoreVersion(int $versionId): void
+    {
+        if (! $this->doc) return;
+        $this->resetForm();
+        $this->modalTargets = ['d:'.$this->doc];
+        $this->confirmVersion = $versionId;
+        $this->modal = 'restore-version';
+    }
+
+    public function confirmRestoreVersion(): void
+    {
+        $versionId = $this->confirmVersion;
+        $this->closeModal();
+        if ($versionId) $this->restoreVersion($versionId);
+    }
+
     public function restoreVersion(int $versionId): void
     {
         $this->attempt(function () use ($versionId) {
@@ -404,6 +438,7 @@ class FileHub extends Page
     {
         $this->modal = null;
         $this->modalTargets = [];
+        $this->confirmVersion = null;
         $this->resetErrorBag();
     }
 

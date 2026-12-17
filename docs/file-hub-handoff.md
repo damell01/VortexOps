@@ -22,6 +22,9 @@ Kept up to date on `feature/file-hub` (draft PR #669 into `Dev`). Read this firs
 - "Files" nav link (hidden for accounting users), `files` module entry, Files notification group
 - `database/seeders/FileHubDemoSeeder.php` (local/testing only, password `file-hub-demo`)
 - `storage:trim` keeps `file_hub` activity history (test in `StorageRetentionTest`)
+- `file-hub:backup` (copies new stored files + a gzipped JSON snapshot of the File Hub tables to `filehub.backup_path`, prunes snapshots after 30 days) and `file-hub:verify [--backup]` (checks every version against its sha256), scheduled in `routes/console.php`
+- Tests in `tests/Feature/FileHub/` (access, routes, backup): 26 passing
+- Version replace (`file-hub.replace`) answers 404 without access, like the other file routes
 
 ## Run locally
 ```
@@ -32,11 +35,10 @@ php artisan serve            # owner email from config app.owner_email, password
 php artisan test --compact
 ```
 
-## CI note
-`php-checks` fails the same `FulfillmentCenterWorkflowTest`, `FulfillmentCenterTest` and `CustomRoleGrantsAreObeyedTest` cases on Dev itself. Those failures are not from File Hub.
+## Test status
+Full suite on this branch: every failure also fails on Dev (`FulfillmentCenterWorkflowTest`, `FulfillmentCenterTest`, `CustomRoleGrantsAreObeyedTest`, `FulfillmentDemoCommandTest`, `FulfillmentHeadsUpTest`, `NoBrowserDialogsTest` for `shows.blade.php`). None are from File Hub.
 
 ## What's left, in order
-1. PHPUnit tests: inheritance and overrides, owner control, archived restrictions; search/favorites/recent/shared hiding; direct URL 404s on every route and Livewire action; upload validation; versions and restore; move with keep-access; copy, zip; notifications not leaking; module gating.
-2. `file-hub:backup` and `file-hub:verify` (files plus metadata), scheduled.
-3. Browser check of every screen (grid/list, previews, access modal, uploads, light/dark, mobile), fix UI bugs, take screenshots for Damell.
-4. Full suite with assets built, compare to Dev, update the PR description, mark ready for review. Merging waits for Damell.
+1. Browser check of every screen (grid/list, detail drawer and previews, access modal, uploads, light/dark, mobile), fix UI bugs, take screenshots for Damell. Not done yet: the previous workspace had no browser.
+2. Update the PR description, mark PR #669 ready for review. Merging waits for Damell.
+3. Waiting on Damell: whether accounting users should get File Hub (needs a narrow `RestrictAccountingAccess` allowance).

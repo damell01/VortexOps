@@ -14,9 +14,9 @@ class UserPolicy
         return $authUser->can('ViewAny:User');
     }
 
-    public function view(AuthUser $authUser): bool
+    public function view(AuthUser $authUser, \App\Models\User $target): bool
     {
-        return $authUser->can('View:User');
+        return $authUser->can('View:User') && (!\App\Filament\Resources\UserResource::fulfillmentOnlyManager($authUser) || \App\Filament\Resources\UserResource::mayManageAccount($authUser,$target));
     }
 
     public function create(AuthUser $authUser): bool
@@ -33,42 +33,42 @@ class UserPolicy
 
     public function delete(AuthUser $authUser): bool
     {
-        return $authUser->can('Delete:User');
+        return !\App\Filament\Resources\UserResource::fulfillmentOnlyManager($authUser) && $authUser->can('Delete:User');
     }
 
     public function deleteAny(AuthUser $authUser): bool
     {
-        return $authUser->can('DeleteAny:User');
+        return !\App\Filament\Resources\UserResource::fulfillmentOnlyManager($authUser) && $authUser->can('DeleteAny:User');
     }
 
     public function restore(AuthUser $authUser): bool
     {
-        return $authUser->can('Restore:User');
+        return !\App\Filament\Resources\UserResource::fulfillmentOnlyManager($authUser) && $authUser->can('Restore:User');
     }
 
     public function forceDelete(AuthUser $authUser): bool
     {
-        return $authUser->can('ForceDelete:User');
+        return !\App\Filament\Resources\UserResource::fulfillmentOnlyManager($authUser) && $authUser->can('ForceDelete:User');
     }
 
     public function forceDeleteAny(AuthUser $authUser): bool
     {
-        return $authUser->can('ForceDeleteAny:User');
+        return !\App\Filament\Resources\UserResource::fulfillmentOnlyManager($authUser) && $authUser->can('ForceDeleteAny:User');
     }
 
     public function restoreAny(AuthUser $authUser): bool
     {
-        return $authUser->can('RestoreAny:User');
+        return !\App\Filament\Resources\UserResource::fulfillmentOnlyManager($authUser) && $authUser->can('RestoreAny:User');
     }
 
     public function replicate(AuthUser $authUser): bool
     {
-        return $authUser->can('Replicate:User');
+        return !\App\Filament\Resources\UserResource::fulfillmentOnlyManager($authUser) && $authUser->can('Replicate:User');
     }
 
     public function reorder(AuthUser $authUser): bool
     {
-        return $authUser->can('Reorder:User');
+        return !\App\Filament\Resources\UserResource::fulfillmentOnlyManager($authUser) && $authUser->can('Reorder:User');
     }
 
 }

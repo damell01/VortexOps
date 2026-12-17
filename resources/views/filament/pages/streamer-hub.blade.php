@@ -8,14 +8,15 @@
                     <p class="text-violet-100">Here's your streaming dashboard. Quick access to everything you need.</p>
                 </div>
                 <div class="flex gap-2 flex-wrap md:flex-nowrap">
-                    {{-- A plus icon labelled "New Log" that opened the list of
-                         existing logs. Filing a report is End of Stream, the
-                         same destination the quick action further down uses. --}}
-                    <a href="{{ route('filament.admin.pages.end-of-stream') }}"
+                    {{-- Filing a report is End of Stream. This is the page's one
+                         link to it; the quick actions below used to repeat it twice. --}}
+                    @if(\App\Filament\Pages\EndOfStreamForm::canAccess())
+                    <a href="{{ \App\Filament\Pages\EndOfStreamForm::getUrl() }}"
                         class="inline-flex items-center justify-center gap-2 px-4 py-2 bg-white/20 hover:bg-white/30 text-white rounded-lg font-semibold transition">
                         <x-heroicon-o-plus-circle class="h-5 w-5" />
                         <span class="inline">Report a Show</span>
                     </a>
+                    @endif
                     @livewire('create-manual-show', ['streamer' => $this->getStreamer()], key('create-show-' . $this->getStreamer()->id))
                 </div>
             </div>
@@ -70,10 +71,12 @@
                     </div>
                 </div>
 
-                <a href="{{ \App\Filament\Pages\DashboardImproved::getUrl() }}"
+                @if(\App\Filament\Pages\Shows::canAccess())
+                <a href="{{ \App\Filament\Pages\Shows::getUrl() }}"
                     class="block w-full px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold text-center transition">
                     Manage Shows →
                 </a>
+                @endif
             </div>
 
             <!-- Profit Share Card -->
@@ -133,10 +136,12 @@
                     </div>
                 </div>
 
-                <a href="{{ route('filament.admin.resources.streamer-logs.index') }}"
+                @if(\App\Filament\Resources\StreamerLogResource::canAccess())
+                <a href="{{ \App\Filament\Resources\StreamerLogResource::getUrl('index') }}"
                     class="block w-full px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-semibold text-center transition">
                     View Logs →
                 </a>
+                @endif
             </div>
 
             <!-- Quick Actions Card -->
@@ -152,26 +157,17 @@
                 </div>
 
                 <div class="space-y-2">
-                    {{--
-                        This pointed at streamer-logs.create, which is not a
-                        route: the resource has no create page, and could not
-                        sensibly have one — a report belongs to a show, so
-                        there is nothing to attach a report created from
-                        nowhere to. The route helper threw on it, which took
-                        the whole Streamer Hub down.
-
-                        End of Stream is where a report is actually filed.
-                    --}}
-                    <a href="{{ route('filament.admin.pages.end-of-stream') }}"
-                        class="flex items-center gap-3 p-3 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 rounded-lg transition text-gray-900 dark:text-white">
-                        <span class="text-lg">➕</span>
-                        <span class="font-semibold text-sm">File an End of Stream Report</span>
-                    </a>
-                    <a href="{{ \App\Filament\Pages\EndOfStreamForm::getUrl() }}"
+                    {{-- Shows are scheduled with the Shows page's Add Show, which
+                         only people who manage shows have; the link opens it
+                         straight away. Everyone else has Create Manual Show at
+                         the top of this page. --}}
+                    @if(\App\Filament\Pages\Shows::canAccess() && auth()->user()?->canManageShows())
+                    <a href="{{ \App\Filament\Pages\Shows::getUrl(['action' => 'addShow']) }}"
                         class="flex items-center gap-3 p-3 bg-indigo-50 dark:bg-indigo-900/20 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 rounded-lg transition text-gray-900 dark:text-white">
                         <span class="text-lg">📹</span>
-                        <span class="font-semibold text-sm">Create Manual Show</span>
+                        <span class="font-semibold text-sm">Add a Show to the Calendar</span>
                     </a>
+                    @endif
                     <a href="{{ route('filament.admin.pages.streamer-profit-share') }}"
                         class="flex items-center gap-3 p-3 bg-green-50 dark:bg-green-900/20 hover:bg-green-100 dark:hover:bg-green-900/40 rounded-lg transition text-gray-900 dark:text-white">
                         <span class="text-lg">📤</span>

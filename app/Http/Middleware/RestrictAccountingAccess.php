@@ -25,7 +25,7 @@ class RestrictAccountingAccess
         }
 
         // Native panel styles, scripts and public branding are read-only infrastructure.
-        if ($request->isMethodSafe() && $request->routeIs('inline-asset', 'brand.icon', 'brand.manifest', 'app-version')) {
+        if ($request->isMethodSafe() && $request->routeIs('brand.icon', 'brand.manifest', 'app-version')) {
             return $next($request);
         }
 

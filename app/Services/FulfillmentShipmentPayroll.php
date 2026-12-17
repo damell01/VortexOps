@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\FulfillmentRun;
+use App\Models\Payout;
+use App\Models\Streamer;
+use App\Models\WeeklyPayoutBatch;
+use Illuminate\Support\Facades\DB;
+
+final class FulfillmentShipmentPayroll
+{
+    public const TYPE = 'fulfillment_shipments';
+
+    public function sync(WeeklyPayoutBatch $batch): array
+    {
+        return DB::transaction(function () use ($batch) {
+            $batch = WeeklyPayoutBatch::query()->lockForUpdate()->findOrFail($batch->id);
+            if ($batch->status !== 'draft' || !in_array($batch->kind,[null,'wages'],true)) return [];
+            $warnings = [];
+            $keep = [];
+            $runs = FulfillmentRun::query()->whereIn('status',[FulfillmentRun::COMPLETED,FulfillmentRun::APPROVED])
+                ->whereHas('show',fn ($q)=>$q->where('is_operational',true)->where('status','!=','cancelled')
+                    ->inPayrollPeriod($batch->week_start,$batch->week_end))
+                ->with(['show','packers'])->orderBy('id')->lockForUpdate()->get();
+            foreach ($runs->groupBy('show_id') as $group) {
+                $run = $group->first();
+                $members = Streamer::query()->whereIn('user_id',$run->packers->pluck('id'))->where('member_type','fulfillment')->get()->keyBy('user_id');
+                $eligible = $members->filter(fn ($m)=>$m->compensationValue('payout_type')==='pwe_labels'
+                    && ($batch->business_id===null || (int)$m->business_id===(int)$batch->business_id));
+                if ($eligible->isEmpty()) continue;
+                $title = $run->show->title ?: "Show #{$run->show_id}";
+                if ($group->count()!==1 || $members->count()!==$run->packers->count()) {
+                    $warnings[]="$title — conflicting packing runs or missing contributor profiles.";
+                    continue;
+                }
+                $counts = app(PayoutService::class)->importedShipmentSplit($run->show);
+                if ($counts===null) {
+                    $warnings[]="$title — complete Whatnot PWE and label counts are required.";
+                    continue;
+                }
+                $method = $run->packers->count()===1 ? 'single' : $run->payroll_split_method;
+                if ($method==='custom' || !in_array($method,['single','even'],true)) {
+                    $warnings[]="$title — confirm a structured worker shipment allocation before payroll.";
+                    continue;
+                }
+                $allocated = FulfillmentShipmentAllocation::resolve($run->packers->pluck('id')->all(),$counts['pwe'],$counts['labels'],$method);
+                foreach ($eligible as $userId=>$member) {
+                    if (!$member->business_id) {
+                        $warnings[]="$title — {$member->name} needs a payroll business.";
+                        continue;
+                    }
+                    $a = $allocated[$userId];
+                    $pweRate = $member->compensationValue('pwe_rate');
+                    $labelRate = $member->compensationValue('label_rate');
+                    if (($a['pwe']>0 && ($pweRate===null || $pweRate<0)) || ($a['labels']>0 && ($labelRate===null || $labelRate<0))) {
+                        $warnings[]="$title — {$member->name} needs shipment compensation rates.";
+                        continue;
+                    }
+                    $existing = Payout::query()->where('show_id',$run->show_id)->where('streamer_id',$member->id)->lockForUpdate()->get();
+                    if ($existing->contains(fn ($p)=>$p->payout_type!==self::TYPE)) {
+                        $warnings[]="$title — {$member->name} has another show payout; review to avoid duplicate compensation.";
+                        continue;
+                    }
+                    $line = $existing->first();
+                    if ($existing->count()>1 || ($line && ($line->status!=='draft' || ($line->weekly_payout_batch_id && (int)$line->weekly_payout_batch_id!==(int)$batch->id)))) {
+                        if ($line && (int)$line->weekly_payout_batch_id===(int)$batch->id) $keep[]=$line->id;
+                        $warnings[]="$title — {$member->name} already has a closed or conflicting shipment payout.";
+                        continue;
+                    }
+                    $line ??= new Payout;
+                    $line->fill([
+                        'show_id'=>$run->show_id,'streamer_id'=>$member->id,'weekly_payout_batch_id'=>$batch->id,
+                        'whatnot_channel_id'=>$run->show->whatnot_channel_id,'payout_type'=>self::TYPE,
+                        'gross_show_revenue'=>0,'hours_worked'=>0,'pwe_count'=>$a['pwe'],'label_count'=>$a['labels'],
+                        'shipments_count'=>$a['pwe']+$a['labels'],'owner_fee_deducted'=>0,'tips_included'=>0,
+                        'calculated_payout'=>round((float)$pweRate*$a['pwe'],2)+round((float)$labelRate*$a['labels'],2),
+                        'calculation_notes'=>"Fulfillment run #{$run->id}: Whatnot counts; {$method} allocation; {$a['pwe']} PWE × {$pweRate} + {$a['labels']} labels × {$labelRate}. Clock wages are separate.",
+                        'status'=>'draft',
+                    ])->save();
+                    $keep[]=$line->id;
+                }
+            }
+            // Do not delete previously calculated earnings when source data becomes
+            // incomplete. Retain the draft and surface a review warning instead.
+            if (Payout::where('weekly_payout_batch_id',$batch->id)->where('payout_type',self::TYPE)->where('status','draft')->whereNotIn('id',$keep ?: [0])->exists()) {
+                $warnings[]='Existing fulfillment shipment payouts require review because their current source could not be reconciled.';
+            }
+            return array_values(array_unique($warnings));
+        });
+    }
+}

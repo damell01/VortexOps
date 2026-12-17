@@ -364,12 +364,13 @@
                         $role = \App\Support\PayrollRoles::of($person);
                         $assistantHours = $role === 'assistant' ? $assistantHoursByUser->get($person?->user_id) : null;
                         $personTotal = (float) $rows->sum('calculated_payout');
+                        $previewRow = collect($loanPreview['rows'] ?? [])->firstWhere('streamer_id', $streamerId);
                         $personLoan = $loanPreview !== null ? (float)(collect($loanPreview['rows'])->firstWhere('streamer_id',$streamerId)['loan'] ?? 0) : (float)$rows->sum('loan_repayment_deducted');
                         $personCharges = $ledgerRowsByPerson->get($streamerId, collect());
-                        $personLedger = $loanPreview !== null ? (float) ($ledgerPlan[$streamerId]['total'] ?? 0) : (float) $rows->sum('ledger_charges_deducted');
+                        $personLedger = $loanPreview !== null ? (float) ($previewRow['ledger'] ?? $ledgerPlan[$streamerId]['total'] ?? 0) : (float) $rows->sum('ledger_charges_deducted');
                         $personCarried = $loanPreview !== null ? ($ledgerPlan[$streamerId]['carried'] ?? []) : $personCharges->where('status', 'carried')->pluck('id')->all();
-                        $personGross = $loanPreview !== null ? $personTotal : $personTotal + $personLoan + $personLedger;
-                        $personNet = $loanPreview !== null ? max(0,round($personTotal-$personLoan-$personLedger,2)) : $personTotal;
+                        $personGross = $loanPreview !== null ? (float) ($previewRow['gross'] ?? $personTotal) : $personTotal + $personLoan + $personLedger;
+                        $personNet = $loanPreview !== null ? (float) ($previewRow['net'] ?? max(0,round($personTotal-$personLoan-$personLedger,2))) : $personTotal;
                         $personDeducts = $personLoan > 0 || $personLedger > 0;
                         $personTips = (float)$rows->sum('tips_included');
                         // Shift-share and its wage line describe the same physical show.

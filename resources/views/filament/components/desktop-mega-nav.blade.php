@@ -248,7 +248,7 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
     @php $messageUrl = config('chatify-preview.enabled',false) || config('chatify-preview.team_enabled',false) ? \App\Filament\Pages\Messages::getUrl(panel:'admin') : \App\Filament\Pages\Communications::getUrl(['tab'=>'messages'],panel:'admin'); @endphp
     <a class="vx-mega-trigger" href="{{ $messageUrl }}"><x-filament::icon icon="heroicon-o-chat-bubble-left-right" class="vx-mega-group-icon"/><span>Messages</span><span class="vx-nav-message-unread" data-vx-unread-messages hidden></span></a>
 @endif
-@if(!$user?->isAccounting() && \App\Filament\Pages\FileHub::canAccess())
+@if(\App\Filament\Pages\FileHub::canAccess())
     @php $fileHubUrl = \App\Filament\Pages\FileHub::getUrl(panel:'admin'); @endphp
     <a @class(['vx-mega-trigger', 'is-here' => str_starts_with('/'.trim(request()->path(), '/'), '/'.trim((string) parse_url($fileHubUrl, PHP_URL_PATH), '/'))]) href="{{ $fileHubUrl }}" wire:navigate.hover><x-filament::icon icon="heroicon-o-folder" class="vx-mega-group-icon"/><span>Files</span></a>
 @endif

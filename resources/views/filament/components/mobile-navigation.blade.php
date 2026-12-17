@@ -76,7 +76,7 @@
         <x-filament::icon icon="heroicon-o-chat-bubble-left-right"/><span>Messages</span><span class="vx-nav-message-unread" data-vx-unread-messages hidden></span>
     </a>
 @endif
-@if(!$user?->isAccounting() && \App\Filament\Pages\FileHub::canAccess())
+@if(\App\Filament\Pages\FileHub::canAccess())
     <a class="vx-mobile-menu-home" href="{{ \App\Filament\Pages\FileHub::getUrl(panel:'admin') }}" wire:navigate @click="open=false"><x-filament::icon icon="heroicon-o-folder"/><span>Files</span></a>
 @endif
 <div class="vx-mm-search"><label for="vx-mm-search-input" class="sr-only">Find a page</label><input id="vx-mm-search-input" type="search" x-model="query" placeholder="Find a page…" autocomplete="off" /></div>

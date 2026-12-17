@@ -9,7 +9,7 @@ Kept up to date on `feature/file-hub` (draft PR #669 into `Dev`). Read this firs
 - Don't touch the separate redesign or accounting-export work. Payroll, accounting, inventory and fulfillment must keep working.
 - No new packages without checking Laravel 13 / Filament 5 support, license and maintenance, and getting Damell's yes. None are needed so far.
 - Files live on the private disk `file_hub` (`storage/app/private/file-hub`).
-- Accounting-role access is waiting on Damell's decision. Don't change `RestrictAccountingAccess` for it.
+- Accounting users may use File Hub (Damell, 2026-12-17). `RestrictAccountingAccess` lets them reach only the File Hub page, `file-hub.*` routes and Livewire updates whose components are all the File Hub page or Filament's toast component; everything else stays closed (`FileHubAccountingAccessTest`).
 
 ## What's built
 - `config/filehub.php`, the `file_hub` disk in `config/filesystems.php`
@@ -19,11 +19,11 @@ Kept up to date on `feature/file-hub` (draft PR #669 into `Dev`). Read this firs
 - `app/Http/Controllers/FileHubController.php` + routes `file-hub.*` under `admin/file-hub` in `routes/web.php`
 - `app/Filament/Pages/FileHub.php` (single Livewire page) and views in `resources/views/filament/pages/file-hub.blade.php` + `partials/file-hub-*.blade.php`
 - `resources/css/file-hub.css`, `resources/js/file-hub-viewer.js`, Alpine `fileHubUploader` / `fileHubPdf` in `resources/js/app.js`
-- "Files" nav link (hidden for accounting users), `files` module entry, Files notification group
+- "Files" nav link (shown to everyone who can open File Hub, accounting users included), `files` module entry, Files notification group
 - `database/seeders/FileHubDemoSeeder.php` (local/testing only, password `file-hub-demo`)
 - `storage:trim` keeps `file_hub` activity history (test in `StorageRetentionTest`)
 - `file-hub:backup` (copies new stored files + a gzipped JSON snapshot of the File Hub tables to `filehub.backup_path`, prunes snapshots after 30 days) and `file-hub:verify [--backup]` (checks every version against its sha256), scheduled in `routes/console.php`
-- Tests in `tests/Feature/FileHub/` (access, routes, backup, page render): 28 passing
+- Tests in `tests/Feature/FileHub/` (access, routes, backup, page render, accounting): 31 passing
 - Version replace (`file-hub.replace`) answers 404 without access, like the other file routes
 
 ## Run locally
@@ -41,4 +41,3 @@ Full suite on this branch: every failure also fails on Dev (`FulfillmentCenterWo
 ## What's left, in order
 1. Browser check of every screen (grid/list, detail drawer and previews, access modal, uploads, light/dark, mobile), fix UI bugs, take screenshots for Damell. Not done yet: the previous workspace had no browser.
 2. Update the PR description, mark PR #669 ready for review. Merging waits for Damell.
-3. Waiting on Damell: whether accounting users should get File Hub (needs a narrow `RestrictAccountingAccess` allowance).

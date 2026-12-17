@@ -240,11 +240,11 @@ class WeeklyPayoutBatchResource extends Resource
                     ->icon('heroicon-o-arrow-uturn-left')
                     ->color('warning')
                     ->button()
-                    ->visible(fn (WeeklyPayoutBatch $record) => $record->canUndoFinalization(auth()->user()))
+                    ->visible(fn (WeeklyPayoutBatch $record) => $record->status === 'finalized' && $record->canUndoFinalization(auth()->user()))
                     ->requiresConfirmation()
                     ->modalHeading('Reopen finalized pay run')
                     ->modalDescription('Return this run to draft for corrections. Existing financial postings are handled by the payroll correction workflow.')
-                    ->schema([Textarea::make('reason')->label('Reason for reopening')->required()->rows(2)])
+                    ->schema([Textarea::make('reason')->label('Reason for reopening')->required()->maxLength(1000)->rows(2)])
                     ->action(function (WeeklyPayoutBatch $record, array $data): void {
                         try {
                             app(PayoutService::class)->undoFinalization($record, $data['reason']);

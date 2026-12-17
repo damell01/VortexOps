@@ -476,6 +476,14 @@ class UserResource extends Resource
                     ->formatStateUsing(fn (?string $state): string => $state === 'fulfillment' ? 'Fulfillment' : ($state === 'streamer' ? 'Streamer' : '—'))
                     ->default('—')
                     ->placeholder('—'),
+                TextColumn::make('streamer.status')
+                    ->label('Worker status')->badge()
+                    ->visible(fn () => static::fulfillmentOnlyManager(auth()->user()))
+                    ->color(fn (?string $state) => $state === 'active' ? 'success' : 'gray'),
+                TextColumn::make('payroll_setup')
+                    ->label('Payroll setup')->badge()
+                    ->getStateUsing(fn (User $record) => !$record->streamer || $record->streamer->member_type !== 'fulfillment' ? '—' : ($record->streamer->business_id ? 'Linked to business' : 'Business needed'))
+                    ->color(fn (string $state) => $state === 'Business needed' ? 'warning' : 'gray'),
                 TextColumn::make('streamer.streamer_type')
                     ->label('Streamer type')
                     ->badge()
@@ -506,6 +514,7 @@ class UserResource extends Resource
             ->defaultPaginationPageOption(\App\Support\MobileTablePagination::defaultPageSize(8))
             ->defaultSort('name')
             ->actions([
+                static::workerAccessAction(),
                 static::impersonateAction(),
                 ViewAction::make()->iconButton()->tooltip('View user'),
                 EditAction::make()->iconButton()->tooltip('Edit user'),
@@ -513,6 +522,32 @@ class UserResource extends Resource
                     ->visible(fn (User $record) => static::canDelete($record)),
             ])
             ->bulkActions([]);
+    }
+
+    public static function workerAccessAction(): Action
+    {
+        return Action::make('worker_access')
+            ->label(fn (User $record) => $record->streamer?->status === 'inactive' ? 'Reactivate' : 'Deactivate')
+            ->icon('heroicon-o-user-minus')
+            ->visible(fn (User $record) => auth()->user()?->isAdmin() && static::mayManageAccount(auth()->user(),$record)
+                && $record->getRoleNames()->sort()->values()->all() === ['fulfillment'] && $record->id !== auth()->id())
+            ->requiresConfirmation()
+            ->modalDescription('Deactivation preserves the account, payroll identity and all packing history. Release any unfinished assignments first.')
+            ->action(function (User $record) {
+                abort_unless(auth()->user()?->isAdmin() && static::mayManageAccount(auth()->user(),$record)
+                    && $record->getRoleNames()->sort()->values()->all() === ['fulfillment'] && $record->id !== auth()->id(),403);
+                \Illuminate\Support\Facades\DB::transaction(function () use ($record) {
+                    $profile = $record->streamer()->lockForUpdate()->firstOrFail();
+                    $status = $profile->status === 'inactive' ? 'active' : 'inactive';
+                    if ($status === 'inactive' && \App\Models\FulfillmentRun::query()
+                        ->whereIn('status',\App\Models\FulfillmentRun::OPEN)
+                        ->whereHas('show.fulfillmentUsers',fn ($q)=>$q->where('users.id',$record->id))->exists()) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['worker'=>'Return unfinished shows to the pool before deactivating this worker.']);
+                    }
+                    $profile->forceFill(['status'=>$status])->save();
+                    activity('fulfillment')->causedBy(auth()->user())->performedOn($record)->withProperties(['status'=>$status])->log('Fulfillment worker access changed');
+                });
+            });
     }
 
     /** Sign in as this user to see what they see; a banner brings you back. */

@@ -12,7 +12,9 @@ class AccountingReportController extends Controller
         abort_unless($request->user()->isAccounting() || ($request->user()->isAdmin() && $request->user()->canSeeBusinessFinancials()),403);
         abort_unless(in_array($report, ['sales','payroll','profit'], true), 404);
         if ($request->expectsJson()) {
-            return response()->json($this->workbookData($request, $report))->header('Cache-Control', 'private, no-store');
+            // Validate before responding; never redirect an invalid JSON report request.
+            $data = $this->workbookData($request, $report);
+            return response()->json($data)->header('Cache-Control', 'private, no-store');
         }
         return redirect()->route('filament.admin.pages.accounting-reports',['report'=>$report]+$request->query());
     }
@@ -37,7 +39,7 @@ class AccountingReportController extends Controller
         $preferredBusiness = \App\Services\BusinessChannelNet::vcxId();
         $defaultBusiness = $preferredBusiness && $businesses->has($preferredBusiness) ? $preferredBusiness : $businesses->keys()->first();
         $today = now('America/Chicago');
-        $filters = validator($request->query() + [
+        $validator = validator($request->query() + [
             'business' => $defaultBusiness,
             'from' => $today->copy()->startOfMonth()->toDateString(),
             'until' => $today->toDateString(),
@@ -52,7 +54,14 @@ class AccountingReportController extends Controller
             'group' => ['sometimes',Rule::in(['none','streamer','timeline'])],
             'sort' => ['sometimes',Rule::in(['date','streamer','channel','title','fees','sales_revenue','tips','hours','sales_hour'])],
             'direction' => ['sometimes',Rule::in(['asc','desc'])],
-        ])->validate();
+        ]);
+        if ($validator->fails() && $request->expectsJson()) {
+            throw new \Illuminate\Http\Exceptions\HttpResponseException(
+                response()->json(['message'=>'Invalid report filters.','errors'=>$validator->errors()], 422)
+                    ->header('Cache-Control', 'private, no-store')
+            );
+        }
+        $filters = $validator->validate();
         $businessId = (int) ($filters['business'] ?? 0);
         abort_if($businessId && !$businesses->has($businessId), 403);
         $rows = collect();

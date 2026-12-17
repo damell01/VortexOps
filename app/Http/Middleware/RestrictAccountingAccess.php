@@ -19,7 +19,9 @@ class RestrictAccountingAccess
         }
 
         if ($request->routeIs('filament.admin.pages.accounting-reports') && $request->isMethodSafe()) {
-            return $next($request);
+            $response = $next($request);
+            $response->headers->set('Cache-Control', 'private, no-store');
+            return $response;
         }
 
         abort_unless($request->routeIs(

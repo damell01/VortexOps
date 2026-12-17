@@ -2,7 +2,7 @@
     $loanMode = $report === 'loans';
     $records = $rows;
     $metrics = match($report) {
-        'sales' => ['gross'=>'Customer Gross','fees'=>'Whatnot Fees','net'=>'Estimated Whatnot Net','settled'=>'Completed Earnings','tips'=>'Recorded Tips'],
+        'sales' => ['gross'=>'Whatnot Gross','fees'=>'Whatnot Fees','net'=>'Estimated Whatnot Net','settled'=>'Completed Earnings','tips'=>'Recorded Tips'],
         'payroll' => ['compensation'=>'Pay Before Deductions','net'=>'Net Payout','tips'=>'Included Tips','loan'=>'Loan Deductions','ledger'=>'Ledger Deductions'],
         'loans' => ['current_balance'=>'Current Balance','period_total_payments'=>'Period Payments','period_payroll_payments'=>'Payroll Deductions','period_manual_payments'=>'Manual Payments','lifetime_recorded_payments'=>'Lifetime Payments'],
     };

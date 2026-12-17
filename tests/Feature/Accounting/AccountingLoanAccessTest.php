@@ -51,7 +51,7 @@ class AccountingLoanAccessTest extends TestCase
         $this->accountant()->accountingBusinesses()->attach([$actual->id, $second->id]);
 
         $filters = ['business' => $actual->id, 'from' => '2026-11-24', 'until' => '2026-11-30'];
-        $this->get(route('accounting.loans', $filters))
+        $this->followingRedirects()->get(route('accounting.loans', $filters))
             ->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
             ->assertSee('Allowed streamer')
@@ -72,7 +72,8 @@ class AccountingLoanAccessTest extends TestCase
             $this->assertStringNotContainsString($excluded, $csv);
         }
 
-        foreach (['accounting.loans', 'accounting.loans.download'] as $route) {
+        $this->get(route('filament.admin.pages.accounting-reports', ['report'=>'loans','business'=>$foreign->id] + $filters))->assertStatus(422);
+        foreach (['accounting.loans.download'] as $route) {
             $this->get(route($route, ['business' => $foreign->id] + $filters))
                 ->assertRedirect(route('accounting.loans'))
                 ->assertSessionHasErrors('business');
@@ -89,10 +90,10 @@ class AccountingLoanAccessTest extends TestCase
         $this->loan($business, 'Scoped streamer', 'Advance');
         $accountant = $this->accountant();
         $accountant->accountingBusinesses()->attach($business);
-        $this->get(route('accounting.loans'))->assertOk()->assertSee('Scoped streamer');
+        $this->followingRedirects()->get(route('accounting.loans'))->assertOk()->assertSee('Scoped streamer');
 
         $accountant->accountingBusinesses()->detach();
-        $this->get(route('accounting.loans'))->assertOk()->assertSee('No businesses are assigned')->assertDontSee('Scoped streamer');
+        $this->followingRedirects()->get(route('accounting.loans'))->assertOk()->assertSee('No businesses are assigned')->assertDontSee('Scoped streamer');
         $this->get(route('accounting.loans.download'))->assertForbidden();
     }
 

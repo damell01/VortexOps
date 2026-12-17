@@ -571,7 +571,8 @@ class FulfillmentHome extends Page
     public function team(): array
     {
         return User::query()->whereHas('roles', fn ($q) => $q->whereIn('name', ['fulfillment', 'fulfillment_admin']))
-            ->orderBy('name')->get(['id', 'name'])
+            ->orderBy('name')->get()
+            ->filter(fn (User $u) => FulfillmentAccess::isMember($u))
             ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name,
                 'initials' => collect(preg_split('/\s+/', trim($u->name)))->filter()->take(2)->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('')])
             ->all();
@@ -581,7 +582,7 @@ class FulfillmentHome extends Page
     #[Computed]
     public function teamOptions(): array
     {
-        return collect($this->team)->filter(fn ($member) => \App\Support\FulfillmentAccess::isMember($member))->pluck('name', 'id')->all();
+        return collect($this->team)->pluck('name', 'id')->all();
     }
 
     /** Active stations for the assign picker, with what is on each now. */

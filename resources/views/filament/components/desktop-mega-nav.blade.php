@@ -5,7 +5,7 @@
 // worked out on each page, below.
 $user=auth()->user();
 [$groups,$homeUrl,$homeLabel,$navLogo,$assistantOnly,$streamerOnly,$directGroups,$ownerLinks,$fulfillmentOnly] = \Illuminate\Support\Facades\Cache::remember(
- 'nav:mega:v7:'.($user?->id ?? 0).':'.(\App\Support\ChannelContext::currentId() ?? 'all').':'.md5((string) \App\Models\Setting::get('enabled_admin_modules') . '|' . \App\Models\Setting::get('role_visible_nav') . '|' . \App\Models\Setting::get('role_hidden_nav') . '|' . \App\Models\Setting::get('role_readonly_nav')).':'.md5(json_encode($user?->getRoleNames()?->all() ?? [])).':'.(int) $user?->updated_at?->timestamp,
+ 'nav:mega:v8:'.($user?->id ?? 0).':'.(\App\Support\ChannelContext::currentId() ?? 'all').':'.md5((string) \App\Models\Setting::get('enabled_admin_modules') . '|' . \App\Models\Setting::get('role_visible_nav') . '|' . \App\Models\Setting::get('role_hidden_nav') . '|' . \App\Models\Setting::get('role_readonly_nav')).':'.md5(json_encode($user?->getRoleNames()?->all() ?? [])).':'.(int) $user?->updated_at?->timestamp,
  120,
  function () use ($user) {
  $groups=[]; $directGroups=[]; $fulfillmentOnly=false;
@@ -67,6 +67,7 @@ if(\App\Support\AdminModules::isEnabled('inventory') && \App\Filament\Resources\
  \App\Filament\Pages\ImportInventorySheet::canAccess() ? ['Import a Sheet',\App\Filament\Pages\ImportInventorySheet::getUrl(panel:'admin'),'Receiving'] : null,
  \App\Filament\Pages\InventoryReport::canAccess() ? ['Inventory Report',\App\Filament\Pages\InventoryReport::getUrl(panel:'admin'),'Reports'] : null,
  \App\Filament\Pages\ProductInsights::canAccess() ? ['Product Insights',\App\Filament\Pages\ProductInsights::getUrl(panel:'admin'),'Reports'] : null,
+ \App\Filament\Pages\InventoryVelocityAnalytics::canAccess() ? ['Velocity Analytics',\App\Filament\Pages\InventoryVelocityAnalytics::getUrl(panel:'admin'),'Reports'] : null,
  \App\Filament\Pages\InventoryActivity::canAccess() ? ['Inventory History',\App\Filament\Pages\InventoryActivity::getUrl(panel:'admin'),'History & setup'] : null,
  \App\Filament\Pages\RecentlyDeleted::canAccess() ? ['Recently Deleted',\App\Filament\Pages\RecentlyDeleted::getUrl(panel:'admin'),'History & setup'] : null,
  \App\Filament\Resources\InventoryLocationResource::canAccess() ? ['Locations',\App\Filament\Resources\InventoryLocationResource::getUrl('index'),'History & setup'] : null,
@@ -113,6 +114,7 @@ if(\App\Support\AdminModules::isEnabled('reporting') && \App\Filament\Pages\Repo
  ...\App\Support\LedgerNav::links(),
  ['Streamer Analytics',\App\Filament\Pages\StreamerAnalytics::getUrl(panel:'admin'),'Operations','heroicon-o-user-group'],
  ['Inventory Reports',\App\Filament\Pages\InventoryReport::getUrl(panel:'admin'),'Operations','heroicon-o-cube'],
+ ...(\App\Filament\Pages\AiOperations::canAccess() ? [['AI Operations',\App\Filament\Pages\AiOperations::getUrl(panel:'admin'),'Operations','heroicon-o-sparkles']] : []),
 ];
 // Fulfillment admins don't get the Payroll menu, so Businesses sits under Admin for them.
 if(! $user?->isAdmin() && ! $user?->isOwner() && $user?->isFulfillmentAdmin()) $groups['Admin']=[
@@ -129,9 +131,11 @@ if($user?->isAdmin() || $user?->isOwner()) $groups['Admin']=[
    ['Show Data Audit',\App\Filament\Pages\ShowDataAudit::getUrl(panel:'admin')],
    ['Show Ingestion Logs',\App\Filament\Resources\ShowIngestionLogResource::getUrl('index')],
    ['Whatnot Scraper',\App\Filament\Pages\WhatnotSyncPage::getUrl(panel:'admin')],
+   ...(\App\Filament\Pages\WhatnotSyncMonitor::canAccess() ? [['Whatnot Sync Monitor',\App\Filament\Pages\WhatnotSyncMonitor::getUrl(panel:'admin')]] : []),
    ... (\App\Filament\Pages\InventoryPopupSettings::canAccess() ? [['Streamer Login Notifications',\App\Filament\Pages\InventoryPopupSettings::getUrl(panel:'admin')]] : []),
    ... (\App\Filament\Pages\WhatnotApiDashboard::canAccess() ? [['Whatnot API Control Center',\App\Filament\Pages\WhatnotApiDashboard::getUrl(panel:'admin')]] : []), ...(\App\Filament\Pages\WhatnotApiChanges::canAccess() ? [['Whatnot API Changes',\App\Filament\Pages\WhatnotApiChanges::getUrl(panel:'admin')]] : []),
  ] : []),
+ ...(\App\Filament\Pages\NoShowCleanup::canAccess() ? [['No-Show Cleanup',\App\Filament\Pages\NoShowCleanup::getUrl(panel:'admin')]] : []),
  ['Activity Logs',\App\Filament\Resources\ActivityLogResource::getUrl('index')],
  ['Notifications',\App\Filament\Pages\NotificationSettings::getUrl(panel:'admin')],
  ['Email Log',\App\Filament\Pages\EmailLog::getUrl(panel:'admin')],
@@ -167,16 +171,9 @@ if ($fulfillmentOnly) {
         $groups = isset($groups['Inventory']) ? ['Inventory' => $groups['Inventory']] : [];
     }
     if (\App\Support\AdminModules::isEnabled('fulfillment') && \App\Filament\Resources\FulfillmentResource::canAccess()) {
+        // "Fulfillment Center" (the resource's list) only redirects to Ready to
+        // Pack, so it is not listed a second time here.
         $groups['Fulfillment'] = \App\Support\FulfillmentNav::links();
-        // Make the full Fulfillment Center queue directly accessible to managers.
-        if ($user?->isFulfillmentAdmin() && \App\Filament\Resources\FulfillmentResource::canAccess()) {
-            array_unshift($groups['Fulfillment'], [
-                'Fulfillment Center',
-                \App\Filament\Resources\FulfillmentResource::getUrl('index'),
-                'Fulfillment',
-                'heroicon-o-truck',
-            ]);
-        }
     }
     if (\App\Filament\Pages\Timekeeping::canAccess()) {
         $groups['Timekeeping'] = [['My Timekeeping', \App\Filament\Pages\Timekeeping::getUrl(panel:'admin')]];
@@ -221,7 +218,7 @@ if ($streamerOnly && \App\Filament\Pages\StreamerDirectory::canAccess()) {
     $groups = $at === false ? $dirLink + $groups : array_slice($groups, 0, $at + 1, true) + $dirLink + array_slice($groups, $at + 1, null, true);
     $directGroups[] = 'Streamer Directory';
 }
-$ownerLabels = ['Import Status','Show Data Audit','Show Ingestion Logs','Whatnot Scraper','Streamer Login Notifications','Whatnot API Control Center','Whatnot API Changes','Email Log'];
+$ownerLabels = ['Import Status','Show Data Audit','Show Ingestion Logs','Whatnot Scraper','Whatnot Sync Monitor','Streamer Login Notifications','Whatnot API Control Center','Whatnot API Changes','Email Log'];
 $ownerLinks = $user?->isOwner() ? array_values(array_filter($groups['Admin'] ?? [], fn ($link) => in_array($link[0], $ownerLabels, true))) : [];
 if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($groups['Admin'], fn ($link) => ! in_array($link[0], $ownerLabels, true)));
  if ($user?->isAccounting()) {
@@ -281,7 +278,7 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
 @foreach($links as $link)
 @php [$text,$url] = $link; $section = $link[2] ?? null; $icon = \App\Support\NavIcons::for($link); @endphp
 @if($sectioned && $section !== $lastSection)@if($columns && $colOpen)</div>@endif @if($columns)<div class="vx-mega-col">@php $colOpen = true; @endphp @endif<div @class(['vx-mega-menu-title', 'vx-mega-section' => $lastSection !== null && ! $columns])>{{ $section }}</div>@php $lastSection = $section; @endphp@endif
-<a href="{{ $url }}" wire:navigate.hover @click="open=false" @class(['has-icon' => $icon, 'is-current' => $url !== '#' && $isCurrent($url)]) @if($url !== '#' && $isCurrent($url)) aria-current="page" @endif>@if($icon)<x-filament::icon :icon="$icon" class="vx-mega-link-icon"/>@endif<span>{{ $text }}</span>@unless($icon)<x-filament::icon icon="heroicon-m-chevron-right"/>@endunless</a>
+<a href="{{ $url }}" @if(! empty($link[4])) target="_blank" rel="noopener" @else wire:navigate.hover @endif @click="open=false" @class(['has-icon' => $icon, 'is-current' => $url !== '#' && $isCurrent($url)]) @if($url !== '#' && $isCurrent($url)) aria-current="page" @endif>@if($icon)<x-filament::icon :icon="$icon" class="vx-mega-link-icon"/>@endif<span>{{ $text }}</span>@unless($icon)<x-filament::icon icon="heroicon-m-chevron-right"/>@endunless</a>
 @endforeach
 @if($columns && $colOpen)</div>@endif
 @if($label==='Admin' && $ownerLinks)

@@ -2,7 +2,7 @@
     <div wire:poll.30s class="space-y-5">
         <div class="text-sm text-gray-500 dark:text-gray-400">Live order freshness and historical catch-up are tracked separately. Refreshes every 30 seconds.</div>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-            @foreach ($this->getChannelHealth() as $item)
+            @forelse ($this->getChannelHealth() as $item)
                 @php($fresh = $item['fresh'])
                 @php($catchup = $item['catchup'])
                 <x-filament::section>
@@ -31,7 +31,9 @@
                         @endforeach
                     </div>
                 </x-filament::section>
-            @endforeach
+            @empty
+                <p class="text-sm text-gray-500 dark:text-gray-400 md:col-span-2 xl:col-span-4">No Whatnot channel has API sync switched on yet, so there is nothing to monitor.</p>
+            @endforelse
         </div>
     </div>
 </x-filament-panels::page>

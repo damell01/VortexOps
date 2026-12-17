@@ -10,7 +10,7 @@ class AccountingExpenses extends Page
     public static function canAccess(): bool
     {
         $user = auth()->user();
-        return $user && $user->isOwner() && !$user->isAccounting();
+        return $user && ($user->isOwner() || $user->isAdmin()) && $user->canSeeBusinessFinancials() && !$user->isAccounting();
     }
     public function mount(): void { abort_unless(static::canAccess(),403); }
     protected function getViewData(): array

@@ -56,8 +56,8 @@ class FulfillmentRunService
             Notifier::send('fulfillment_assigned', new VortexAlert(
                 event: 'fulfillment_assigned',
                 title: 'You are assigned: ' . $show->title,
-                body: 'Open the Station Board when you are ready to start packing.',
-                links: ['Open Station Board' => \App\Filament\Pages\FulfillmentStationBoard::getUrl(['run' => $run->id])],
+                body: 'Open Fulfillment when you are ready to start packing.',
+                links: ['Open Fulfillment' => \App\Filament\Pages\FulfillmentHome::getUrl(panel:'admin')],
                 icon: 'heroicon-o-archive-box',
             ), $added);
         }
@@ -191,11 +191,12 @@ class FulfillmentRunService
     public function returnToPool(int $runId, User $actor): void
     {
         abort_unless(FulfillmentAccess::isMember($actor), 403);
-        DB::transaction(function () use ($runId, $actor) {
+        $released = DB::transaction(function () use ($runId, $actor) {
             $run = FulfillmentRun::query()->lockForUpdate()->findOrFail($runId);
             abort_unless(in_array($run->status, FulfillmentRun::OPEN, true), 422);
             abort_unless(FulfillmentAccess::isManager($actor) || $run->show->fulfillmentUsers()->where('users.id', $actor->id)->exists(), 403);
             $previous = $run->show->fulfillmentUsers()->pluck('users.id')->all();
+            if ($run->status === FulfillmentRun::READY && !$previous) return null;
             $run->show->fulfillmentUsers()->sync([]);
             $run->forceFill([
                 'status'=>FulfillmentRun::READY, 'station_id'=>null, 'station_occupied_id'=>null,
@@ -203,7 +204,14 @@ class FulfillmentRunService
                 'pause_reason'=>$run->started_at ? 'other' : null,
             ])->save();
             FulfillmentLog::record('returned_to_pool', $runId, $actor->id, ['previous_user_ids'=>$previous]);
+            return $run->show->title;
         });
+        if ($released !== null) Notifier::send('fulfillment_returned_to_pool', new VortexAlert(
+            event: 'fulfillment_returned_to_pool', title: 'Available again: '.$released,
+            body: 'A show was returned to the packing pool.',
+            links: ['Open Fulfillment'=>\App\Filament\Pages\FulfillmentHome::getUrl(panel:'admin')],
+            icon: 'heroicon-o-arrow-path',
+        ));
     }
 
     /** Camera reference: first letter of the buyer's username, or # for numeric/symbol prefixes. */

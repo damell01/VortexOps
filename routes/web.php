@@ -35,6 +35,7 @@ Route::middleware(['auth', 'auth.session'])->prefix('accounting')->name('account
     Route::get('exports/{report}', [\App\Http\Controllers\AccountingReportController::class, 'download'])->whereIn('report', ['sales', 'payroll', 'profit'])->name('reports.download');
     Route::get('loans', [\App\Http\Controllers\AccountingLoanReportController::class, 'show'])->name('loans');
     Route::get('loans.csv', [\App\Http\Controllers\AccountingLoanReportController::class, 'download'])->name('loans.download');
+    Route::get('streamers/{streamer}.csv', [\App\Http\Controllers\AccountingStreamerController::class, 'download'])->whereNumber('streamer')->name('streamers.download');
 });
 
 Route::get('/offline', function () {

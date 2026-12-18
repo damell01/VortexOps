@@ -86,7 +86,7 @@ class AccountingWorkbookController extends Controller
     }
 
     /** Approved refund and shipping ledger entries scoped to the recorded business, never guessed by channel. */
-    public static function refunds(int $business, array $filters): array
+    public static function refunds(int $business, array $filters, ?int $streamerId = null): array
     {
         $columns = ['date'=>'Date','order_id'=>'Order ID','channel'=>'Channel','streamer'=>'Streamer',
             'category'=>'Category','transaction_type'=>'Transaction','amount'=>'Signed amount'];
@@ -96,6 +96,7 @@ class AccountingWorkbookController extends Controller
             ->leftJoin('whatnot_channels as c','c.id','=','le.whatnot_channel_id')
             ->where('a.business_id',$business)->where('a.status','approved')
             ->whereIn('a.category',['refunds','shipping'])
+            ->when($streamerId !== null, fn ($q) => $q->where('a.streamer_id', $streamerId))
             ->whereBetween('le.created_date',[
                 \Illuminate\Support\Carbon::parse($filters['from'],'America/Chicago')->startOfDay()->utc(),
                 \Illuminate\Support\Carbon::parse($filters['until'],'America/Chicago')->endOfDay()->utc(),

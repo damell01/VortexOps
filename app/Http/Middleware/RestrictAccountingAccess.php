@@ -45,7 +45,7 @@ class RestrictAccountingAccess
             return $next($request);
         }
 
-        if ($request->routeIs('accounting.reports', 'accounting.workbook', 'accounting.reports.download', 'accounting.loans', 'accounting.loans.download')) {
+        if ($request->routeIs('accounting.reports', 'accounting.workbook', 'accounting.reports.download', 'accounting.loans', 'accounting.loans.download', 'accounting.streamers.download')) {
             abort_unless($request->isMethodSafe(), 403);
             return $next($request);
         }

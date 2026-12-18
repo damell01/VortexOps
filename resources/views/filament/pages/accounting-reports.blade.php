@@ -182,7 +182,9 @@
 @include('accounting.overview-styles')
 @include('accounting.mockup-styles')
 </style>
-<div class="vxr vx-accounting" data-vx-no-pagination>@if($report==='loans')
+<div class="vxr vx-accounting" data-vx-no-pagination>@if($historyMode ?? false)
+    @include('accounting.history')
+@elseif($report==='loans')
     @include('accounting.native-loans')
 @else
     @include('accounting.report-content',['nativeAccounting'=>true])

@@ -1,16 +1,18 @@
 (() => {
 'use strict';
-const textFields = new Set('streamer channel source type title status label month date created_date current_status from until run line loan_id'.split(' '));
+const textFields = new Set('streamer channel source type title status label month date created_date current_status from until run line loan_id member_type work_title work_date'.split(' '));
 const number = k => !textFields.has(k);
 const cash = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
 const format = (k,v) => v == null ? '—' : !number(k) ? String(v)
-    : k==='hours' ? (+v).toFixed(2) : k==='margin' ? (+v).toFixed(2)+'%'
-    : ['lines','missing','shows'].includes(k) ? String(v) : cash.format(v);
+    : ['hours','recorded_hours'].includes(k) ? (+v).toFixed(2) : k==='margin' ? (+v).toFixed(2)+'%'
+    : ['lines','missing','shows','recorded_shipments','pwe_count','label_count'].includes(k) ? String(v) : cash.format(v);
 
+// Work snapshots on different payout lines can refer to the same work. Do not sum them.
+const lineOnly = new Set(['recorded_hours','recorded_shipments','pwe_count','label_count']);
 function totals(rows, keys) {
     const result = {};
     for (const k of keys.filter(number)) {
-        if (['profit_hour','sales_hour','margin'].includes(k)) continue;
+        if (['profit_hour','sales_hour','margin'].includes(k)||lineOnly.has(k)) continue;
         const source = k==='hours' && keys.includes('shows') ? rows.filter(r=>r.shows) : rows;
         result[k] = !source.length || source.some(r=>r[k]==null) ? null :
             source.reduce((sum,r)=>sum+(k==='hours'? +r[k] : Math.round(+r[k]*100)),0)/(k==='hours'?1:100);
@@ -26,7 +28,7 @@ function totals(rows, keys) {
 const columnOrder = {
     profit:['month','streamer','gross','cost','basis','hours','sales_hour','business','burden','profit_hour','margin','lines','missing'],
     sales:['date','streamer','channel','title','shows','gross','fees','net','settled','sales_revenue','tips','hours','sales_hour','status','source','refunds','corrections'],
-    payroll:['from','until','status','streamer','channel','type','line','sales_pay','tips_pay','profit_share_pay','other_pay','compensation','loan','ledger','net','run','tips'],
+    payroll:['from','until','status','streamer','channel','type','line','sales_pay','tips_pay','profit_share_pay','other_pay','compensation','loan','ledger','net','member_type','work_date','work_title','recorded_hours','recorded_shipments','pwe_count','label_count','run','tips'],
     loans:['streamer','loan_id','created_date','current_status','original_amount','current_balance','period_manual_payments','period_payroll_payments','period_other_payments','period_total_payments','label','lifetime_recorded_payments','unreconciled_balance_difference'],
     expenses:['month','business_revenue','burden','covered_salaries','other_salaries','covered_expenses','other_expenses','burden_balance','profit','recorded_compensation','status']
 };
@@ -78,6 +80,7 @@ function mount(root) {
     const url=key=>root.dataset.url.replace(/sales$/,key)+'?'+scope;
     let tab=root.dataset.tab, scope=new URLSearchParams(new FormData(form)).toString();
     let data, keys, cols, rows, visible, summary, current, widths={}, start, end, drag, request=0, timer;
+    const person=$('[data-person]');let selectedPerson='';
     const state=new Map();
     const dashboard=$('[data-dashboard]');
     let mode='sheet';
@@ -157,7 +160,7 @@ function mount(root) {
     }
     async function open(key,initial=null){
         const id=++request;
-        root.querySelectorAll('[data-filters], [data-find], [data-grouping], [data-level], [data-expand], [data-collapse], [data-reset]').forEach(el=>el.inert=true);
+        root.querySelectorAll('[data-person], [data-filters], [data-find], [data-grouping], [data-level], [data-expand], [data-collapse], [data-reset]').forEach(el=>el.inert=true);
         clearTimeout(timer);
         if(current && !grid.hidden) Object.assign(current,{top:grid.scrollTop,left:grid.scrollLeft,query:find.value});
         root.querySelectorAll('[data-csv],[data-summary],[data-detail-export]').forEach(b=>b.disabled=true);
@@ -191,6 +194,10 @@ function mount(root) {
                 history.replaceState(history.state,'',classic);
             }
             const available=Object.keys(data.columns);
+            const people=[...new Set([...(data.filterOptions?.streamer||[]),...data.rows.map(r=>r.streamer).filter(Boolean),...(selectedPerson?[selectedPerson]:[])])].sort((a,b)=>a.localeCompare(b));
+            person.replaceChildren(new Option('All streamers / workers',''),...people.map(name=>new Option(name,name)));
+            person.value=selectedPerson;person.disabled=!available.includes('streamer');
+            if(person.disabled)person.replaceChildren(new Option('Business-wide report',''));
             keys=[...columnOrder[tab].filter(k=>available.includes(k)),...available.filter(k=>!columnOrder[tab].includes(k))];
             let config={};
             try{config=JSON.parse(localStorage.getItem(preference()))||{}}catch{}
@@ -208,7 +215,7 @@ function mount(root) {
             $('[data-note]').textContent={
                 profit:'Monthly streamer totals · Profit/hr and margin use business revenue. See Expenses for final profit after costs.',
                 sales:'Gross Rev uses completed earnings when available, otherwise estimated net. Sales/hr excludes Marketplace.',
-                payroll:'Finalized runs by period end · Tips are included in pay. Unsplit pay after tips is classified as Other.',
+                payroll:'Finalized runs by period end. Work counts are recorded payout-line snapshots, not summed across lines.',
                 loans:'Balances are current. Expand a loan for payments in this period.',
                 expenses:'Monthly reconciliation · Partial months and missing expenses remain unavailable.'
             }[tab]+'  — means unavailable.';
@@ -229,7 +236,7 @@ function mount(root) {
     function filters(){
         const bar=$('[data-filters]');
         bar.replaceChildren();
-        for(const k of ['streamer','channel','source','status','current_status','type','columns']){
+        for(const k of ['channel','source','status','current_status','type','member_type','columns']){
             const columns=k==='columns';
             if(!columns&&!keys.includes(k)) continue;
             const defaults=tab==='payroll'&&k==='status'?['finalized','submitted_to_adp','paid']:[];
@@ -278,7 +285,7 @@ function mount(root) {
         grid.scrollTop=0;
         const search=find.value.trim().toLowerCase();
         const conditions=Object.entries(current.filters);
-        rows=data.rows.filter(r=>conditions.every(([k,set])=>set.has(String(r[k]??'Unassigned'))) &&
+        rows=data.rows.filter(r=>(!selectedPerson||!keys.includes('streamer')||r.streamer===selectedPerson)&&conditions.every(([k,set])=>set.has(String(r[k]??'Unassigned'))) &&
             (!search||Object.values(r).join(' ').toLowerCase().includes(search)));
         const k=current.sort;
         if(k) rows.sort((a,b)=>current.dir*(number(k)?a[k]-b[k]:String(a[k]).localeCompare(String(b[k]))));
@@ -358,8 +365,8 @@ function mount(root) {
     function value(line,k,j){
         if(!j&&line.label!=null)return line.detail?line.label:dateLabel(line.label);
         if(line.detail&&line.r[k]==null)return '';
-        if(line.r[k]!=null&&['date','month','from','until','created_date'].includes(k))return dateLabel(line.r[k]);
-        if(line.r[k]!=null&&['status','current_status','type'].includes(k))return prettyLabel(line.r[k]);
+        if(line.r[k]!=null&&['date','month','from','until','created_date','work_date'].includes(k))return dateLabel(line.r[k]);
+        if(line.r[k]!=null&&['status','current_status','type','member_type'].includes(k))return prettyLabel(line.r[k]);
         return format(k,line.r[k]);
     }
     function calculateWidths(){
@@ -502,7 +509,7 @@ function mount(root) {
     function download(grouped){
         clearTimeout(timer);const y=grid.scrollTop;rebuild();grid.scrollTop=y;paint();
         if(grouped){
-            const numeric=cols.filter(number);
+            const numeric=cols.filter(k=>number(k)&&!lineOnly.has(k));
             const heading=group.value?prettyLabel(group.value.split(' ')[0]):'Group';
             csvFile([heading,...numeric.map(k=>data.columns[k])],summary.map(x=>[x.label,...numeric.map(k=>x.r[k])]),'summary');
         }else{
@@ -528,7 +535,9 @@ function mount(root) {
     level.onchange=()=>expand(+level.value);
     group.onchange=()=>{current.by=group.value;save();expand(0)};
     find.oninput=()=>{clearTimeout(timer);timer=setTimeout(rebuild,180)};
+    person.onchange=()=>{selectedPerson=person.value;if(data&&current)rebuild();};
     $('[data-reset]').onclick=()=>{
+        selectedPerson='';person.value='';
         Object.assign(current,{filters:{},width:{},hide:optionalColumns[tab],sort:null,by:defaultGroup[tab]});
         group.value=current.by;find.value='';filters();save();expand(0);
     };
@@ -556,6 +565,7 @@ function mount(root) {
         if(!form.elements.from.value||!form.elements.until.value){output.textContent='Choose both start and end dates.';return}
         if(form.elements.until.value<form.elements.from.value){output.textContent='End date must follow start date.';return}
         const query=new URLSearchParams(new FormData(form));
+        if(new URLSearchParams(scope).get('business')!==query.get('business'))selectedPerson='';
         scope=query.toString();
         state.clear();
         current=null;

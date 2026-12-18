@@ -420,18 +420,60 @@
   .vxfh-modal { width: 100%; border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); }
 }
 
-/* Access editor: whole roles and individual grants side by side. */
-.vxfh-access-grid { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.2fr); gap: 16px; align-items: start; }
-.vxfh-access-grid > section { min-width: 0; }
-.vxfh-access-grid .vxfh-pick-list { max-height: 340px; }
-.vxfh-access-grid .vxfh-pick-who { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
-.vxfh-access-grid .vxfh-avatar, .vxfh-access-grid .vxfh-pick-badge { flex-shrink: 0; }
-.vxfh-form .vxfh-access-grid .vxfh-pick-row select { min-width: 0; width: 46%; max-width: 190px; }
-.vxfh-form .vxfh-access-toolbar input[type="search"], .vxfh-form .vxfh-access-toolbar select { border: 1px solid var(--vxw-border-strong); border-radius: 9px; background: var(--vxw-surface); color: var(--vxw-text); padding: 7px 9px; font-size: 13px; font-weight: 400; }
-.vxfh-form .vxfh-access-toolbar select { width: auto; max-width: 100%; }
-.vxfh-access-grid input[type="checkbox"] { accent-color: var(--vxw-accent); flex-shrink: 0; }
-.vxfh-access-grid details summary { font-weight: 500; }
+/* Access editor: roles on the left, the open role's people on the right, every grant summed up below. */
+.vxfh-share { display: grid; gap: 12px; }
+.vxfh-share-grid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.5fr); border: 1px solid var(--vxw-border); border-radius: 14px; overflow: hidden; }
+.vxfh-share-grid > section { min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.vxfh-share-roles { border-right: 1px solid var(--vxw-border); background: color-mix(in oklab, var(--vxw-sunken) 55%, transparent); }
+.vxfh-share h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--vxw-text); }
+.vxfh-share-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--vxw-border-strong); border-radius: 10px; background: var(--vxw-surface); }
+.vxfh-share-search:focus-within { border-color: var(--vxw-accent); box-shadow: var(--vxw-ring); }
+.vxfh-share-search svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--vxw-faint); }
+.vxfh-form .vxfh-share-search input { flex: 1; min-width: 0; border: 0; padding: 8px 0; background: transparent; box-shadow: none; font-size: 13.5px; font-weight: 400; color: var(--vxw-text); outline: none; }
+.vxfh-share-rolelist { display: grid; gap: 4px; max-height: 360px; overflow: auto; }
+.vxfh-share-role { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 9px 10px; text-align: left; border-radius: 10px; border: 1px solid transparent; border-left-width: 3px; color: var(--vxw-text); }
+.vxfh-share-role:hover { background: var(--vxw-surface); }
+.vxfh-share-role.is-active { background: var(--vxw-accent-soft); border-color: var(--vxw-accent-line); border-left-color: var(--vxw-accent); }
+.vxfh-share-role b { display: block; font-size: 14px; font-weight: 650; }
+.vxfh-share-role small { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 400; color: var(--vxw-muted); }
+.vxfh-share-role.has-access small { color: var(--vxw-accent-ink); font-weight: 550; }
+.vxfh-share-count { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 13px; font-weight: 600; color: var(--vxw-muted); }
+.vxfh-share-count svg { width: 15px; height: 15px; }
+.vxfh-share-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding-bottom: 10px; border-bottom: 1px solid var(--vxw-border); }
+.vxfh-share-all { display: flex; align-items: center; gap: 10px; flex: 1 1 140px; cursor: pointer; }
+.vxfh-share-all b { display: block; font-size: 14px; }
+.vxfh-share-all small { display: block; font-size: 12.5px; font-weight: 400; color: var(--vxw-muted); }
+.vxfh-share-field { display: grid; gap: 3px; font-size: 12px; font-weight: 600; color: var(--vxw-muted); }
+.vxfh-form .vxfh-share-field select { width: auto; min-width: 170px; padding: 6px 10px; font-size: 13.5px; }
+.vxfh-share-only { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; color: var(--vxw-muted); white-space: nowrap; cursor: pointer; }
+.vxfh-share input[type="checkbox"] { width: 18px; height: 18px; border-radius: 5px; accent-color: var(--vxw-accent); flex-shrink: 0; cursor: pointer; }
+.vxfh-share-list { display: grid; gap: 4px; max-height: 330px; overflow: auto; align-content: start; }
+.vxfh-share-person { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 10px; }
+.vxfh-share-person:hover { background: var(--vxw-sunken); }
+.vxfh-share-person.is-on { background: var(--vxw-accent-soft); }
+.vxfh-share-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.vxfh-share-who .vxfh-avatar { flex-shrink: 0; }
+.vxfh-share-name { min-width: 0; }
+.vxfh-share-name b { display: block; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vxfh-share-name small { display: block; font-size: 12.5px; font-weight: 400; color: var(--vxw-muted); overflow-wrap: anywhere; }
+.vxfh-form .vxfh-share-person select { width: 42%; max-width: 200px; min-width: 0; padding: 6px 10px; font-size: 13.5px; }
+.vxfh-share-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 30px; font-size: 13px; }
+.vxfh-share-summary > b { margin-right: 4px; font-size: 14px; }
+.vxfh-share-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 4px 3px 10px; border-radius: 8px; background: var(--vxw-accent-soft); color: var(--vxw-accent-ink); font-weight: 550; }
+.vxfh-share-chip.is-role { padding-left: 8px; }
+.vxfh-share-chip > svg { width: 14px; height: 14px; }
+.vxfh-share-chip button { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: inherit; }
+.vxfh-share-chip button:hover { background: color-mix(in oklab, var(--vxw-accent) 16%, transparent); }
+.vxfh-share-chip button svg { width: 14px; height: 14px; }
 @media (max-width: 760px) {
-    .vxfh-access-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-    .vxfh-access-grid .vxfh-pick-list { max-height: 270px; }
+  .vxfh-share-grid { grid-template-columns: minmax(0, 1fr); }
+  .vxfh-share-roles { border-right: 0; border-bottom: 1px solid var(--vxw-border); }
+  /* Roles become a row of chips the person swipes through. */
+  .vxfh-share-rolelist { display: flex; overflow-x: auto; max-height: none; padding-bottom: 2px; scrollbar-width: thin; }
+  .vxfh-share-role { flex: 0 0 auto; width: auto; max-width: 230px; border-left-width: 1px; border-color: var(--vxw-border); background: var(--vxw-surface); }
+  .vxfh-share-role small { white-space: nowrap; }
+  .vxfh-share-list { max-height: 46dvh; }
+  .vxfh-form .vxfh-share-person select { width: 46%; }
+  .vxfh-share-field { flex: 1 1 100%; }
+  .vxfh-form .vxfh-share-field select { width: 100%; }
 }

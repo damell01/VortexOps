@@ -1,13 +1,19 @@
 {{--
     Who can see it: shared by New folder, Upload and Access.
-    Binds to pickMode, pickRoles and pickUsers on the page. The
+    Binds to pickMode, pickRoles and pickUsers on the page (pickRoles and
+    pickUsers are entangled, so nothing is sent until the form is saved). The
     server checks the choice again; this only collects it.
+
+    Layout: roles on the left (pick one to see everyone in it), that role's
+    people on the right with checkboxes, Select all and a level for each, and
+    a summary of every grant at the bottom, all saved together.
 --}}
 @php
     $levels = \App\FileHub\FileHubService::LEVELS;
     $atTop = $modalData['atTop'] ?? true;
     $people = $modalData['people'] ?? collect();
     $roles = $modalData['roles'] ?? collect();
+    $roleMembers = $modalData['roleMembers'] ?? collect();
     $modes = array_filter([
         'inherit' => $atTop ? null : ['Same as '.($modalData['inheritName'] ?? 'its folder'), 'Follows that folder, now and when it changes.'],
         'admins' => ['Only admins', 'Admins can see and manage it. Nobody else.'],
@@ -25,86 +31,154 @@
     @if ($pickMode === 'inherit' && ! $atTop)
         <p class="vxfh-pick-summary">{{ $modalData['inheritSummary'] ?: 'Only admins.' }}</p>
     @elseif ($pickMode === 'custom')
-        <div x-data="{ search: '', roleFilter: '', selectedOnly: false, chosen: $wire.entangle('pickUsers'), setPerson(id, level) { const next = {...this.chosen}; if (level) next[id] = level; else delete next[id]; this.chosen = next; } }" class="vxfh-access-grid">
-            <section aria-labelledby="vxfh-role-heading">
-                <div class="flex items-center justify-between gap-2 mb-2">
-                    <h3 id="vxfh-role-heading" class="text-sm font-semibold">Roles</h3>
-                    <small class="vxfh-note">Applies to everyone in the role</small>
-                </div>
-                <div class="vxfh-pick-list" role="group" aria-label="Roles">
-                    @foreach ($roles as $role)
-                        @php
-                            $label = \App\FileHub\FileHubRoles::label($role->name);
-                            $members = $modalData['roleMembers']->get($role->id, collect());
-                        @endphp
-                        <div wire:key="pr-{{ $role->id }}" class="border-b border-gray-200 dark:border-gray-700 last:border-0">
-                            <div class="vxfh-pick-row">
-                                <span class="vxfh-pick-who">
-                                    <span class="vxfh-pick-badge">{!! svg('heroicon-o-user-group')->toHtml() !!}</span>
-                                    <span>{{ $label }} <small class="block text-gray-500 dark:text-gray-400">{{ $members->count() }} {{ \Illuminate\Support\Str::plural('person', $members->count()) }}</small></span>
-                                </span>
-                                <select wire:model="pickRoles.{{ $role->id }}" aria-label="Access for {{ $label }}">
-                                    <option value="">No role access</option>
-                                    @foreach ($levels as $level => $levelLabel)<option value="{{ $level }}">{{ $levelLabel }}</option>@endforeach
+        @php
+            $roleInfo = $roles->mapWithKeys(fn ($role) => [$role->id => [
+                'label' => \App\FileHub\FileHubRoles::label($role->name),
+                'count' => $roleMembers->get($role->id, collect())->count(),
+            ]]);
+            $personInfo = $people->mapWithKeys(fn ($person) => [$person->id => [
+                'name' => $person->name,
+                'roles' => $person->roles->pluck('id')->map(fn ($id) => (string) $id)->values()->all(),
+                'search' => mb_strtolower($person->name.' '.$person->roles->map(fn ($r) => \App\FileHub\FileHubRoles::label($r->name))->join(' ')),
+            ]]);
+        @endphp
+        <div class="vxfh-share"
+             x-data="{
+                chosen: $wire.entangle('pickUsers'),
+                roles: $wire.entangle('pickRoles'),
+                active: '',
+                roleSearch: '',
+                search: '',
+                selectedOnly: false,
+                roleInfo: @js($roleInfo),
+                people: @js($personInfo),
+                levels: @js($levels),
+                order: ['view', 'download', 'upload', 'manage'],
+                level(id) { return (this.chosen || {})[id] || '' },
+                roleLevel(id) { return (this.roles || {})[id] || '' },
+                setPerson(id, level) { const next = { ...(this.chosen || {}) }; if (level) next[id] = level; else delete next[id]; this.chosen = next; },
+                setRole(id, level) { this.roles = { ...(this.roles || {}), [id]: level || '' }; },
+                shown(id) {
+                    const p = this.people[id];
+                    if (!p) return false;
+                    if (this.active && !p.roles.includes(String(this.active))) return false;
+                    if (this.selectedOnly && !this.level(id)) return false;
+                    return p.search.includes(this.search.trim().toLowerCase());
+                },
+                visibleIds() { return Object.keys(this.people).filter((id) => this.shown(id)) },
+                checkedCount() { return this.visibleIds().filter((id) => this.level(id)).length },
+                allChecked() { const ids = this.visibleIds(); return ids.length > 0 && ids.every((id) => this.level(id)) },
+                toggleAll() {
+                    const ids = this.visibleIds();
+                    const next = { ...(this.chosen || {}) };
+                    if (this.allChecked()) ids.forEach((id) => delete next[id]);
+                    else ids.forEach((id) => { if (!next[id]) next[id] = 'view' });
+                    this.chosen = next;
+                },
+                setChecked(level) {
+                    if (!level) return;
+                    const next = { ...(this.chosen || {}) };
+                    this.visibleIds().forEach((id) => { if (next[id]) next[id] = level });
+                    this.chosen = next;
+                },
+                fromRole(id) {
+                    const p = this.people[id];
+                    let best = -1, from = '';
+                    (p?.roles || []).forEach((r) => { const i = this.order.indexOf(this.roleLevel(r)); if (i > best) { best = i; from = this.roleInfo[r]?.label || '' } });
+                    return best < 0 ? '' : this.levels[this.order[best]] + ' through ' + from;
+                },
+                roleShown(id) { return (this.roleInfo[id]?.label || '').toLowerCase().includes(this.roleSearch.trim().toLowerCase()) },
+                pickedPeople() { return Object.entries(this.chosen || {}).filter(([id, l]) => l && this.people[id]).map(([id, l]) => ({ id, name: this.people[id].name, level: this.levels[l] || l })) },
+                pickedRoles() { return Object.entries(this.roles || {}).filter(([id, l]) => l && this.roleInfo[id]).map(([id, l]) => ({ id, name: this.roleInfo[id].label, level: this.levels[l] || l })) },
+                open(id) { this.active = id ? String(id) : ''; this.search = ''; this.selectedOnly = false; },
+             }">
+            <div class="vxfh-share-grid">
+                {{-- Roles: pick one to see everyone in it. --}}
+                <section class="vxfh-share-roles" aria-labelledby="vxfh-role-heading">
+                    <h3 id="vxfh-role-heading">Roles</h3>
+                    <label class="vxfh-share-search">
+                        {!! svg('heroicon-o-magnifying-glass')->toHtml() !!}
+                        <input type="search" x-model="roleSearch" placeholder="Search roles…" aria-label="Search roles">
+                    </label>
+                    <div class="vxfh-share-rolelist" role="group" aria-label="Roles">
+                        <button type="button" class="vxfh-share-role" :class="{ 'is-active': active === '' }" :aria-pressed="active === '' ? 'true' : 'false'" x-on:click="open('')">
+                            <span><b>Everyone</b><small>Every person who can be given access</small></span>
+                            <span class="vxfh-share-count" title="People">{!! svg('heroicon-o-users')->toHtml() !!}{{ $people->count() }}</span>
+                        </button>
+                        @foreach ($roleInfo as $roleId => $info)
+                            <button type="button" class="vxfh-share-role" wire:key="pr-{{ $roleId }}" x-show="roleShown({{ $roleId }})"
+                                    :class="{ 'is-active': active === '{{ $roleId }}', 'has-access': !!roleLevel({{ $roleId }}) }" :aria-pressed="active === '{{ $roleId }}' ? 'true' : 'false'"
+                                    x-on:click="open({{ $roleId }})" aria-label="{{ $info['label'] }}: show its {{ $info['count'] }} {{ \Illuminate\Support\Str::plural('person', $info['count']) }}">
+                                <span><b>{{ $info['label'] }}</b><small x-text="roleLevel({{ $roleId }}) ? levels[roleLevel({{ $roleId }})] + ' (whole role)' : 'No role access'">No role access</small></span>
+                                <span class="vxfh-share-count" title="People in this role">{!! svg('heroicon-o-users')->toHtml() !!}{{ $info['count'] }}</span>
+                            </button>
+                        @endforeach
+                    </div>
+                </section>
+
+                {{-- People in the open role (or everyone), each with a checkbox and a level. --}}
+                <section class="vxfh-share-people" aria-labelledby="vxfh-person-heading">
+                    <h3 id="vxfh-person-heading" x-text="active ? roleInfo[active].label + ' members' : 'Everyone'">Everyone</h3>
+                    <label class="vxfh-share-search">
+                        {!! svg('heroicon-o-magnifying-glass')->toHtml() !!}
+                        <input type="search" x-model="search" placeholder="Find a person…" aria-label="Find a person">
+                    </label>
+
+                    <div class="vxfh-share-bar">
+                        <label class="vxfh-share-all">
+                            <input type="checkbox" :checked="allChecked()" x-effect="$el.indeterminate = checkedCount() > 0 && !allChecked()" x-on:change="toggleAll()" :disabled="visibleIds().length === 0" aria-label="Select everyone in this list">
+                            <span><b>Select all</b><small x-text="checkedCount() + ' of ' + visibleIds().length + ' selected'"></small></span>
+                        </label>
+                        <label class="vxfh-share-field" x-show="active" x-cloak>
+                            <span>Whole role access</span>
+                            <select :value="roleLevel(active)" x-on:change="setRole(active, $event.target.value)" aria-label="Access for everyone in this role">
+                                <option value="">No role access</option>
+                                @foreach ($levels as $level => $levelLabel)<option value="{{ $level }}">{{ $levelLabel }}</option>@endforeach
+                            </select>
+                        </label>
+                        <label class="vxfh-share-field" x-show="checkedCount() > 1" x-cloak>
+                            <span>Set selected to</span>
+                            <select x-on:change="setChecked($event.target.value); $event.target.value = ''" aria-label="Set the level for everyone selected in this list">
+                                <option value="">Choose a level…</option>
+                                @foreach ($levels as $level => $levelLabel)<option value="{{ $level }}">{{ $levelLabel }}</option>@endforeach
+                            </select>
+                        </label>
+                        <label class="vxfh-share-only"><input type="checkbox" x-model="selectedOnly"> Selected only</label>
+                    </div>
+
+                    <div class="vxfh-share-list" role="group" aria-label="People">
+                        @forelse ($people as $person)
+                            @php $personRoles = $person->roles->map(fn ($r) => \App\FileHub\FileHubRoles::label($r->name))->join(', '); @endphp
+                            <div class="vxfh-share-person" wire:key="pu-{{ $person->id }}" x-show="shown({{ $person->id }})" :class="{ 'is-on': !!level({{ $person->id }}) }">
+                                <label class="vxfh-share-who">
+                                    <input type="checkbox" :checked="!!level({{ $person->id }})" x-on:change="setPerson({{ $person->id }}, $event.target.checked ? 'view' : '')" aria-label="Give {{ $person->name }} individual access">
+                                    <span class="vxfh-avatar">{{ \Illuminate\Support\Str::of($person->name)->explode(' ')->map(fn ($p) => mb_substr($p, 0, 1))->take(2)->join('') }}</span>
+                                    <span class="vxfh-share-name"><b>{{ $person->name }}</b><small>{{ $personRoles }}<span x-show="fromRole({{ $person->id }})" x-text="' · ' + fromRole({{ $person->id }})"></span></small></span>
+                                </label>
+                                <select :value="level({{ $person->id }})" x-on:change="setPerson({{ $person->id }}, $event.target.value)" aria-label="Individual access for {{ $person->name }}">
+                                    <option value="">No individual access</option>
+                                    @foreach ($levels as $lv => $levelLabel)<option value="{{ $lv }}">{{ $levelLabel }}</option>@endforeach
                                 </select>
                             </div>
-                            <details class="px-3 pb-2 text-sm">
-                                <summary class="cursor-pointer text-primary-600 dark:text-primary-400">View members</summary>
-                                @if ($members->isNotEmpty())
-                                    <ul class="mt-2 flex flex-wrap gap-1.5">
-                                        @foreach ($members as $person)
-                                            <li class="rounded-md bg-gray-100 dark:bg-gray-800 px-2 py-1 text-xs">{{ $person->name }}</li>
-                                        @endforeach
-                                    </ul>
-                                    <button type="button" class="vxfh-link mt-2" x-on:click="roleFilter = '{{ $role->id }}'; selectedOnly = false; search = ''; $refs.peopleSearch.focus()">Choose specific members</button>
-                                @else
-                                    <p class="vxfh-note mt-2">No eligible members.</p>
-                                @endif
-                            </details>
-                        </div>
-                    @endforeach
-                </div>
-            </section>
+                        @empty
+                            <p class="vxfh-note">Nobody can be given access yet.</p>
+                        @endforelse
+                        <p class="vxfh-note vxfh-share-none" x-show="visibleIds().length === 0" x-cloak>Nobody here matches.</p>
+                    </div>
+                </section>
+            </div>
 
-            <section aria-labelledby="vxfh-person-heading">
-                <div class="flex items-center justify-between gap-2 mb-2">
-                    <h3 id="vxfh-person-heading" class="text-sm font-semibold">Individual people</h3>
-                    <span class="text-xs font-medium text-primary-600 dark:text-primary-400" aria-live="polite" x-text="Object.values(chosen || {}).filter(Boolean).length + ' selected'"></span>
-                </div>
-                <div class="vxfh-access-toolbar flex flex-wrap items-center gap-2 mb-2">
-                    <input type="search" x-model="search" x-ref="peopleSearch" placeholder="Search people…" aria-label="Search people" class="flex-1 min-w-0">
-                    <select x-model="roleFilter" aria-label="Filter people by role">
-                        <option value="">All roles</option>
-                        @foreach ($roles as $role)<option value="{{ $role->id }}">{{ \App\FileHub\FileHubRoles::label($role->name) }}</option>@endforeach
-                    </select>
-                    <label class="flex items-center gap-2 text-xs whitespace-nowrap"><input type="checkbox" x-model="selectedOnly"> Selected only</label>
-                </div>
-                <div class="vxfh-pick-list" role="group" aria-label="Individual people">
-                    @forelse ($people as $person)
-                        @php
-                            $personRoles = $person->roles->map(fn ($r) => \App\FileHub\FileHubRoles::label($r->name))->join(', ');
-                            $roleKeys = '|'.$person->roles->pluck('id')->join('|').'|';
-                        @endphp
-                        <div class="vxfh-pick-row border-b border-gray-200 dark:border-gray-700 last:border-0" wire:key="pu-{{ $person->id }}"
-                             data-search="{{ mb_strtolower($person->name.' '.$personRoles) }}" data-roles="{{ $roleKeys }}"
-                             x-show="(!selectedOnly || !!chosen[{{ $person->id }}]) && (!roleFilter || $el.dataset.roles.includes('|' + roleFilter + '|')) && $el.dataset.search.includes(search.trim().toLowerCase())">
-                            <label class="vxfh-pick-who flex items-center gap-2 cursor-pointer min-w-0">
-                                <input type="checkbox" :checked="!!chosen[{{ $person->id }}]" x-on:change="setPerson({{ $person->id }}, $event.target.checked ? 'view' : '')" aria-label="Grant individual access to {{ $person->name }}">
-                                <span class="vxfh-avatar">{{ \Illuminate\Support\Str::of($person->name)->explode(' ')->map(fn ($p) => mb_substr($p, 0, 1))->take(2)->join('') }}</span>
-                                <span class="min-w-0">{{ $person->name }}<small class="block text-gray-500 dark:text-gray-400">{{ $personRoles }}</small></span>
-                            </label>
-                            <select :value="chosen[{{ $person->id }}] || ''" x-on:change="setPerson({{ $person->id }}, $event.target.value)" aria-label="Individual access for {{ $person->name }}">
-                                <option value="">No individual access</option>
-                                @foreach ($levels as $lv => $levelLabel)<option value="{{ $lv }}">{{ $levelLabel }}</option>@endforeach
-                            </select>
-                        </div>
-                    @empty
-                        <p class="vxfh-note p-3">No eligible people.</p>
-                    @endforelse
-                </div>
-                <p class="vxfh-note mt-2">Check multiple people to grant view access, or choose a different level for each. Individual grants add to role access.</p>
-            </section>
+            {{-- Everything that will be saved, in one place. --}}
+            <div class="vxfh-share-summary" aria-live="polite">
+                <b x-text="pickedPeople().length === 1 ? '1 person chosen' : pickedPeople().length + ' people chosen'"></b>
+                <template x-for="r in pickedRoles()" :key="'r' + r.id">
+                    <span class="vxfh-share-chip is-role">{!! svg('heroicon-o-user-group')->toHtml() !!}<span x-text="r.name + ' (role): ' + r.level"></span><button type="button" x-on:click="setRole(r.id, '')" :aria-label="'Remove access for the ' + r.name + ' role'">{!! svg('heroicon-m-x-mark')->toHtml() !!}</button></span>
+                </template>
+                <template x-for="p in pickedPeople()" :key="'p' + p.id">
+                    <span class="vxfh-share-chip"><span x-text="p.name + ': ' + p.level"></span><button type="button" x-on:click="setPerson(p.id, '')" :aria-label="'Remove ' + p.name">{!! svg('heroicon-m-x-mark')->toHtml() !!}</button></span>
+                </template>
+            </div>
         </div>
-        <p class="vxfh-note">The owner and whoever adds it can always open it. People named here get access even if their role doesn't.</p>
+        <p class="vxfh-note">Individual access adds to what a person's role gets. The owner and whoever adds it can always open it.</p>
     @endif
 </fieldset>

@@ -20,8 +20,23 @@ use Illuminate\Validation\ValidationException;
  */
 class FulfillmentRunService
 {
+    /** Serialize new work against worker deactivation, locking profiles before run rows. */
+    private function lockActiveWorkers(array $userIds): void
+    {
+        $profiles = \App\Models\Streamer::query()->whereIn('user_id', $userIds)
+            ->orderBy('id')->lockForUpdate()->get();
+        $users = User::query()->whereIn('id', $userIds)->get();
+        foreach ($users as $user) {
+            if (!FulfillmentAccess::isManager($user)
+                && (!$user->isFulfillment() || !$profiles->contains(fn ($profile) =>
+                    (int)$profile->user_id === (int)$user->id && $profile->status !== 'inactive'))) {
+                throw ValidationException::withMessages(['packers' => 'An assigned worker is inactive or is no longer a fulfillment member.']);
+            }
+        }
+    }
+
     /** Assign (or reassign) people, and optionally a station, to a show. Managers only. */
-    public function assign(Show $show, array $userIds, User $actor, ?int $stationId = null): FulfillmentRun
+    public function assign(Show $show, array $userIds, User $actor, ?int $stationId = null, bool $poolOnly = false): FulfillmentRun
     {
         abort_unless(FulfillmentAccess::isManager($actor), 403);
         $userIds = array_values(array_unique(array_map('intval', $userIds)));
@@ -36,10 +51,25 @@ class FulfillmentRunService
         $run = app(FulfillmentQueue::class)->ensureRun($show, $actor->id);
         $before = $show->fulfillmentUsers()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
 
-        DB::transaction(function () use ($show, $run, $userIds, $stationId, $actor) {
+        DB::transaction(function () use ($show, $run, $userIds, $stationId, $actor, $poolOnly) {
+            $this->lockActiveWorkers($userIds);
             $run = FulfillmentRun::query()->lockForUpdate()->findOrFail($run->id);
+            if ($poolOnly && $run->status !== FulfillmentRun::READY) {
+                throw ValidationException::withMessages(['show' => 'Only ready shows can be assigned.']);
+            }
+            if ($poolOnly) {
+                abort_unless($this->withinPoolPackingWindow($run, $show), 422);
+            }
+            if ($poolOnly && ($stationId !== null || count($userIds) > 1)) {
+                throw ValidationException::withMessages(['packers' => 'Assign one worker without a station.']);
+            }
+            if ($stationId === null && $run->station_id === null && count($userIds) > 1) {
+                throw ValidationException::withMessages(['packers' => 'Assign only one worker to a shared pool show.']);
+            }
             $show->fulfillmentUsers()->sync($userIds);
-            if ($stationId !== null && $run->status === FulfillmentRun::READY) {
+            if ($poolOnly) {
+                $run->forceFill(['station_id' => null, 'station_occupied_id' => null])->save();
+            } elseif ($stationId !== null && $run->status === FulfillmentRun::READY) {
                 $run->forceFill(['station_id' => $stationId])->save();
             }
             // Someone added while the show is being packed works on it straight away.
@@ -56,8 +86,8 @@ class FulfillmentRunService
             Notifier::send('fulfillment_assigned', new VortexAlert(
                 event: 'fulfillment_assigned',
                 title: 'You are assigned: ' . $show->title,
-                body: 'Open the Station Board when you are ready to start packing.',
-                links: ['Open Station Board' => \App\Filament\Pages\FulfillmentStationBoard::getUrl(['run' => $run->id])],
+                body: 'Open Fulfillment when you are ready to start packing.',
+                links: ['Open Fulfillment' => \App\Filament\Pages\FulfillmentHome::getUrl(panel:'admin')],
                 icon: 'heroicon-o-archive-box',
             ), $added);
         }
@@ -65,7 +95,96 @@ class FulfillmentRunService
         return $run->fresh();
     }
 
-    public function start(Show $show, int $stationId, User $actor, array $packerIds = []): int
+    /** Claim an available run without starting its packing timer. */
+    public function claimReadyRun(int $runId, User $actor): void
+    {
+        abort_unless(FulfillmentAccess::moduleEnabled() && FulfillmentAccess::isMember($actor), 403);
+        DB::transaction(function () use ($runId, $actor) {
+            $this->lockActiveWorkers([$actor->id]);
+            $run = FulfillmentRun::query()->lockForUpdate()->findOrFail($runId);
+            $show = Show::query()->inChannelContext()->findOrFail($run->show_id);
+            abort_unless($show->is_operational && $show->status !== 'cancelled', 422);
+            if ($run->status !== FulfillmentRun::READY) {
+                throw ValidationException::withMessages(['show' => 'This show is no longer available.']);
+            }
+            $assigned = $show->fulfillmentUsers()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
+            if ($assigned === [(int) $actor->id]) return;
+            if ($assigned) {
+                throw ValidationException::withMessages(['show' => 'Another worker has already claimed this show.']);
+            }
+            abort_unless($this->withinPoolPackingWindow($run, $show), 422);
+            $show->fulfillmentUsers()->sync([$actor->id]);
+            $run->forceFill(['station_id' => null, 'station_occupied_id' => null])->save();
+            FulfillmentLog::record('assigned', $run->id, $actor->id, ['user_ids' => [$actor->id], 'source' => 'pool']);
+        });
+    }
+
+    /** Existing assignments and returned work survive a packing-window change. */
+    private function withinPoolPackingWindow(FulfillmentRun $run, Show $show): bool
+    {
+        return $run->started_at !== null || $show->fulfillmentUsers()->exists()
+            || ($show->show_date !== null
+                && $show->show_date->toDateString() >= FulfillmentQueue::earliestShowDate());
+    }
+
+    /** Reserve a scheduled show without creating a ready packing run. */
+    public function reserveShow(Show $show, ?int $workerId, User $actor): void
+    {
+        abort_unless(FulfillmentAccess::moduleEnabled() && FulfillmentAccess::isManager($actor),403);
+        DB::transaction(function () use ($show,$workerId,$actor) {
+            $ids = $workerId === null ? [] : [$workerId];
+            if ($workerId !== null) {
+                abort_unless(User::query()->whereKey($workerId)->whereHas('roles',fn($q)=>$q->whereIn('name',['fulfillment','fulfillment_admin']))->exists(),422);
+                $this->lockActiveWorkers($ids);
+            }
+            $show = Show::query()->inChannelContext()->lockForUpdate()->findOrFail($show->id);
+            abort_unless($show->is_operational && !$show->fulfillment_ended_at
+                && $show->scheduleStateAt(\App\Support\BusinessTime::local()) === 'upcoming'
+                && !$show->fulfillmentRuns()->exists(),422,'Only upcoming shows without a packing run can be reserved.');
+            $before = $show->fulfillmentUsers()->pluck('users.id')->map(fn($id)=>(int)$id)->all();
+            if ($before === $ids) return;
+            $show->fulfillmentUsers()->sync($ids);
+            activity('fulfillment')->causedBy($actor)->performedOn($show)
+                ->withProperties(['previous_worker_ids'=>$before,'worker_ids'=>$ids])->log('Scheduled show packing assignment changed');
+        });
+    }
+
+    /**
+     * Where a show starts when the packer just presses Start Packing.
+     *
+     * Nobody has to pick a station. In order: the station the person chose (a
+     * manager may still pick one), the station a manager assigned to the show,
+     * then no station at all (the shared pool, exactly as Fulfillment Home
+     * starts a show). Only a show with several assigned packers needs a station
+     * to share; it gets the person's last station, else the first free one.
+     * A show returned to the pool resumes without a station, as start() requires.
+     */
+    public function stationForStart(FulfillmentRun $run, User $actor, ?int $chosen = null): ?int
+    {
+        if ($run->started_at) return null;
+
+        $free = fn (?int $id): bool => $id !== null
+            && DB::table('fulfillment_stations')->where('id', $id)->where('active', true)->exists()
+            && ! DB::table('fulfillment_runs')->where('station_occupied_id', $id)->where('id', '!=', $run->id)->exists();
+
+        foreach ([$chosen, $run->station_id] as $id) {
+            if ($free($id === null ? null : (int) $id)) return (int) $id;
+        }
+        if (DB::table('show_fulfillment_user')->where('show_id', $run->show_id)->count() <= 1) return null;
+
+        $last = FulfillmentRun::query()->whereNotNull('station_id')
+            ->whereHas('packers', fn ($q) => $q->where('users.id', $actor->id))
+            ->latest('started_at')->value('station_id');
+        if ($free($last === null ? null : (int) $last)) return (int) $last;
+
+        $first = DB::table('fulfillment_stations')->where('active', true)
+            ->whereNotIn('id', DB::table('fulfillment_runs')->whereNotNull('station_occupied_id')->select('station_occupied_id'))
+            ->orderBy('sort')->orderBy('id')->value('id');
+
+        return $first === null ? null : (int) $first;
+    }
+
+    public function start(Show $show, ?int $stationId, User $actor, array $packerIds = []): int
     {
         if (! FulfillmentAccess::isMember($actor)) abort(403);
         $manager = FulfillmentAccess::isManager($actor);
@@ -80,8 +199,10 @@ class FulfillmentRunService
         $readyRun = app(FulfillmentQueue::class)->ensureRun($show, $actor->id);
 
         return DB::transaction(function () use ($show, $stationId, $actor, $packerIds, $manager, $readyRun) {
-            $station = DB::table('fulfillment_stations')->where('id', $stationId)->lockForUpdate()->first();
-            if (! $station || ! $station->active) {
+            $this->lockActiveWorkers(array_unique(array_merge([$actor->id], $packerIds,
+                $show->fulfillmentUsers()->pluck('users.id')->all())));
+            $station = $stationId === null ? null : DB::table('fulfillment_stations')->where('id', $stationId)->lockForUpdate()->first();
+            if ($stationId !== null && (! $station || ! $station->active)) {
                 throw ValidationException::withMessages(['station' => 'Station is unavailable.']);
             }
             $run = DB::table('fulfillment_runs')->where('id', $readyRun->id)->lockForUpdate()->first();
@@ -91,12 +212,27 @@ class FulfillmentRunService
             if (in_array($run->status, [FulfillmentRun::COMPLETED, FulfillmentRun::APPROVED, FulfillmentRun::CANCELLED], true)) {
                 throw ValidationException::withMessages(['show' => 'This show has already been packed.']);
             }
-            if (DB::table('fulfillment_runs')->where('station_occupied_id', $stationId)->exists()) {
+            if ($stationId !== null && DB::table('fulfillment_runs')->where('station_occupied_id', $stationId)->exists()) {
                 throw ValidationException::withMessages(['station' => 'Station is already packing another show.']);
             }
 
             $assigned = $show->fulfillmentUsers()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
+            if ($stationId === null) {
+                // Shared pool claims are serialized by the run lock above.
+                abort_unless($manager || !$assigned || in_array($actor->id, $assigned, true), 403);
+                if (count($assigned) > 1 || count(array_unique($packerIds)) > 1) {
+                    throw ValidationException::withMessages(['packers' => 'The shared packing pool supports one worker per show. Ask a manager to correct the assignment.']);
+                }
+                if (!$assigned) {
+                    $assigned = [$actor->id];
+                    $show->fulfillmentUsers()->sync($assigned);
+                    FulfillmentLog::record('assigned', $run->id, $actor->id, ['user_ids' => $assigned, 'source' => 'pool']);
+                }
+            }
             $packers = array_values(array_unique(array_map('intval', $packerIds ?: $assigned)));
+            if ($stationId === null && $packers !== $assigned) {
+                throw ValidationException::withMessages(['packers' => 'Packing must be credited to the assigned worker.']);
+            }
             if (! $manager) {
                 if (! in_array($actor->id, $assigned, true) || array_diff($packers, $assigned)) abort(403);
             } elseif (array_diff($packers, User::query()->whereIn('id', $packers)->get()->filter(fn (User $u) => FulfillmentAccess::isMember($u))->pluck('id')->all())) {
@@ -106,10 +242,20 @@ class FulfillmentRunService
                 throw ValidationException::withMessages(['packers' => 'Assign a packer first.']);
             }
 
-            $buyers = app(FulfillmentBuyerSource::class)->forShow($show);
-            if ($buyers->isEmpty()) {
-                throw ValidationException::withMessages(['show' => 'No buyer data is available. Sync orders or shipments before starting.']);
+            if ($run->started_at) {
+                // A returned run keeps its original start, frozen buyers and past contributors.
+                abort_unless($stationId === null && $run->status === FulfillmentRun::READY && $run->paused_at, 422);
+                $gap = max(0, (int) \Illuminate\Support\Carbon::parse($run->paused_at)->diffInSeconds(now()));
+                DB::table('fulfillment_runs')->where('id', $run->id)->update([
+                    'status' => FulfillmentRun::PACKING, 'paused_at' => null, 'pause_reason' => null,
+                    'paused_seconds' => (int) $run->paused_seconds + $gap, 'updated_at' => now(),
+                ]);
+                foreach ($packers as $id) DB::table('fulfillment_run_packers')->insertOrIgnore(['run_id'=>$run->id,'user_id'=>$id]);
+                FulfillmentLog::record('resumed', $run->id, $actor->id, ['paused_seconds'=>$gap,'packers'=>$packers,'source'=>'pool']);
+                return (int) $run->id;
             }
+
+            $buyers = app(FulfillmentBuyerSource::class)->forShow($show);
 
             $now = now();
             DB::table('fulfillment_runs')->where('id', $run->id)->update([
@@ -166,6 +312,33 @@ class FulfillmentRunService
 
             return (int) $run->id;
         });
+    }
+
+    /** Release the current assignment without discarding packing records or time. */
+    public function returnToPool(int $runId, User $actor): void
+    {
+        abort_unless(FulfillmentAccess::isMember($actor), 403);
+        $released = DB::transaction(function () use ($runId, $actor) {
+            $run = FulfillmentRun::query()->lockForUpdate()->findOrFail($runId);
+            abort_unless(in_array($run->status, FulfillmentRun::OPEN, true), 422);
+            abort_unless(FulfillmentAccess::isManager($actor) || $run->show->fulfillmentUsers()->where('users.id', $actor->id)->exists(), 403);
+            $previous = $run->show->fulfillmentUsers()->pluck('users.id')->all();
+            if ($run->status === FulfillmentRun::READY && !$previous) return null;
+            $run->show->fulfillmentUsers()->sync([]);
+            $run->forceFill([
+                'status'=>FulfillmentRun::READY, 'station_id'=>null, 'station_occupied_id'=>null,
+                'paused_at'=>$run->started_at ? ($run->paused_at ?? now()) : null,
+                'pause_reason'=>$run->started_at ? 'other' : null,
+            ])->save();
+            FulfillmentLog::record('returned_to_pool', $runId, $actor->id, ['previous_user_ids'=>$previous]);
+            return $run->show->title;
+        });
+        if ($released !== null) Notifier::send('fulfillment_returned_to_pool', new VortexAlert(
+            event: 'fulfillment_returned_to_pool', title: 'Available again: '.$released,
+            body: 'A show was returned to the packing pool.',
+            links: ['Open Fulfillment'=>\App\Filament\Pages\FulfillmentHome::getUrl(panel:'admin')],
+            icon: 'heroicon-o-arrow-path',
+        ));
     }
 
     /** Camera reference: first letter of the buyer's username, or # for numeric/symbol prefixes. */
@@ -313,9 +486,6 @@ class FulfillmentRunService
             if (DB::table('fulfillment_flags')->where('run_id', $runId)->where('status', 'open')->where('blocking', true)->exists()) {
                 throw ValidationException::withMessages(['issues' => 'Resolve open issues before finishing the show.']);
             }
-            if (! DB::table('fulfillment_run_buyers')->where('run_id', $runId)->exists()) {
-                throw ValidationException::withMessages(['buyers' => 'A run cannot finish without any buyers.']);
-            }
             // Show completion is a single attestation, not individual package scans.
             // Preserve existing per-buyer audit records; do not invent packing timestamps.
             $confirmedBuyers = DB::table('fulfillment_run_buyers')->where('run_id', $runId)
@@ -418,6 +588,9 @@ class FulfillmentRunService
     private function discrepancies(object $run, int $packedPackages): array
     {
         $issues = [];
+        if (! $run->buyer_count) {
+            $issues[] = 'No imported buyers at packing start; verify physical worksheet and shipment counts.';
+        }
         if ($run->expected_packages !== null && (int) $run->expected_packages !== $packedPackages) {
             $issues[] = "Expected {$run->expected_packages} packages, {$packedPackages} marked packed.";
         }
@@ -478,3 +651,4 @@ class FulfillmentRunService
         return $run;
     }
 }
+

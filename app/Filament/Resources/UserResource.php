@@ -82,7 +82,11 @@ class UserResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['roles', 'streamer']);
+        return parent::getEloquentQuery()->with(['roles', 'streamer'])
+            ->when(static::fulfillmentOnlyManager(auth()->user()), fn (Builder $q) => $q
+                ->whereHas('roles', fn ($r) => $r->where('name', 'fulfillment'))
+                ->whereDoesntHave('roles', fn ($r) => $r->where('name', '!=', 'fulfillment'))
+                ->where('email', '!=', config('app.owner_email') ?: 'dbellcreations@gmail.com'));
     }
 
     public static function canAccess(): bool
@@ -97,12 +101,18 @@ class UserResource extends Resource
         return ($user?->isAdmin() || $user?->isOwner()) ?? false;
     }
 
+    public static function fulfillmentOnlyManager(?User $actor): bool
+    {
+        return (bool) ($actor && !$actor->isOwner() && $actor->isFulfillmentAdmin() && !$actor->hasAnyRole(['admin','super_admin']));
+    }
+
     /** Existing user management grants do not authorize managing privileged peers. */
     public static function mayManageAccount(?User $actor, User $target): bool
     {
         if (! $actor) return false;
         if ($actor->isOwner()) return true;
         if ($target->isOwner()) return false;
+        if (static::fulfillmentOnlyManager($actor)) return $target->getRoleNames()->sort()->values()->all() === ['fulfillment'];
         return $target->getRoleNames()->intersect(self::PRIVILEGED_ROLES)->isEmpty();
     }
 
@@ -124,7 +134,7 @@ class UserResource extends Resource
     {
         $user = auth()->user();
 
-        if (! $user?->isAdmin()) {
+        if (! $user?->isAdmin() || static::fulfillmentOnlyManager($user)) {
             return false;
         }
         if ($record->id === $user->id) {
@@ -142,7 +152,7 @@ class UserResource extends Resource
 
     public static function canDeleteAny(): bool
     {
-        return auth()->user()?->isAdmin() ?? false;
+        return (auth()->user()?->isAdmin() ?? false) && !static::fulfillmentOnlyManager(auth()->user());
     }
 
     /** 'streamer', 'fulfillment' or null, from the roles ticked on the form. */
@@ -254,7 +264,8 @@ class UserResource extends Resource
                     // cannot create more admins. super_admin is never offered to
                     // anyone. Enforced again on save below.
                     ->relationship('roles', 'name', modifyQueryUsing: function ($query) {
-                        $query->whereNotIn('name', auth()->user()?->isOwner() ? UserResource::UNGRANTABLE_ROLES : UserResource::PRIVILEGED_ROLES);
+                        if (static::fulfillmentOnlyManager(auth()->user())) $query->where('name','fulfillment');
+                        else $query->whereNotIn('name', auth()->user()?->isOwner() ? UserResource::UNGRANTABLE_ROLES : UserResource::PRIVILEGED_ROLES);
                     })
                     ->getOptionLabelFromRecordUsing(fn ($record): string => match ($record->name) {
                         'admin' => 'Admin',
@@ -336,7 +347,7 @@ class UserResource extends Resource
 
             ['key' => 'pay', 'label' => 'Pay', 'icon' => 'heroicon-o-banknotes', 'step' => 'How they are paid', 'columns' => ['default' => 1, 'sm' => 2],
                 'intro' => 'Leave a box blank to use the team default from Rates & Adjustments; fill it in to set a different amount for this person.',
-                'visible' => fn (Get $get): bool => static::payMemberType($get) !== null,
+                'visible' => fn (Get $get): bool => !static::fulfillmentOnlyManager(auth()->user()) && static::payMemberType($get) !== null,
                 'schema' => [
                     Select::make(UserPayFields::BUSINESS)
                         ->label('Business')
@@ -465,6 +476,14 @@ class UserResource extends Resource
                     ->formatStateUsing(fn (?string $state): string => $state === 'fulfillment' ? 'Fulfillment' : ($state === 'streamer' ? 'Streamer' : '—'))
                     ->default('—')
                     ->placeholder('—'),
+                TextColumn::make('streamer.status')
+                    ->label('Worker status')->badge()
+                    ->visible(fn () => static::fulfillmentOnlyManager(auth()->user()))
+                    ->color(fn (?string $state) => $state === 'active' ? 'success' : 'gray'),
+                TextColumn::make('payroll_setup')
+                    ->label('Payroll setup')->badge()
+                    ->getStateUsing(fn (User $record) => !$record->streamer || $record->streamer->member_type !== 'fulfillment' ? '—' : ($record->streamer->business_id ? 'Linked to business' : 'Business needed'))
+                    ->color(fn (string $state) => $state === 'Business needed' ? 'warning' : 'gray'),
                 TextColumn::make('streamer.streamer_type')
                     ->label('Streamer type')
                     ->badge()
@@ -495,6 +514,7 @@ class UserResource extends Resource
             ->defaultPaginationPageOption(\App\Support\MobileTablePagination::defaultPageSize(8))
             ->defaultSort('name')
             ->actions([
+                static::workerAccessAction(),
                 static::impersonateAction(),
                 ViewAction::make()->iconButton()->tooltip('View user'),
                 EditAction::make()->iconButton()->tooltip('Edit user'),
@@ -502,6 +522,38 @@ class UserResource extends Resource
                     ->visible(fn (User $record) => static::canDelete($record)),
             ])
             ->bulkActions([]);
+    }
+
+    public static function workerAccessAction(): Action
+    {
+        return Action::make('worker_access')
+            ->label(fn (User $record) => $record->streamer?->status === 'inactive' ? 'Reactivate' : 'Deactivate')
+            ->icon('heroicon-o-user-minus')
+            ->visible(fn (User $record) => auth()->user()?->isAdmin() && static::mayManageAccount(auth()->user(),$record)
+                && $record->getRoleNames()->sort()->values()->all() === ['fulfillment'] && $record->id !== auth()->id())
+            ->requiresConfirmation()
+            ->modalDescription('Deactivation preserves the account, payroll identity and all packing history. Release any unfinished assignments first.')
+            ->action(function (User $record) {
+                abort_unless(auth()->user()?->isAdmin() && static::mayManageAccount(auth()->user(),$record)
+                    && $record->getRoleNames()->sort()->values()->all() === ['fulfillment'] && $record->id !== auth()->id(),403);
+                \Illuminate\Support\Facades\DB::transaction(function () use ($record) {
+                    $profile = $record->streamer()->lockForUpdate()->firstOrFail();
+                    $status = $profile->status === 'inactive' ? 'active' : 'inactive';
+                    if ($status === 'inactive' && \App\Models\FulfillmentRun::query()
+                        ->whereIn('status',\App\Models\FulfillmentRun::OPEN)
+                        ->whereHas('show.fulfillmentUsers',fn ($q)=>$q->where('users.id',$record->id))->exists()) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['worker'=>'Return unfinished shows to the pool before deactivating this worker.']);
+                    }
+                    if ($status === 'inactive' && \App\Models\Show::query()
+                        ->where('is_operational',true)->where('status','!=','cancelled')
+                        ->whereDoesntHave('fulfillmentRuns')
+                        ->whereHas('fulfillmentUsers',fn($q)=>$q->where('users.id',$record->id))->exists()) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['worker'=>'Clear or reassign this worker’s reserved shows before deactivation.']);
+                    }
+                    $profile->forceFill(['status'=>$status])->save();
+                    activity('fulfillment')->causedBy(auth()->user())->performedOn($record)->withProperties(['status'=>$status])->log('Fulfillment worker access changed');
+                });
+            });
     }
 
     /** Sign in as this user to see what they see; a banner brings you back. */
@@ -513,12 +565,13 @@ class UserResource extends Resource
             ->iconButton()
             ->tooltip(fn (User $record) => 'Log in as '.$record->name)
             ->color('gray')
-            ->visible(fn (User $record) => Impersonation::canImpersonate(auth()->user(), $record))
+            ->visible(fn (User $record) => !static::fulfillmentOnlyManager(auth()->user()) && Impersonation::canImpersonate(auth()->user(), $record))
             ->requiresConfirmation()
             ->modalHeading(fn (User $record) => 'Log in as '.$record->name.'?')
             ->modalDescription('You will see the app exactly as they do. A banner at the top of every page brings you back to your own account.')
             ->modalSubmitActionLabel('Log in as user')
             ->action(function (User $record) {
+                abort_if(static::fulfillmentOnlyManager(auth()->user()),403);
                 Impersonation::start(auth()->user(), $record);
 
                 return redirect()->to('/admin');

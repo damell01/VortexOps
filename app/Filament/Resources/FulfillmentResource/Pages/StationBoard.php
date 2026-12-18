@@ -67,10 +67,24 @@ class StationBoard extends Page
         return 'filament.resources.fulfillment-resource.pages.station-board';
     }
 
+    /**
+     * The show, if this person may open it. A show is released for packing
+     * when its report is submitted or it is ended, before the report is
+     * approved, so this uses the same rule as the Labels tab (any show with a
+     * packing run that is not cancelled, or with an approved report), and the
+     * same assignment check.
+     */
+    private function authorizedShow(int|string $record): Show
+    {
+        $show = FulfillmentResource::shippingQuery()->findOrFail($record);
+        abort_unless(FulfillmentResource::canView($show), 403);
+
+        return $show;
+    }
+
     public function mount(int|string $record): void
     {
-        $show = FulfillmentResource::getEloquentQuery()->findOrFail($record);
-        abort_unless(FulfillmentResource::canView($show), 403);
+        $show = $this->authorizedShow($record);
         $this->record = (int) $show->id;
         // The station board is now the Fulfillment Center's own page.
         $run = app(\App\Services\FulfillmentQueue::class)->ensureRun($show, auth()->id());
@@ -88,8 +102,7 @@ class StationBoard extends Page
 
     public function startPacking(): void
     {
-        $show = FulfillmentResource::getEloquentQuery()->findOrFail($this->record);
-        abort_unless(FulfillmentResource::canView($show), 403);
+        $show = $this->authorizedShow($this->record);
         $this->validate(['stationId' => ['required', 'integer', 'exists:fulfillment_stations,id']]);
         try {
             $this->runId = app(FulfillmentRunService::class)->start($show, (int) $this->stationId, auth()->user());
@@ -152,8 +165,7 @@ class StationBoard extends Page
     private function authorizeActiveRun(): void
     {
         abort_unless($this->runId, 404);
-        $show = FulfillmentResource::getEloquentQuery()->findOrFail($this->record);
-        abort_unless(FulfillmentResource::canView($show), 403);
+        $show = $this->authorizedShow($this->record);
         abort_unless(DB::table('fulfillment_runs')->where('id', $this->runId)
             ->where('show_id', $show->id)->where('status', 'packing')->exists(), 403);
     }
@@ -166,8 +178,7 @@ class StationBoard extends Page
 
     public function boardData(): array
     {
-        $show = FulfillmentResource::getEloquentQuery()->findOrFail($this->record);
-        abort_unless(FulfillmentResource::canView($show), 403);
+        $show = $this->authorizedShow($this->record);
         $run = $this->runId ? DB::table('fulfillment_runs')
             ->join('fulfillment_stations', 'fulfillment_stations.id', '=', 'fulfillment_runs.station_id')
             ->where('fulfillment_runs.id', $this->runId)->where('fulfillment_runs.show_id', $show->id)->whereIn('fulfillment_runs.status', ['packing', 'completed'])

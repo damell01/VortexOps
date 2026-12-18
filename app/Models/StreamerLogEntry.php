@@ -225,6 +225,11 @@ class StreamerLogEntry extends Model
         }
 
         $this->applyReviewPolicy($problems);
+        // A filed report confirms the show ended, independently of financial approval.
+        // Draft saves, background imports and historic reports must not release packing work.
+        if ($actor = auth()->user()) {
+            app(\App\Services\ShowFulfillmentCompletion::class)->complete((int)$this->show_id,$actor,true);
+        }
         return $problems;
     }
 

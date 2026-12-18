@@ -15,6 +15,12 @@
 //    (ctrl/cmd/shift/alt, middle button)
 //  - anything off /admin, and the /admin routes that return files or JSON
 //    rather than a panel page (exports, PDFs, statements, push, API, guides)
+//  - any /admin URL with a download segment (/download, /downloads,
+//    /download-zip, ...): navigate() would fetch the whole file as text and
+//    swap it in as the page, which froze the File Hub
+
+// A path segment that starts with "download" is a file, never a page.
+const DOWNLOAD_SEGMENT = /(^|\/)download[^/]*(\/|$)/i;
 
 const NON_PAGE_PREFIXES = [
     '/admin/export/',
@@ -40,6 +46,7 @@ function navigableUrl(link) {
     if (url.origin !== window.location.origin) return null;
     if (url.pathname !== '/admin' && !url.pathname.startsWith('/admin/')) return null;
     if (NON_PAGE_PREFIXES.some((p) => url.pathname.startsWith(p))) return null;
+    if (DOWNLOAD_SEGMENT.test(url.pathname)) return null;
     // A file (…/report.pdf, …/sheet.xlsx), not a page.
     if (/\.[a-z0-9]{2,5}$/i.test(url.pathname)) return null;
     // Same page, different #section: let the browser scroll.

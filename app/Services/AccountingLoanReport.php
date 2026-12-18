@@ -9,6 +9,14 @@ use Illuminate\Support\Collection;
 /** Current loan snapshots with recorded payment activity for an inclusive date range. */
 final class AccountingLoanReport
 {
+    /** How the calculated loan columns are produced; additive rules list their terms. */
+    public const FORMULAS = [
+        'period_total_payments'=>['label'=>'Period total payments','rule'=>'Sum of payments recorded against the loan with a payment date in the selected period.'],
+        'period_other_payments'=>['label'=>'Period other payments','rule'=>'Period total payments − manual payments − payroll payments.','terms'=>[[1,'period_total_payments'],[-1,'period_manual_payments'],[-1,'period_payroll_payments']]],
+        'current_balance'=>['label'=>'Current balance','rule'=>'The loan\'s remaining balance as recorded today, not as of the period end.'],
+        'unreconciled_balance_difference'=>['label'=>'Unreconciled balance difference','rule'=>'Original amount − current balance − all recorded payments. Zero when the balance agrees with the payment history.','terms'=>[[1,'original_amount'],[-1,'current_balance'],[-1,'lifetime_recorded_payments']]],
+    ];
+
     /**
      * Dates are payment dates (YYYY-MM-DD). The business filter uses the
      * streamer's current business assignment. Balances and status are current.

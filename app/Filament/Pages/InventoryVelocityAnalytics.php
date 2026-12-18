@@ -15,6 +15,17 @@ class InventoryVelocityAnalytics extends Page
     protected static string $moduleSlug = 'inventory';
     protected static ?string $title = 'Velocity Analytics';
 
+    /**
+     * Stock values sit on this page, so it has the audience of its sibling
+     * Product Insights: admins, or a role Roles & Permissions grants it to.
+     * It used to open for anyone signed in, which mattered little while no
+     * menu linked to it.
+     */
+    protected static function passesModuleAccessCheck(): bool
+    {
+        return (bool) auth()->user()?->isAdmin();
+    }
+
     public static function getNavigationGroup(): string|\UnitEnum|null
     {
         return AdminModules::navigationGroupFor('inventory');

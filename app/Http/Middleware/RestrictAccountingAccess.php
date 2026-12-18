@@ -38,7 +38,14 @@ class RestrictAccountingAccess
             return response()->json(['count' => 0])->header('Cache-Control', 'private, no-store');
         }
 
-        if ($request->routeIs('accounting.reports', 'accounting.workbook', 'accounting.reports.download', 'accounting.loans', 'accounting.loans.download')) {
+        // File Hub: its page, its file routes, and Livewire updates that touch
+        // only the File Hub page (plus the toast component its actions use).
+        // File Hub checks every file and folder itself, so this opens no other page.
+        if ($this->isFileHubRequest($request)) {
+            return $next($request);
+        }
+
+        if ($request->routeIs('accounting.reports', 'accounting.workbook', 'accounting.reports.download', 'accounting.loans', 'accounting.loans.download', 'accounting.streamers.download')) {
             abort_unless($request->isMethodSafe(), 403);
             return $next($request);
         }
@@ -52,5 +59,28 @@ class RestrictAccountingAccess
 
         return $next($request);
     }
-}
 
+    /** Livewire components an accounting user may update from the File Hub page. */
+    private const FILE_HUB_COMPONENTS = [\App\Filament\Pages\FileHub::class, \Filament\Livewire\Notifications::class];
+
+    private function isFileHubRequest(Request $request): bool
+    {
+        if ($request->routeIs('file-hub.*')) return true;
+        if ($request->routeIs('filament.admin.pages.file-hub')) return $request->isMethodSafe();
+        if (! $request->routeIs('*livewire.update') || $request->isMethodSafe()) return false;
+
+        $components = $request->input('components');
+        if (! is_array($components) || $components === []) return false;
+
+        foreach ($components as $component) {
+            $snapshot = is_array($component) ? json_decode((string) ($component['snapshot'] ?? ''), true) : null;
+            $name = is_array($snapshot) ? ($snapshot['memo']['name'] ?? null) : null;
+            if (! is_string($name) || ! in_array($name, self::FILE_HUB_COMPONENTS, true)) return false;
+        }
+
+        // Livewire checks each snapshot's checksum before running it, so the names
+        // can't be forged. The toast component on its own only shows the person's
+        // own notifications, so a request for it alone is fine too.
+        return true;
+    }
+}

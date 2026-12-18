@@ -42,7 +42,7 @@ class FulfillmentRun extends Model
         'started_at' => 'datetime', 'finished_at' => 'datetime', 'paused_at' => 'datetime',
         'ready_at' => 'datetime', 'ready_notified_at' => 'datetime', 'acknowledged_at' => 'datetime',
         'approved_at' => 'datetime', 'verified_at' => 'datetime', 'payroll_handoff_at' => 'datetime',
-        'discrepancies' => 'array', 'hard_copy_verified' => 'boolean',
+        'payroll_allocations' => 'array', 'discrepancies' => 'array', 'hard_copy_verified' => 'boolean',
         'paused_seconds' => 'integer', 'buyer_count' => 'integer', 'order_count' => 'integer',
         'expected_packages' => 'integer', 'completed_packages' => 'integer',
     ];

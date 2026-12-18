@@ -414,3 +414,144 @@ scanFlipbooks();
     vv.addEventListener('scroll', publish);
     publish();
 })();
+
+// File Hub uploads: files go straight to the File Hub upload route (which
+// checks access and validates every file again), a few at a time, with progress.
+// When the person may choose who sees what they add (data-ask-access), picked
+// files wait while the page asks; the page answers with file-hub-upload-go
+// (carrying the choice) or file-hub-upload-cancel, and waiting files are dropped.
+const fileHubCsrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
+document.addEventListener('alpine:init', () => {
+    window.Alpine.data('fileHubUploader', () => ({
+        dragging: false,
+        depth: 0,
+        queue: [],
+        pending: [],
+        running: 0,
+        get active() { return this.queue.some((f) => f.status === 'queued' || f.status === 'uploading'); },
+        get doneCount() { return this.queue.filter((f) => f.status === 'done').length; },
+        cfg() { return this.$root.dataset; },
+        canDrop() { return this.cfg().canUpload === '1'; },
+        enter(e) {
+            if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+            this.depth++;
+            this.dragging = true;
+        },
+        leave() { this.depth = Math.max(0, this.depth - 1); if (this.depth === 0) this.dragging = false; },
+        drop(e) {
+            this.depth = 0;
+            this.dragging = false;
+            if (!this.canDrop()) return;
+            this.add(e.dataTransfer?.files);
+        },
+        pick() { this.$refs.fileInput?.click(); },
+        picked(e) { this.add(e.target.files); e.target.value = ''; },
+        add(list) {
+            const max = Number(this.cfg().maxBytes || 0);
+            const allowed = (this.cfg().allowed || '').split(',');
+            const ready = [];
+            for (const file of Array.from(list || [])) {
+                const ext = (file.name.split('.').pop() || '').toLowerCase();
+                const item = { id: Math.random().toString(36).slice(2), file, name: file.name, size: file.size, progress: 0, status: 'queued', message: '', folder: this.cfg().folder, url: this.cfg().url, access: null };
+                if (!file.name.includes('.') || !allowed.includes(ext)) { item.status = 'error'; item.message = 'This file type isn\'t allowed.'; this.queue.push(item); }
+                else if (max && file.size > max) { item.status = 'error'; item.message = `Larger than ${Math.round(max / 1048576)} MB.`; this.queue.push(item); }
+                else ready.push(item);
+            }
+            if (!ready.length) { this.pump(); return; }
+            if (this.cfg().askAccess === '1') {
+                // Hold the files and let the page ask who can see them.
+                this.pending.push(...ready);
+                this.$wire.startUpload(this.pending.length);
+                return;
+            }
+            this.queue.push(...ready);
+            this.pump();
+        },
+        go(access) {
+            const items = this.pending.splice(0);
+            for (const item of items) { item.access = access || null; this.queue.push(item); }
+            this.pump();
+        },
+        cancelPending() { this.pending = []; },
+        appendAccess(body, access) {
+            if (!access || !access.mode) return;
+            body.append('access[mode]', access.mode);
+            for (const [id, level] of Object.entries(access.roles || {})) body.append(`access[roles][${id}]`, level);
+            for (const [id, level] of Object.entries(access.users || {})) body.append(`access[users][${id}]`, level);
+        },
+        pump() {
+            while (this.running < 3) {
+                const next = this.queue.find((f) => f.status === 'queued');
+                if (!next) break;
+                this.send(next);
+            }
+            if (!this.active && this.queue.length) {
+                const ok = this.queue.filter((f) => f.status === 'done' && !f.reported).length;
+                const failed = this.queue.filter((f) => f.status === 'error' && !f.reported).length;
+                this.queue.forEach((f) => { f.reported = true; });
+                if (ok || failed) this.$wire.uploadsFinished(ok, failed);
+            }
+        },
+        send(item) {
+            this.running++;
+            item.status = 'uploading';
+            const body = new FormData();
+            body.append('file', item.file);
+            if (item.folder) body.append('folder_id', item.folder);
+            this.appendAccess(body, item.access);
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', item.url);
+            xhr.setRequestHeader('X-CSRF-TOKEN', fileHubCsrf());
+            xhr.setRequestHeader('Accept', 'application/json');
+            xhr.upload.onprogress = (e) => { if (e.lengthComputable) item.progress = Math.round((e.loaded / e.total) * 100); };
+            xhr.onload = () => {
+                let data = {};
+                try { data = JSON.parse(xhr.responseText || '{}'); } catch {}
+                if (xhr.status >= 200 && xhr.status < 300) { item.status = 'done'; item.progress = 100; }
+                else {
+                    item.status = 'error';
+                    item.message = data.message || (xhr.status === 413 ? 'The file is larger than the server allows.' : xhr.status === 419 ? 'Your session expired. Reload the page.' : 'Upload failed.');
+                    if (data.errors) item.message = Object.values(data.errors).flat()[0] || item.message;
+                }
+            };
+            xhr.onerror = () => { item.status = 'error'; item.message = 'The connection dropped.'; };
+            xhr.onloadend = () => { this.running--; item.file = null; this.pump(); };
+            xhr.send(body);
+        },
+        clear() { this.queue = this.queue.filter((f) => f.status === 'queued' || f.status === 'uploading'); },
+        size(b) { return b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`; },
+    }));
+});
+
+// File Hub PDF preview. The pdf.js controller lives outside Alpine's reactive
+// state on purpose: pdf.js objects use private fields that a Proxy breaks.
+document.addEventListener('alpine:init', () => {
+    window.Alpine.data('fileHubPdf', (src) => {
+        let viewer = null;
+        return {
+            page: 1,
+            pages: 0,
+            zoom: 1,
+            loading: true,
+            failed: false,
+            async init() {
+                try {
+                    const { mountPdf } = await import('./file-hub-viewer.js');
+                    viewer = await mountPdf(this.$refs.canvas, src, (s) => Object.assign(this, s));
+                } catch (e) {
+                    console.warn('[File Hub] PDF preview failed', e);
+                    this.failed = true;
+                } finally {
+                    this.loading = false;
+                }
+            },
+            destroy() { viewer?.destroy(); viewer = null; },
+            next() { viewer?.go(this.page + 1); },
+            prev() { viewer?.go(this.page - 1); },
+            goTo(n) { viewer?.go(Number(n) || 1); },
+            zoomIn() { viewer?.zoomBy(1.25); },
+            zoomOut() { viewer?.zoomBy(0.8); },
+            fit() { viewer?.fit(); },
+        };
+    });
+});

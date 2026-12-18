@@ -75,6 +75,12 @@ class PayRunReadinessService
                 $problems[] = [(int) $show->id, $show->title . ' — show date is outside this Pay Run period.'];
             }
 
+            // Shipment-only fulfillment pay is independent of streamer report approval.
+            // Its current source counts and amounts are checked by signOffProblemsByShow.
+            if ($payouts->where('show_id', $showId)->every(fn ($line) => $line->payout_type === FulfillmentShipmentPayroll::TYPE)) {
+                continue;
+            }
+
             $state = $this->workflow->stateFor($show);
             foreach ($state['blockers'] ?? [] as $blocker) {
                 $problems[] = [(int) $show->id, $show->title . ' — ' . $blocker];
@@ -115,7 +121,7 @@ class PayRunReadinessService
                 $problems[] = [$payout->show_id ? (int) $payout->show_id : null, "{$showTitle} — {$person}'s profit-based payout does not have confirmed product cost."];
             }
 
-            if ($show && $this->sourceChangedAfterPayout($show, $payout)) {
+            if ($show && $payout->payout_type !== FulfillmentShipmentPayroll::TYPE && $this->sourceChangedAfterPayout($show, $payout)) {
                 $problems[] = [$payout->show_id ? (int) $payout->show_id : null, "{$showTitle} — {$person}'s payout is stale because show, report, inventory, fulfillment, or pay settings changed after it was calculated. Recalculate the Pay Run."];
             }
         }

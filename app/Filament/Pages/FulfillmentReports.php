@@ -20,7 +20,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * tracking sheets the team kept for every show (the "pay sheets"): they are
  * built automatically from Start / Mark Packed / Finish and export to CSV.
  *
- * Packers see only their own numbers; managers see the whole team.
+ * Managers see the whole team. Workers are sent to My packing report, which
+ * shows only their own numbers.
  */
 class FulfillmentReports extends Page
 {
@@ -51,6 +52,14 @@ class FulfillmentReports extends Page
     public function getView(): string
     {
         return 'filament.pages.fulfillment-reports';
+    }
+
+    /** Team reports are a manager tool; a worker's own numbers live on My packing report. */
+    public function mount(): void
+    {
+        if (! $this->isManager()) {
+            $this->redirect(FulfillmentMyReport::getUrl());
+        }
     }
 
     /** The page draws its own header. */
@@ -323,7 +332,7 @@ class FulfillmentReports extends Page
 
     public function exportPackers(): StreamedResponse
     {
-        abort_unless(static::canAccess(), 403);
+        abort_unless(static::canAccess() && $this->isManager(), 403);
         $rows = $this->packers;
         return response()->streamDownload(function () use ($rows) {
             $out = fopen('php://output', 'w');
@@ -335,7 +344,7 @@ class FulfillmentReports extends Page
 
     public function exportShows(): StreamedResponse
     {
-        abort_unless(static::canAccess(), 403);
+        abort_unless(static::canAccess() && $this->isManager(), 403);
         $runs = $this->runs;
         $splits = $this->splits;
         $tz = BusinessTime::zone();

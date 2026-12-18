@@ -11,6 +11,12 @@ class AccountingReportsAccessTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+    }
+
     public function test_report_routes_require_accounting_role_and_assigned_business(): void
     {
         $business = Business::create(['name'=>'Assigned']);
@@ -74,7 +80,7 @@ class AccountingReportsAccessTest extends TestCase
         $user->accountingBusinesses()->attach($business);
         $this->actingAs($user);
         $dates = ['from'=>'2026-12-01','until'=>'2026-12-14'];
-        foreach (['profit','sales','payroll','loans','expenses','xlsx'] as $sheet) {
+        foreach (['profit','sales','payroll','loans','expenses','refunds','fulfillment','xlsx'] as $sheet) {
             $url = fn($id) => route('accounting.workbook',['sheet'=>$sheet] + $dates + ['business'=>$id]);
             $this->getJson($url($outside->id))->assertUnprocessable();
             $response = $this->getJson($url($business->id))->assertOk();
@@ -96,4 +102,61 @@ class AccountingReportsAccessTest extends TestCase
         $this->assertEquals(15,$data['rows'][0]['profit_hour']);
         $this->assertEquals(15,$data['rows'][0]['margin']);
     }
+
+    public function test_accounting_workbook_exposes_report_views_and_specific_exports(): void
+    {
+        $business = Business::create(['name'=>'Report workspace']);
+        $accountant = User::factory()->create();
+        $accountant->assignRole(User::ACCOUNTING_ROLE);
+        $accountant->accountingBusinesses()->attach($business);
+        $this->actingAs($accountant)->get(route('filament.admin.pages.accounting-reports',[
+            'report'=>'profit','business'=>$business->id,'from'=>'2026-12-01','until'=>'2026-12-18',
+        ]))->assertOk()
+            ->assertSee('Totals / Profit')
+            ->assertSee('Dashboard')
+            ->assertSee('Spreadsheet')
+            ->assertSee('Filtered rows · CSV')
+            ->assertSee('Grouped totals · CSV')
+            ->assertSee('All reports · Excel')
+            ->assertSee('Hourly GMV')
+            ->assertSee('Profit Per Hour')
+            ->assertSee('Net Profit Margin');
+    }
+
+
+    public function test_workbook_payroll_preserves_recorded_fulfillment_work_details(): void
+    {
+        $row = (object)['streamer'=>'Packer','net'=>25,'member_type'=>'fulfillment',
+            'work_date'=>'2026-12-08','work_title'=>'Card show',
+            'recorded_hours'=>0,'recorded_shipments'=>30,'pwe_count'=>10,'label_count'=>20];
+        $data = \App\Http\Controllers\AccountingWorkbookController::project('payroll',
+            ['streamer'=>'Streamer','net'=>'Recorded net payout'], collect([$row]), collect());
+        $this->assertSame('PWE count',$data['columns']['pwe_count']);
+        $this->assertSame('Label count',$data['columns']['label_count']);
+        $this->assertSame(30,$data['rows'][0]['recorded_shipments']);
+        $this->assertSame(25,$data['rows'][0]['net']);
+    }
+
+
+    public function test_refunds_are_scoped_to_the_approved_recorded_business(): void
+    {
+        $business = Business::create(['name'=>'Assigned refunds']);
+        $outside = Business::create(['name'=>'Other refunds']);
+        $channel = \App\Models\WhatnotChannel::create(['name'=>'Refund channel','status'=>'active']);
+        foreach ([[$business,'local-order','approved'],[$outside,'foreign-order','approved'],[$business,'pending-order','pending']] as [$owner,$order,$status]) {
+            $entry = \App\Models\WhatnotLedgerEntry::create(['whatnot_channel_id'=>$channel->id,
+                'created_date'=>'2026-12-03 12:00:00','amount'=>-25,'whatnot_order_id'=>$order,
+                'transaction_type'=>'refund','dedup_key'=>$order,'status'=>'completed','raw_data'=>[]]);
+            \Illuminate\Support\Facades\DB::table('ledger_attributions')->insert([
+                'whatnot_ledger_entry_id'=>$entry->id,'category'=>'refunds','target'=>'house',
+                'business_id'=>$owner->id,'status'=>$status,'reason'=>'Accounting test',
+                'created_at'=>now(),'updated_at'=>now(),
+            ]);
+        }
+
+        $result = \App\Http\Controllers\AccountingWorkbookController::refunds($business->id,['from'=>'2026-12-01','until'=>'2026-12-18']);
+        $this->assertSame(['local-order'],$result['rows']->pluck('order_id')->all());
+        $this->assertEquals(-25,$result['rows']->first()['amount']);
+    }
+
 }

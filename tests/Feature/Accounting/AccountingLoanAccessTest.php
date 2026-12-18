@@ -16,6 +16,12 @@ class AccountingLoanAccessTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+    }
+
     public function test_guests_and_other_roles_cannot_open_the_report_or_download(): void
     {
         $this->get(route('accounting.loans'))->assertRedirect(route('filament.admin.auth.login'));
@@ -34,7 +40,7 @@ class AccountingLoanAccessTest extends TestCase
         $this->get(route('filament.admin.pages.accounting-reports', ['report'=>'loans']))->assertOk();
         $this->get(route('app-version'))->assertOk();
         $this->get(route('pwa.unread-count'))->assertOk()->assertJson(['count' => 0]);
-        $runtime = collect(app('router')->getRoutes()->getRoutes())->first(fn ($route) => in_array('GET', $route->methods(), true) && str_ends_with($route->uri(), '/livewire.js'));
+        $runtime = collect(app('router')->getRoutes()->getRoutes())->first(fn ($route) => in_array('GET', $route->methods(), true) && preg_match('~(?:^|/)livewire(?:\.min)?\.js$~', $route->uri()));
         $this->assertNotNull($runtime);
         $this->get('/'.$runtime->uri())->assertOk();
         $this->get('/admin/users')->assertForbidden();
@@ -57,9 +63,10 @@ class AccountingLoanAccessTest extends TestCase
         $this->accountant()->accountingBusinesses()->attach([$actual->id, $second->id]);
 
         $filters = ['business' => $actual->id, 'from' => '2026-11-24', 'until' => '2026-11-30'];
-        $this->followingRedirects()->get(route('accounting.loans', $filters))
-            ->assertOk()
-            ->assertHeader('Cache-Control', 'no-store, private')
+        $response = $this->followingRedirects()->get(route('accounting.loans', $filters));
+        $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        $this->assertTrue($response->headers->hasCacheControlDirective('private'));
+        $response->assertOk()
             ->assertSee('Allowed streamer')
             ->assertSee('12.34')
             ->assertDontSee('22.22')

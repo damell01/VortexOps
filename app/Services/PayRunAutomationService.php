@@ -258,6 +258,7 @@ class PayRunAutomationService
             }
 
             if ($kind === null || $kind === 'wages') {
+                array_push($warnings, ...app(FulfillmentShipmentPayroll::class)->sync($batch));
                 $this->syncClockedTime($batch, $start, $end, $businessId);
             }
 
@@ -298,11 +299,12 @@ class PayRunAutomationService
             ->get();
 
         foreach ($members as $member) {
-            // Archived team members must not generate new hourly payroll lines.
-            if ($member->status === 'inactive') {
+            // An inactive fulfillment employee may still have earned wages in
+            // this period. Eligibility comes from approved time, not login status.
+            if ($member->status === 'inactive' && !$member->isFulfillment()) {
                 continue;
             }
-            $rate = $member->user?->isStreamerAssistant()
+            $rate = ($member->user?->isStreamerAssistant() || ($member->isFulfillment() && in_array($member->compensationValue('payout_type'), ['hourly','pwe_labels'], true)))
                 ? ((float) $member->compensationValue('hourly_rate') > 0 ? (float) $member->compensationValue('hourly_rate') : null)
                 : $member->paidHourlyRate();
             if ($rate === null) {
@@ -320,7 +322,7 @@ class PayRunAutomationService
                         ->where('weekly_payout_batch_id', $batch->id)
                         ->where('streamer_id', $member->id)
                         ->where('show_id', $entry->show_id)
-                        ->where('payout_type', '!=', 'clocked_time')->exists());
+                        ->whereNotIn('payout_type', ['clocked_time', FulfillmentShipmentPayroll::TYPE])->exists());
                 });
             $minutes = (int) $entries->sum(fn (TimeEntry $e) => $e->payableMinutes());
             if ($minutes <= 0) {

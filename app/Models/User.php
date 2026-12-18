@@ -163,9 +163,16 @@ class User extends Authenticatable implements FilamentUser
         return $this->belongsToMany(Business::class, 'accounting_business_user');
     }
 
+    public function isInactiveFulfillmentWorker(): bool
+    {
+        return !$this->isOwner()
+            && $this->getRoleNames()->sort()->values()->all() === ['fulfillment']
+            && $this->streamer()->where('status', 'inactive')->exists();
+    }
+
     public function canAccessPanel(Panel $panel): bool
     {
-        return true;
+        return !$this->isInactiveFulfillmentWorker();
     }
 
     protected static function booted(): void

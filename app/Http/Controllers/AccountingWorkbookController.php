@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Filament\Pages\AccountingReports;
 use App\Services\AccountingLoanReport;
+use App\Services\AccountingProfitReport;
 use App\Models\StreamerLoan;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -14,7 +15,27 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class AccountingWorkbookController extends Controller
 {
-    private const TABS = ['profit'=>'Totals and Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses'];
+    private const TABS = ['profit'=>'Totals and Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses','refunds'=>'Refunds and Shipping','fulfillment'=>'Fulfillment'];
+
+    /** The workbook's own ratio columns on Totals / Profit, computed in project(). */
+    public const PROFIT_RATIOS = [
+        'profit_hour'=>['label'=>'Profit Per Hour','rule'=>'Bus Rev ÷ Hours Streamed, as in the workbook.','ratio'=>['business','hours',1]],
+        'margin'=>['label'=>'Net Profit Margin','rule'=>'Bus Rev ÷ Gross Rev × 100, as in the workbook.','ratio'=>['business','gross',100]],
+    ];
+
+    /** Formula descriptions for a worksheet, taken from the code that computes its columns. */
+    public static function formulas(string $sheet): array
+    {
+        return match ($sheet) {
+            'profit' => self::PROFIT_RATIOS + AccountingProfitReport::FORMULAS,
+            'sales' => AccountingReportController::SALES_FORMULAS,
+            'payroll', 'fulfillment' => AccountingReportController::PAYROLL_FORMULAS,
+            'expenses' => \App\Services\AccountingBusinessProfit::FORMULAS,
+            'loans' => AccountingLoanReport::FORMULAS,
+            'refunds' => ['amount'=>['label'=>'Signed amount','rule'=>'The ledger entry amount as Whatnot recorded it; refunds are negative. Shown for review, not deducted again.']],
+            default => [],
+        };
+    }
 
     public function __invoke(Request $request, string $sheet)
     {
@@ -31,6 +52,7 @@ class AccountingWorkbookController extends Controller
         $headers = ['Cache-Control'=>'private, no-store'];
         $profit = null;
         $load = function ($key) use ($request, $filters, &$profit) {
+            if ($key === 'refunds') return self::refunds((int)$filters['business'],$filters);
             if ($key === 'loans') {
                 $rows = app(AccountingLoanReport::class)->between($filters['from'],$filters['until'],(int)$filters['business']);
                 return self::loans($rows,$filters);
@@ -39,9 +61,10 @@ class AccountingWorkbookController extends Controller
             if (in_array($key,['profit','expenses'],true)) {
                 $data = $profit ??= $reports->workbookData($request,'profit');
             } else {
-                $data = $reports->workbookData($request,$key);
+                $data = $reports->workbookData($request,$key==='fulfillment'?'payroll':$key);
             }
-            $result = self::project($key,$data['columns'],$data['rows'],$data['businessProfit']);
+            if ($key==='fulfillment') $data['rows'] = $data['rows']->filter(fn($row)=>$row->member_type==='fulfillment');
+            $result = self::project($key==='fulfillment'?'payroll':$key,$data['columns'],$data['rows'],$data['businessProfit']);
             if ($key === 'expenses') {
                 $result['items'] = $this->expenseItems((int)$filters['business'],$result['rows']);
             }
@@ -50,6 +73,7 @@ class AccountingWorkbookController extends Controller
         if ($sheet !== 'xlsx') {
             $result = $load($sheet);
             $result['filterOptions'] = self::filterOptions((int) $filters['business']);
+            $result['formulas'] = self::formulas($sheet);
             return response()->json($result,200,$headers);
         }
 
@@ -67,9 +91,9 @@ class AccountingWorkbookController extends Controller
             foreach (array_keys($data['columns']) as $i=>$field) {
                 $col = Coordinate::stringFromColumnIndex($i+1);
                 $tab->getColumnDimension($col)->setWidth(max(18,strlen($data['columns'][$field])+3));
-                $text = in_array($field,explode(' ','streamer channel source type title status label month date created_date current_status from until run line loan_id'),true);
+                $text = in_array($field,explode(' ','streamer channel source type title status label month date created_date current_status from until run line loan_id member_type work_title work_date order_id transaction_type category'),true);
                 $format = match($field) {
-                    'margin'=>'0.00"%"','hours'=>'0.00','lines','missing','shows'=>'0',default=>'"$"#,##0.00;[Red]("$"#,##0.00)',
+                    'margin'=>'0.00"%"','hours','recorded_hours'=>'0.00','lines','missing','shows','recorded_shipments','pwe_count','label_count'=>'0',default=>'"$"#,##0.00;[Red]("$"#,##0.00)',
                 };
                 if (!$text && count($data['rows'])) $tab->getStyle($col.'3:'.$col.(count($data['rows'])+2))->getNumberFormat()->setFormatCode($format);
                 foreach ($data['rows'] as $j=>$row) {
@@ -81,6 +105,32 @@ class AccountingWorkbookController extends Controller
         }
         return response()->streamDownload(fn()=>(new Xlsx($book))->save('php://output'),'Accounting-'.$filters['until'].'.xlsx',
             $headers+['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    }
+
+    /** Approved refund and shipping ledger entries scoped to the recorded business, never guessed by channel. */
+    public static function refunds(int $business, array $filters, ?int $streamerId = null): array
+    {
+        $columns = ['date'=>'Date','order_id'=>'Order ID','channel'=>'Channel','streamer'=>'Streamer',
+            'category'=>'Category','transaction_type'=>'Transaction','amount'=>'Signed amount'];
+        $rows = \Illuminate\Support\Facades\DB::table('ledger_attributions as a')
+            ->join('whatnot_ledger_entries as le','le.id','=','a.whatnot_ledger_entry_id')
+            ->leftJoin('streamers as s','s.id','=','a.streamer_id')
+            ->leftJoin('whatnot_channels as c','c.id','=','le.whatnot_channel_id')
+            ->where('a.business_id',$business)->where('a.status','approved')
+            ->whereIn('a.category',['refunds','shipping'])
+            ->when($streamerId !== null, fn ($q) => $q->where('a.streamer_id', $streamerId))
+            ->whereBetween('le.created_date',[
+                \Illuminate\Support\Carbon::parse($filters['from'],'America/Chicago')->startOfDay()->utc(),
+                \Illuminate\Support\Carbon::parse($filters['until'],'America/Chicago')->endOfDay()->utc(),
+            ])
+            ->orderBy('le.created_date')->orderBy('le.id')
+            ->get(['le.created_date as date','le.whatnot_order_id as order_id','c.name as channel','s.name as streamer',
+                'a.category','le.transaction_type','le.amount'])
+            ->map(function ($row) {
+                $row->date = \Illuminate\Support\Carbon::parse($row->date,'UTC')->timezone('America/Chicago')->toDateString();
+                return (array)$row;
+            })->values();
+        return compact('columns','rows');
     }
 
     public static function filterOptions(int $business): array
@@ -134,6 +184,10 @@ class AccountingWorkbookController extends Controller
         if ($key==='profit') {
             $rows = $rows->reject(fn($r)=>$r->streamer==='Total');
         }
+        if ($key==='payroll') {
+            $columns += ['member_type'=>'Worker type','work_date'=>'Work date','work_title'=>'Show / work description',
+                'recorded_hours'=>'Recorded hours','recorded_shipments'=>'Recorded shipments','pwe_count'=>'PWE count','label_count'=>'Label count'];
+        }
         if ($key==='sales') {
             $columns = ['date'=>'Date','streamer'=>'Streamer','channel'=>'Channel','title'=>'Show','shows'=>'Shows','gross'=>'Whatnot gross',
                 'fees'=>'Fees','net'=>'Estimated net','settled'=>'Completed earnings','sales_revenue'=>'Gross Rev']+$columns;
@@ -145,6 +199,9 @@ class AccountingWorkbookController extends Controller
                 // December workbook I/J columns use business revenue after profit share.
                 $values['profit_hour'] = $row->business !== null && $row->hours > 0 ? round($row->business/$row->hours,2) : null;
                 $values['margin'] = $row->business !== null && $row->gross > 0 ? round(100*$row->business/$row->gross,2) : null;
+                // Not columns: inputs for the formula breakdown and the streamer record link.
+                $values['compensation'] = $row->compensation ?? null;
+                $values['streamer_id'] = $row->streamer_id ?? null;
             }
             return $values;
         })->values();

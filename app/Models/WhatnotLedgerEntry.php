@@ -38,7 +38,7 @@ class WhatnotLedgerEntry extends Model
     public function scopeInChannelContext(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
     {
         return \App\Support\ChannelContext::isScoped()
-            ? $query->where('whatnot_channel_id', \App\Support\ChannelContext::currentId())
+            ? $query->where($this->qualifyColumn('whatnot_channel_id'), \App\Support\ChannelContext::currentId())
             : $query;
     }
 }

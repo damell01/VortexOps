@@ -6,18 +6,18 @@ use Illuminate\Support\Facades\DB;
 class AccountingExpenseController extends Controller
 {
     public function show(Request $request) {
-        abort_unless($request->user()->isOwner() && !$request->user()->isAccounting(),403);
+        abort_unless(\App\Filament\Pages\AccountingExpenses::canAccess(),403);
         return redirect()->route('filament.admin.pages.accounting-expenses',$request->query());
     }
     public function adminViewData(Request $request): array {
-        abort_unless($request->user()->isOwner() && !$request->user()->isAccounting(),403);
+        abort_unless(\App\Filament\Pages\AccountingExpenses::canAccess(),403);
         $businesses = Business::orderBy('name')->pluck('name','id');
         $rows = DB::table('accounting_monthly_expenses')->orderByDesc('month')->get();
         $edit = $rows->first(fn ($r)=>(string)$r->business_id === (string)$request->query('business') && substr($r->month,0,7) === $request->query('month'));
         return compact('businesses','rows','edit');
     }
     public function recurring(Request $request) {
-        abort_unless($request->user()->isOwner() && !$request->user()->isAccounting(),403);
+        abort_unless(\App\Filament\Pages\AccountingExpenses::canAccess(),403);
         $data = $request->validate([
             'business_id'=>'required|exists:businesses,id','month'=>'required|date_format:Y-m',
             'action'=>'nullable|in:stop,restart,edit','schedule_id'=>'nullable|integer','description'=>'required_without:schedule_id|nullable|string|max:250',
@@ -51,8 +51,44 @@ class AccountingExpenseController extends Controller
         if ($request->expectsJson()) return response()->json(['message'=>'Recurring expense updated.']);
         return back()->with('status','Recurring expense updated.');
     }
+    /** Spreadsheet expense categories, as the monthly record stores them. */
+    public const CATEGORIES = ['covered_salaries'=>'Salaries Included','covered_expenses'=>'Expenses Included','other_salaries'=>'Other Salaries','other_expenses'=>'Other Expenses'];
+
+    /**
+     * Quick entry: one labelled expense added to a month. The month's existing entries,
+     * payroll mapping and notes are kept, and the whole month is saved through store(),
+     * so validation, totals and the audit log are the same as the full editor.
+     */
+    public function add(Request $request) {
+        abort_unless(\App\Filament\Pages\AccountingExpenses::canAccess(),403);
+        $entry = $request->validateWithBag('quick',[
+            'business_id'=>'required|exists:businesses,id','month'=>'required|date_format:Y-m',
+            'category'=>'required|in:'.implode(',',array_keys(self::CATEGORIES)),
+            'description'=>'required|string|max:250',
+            'amount'=>'required|numeric|decimal:0,2|min:0|max:999999999.99',
+            'note'=>'nullable|string|max:500',
+        ]);
+        $record = DB::table('accounting_monthly_expenses')->where('business_id',$entry['business_id'])->where('month',$entry['month'].'-01')->first();
+        $items = json_decode($record?->items ?? '[]',true) ?? [];
+        if ($record && $record->items === null) {
+            // Same conversion the full editor applies to a month saved as totals.
+            foreach (['covered_salaries','other_salaries','covered_expenses','other_expenses'] as $key) {
+                if ((float) ($record->$key ?? 0) !== 0.0) $items[] = ['category'=>$key,'description'=>self::CATEGORIES[$key].' (previously recorded total)','amount'=>$record->$key];
+            }
+        }
+        $items[] = ['category'=>$entry['category'],'description'=>$entry['description'],'amount'=>$entry['amount']];
+        $notes = trim(($record?->notes ?? '')."\n".($entry['note'] ?? '')) ?: 'Expense added from the Expenses page';
+        $this->store($request->duplicate([],[
+            'business_id'=>$entry['business_id'],'month'=>$entry['month'],'mode'=>'items','items'=>$items,
+            'notes'=>mb_substr($notes,0,2000),'payroll_selection'=>json_decode($record?->payroll_selection ?? '{}',true) ?: [],
+        ]));
+        $label = \Illuminate\Support\Carbon::createFromFormat('!Y-m',$entry['month'])->format('F Y');
+        if ($request->expectsJson()) return response()->json(['message'=>"Expense added to {$label}."]);
+        return redirect()->route('filament.admin.pages.accounting-expenses',['business'=>$entry['business_id'],'month'=>$entry['month']])
+            ->with('status',"Expense added to {$label}.");
+    }
     public function store(Request $request) {
-        abort_unless($request->user()->isOwner() && !$request->user()->isAccounting(),403);
+        abort_unless(\App\Filament\Pages\AccountingExpenses::canAccess(),403);
         $data = $request->validate([
             'business_id'=>'required|exists:businesses,id','month'=>'required|date_format:Y-m',
             'covered_salaries'=>'required_unless:mode,items|nullable|numeric|decimal:0,2|min:0|max:99999999999.99',
@@ -63,7 +99,7 @@ class AccountingExpenseController extends Controller
             'mode'=>'nullable|in:totals,items',
             'repeat_through'=>'nullable|date_format:Y-m|after_or_equal:month',
             'payroll_selection'=>'nullable|array',
-            'payroll_selection.*'=>'in:external,covered_salaries,other_salaries',
+            'payroll_selection.*'=>'nullable|in:external,covered_salaries,other_salaries',
             'items'=>'nullable|array|max:200',
             'items.*.category'=>'required_with:items|in:covered_salaries,covered_expenses,other_salaries,other_expenses',
             'items.*.description'=>'required_with:items|string|max:250',
@@ -71,8 +107,8 @@ class AccountingExpenseController extends Controller
         ]);
         $selection = $data['payroll_selection'] ?? [];
         // Only clearly wage-like lines may be added to the existing share-scope report.
-        $allowed = ['show_hours','hourly','pwe_labels','package','flat_rate','run_adjustment'];
-        $selection = array_intersect_key($selection,array_flip($allowed));
+        $allowed = ['show_hours','hourly','pwe_labels','package','flat_rate','run_adjustment','clocked_time',\App\Services\FulfillmentShipmentPayroll::TYPE];
+        $selection = array_filter(array_intersect_key($selection,array_flip($allowed)), fn ($value) => $value !== null && $value !== '');
         $data['payroll_selection'] = $selection ? json_encode($selection,JSON_THROW_ON_ERROR) : null;
         $through = $data['repeat_through'] ?? $data['month'];
         unset($data['repeat_through']);

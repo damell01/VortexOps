@@ -5,6 +5,19 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 final class AccountingBusinessProfit
 {
+    /** How each monthly reconciliation figure in monthly() is produced; additive rules list their terms. */
+    public const FORMULAS = [
+        'business_revenue'=>['label'=>'Business revenue','rule'=>'The month\'s Bus Rev subtotal on the Totals / Profit worksheet (Net Rev − direct compensation).'],
+        'burden'=>['label'=>'Burden collected','rule'=>'The month\'s Burden Rate subtotal on the Totals / Profit worksheet.'],
+        'covered_salaries'=>['label'=>'Salaries included','rule'=>'Salaries Included entered for the month, plus active recurring entries in that category, plus finalized payroll lines whose pay type is mapped to Salaries Included in the month\'s expense settings (pay before loan and ledger deductions, less tips). Shown for full months only.'],
+        'other_salaries'=>['label'=>'Other salaries','rule'=>'Other Salaries entered for the month, plus active recurring entries in that category, plus finalized payroll lines whose pay type is mapped to Other Salaries. Shown for full months only.'],
+        'covered_expenses'=>['label'=>'Expenses included','rule'=>'Expenses Included entered for the month (itemized or as a total), plus active recurring entries in that category. Shown for full months only.'],
+        'other_expenses'=>['label'=>'Other expenses','rule'=>'Other Expenses entered for the month (itemized or as a total), plus active recurring entries in that category. Shown for full months only.'],
+        'burden_balance'=>['label'=>'Burden balance','rule'=>'Burden collected − Salaries included − Expenses included. Needs a full month, recorded expenses and finalized, classified payroll.','terms'=>[[1,'burden'],[-1,'covered_salaries'],[-1,'covered_expenses']]],
+        'profit'=>['label'=>'Profit / Loss','rule'=>'Business revenue + Burden balance − Other salaries − Other expenses, once every input for the month is complete.','terms'=>[[1,'business_revenue'],[1,'burden_balance'],[-1,'other_salaries'],[-1,'other_expenses']]],
+        'recorded_compensation'=>['label'=>'Recorded compensation','rule'=>'All finalized payroll for the business with a pay period ending in the month: calculated payout + loan deduction + ledger deduction. For reference; not deducted again.'],
+    ];
+
     public function monthly(int $businessId,string $from,string $until,Collection $rows): Collection
     {
         $expenses = DB::table('accounting_monthly_expenses')->where('business_id',$businessId)->whereBetween('month',[substr($from,0,7).'-01',substr($until,0,7).'-01'])->get()->keyBy(fn($r)=>substr($r->month,0,7));

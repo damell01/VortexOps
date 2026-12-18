@@ -626,7 +626,7 @@
                 $isVcx = in_array(strtolower(trim($run->business?->short_name ?? '')), ['vcx'], true)
                     || strtolower(trim($run->business?->name ?? '')) === 'vortex collects';
             @endphp
-            <?php if ($bizNet['business']): ?>
+            <?php if ($bizNet['business'] && auth()->user()?->canSeeBusinessFinancials()): ?>
                 <section class="vxw-card" data-vx-business-net>
                     <div class="vxw-card-head">
                         <h3 class="vxw-h2">{{ $isVcx ? 'VCX Transfer Amount' : $bizNet['business'] . ' streams · Whatnot net' }}</h3>

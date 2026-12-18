@@ -181,8 +181,18 @@
 .vxr.vx-accounting .workbook-table tbody th:first-child{min-width:145px}
 @include('accounting.overview-styles')
 @include('accounting.mockup-styles')
+@include('accounting.center.styles')
 </style>
-<div class="vxr vx-accounting" data-vx-no-pagination>@if($report==='loans')
+<div class="vxr vx-accounting" data-vx-no-pagination>@include('accounting.center.nav')
+@if($historyMode ?? false)
+    @include('accounting.history')
+@elseif($centerMode ?? false)
+    @if($businesses->isEmpty())
+        <p>No businesses are assigned to your Accounting account. Contact the owner for access.</p>
+    @else
+        @include($report === 'overview' ? 'accounting.center.overview' : 'accounting.center.streamer')
+    @endif
+@elseif($report==='loans')
     @include('accounting.native-loans')
 @else
     @include('accounting.report-content',['nativeAccounting'=>true])

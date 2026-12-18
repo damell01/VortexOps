@@ -69,7 +69,14 @@ class FulfillmentResource extends Resource
         return $query;
     }
 
-    /** Labels remain accessible for authorized shows already in the packing workflow. */
+    /**
+     * Labels remain accessible for authorized shows in the packing workflow.
+     *
+     * A show is released for packing when its report is submitted or it is
+     * ended (a ready run is opened then), without waiting for the report to be
+     * approved. So any show with a packing run, ready, being packed or already
+     * packed, has a Labels page, as well as shows with an approved report.
+     */
     public static function shippingQuery(): Builder
     {
         $user = auth()->user();
@@ -78,7 +85,7 @@ class FulfillmentResource extends Resource
             ->whereNotIn('status', ['cancelled'])
             ->where(function (Builder $q) use ($eligible) {
                 $q->whereIn('shows.id', $eligible)
-                    ->orWhereHas('fulfillmentRuns', fn (Builder $run) => $run->whereIn('status', \App\Models\FulfillmentRun::ON_STATION));
+                    ->orWhereHas('fulfillmentRuns', fn (Builder $run) => $run->where('status', '!=', \App\Models\FulfillmentRun::CANCELLED));
             });
         if (! $user || ! static::canAccess()) return $shipping->whereRaw('1 = 0');
         if (! \App\Support\FulfillmentAccess::isManager($user)) {
@@ -137,24 +144,16 @@ class FulfillmentResource extends Resource
                 TextColumn::make('fulfillment_next_action')
                     ->label('Next Step')
                     ->state(function (Show $record): string {
-                        if ($record->fulfillmentUsers->isEmpty()) return 'Assign fulfillment';
-                        $items = $record->streamerLogEntry?->items ?? collect();
-                        $remaining = (int) $items->sum(fn (StreamerLogItem $item) => max(0, (int) $item->quantity - (int) $item->packed_quantity));
-                        $issues = $items->where('fulfillment_status', StreamerLogItem::FULFILLMENT_NOT_FULFILLED)->count();
-                        if ($issues > 0) return "Resolve {$issues} issue" . ($issues === 1 ? '' : 's');
-                        if ($remaining > 0) return "Pack {$remaining} unit" . ($remaining === 1 ? '' : 's');
-                        if (! $record->streamerLogEntry?->fulfillment_reviewed_at) return 'Complete fulfillment';
-                        return 'Complete ✓';
+                        $run = $record->fulfillmentRuns()->latest('id')->first();
+                        return match ($run?->status) {
+                            'approved' => 'Complete',
+                            'completed' => 'Awaiting sign-off',
+                            'packing' => 'Packing',
+                            'paused' => 'Paused',
+                            default => $record->fulfillmentUsers->isEmpty() ? 'Assign fulfillment' : 'Ready to pack',
+                        };
                     })
-                    ->badge()
-                    ->color(function (Show $record): string {
-                        if ($record->fulfillmentUsers->isEmpty()) return 'warning';
-                        $items = $record->streamerLogEntry?->items ?? collect();
-                        if ($items->where('fulfillment_status', StreamerLogItem::FULFILLMENT_NOT_FULFILLED)->isNotEmpty()) return 'danger';
-                        $remaining = (int) $items->sum(fn (StreamerLogItem $item) => max(0, (int) $item->quantity - (int) $item->packed_quantity));
-                        if ($remaining > 0) return 'primary';
-                        return $record->streamerLogEntry?->fulfillment_reviewed_at ? 'success' : 'warning';
-                    }),
+                    ->badge(),
                 TextColumn::make('fulfillment_summary')
                     ->label('Streamer Log')
                     ->state(function (Show $record): string {
@@ -163,7 +162,7 @@ class FulfillmentResource extends Resource
                         $units = (int) $items->sum('quantity');
                         $packed = (int) $items->sum('packed_quantity');
                         $remaining = max(0, $units - $packed);
-                        return "{$lines} lines · {$units} units · {$remaining} left";
+                        return "{$lines} lines · {$units} logged units";
                     })
                     ->wrap()
                     ->visibleFrom('md'),
@@ -181,9 +180,9 @@ class FulfillmentResource extends Resource
                     ->query(function (Builder $query, array $data): Builder {
                         return match ($data['value'] ?? null) {
                             'unassigned' => $query->whereDoesntHave('fulfillmentUsers'),
-                            'packing' => $query->whereHas('fulfillmentUsers')->whereHas('streamerLogEntry.items', fn (Builder $items) => $items->whereColumn('packed_quantity', '<', 'quantity')),
+                            'packing' => $query->whereHas('fulfillmentUsers')->whereHas('fulfillmentRuns', fn (Builder $run) => $run->whereIn('status', ['packing', 'paused'])),
                             'issues' => $query->whereHas('streamerLogEntry.items', fn (Builder $items) => $items->where('fulfillment_status', StreamerLogItem::FULFILLMENT_NOT_FULFILLED)),
-                            'complete' => $query->whereHas('streamerLogEntry', fn (Builder $log) => $log->whereNotNull('fulfillment_reviewed_at')),
+                            'complete' => $query->whereHas('fulfillmentRuns', fn (Builder $run) => $run->whereIn('status', ['completed', 'approved'])),
                             default => $query,
                         };
                     }),

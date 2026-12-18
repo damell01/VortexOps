@@ -86,4 +86,21 @@ class StorageRetentionTest extends TestCase
         $left = DB::table('whatnot_api_snapshots')->pluck('id')->all();
         $this->assertEqualsCanonicalizing(array_merge(array_slice($old, -5), $recent), $left, 'the newest 5 of an old feed stay, recent ones all stay');
     }
+
+    public function test_file_hub_history_is_kept_while_other_old_activity_goes(): void
+    {
+        $log = fn (?string $name, int $days) => DB::table('activity_log')->insertGetId([
+            'log_name' => $name, 'description' => 'x', 'created_at' => now()->subDays($days), 'updated_at' => now()->subDays($days)]);
+        $oldDefault = $log('default', 120);
+        $oldUnnamed = $log(null, 120);
+        $oldFileHub = $log('file_hub', 400);
+        $recent = $log('default', 10);
+
+        $this->artisan('storage:trim', ['--apply' => true])->assertSuccessful();
+
+        $this->assertDatabaseMissing('activity_log', ['id' => $oldDefault]);
+        $this->assertDatabaseMissing('activity_log', ['id' => $oldUnnamed]);
+        $this->assertDatabaseHas('activity_log', ['id' => $oldFileHub]);
+        $this->assertDatabaseHas('activity_log', ['id' => $recent]);
+    }
 }

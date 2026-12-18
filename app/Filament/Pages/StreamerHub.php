@@ -67,6 +67,27 @@ class StreamerHub extends Page
         return ['stats' => $this->getStats()];
     }
 
+    #[\Livewire\Attributes\Computed]
+    public function finishableShows(): \Illuminate\Support\Collection
+    {
+        if (!static::canAccess()) return collect();
+        return app(\App\Services\ShowFulfillmentCompletion::class)->finishableFor(auth()->user());
+    }
+
+    public function endShowAction(): \Filament\Actions\Action
+    {
+        return \Filament\Actions\Action::make('endShow')->label('End Show')
+            ->requiresConfirmation()->modalHeading('End show and notify fulfillment?')
+            ->modalDescription('Packing can begin now. You can finish your report separately.')
+            ->action(function(array $arguments): void {
+                abort_unless(static::canAccess() && auth()->user()?->isStreamer(),403);
+                $show = $this->getStreamer()->shows()->whereKey((int)($arguments['id'] ?? 0))->firstOrFail();
+                app(\App\Services\ShowFulfillmentCompletion::class)->complete($show->id,auth()->user());
+                unset($this->finishableShows);
+                \Filament\Notifications\Notification::make()->title('Show released to fulfillment')->success()->send();
+            });
+    }
+
     public function getStats()
     {
         $streamer = $this->getStreamer();

@@ -83,7 +83,10 @@ class HandbookScreenshotSeeder extends Seeder
             ]
         );
 
-        $fulfillmentShow->fulfillmentUsers()->syncWithoutDetaching([$admin->id]);
+        // Synthetic screenshot show follows the stationless readiness flow.
+        $fulfillmentShow->forceFill(['is_operational' => true, 'fulfillment_ended_at' => now()->subHour()])->save();
+        $fulfillmentShow->fulfillmentUsers()->sync([$admin->id]);
+        app(\App\Services\FulfillmentQueue::class)->ensureRun($fulfillmentShow, $admin->id);
 
         $reviewLog = StreamerLogEntry::updateOrCreate(
             ['show_id' => $reviewShow->id, 'streamer_id' => $reviewStreamer->id],

@@ -132,7 +132,7 @@ class AccountingReportController extends Controller
                     ->where('b.business_id',$businessId)->whereIn('b.status',['finalized','submitted_to_adp','paid'])
                     ->whereDate('b.week_end','>=',$filters['from'])->whereDate('b.week_end','<=',$filters['until'])
                     ->orderBy('b.week_end')->orderBy('p.id')
-                    ->get(['b.id as run','b.week_start as from','b.week_end as until','b.status','s.name as streamer','c.name as channel','p.payout_type as type','p.id as line','p.tips_included as tips','p.loan_repayment_deducted as loan','p.ledger_charges_deducted as ledger','p.calculated_payout as net'])
+                    ->get(['b.id as run','b.week_start as from','b.week_end as until','b.status','s.name as streamer','c.name as channel','p.payout_type as type','p.id as line','p.tips_included as tips','p.loan_repayment_deducted as loan','p.ledger_charges_deducted as ledger','p.calculated_payout as net','s.member_type as member_type','sh.title as work_title','sh.show_date as work_date','p.hours_worked as recorded_hours','p.shipments_count as recorded_shipments','p.pwe_count','p.label_count'])
                     ->map(function ($row) {
                         $row->compensation = $row->net === null ? null : round((float) $row->net + (float) $row->loan + (float) $row->ledger, 2);
                         $row->tips_pay = $row->type === 'show_tips' ? $row->compensation : (float) $row->tips;

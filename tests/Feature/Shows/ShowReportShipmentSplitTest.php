@@ -61,6 +61,60 @@ class ShowReportShipmentSplitTest extends TestCase
         $this->assertSame(5, $entry->label_count);
     }
 
+    public function test_reopening_uses_complete_imports_but_preserves_saved_zero_on_incomplete_evidence(): void
+    {
+        [, $show] = $this->reportFor('shift_share');
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        Livewire::actingAs($admin)->test(EndOfStreamForm::class, ['showId' => (string) $show->id]);
+
+        $entry = StreamerLogEntry::where('show_id', $show->id)->sole();
+        $entry->forceFill(['number_of_shipments' => 1, 'pwe_count' => 0, 'label_count' => 1])->save();
+        $order = \App\Models\WhatnotShowOrder::create([
+            'show_id' => $show->id,
+            'whatnot_order_id' => 'synthetic-split-order-1',
+            'buyer_username' => 'synthetic-buyer',
+            'item_name' => 'Synthetic item',
+            'quantity' => 1,
+            'total_price' => 5,
+            'status' => 'completed',
+            'show_date' => $show->show_date,
+        ]);
+        $shipment = $show->shipments()->create([
+            'whatnot_order_id' => $order->id,
+            'status' => 'label_created',
+            'raw_payload' => [
+                'shipment_id' => 'synthetic-split-shipment-1',
+            ],
+        ]);
+
+        $service = app(\App\Services\PayoutService::class);
+        $this->assertNull($service->importedShipmentSplit($show->fresh()));
+        $this->assertSame(['pwe' => 0, 'labels' => 1], $service->confirmedShipmentSplit($show->fresh(), $entry->fresh()));
+        Livewire::actingAs($admin->fresh())->test(EndOfStreamForm::class, ['showId' => (string) $show->id])
+            ->assertSetStrict('shipments', '1')
+            ->assertSetStrict('pweCount', '0')
+            ->assertSetStrict('labelCount', '1');
+
+        // Once the same shipment has a recognized service, the complete
+        // Whatnot split takes precedence in the reopened report.
+        $shipment->update(['raw_payload' => [
+            'shipment_id' => 'synthetic-split-shipment-1',
+            'shipping_service' => 'usps_first_class_mail_letter',
+        ]]);
+        $this->assertSame(['pwe' => 1, 'labels' => 0], $service->importedShipmentSplit($show->fresh()));
+        $this->assertSame(['pwe' => 1, 'labels' => 0], $service->confirmedShipmentSplit($show->fresh(), $entry->fresh()));
+        Livewire::actingAs($admin->fresh())->test(EndOfStreamForm::class, ['showId' => (string) $show->id])
+            ->assertSetStrict('shipments', '1')
+            ->assertSetStrict('pweCount', '1')
+            ->assertSetStrict('labelCount', '0');
+
+        // Merely reopening the report never rewrites the stored manual split.
+        $this->assertSame(0, $entry->fresh()->pwe_count);
+        $this->assertSame(1, $entry->fresh()->label_count);
+    }
+
     public function test_a_profit_share_streamer_has_no_envelope_or_package_split(): void
     {
         [$page] = $this->reportFor('profit_share');

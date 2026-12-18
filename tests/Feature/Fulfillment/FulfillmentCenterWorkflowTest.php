@@ -855,9 +855,10 @@ class FulfillmentCenterWorkflowTest extends TestCase
             ->assertSee('Upcoming imported show')->assertSee('Drop worker here')->assertSee('Fulfillment team')->call('assignCalendarShow', $show->id, $this->packer->id)->assertHasNoErrors();
         $this->assertSame([$this->packer->id], $show->fulfillmentUsers()->pluck('users.id')->all());
         $this->assertFalse($show->fulfillmentRuns()->exists());
-        Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->call('selectPoolTab', 'upcoming')
+        // Workers never get the calendar: the assigned one sees the show under My Shows.
+        Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->call('selectPoolTab', 'mine')
             ->assertSee('Upcoming imported show');
-        Livewire::actingAs($this->helper)->test(FulfillmentHome::class)->call('selectPoolTab', 'upcoming')
+        Livewire::actingAs($this->helper)->test(FulfillmentHome::class)->call('selectPoolTab', 'mine')
             ->assertDontSee('Upcoming imported show')->call('assignCalendarShow', $show->id, $this->helper->id)->assertForbidden();
     }
 

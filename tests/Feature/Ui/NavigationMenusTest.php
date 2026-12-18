@@ -125,12 +125,17 @@ class NavigationMenusTest extends TestCase
         $this->assertContains('No-Show Cleanup', $this->labels($desktop));
         $this->assertNotContains('Whatnot Sync Monitor', $this->labels($desktop));
 
-        // Packers get the show pool and schedule, not station navigation or admin tools.
+        // Packers get their shows, the shared pool and their own report: not the
+        // show calendar, team reports, activity, stations or admin tools.
         [$desktop, $phone] = $this->menus($this->fulfillmentMember());
         foreach (['desktop' => $desktop, 'phone' => $phone] as $where => $menu) {
             $labels = $this->labels($menu);
-            $this->assertContains('Ready to Pack', $labels, "packer, {$where}");
-            $this->assertContains('Show Schedule', $labels, "packer, {$where}");
+            foreach (['My Shows', 'Ready to Pack', 'My Packing Report'] as $label) {
+                $this->assertContains($label, $labels, "packer, {$where}: {$label}");
+            }
+            foreach (['Show Schedule', 'Packing Activity', 'Reports'] as $label) {
+                $this->assertNotContains($label, $labels, "packer, {$where}: {$label}");
+            }
             $this->assertNotContains('TV Whiteboard', $labels, "packer, {$where}");
             foreach (['AI Operations', 'Velocity Analytics', 'No-Show Cleanup', 'Whatnot Sync Monitor'] as $label) {
                 $this->assertNotContains($label, $labels, "packer, {$where}: {$label}");

@@ -208,9 +208,18 @@ class FulfillmentHome extends Page
             ->addWeeks(max(-52, min(52, $this->scheduleWeekOffset)));
     }
 
+    /** Workers only see My Shows and Ready to Pack; the show calendar and the rest are the managers'. */
+    public const WORKER_TABS = ['mine' => 'My Shows', 'ready' => 'Ready to Pack'];
+
+    /** The calendar is a manager tool. Workers are refused here, not only shown fewer links. */
+    private function authorizeSchedule(): void
+    {
+        abort_unless(static::canAccess() && $this->isManager(), 403);
+    }
+
     public function moveScheduleWeek(int $direction): void
     {
-        abort_unless(static::canAccess(), 403);
+        $this->authorizeSchedule();
         $this->scheduleWeekOffset = max(-52, min(52, $this->scheduleWeekOffset + ($direction <=> 0)));
         $this->scheduleChannel = 'all';
         unset($this->scheduleStart, $this->scheduleShows, $this->scheduleChannels);
@@ -218,6 +227,7 @@ class FulfillmentHome extends Page
 
     public function resetScheduleWeek(): void
     {
+        $this->authorizeSchedule();
         $this->scheduleWeekOffset = 0;
         $this->scheduleChannel = 'all';
         unset($this->scheduleStart, $this->scheduleShows, $this->scheduleChannels);
@@ -225,6 +235,7 @@ class FulfillmentHome extends Page
 
     public function setScheduleView(string $view): void
     {
+        $this->authorizeSchedule();
         abort_unless(in_array($view, ['week', 'agenda'], true), 422);
         $this->scheduleView = $view;
     }
@@ -239,7 +250,7 @@ class FulfillmentHome extends Page
     #[Computed]
     public function scheduleChannels(): array
     {
-        abort_unless(static::canAccess(), 403);
+        $this->authorizeSchedule();
         $start = $this->scheduleStart;
         return Show::query()->inChannelContext()->where('is_operational', true)
             ->where('status', '!=', 'cancelled')->whereNotNull('whatnot_channel_id')
@@ -253,7 +264,7 @@ class FulfillmentHome extends Page
     #[Computed]
     public function scheduleShows(): \Illuminate\Support\Collection
     {
-        abort_unless(static::canAccess(), 403);
+        $this->authorizeSchedule();
         $manager = $this->isManager();
         $start = $this->scheduleStart;
         return Show::query()->inChannelContext()->where('is_operational', true)
@@ -361,9 +372,16 @@ class FulfillmentHome extends Page
 
     public function selectPoolTab(string $tab): void
     {
-        abort_unless(static::canAccess() && in_array($tab,['ready','mine','upcoming','completed','issues'],true),403);
-        abort_if($tab==='issues' && !$this->isManager(),403);
+        abort_unless(static::canAccess() && array_key_exists($tab, $this->poolTabs()), 403);
         $this->poolTab=$tab;
+    }
+
+    /** The tabs this person gets. Workers: My Shows and Ready to Pack, nothing else. */
+    public function poolTabs(): array
+    {
+        if (! $this->isManager()) return self::WORKER_TABS;
+
+        return ['ready' => 'Ready to Pack', 'mine' => 'Assigned Shows', 'upcoming' => 'Show Schedule', 'completed' => 'Completed', 'issues' => 'Open Issues'];
     }
 
     public function claimPoolRun(int $id): void
@@ -401,6 +419,7 @@ class FulfillmentHome extends Page
 
     public function saveScheduledAssignment(int $showId): void
     {
+        abort_unless($this->isManager(), 403);
         $this->validate(["scheduledAssignees.$showId" => 'required|integer|exists:users,id']);
         $this->assignScheduledShow($showId, (int) $this->scheduledAssignees[$showId]);
     }
@@ -466,6 +485,12 @@ class FulfillmentHome extends Page
     {
         $view = (string) request()->query('view', 'queue');
         $this->section = in_array($view, ['queue', 'stations', 'today'], true) ? $view : 'queue';
+
+        // An old link (?packing=upcoming, the Team Schedule redirect) opens a
+        // worker's own shows: the calendar and the other tabs are for managers.
+        if (! array_key_exists($this->poolTab, $this->poolTabs())) {
+            $this->poolTab = $this->isManager() ? 'ready' : 'mine';
+        }
 
         // The scheduler syncs every ten minutes; between runs, the first visit
         // in a couple of minutes picks up newly ready shows. Never on every load.

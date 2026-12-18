@@ -37,6 +37,11 @@
                 @endif
             </div>
         @endif
+        @if (! $manager)
+            <div class="vxf-actions vxf-head-actions">
+                <a class="vxf-btn vxf-btn--sm" href="{{ \App\Filament\Pages\FulfillmentMyReport::getUrl() }}" wire:navigate><x-heroicon-o-chart-bar /> My packing report</a>
+            </div>
+        @endif
     </header>
 
     @if (!$manager && $poolTab !== 'upcoming')
@@ -112,7 +117,7 @@
 
     <div class="vx-pool-toolbar">
         <div class="vxf-tabs vx-pool-tabs" role="tablist" aria-label="Packing status">
-            @foreach(['ready'=>'Ready to Pack','mine'=>$manager?'Assigned Shows':'My Shows','upcoming'=>$manager?'Show Schedule':'Upcoming Assignments','completed'=>'Completed'] + ($manager?['issues'=>'Open Issues']:[]) as $key=>$label)
+            @foreach($this->poolTabs() as $key=>$label)
                 <button type="button" role="tab" class="vxf-tab" wire:click="selectPoolTab('{{ $key }}')" aria-selected="{{ $poolTab===$key?'true':'false' }}">{{ $label }}</button>
             @endforeach
         </div>
@@ -125,7 +130,7 @@
     @if($manager && $poolTab !== 'upcoming')
         @include('filament.pages.partials.fulfillment-package-search')
     @endif
-    @if($poolTab==='upcoming')
+    @if($poolTab==='upcoming' && $manager)
         @include('filament.pages.partials.fulfillment-show-schedule')
     @else
     <div class="vxf-card vx-pool-panel vxf-table-wrap">
@@ -176,6 +181,28 @@
             </tbody>
         </table>
     </div>
+    @if(! $manager && $poolTab === 'mine')
+        @php $comingUp = $this->upcomingAssignments; @endphp
+        <section class="vxf-card vx-pool-coming" aria-labelledby="vx-pool-coming-title">
+            <div class="vxf-card__head"><h2 id="vx-pool-coming-title">Coming up</h2><span class="vxf-sub">Shows you're assigned to that haven't ended yet</span></div>
+            @if($comingUp->isEmpty())
+                <p class="vxf-empty">No upcoming shows assigned to you.</p>
+            @else
+                <ul class="vxf-list">
+                    @foreach($comingUp as $show)
+                        <li wire:key="coming-{{ $show->id }}">
+                            <span class="vxf-dot" aria-hidden="true"><x-heroicon-o-calendar-days /></span>
+                            <div class="vx-pool-grow">
+                                <strong title="{{ $show->title }}">{{ $show->title }}</strong>
+                                <span class="vxf-sub">{{ collect([$show->show_date?->format('D, M j'), $show->start_time?->timezone($tz)->format('g:i A'), $show->channel?->name, $show->streamers->pluck('name')->join(', ') ?: null])->filter()->join(' · ') }}</span>
+                            </div>
+                            <span class="vxf-pill vxf-pill--ready">Waiting for show to end</span>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </section>
+    @endif
     @endif
 
     @if ($manager && $poolTab !== 'upcoming')

@@ -30,7 +30,7 @@ class LeftoverShowReportPanelRemovedTest extends TestCase
 
     public function test_shows_list_renders_without_the_leftover_panel(): void
     {
-        Show::create(['title' => 'Friday Breaks', 'show_date' => today(), 'status' => 'scheduled']);
+        Show::create(['title' => 'Friday Breaks', 'show_date' => today(), 'status' => 'draft']);
 
         $html = Livewire::test(ListShows::class)->assertOk()->html();
 

@@ -224,7 +224,7 @@ class PackingWithoutStationTest extends TestCase
             ->assertOk()->assertSee($upcoming, false);
 
         // A show the packer is assigned to before it airs is listed on that tab.
-        $later = Show::create(['title' => 'Saturday Night Mega Break', 'show_date' => today()->addDays(2)->toDateString(), 'status' => 'scheduled', 'is_operational' => true]);
+        $later = Show::create(['title' => 'Saturday Night Mega Break', 'show_date' => today()->addDays(2)->toDateString(), 'status' => 'draft', 'is_operational' => true]);
         $later->fulfillmentUsers()->sync([$this->packer->id]);
         Livewire::withQueryParams(['packing' => 'upcoming'])->actingAs($this->packer)->test(\App\Filament\Pages\FulfillmentHome::class)
             ->assertSet('poolTab', 'upcoming')->assertSee('Saturday Night Mega Break')->assertSee('Waiting for show to end');

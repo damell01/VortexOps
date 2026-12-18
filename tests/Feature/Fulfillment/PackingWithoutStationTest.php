@@ -235,6 +235,7 @@ class PackingWithoutStationTest extends TestCase
 
     public function test_team_schedule_opens_the_upcoming_assignments_tab_instead_of_bouncing_home(): void
     {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-21 10:00:00', \App\Support\BusinessTime::zone()));
         $run = $this->released();
         $upcoming = \App\Filament\Pages\FulfillmentHome::getUrl(['packing' => 'upcoming']);
         $this->assertStringContainsString('packing=upcoming', $upcoming);
@@ -243,7 +244,7 @@ class PackingWithoutStationTest extends TestCase
             ->assertOk()->assertSee($upcoming, false);
 
         // A show the packer is assigned to before it airs is listed on that tab.
-        $later = Show::create(['title' => 'Saturday Night Mega Break', 'show_date' => today()->addDays(2)->toDateString(), 'status' => 'draft', 'is_operational' => true]);
+        $later = Show::create(['title' => 'Saturday Night Mega Break', 'show_date' => \App\Support\BusinessTime::local()->addDays(2)->toDateString(), 'status' => 'draft', 'is_operational' => true]);
         $later->fulfillmentUsers()->sync([$this->packer->id]);
         Livewire::withQueryParams(['packing' => 'upcoming'])->actingAs($this->packer)->test(\App\Filament\Pages\FulfillmentHome::class)
             ->assertSet('poolTab', 'upcoming')->assertSee('Saturday Night Mega Break')->assertSee('Waiting for show to end');

@@ -109,6 +109,26 @@ class FileHubDownloadLinksTest extends TestCase
         $this->assertStringContainsString("link.hasAttribute('download')", $app);
     }
 
+    public function test_spa_links_leaves_every_admin_download_url_to_the_browser(): void
+    {
+        $spa = file_get_contents(resource_path('js/spa-links.js'));
+
+        // The rule is a regex constant that navigableUrl() checks before it hands a link to Livewire.navigate.
+        $this->assertMatchesRegularExpression('#const DOWNLOAD_SEGMENT = /(.+)/i;#', $spa);
+        preg_match('#const DOWNLOAD_SEGMENT = /(.+)/i;#', $spa, $m);
+        $this->assertStringContainsString('if (DOWNLOAD_SEGMENT.test(url.pathname)) return null;', $spa);
+        $navigable = substr($spa, strpos($spa, 'function navigableUrl'));
+        $this->assertLessThan(strpos($navigable, 'return url.href'), strpos($navigable, 'DOWNLOAD_SEGMENT.test'));
+
+        $pattern = '#'.$m[1].'#i';
+        foreach (['/admin/file-hub/documents/12/download', '/admin/file-hub/download-zip', '/admin/reports/7/downloads/3', '/admin/Download'] as $path) {
+            $this->assertSame(1, preg_match($pattern, $path), "$path should be left to the browser");
+        }
+        foreach (['/admin', '/admin/file-hub', '/admin/file-hub/documents/12/inline', '/admin/my-downloads-page', '/admin/reports'] as $path) {
+            $this->assertSame(0, preg_match($pattern, $path), "$path is a page and should still navigate in place");
+        }
+    }
+
     private function assertDownloadLinks(string $html, FileHubDocument $doc, int $atLeast): void
     {
         $links = $this->downloadLinks($html, $doc);

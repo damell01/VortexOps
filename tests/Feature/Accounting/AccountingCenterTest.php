@@ -186,4 +186,46 @@ class AccountingCenterTest extends TestCase
             }
         }
     }
+
+    public function test_workbook_cell_formulas_reproduce_every_calculated_value(): void
+    {
+        $this->fixture();
+        DB::table('accounting_monthly_expenses')->insert([
+            'business_id' => $this->business->id, 'month' => '2026-11-01', 'covered_salaries' => 10, 'covered_expenses' => 20,
+            'other_salaries' => 30, 'other_expenses' => 40, 'notes' => 'Fixture', 'updated_by' => $this->owner()->id,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->actingAs($this->owner());
+        $checked = 0;
+        foreach (['profit', 'expenses', 'payroll', 'sales'] as $sheet) {
+            $json = $this->getJson(route('accounting.workbook', ['sheet' => $sheet, 'business' => $this->business->id, 'from' => '2026-11-01', 'until' => '2026-11-30']))
+                ->assertOk()->json();
+            $this->assertSame(\App\Http\Controllers\AccountingWorkbookController::formulas($sheet), $json['formulas']);
+            $this->assertNotEmpty($json['rows']);
+            foreach ($json['formulas'] as $key => $formula) {
+                $this->assertNotEmpty($formula['rule'], "$sheet.$key has a rule");
+                foreach ($json['rows'] as $row) {
+                    if (! array_key_exists($key, $row) || $row[$key] === null) {
+                        continue;
+                    }
+                    if (isset($formula['terms'])) {
+                        $expected = array_sum(array_map(fn ($t) => $t[0] * (float) ($row[$t[1]] ?? 0), $formula['terms']));
+                    } elseif (isset($formula['ratio'])) {
+                        [$top, $bottom, $times] = $formula['ratio'];
+                        if (empty($row[$bottom])) {
+                            continue;
+                        }
+                        $expected = $row[$top] / $row[$bottom] * $times;
+                    } elseif (isset($formula['pick'])) {
+                        $expected = collect($formula['pick'])->map(fn ($k) => $row[$k] ?? null)->first(fn ($v) => $v !== null);
+                    } else {
+                        continue;
+                    }
+                    $this->assertEqualsWithDelta($expected, $row[$key], 0.01, "$sheet.$key follows its stated formula");
+                    $checked++;
+                }
+            }
+        }
+        $this->assertGreaterThan(20, $checked);
+    }
 }

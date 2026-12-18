@@ -123,4 +123,18 @@ class AccountingReportsAccessTest extends TestCase
             ->assertSee('Net Profit Margin');
     }
 
+
+    public function test_workbook_payroll_preserves_recorded_fulfillment_work_details(): void
+    {
+        $row = (object)['streamer'=>'Packer','net'=>25,'member_type'=>'fulfillment',
+            'work_date'=>'2026-12-08','work_title'=>'Card show',
+            'recorded_hours'=>0,'recorded_shipments'=>30,'pwe_count'=>10,'label_count'=>20];
+        $data = \App\Http\Controllers\AccountingWorkbookController::project('payroll',
+            ['streamer'=>'Streamer','net'=>'Recorded net payout'], collect([$row]), collect());
+        $this->assertSame('PWE count',$data['columns']['pwe_count']);
+        $this->assertSame('Label count',$data['columns']['label_count']);
+        $this->assertSame(30,$data['rows'][0]['recorded_shipments']);
+        $this->assertSame(25,$data['rows'][0]['net']);
+    }
+
 }

@@ -5,6 +5,9 @@ concurrency:
   cancel-in-progress: true
 
 on:
+  push:
+    branches:
+      - qa/accounting-history-reader-compatibility-ci
   workflow_dispatch:
   workflow_call:
   pull_request:

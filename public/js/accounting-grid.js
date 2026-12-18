@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const textFields = new Set('streamer channel source type title status label month date created_date current_status from until run line loan_id member_type work_title work_date'.split(' '));
+const textFields = new Set('streamer channel source type title status label month date created_date current_status from until run line loan_id member_type work_title work_date order_id transaction_type category'.split(' '));
 const number = k => !textFields.has(k);
 const cash = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
 const format = (k,v) => v == null ? '—' : !number(k) ? String(v)
@@ -30,15 +30,17 @@ const columnOrder = {
     sales:['date','streamer','channel','title','shows','gross','fees','net','settled','sales_revenue','tips','hours','sales_hour','status','source','refunds','corrections'],
     payroll:['from','until','status','streamer','channel','type','line','sales_pay','tips_pay','profit_share_pay','other_pay','compensation','loan','ledger','net','member_type','work_date','work_title','recorded_hours','recorded_shipments','pwe_count','label_count','run','tips'],
     loans:['streamer','loan_id','created_date','current_status','original_amount','current_balance','period_manual_payments','period_payroll_payments','period_other_payments','period_total_payments','label','lifetime_recorded_payments','unreconciled_balance_difference'],
-    expenses:['month','business_revenue','burden','covered_salaries','other_salaries','covered_expenses','other_expenses','burden_balance','profit','recorded_compensation','status']
+    expenses:['month','business_revenue','burden','covered_salaries','other_salaries','covered_expenses','other_expenses','burden_balance','profit','recorded_compensation','status'],
+    refunds:['date','order_id','channel','streamer','category','transaction_type','amount'],
+    fulfillment:['streamer','work_date','work_title','from','until','status','type','recorded_hours','recorded_shipments','pwe_count','label_count','compensation','loan','ledger','net','line','channel','member_type','run','sales_pay','tips_pay','profit_share_pay','other_pay','tips']
 };
-const optionalColumns = {profit:['lines','missing'],sales:[],payroll:['run','tips'],loans:['label','lifetime_recorded_payments','unreconciled_balance_difference'],expenses:[]};
-const defaultGroup = {profit:'year month',sales:'channel streamer',payroll:'month streamer',loans:'',expenses:'year month'};
+const optionalColumns = {profit:['lines','missing'],sales:[],payroll:['run','tips'],loans:['label','lifetime_recorded_payments','unreconciled_balance_difference'],expenses:[],refunds:[],fulfillment:['run','tips','sales_pay','tips_pay','profit_share_pay','other_pay','member_type']};
+const defaultGroup = {profit:'year month',sales:'channel streamer',payroll:'month streamer',loans:'',expenses:'year month',refunds:'month streamer',fulfillment:'streamer month'};
 const groups = {
     sales:['channel streamer','streamer','streamer month week day','month streamer','year quarter month','month week day','week day','day','channel','source'],
     profit:['year month','streamer month','month streamer','streamer','quarter'],
     payroll:['streamer run','run streamer','month streamer','channel streamer','type','run'],
-    loans:['streamer','current_status streamer'], expenses:['year month','year','quarter','month']
+    loans:['streamer','current_status streamer'], expenses:['year month','year','quarter','month'],refunds:['month streamer','channel streamer','streamer','category','month'],fulfillment:['streamer month','month streamer','run streamer','streamer','type']
 };
 const iso = d=>d.toISOString().slice(0,10);
 function bucket(r,k) {
@@ -99,15 +101,15 @@ function mount(root) {
         if(!dashboard||mode!=='dashboard')return;
         dashboard.replaceChildren();
         const grouping=group.value.split(' ').filter(Boolean);
-        const dimensions={sales:'channel',payroll:'streamer',loans:'streamer',profit:'streamer',expenses:'month'};
+        const dimensions={sales:'channel',payroll:'streamer',loans:'streamer',profit:'streamer',expenses:'month',refunds:'category',fulfillment:'streamer'};
         const dimension=grouping[0]||dimensions[tab];
         const sets=new Map();
         for(const row of rows){const label=bucket(row,dimension);if(!sets.has(label))sets.set(label,[]);sets.get(label).push(row)}
         const heading=node('h3','Breakdown by '+dimension.replaceAll('_',' '));
         const intro=node('div',null,'dashboard-heading');intro.append(heading,node('p','Select a group to review its underlying records in the spreadsheet.','dashboard-note'));dashboard.append(intro);
         const table=node('table'),thead=node('thead'),tr=node('tr');
-        const metrics=({sales:['gross','net','sales_revenue','tips'],payroll:['sales_pay','tips_pay','profit_share_pay','other_pay','net'],loans:['original_amount','period_total_payments','current_balance'],profit:['gross','cost','business'],expenses:['business_revenue','recorded_compensation','profit']}[tab]||[]).filter(k=>keys.includes(k));
-        const chartMetric=({sales:'sales_revenue',payroll:'net',loans:'current_balance',profit:'business',expenses:'profit'})[tab];
+        const metrics=({sales:['gross','net','sales_revenue','tips'],payroll:['sales_pay','tips_pay','profit_share_pay','other_pay','net'],loans:['original_amount','period_total_payments','current_balance'],profit:['gross','cost','business'],expenses:['business_revenue','recorded_compensation','profit'],refunds:['amount'],fulfillment:['compensation','loan','ledger','net']}[tab]||[]).filter(k=>keys.includes(k));
+        const chartMetric=({sales:'sales_revenue',payroll:'net',loans:'current_balance',profit:'business',expenses:'profit',refunds:'amount',fulfillment:'net'})[tab];
         const chartRows=[...sets].map(([label,part])=>({label,value:totals(part,keys)[chartMetric]})).filter(x=>x.value!=null&&Number.isFinite(x.value));
         if(chartRows.length){
             const visuals=node('div',null,'dashboard-visuals'), chart=node('section',null,'dashboard-chart'), breakdown=node('section',null,'dashboard-chart');
@@ -179,18 +181,19 @@ function mount(root) {
             if(dateLabel){const fmt=v=>new Date(v+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});dateLabel.textContent=fmt(dates.get('from'))+' – '+fmt(dates.get('until'));}
             const dateMenu=$('.book-date');if(dateMenu)dateMenu.open=false;
             const classic=new URL($('[data-classic]').href);
-            const report=key==='expenses'?'profit':key;
+            const report=({expenses:'profit',refunds:'sales',fulfillment:'payroll'})[key]||key;
             if(classic.pathname.includes('/accounting/reports/')||classic.pathname.endsWith('/accounting/loans')){
                 classic.pathname=classic.pathname.replace(/accounting\/(reports\/[^/]+|loans)$/, 'accounting/'+(report==='loans'?'loans':'reports/'+report));
             }
             classic.search=scope+'&classic=1&report='+report;
             $('[data-classic]').href=classic;
+            $('[data-classic]').hidden=key==='refunds'||key==='fulfillment';
             $('[data-book]').href=url('xlsx');
             const editor=$('[data-editor]');
             if(editor)editor.href=editor.href.split('?')[0]+'?'+scope+'&report=profit&expense_month='+new URLSearchParams(scope).get('until').slice(0,7);
             if(!initial) {
                 classic.searchParams.delete('classic');
-                if(key==='expenses')classic.searchParams.set('worksheet','expenses');
+                if(['expenses','refunds','fulfillment'].includes(key))classic.searchParams.set('worksheet',key);
                 history.replaceState(history.state,'',classic);
             }
             const available=Object.keys(data.columns);
@@ -211,13 +214,15 @@ function mount(root) {
             if([...group.options].some(o=>o.value===current.by)) group.value=current.by;
             current.by=group.value;
             root.querySelectorAll('[data-sheet]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.sheet===key)));
-            const heading=$('[data-report-heading]');if(heading)heading.textContent=({profit:'Totals / Profit',sales:'Sales',payroll:'Payroll',loans:'Loans',expenses:'Expenses'})[key];
+            const heading=$('[data-report-heading]');if(heading)heading.textContent=({profit:'Totals / Profit',sales:'Sales',payroll:'Payroll',loans:'Loans',expenses:'Expenses',refunds:'Refunds & Shipping',fulfillment:'Fulfillment'})[key];
             $('[data-note]').textContent={
                 profit:'Monthly streamer totals · Profit/hr and margin use business revenue. See Expenses for final profit after costs.',
                 sales:'Gross Rev uses completed earnings when available, otherwise estimated net. Sales/hr excludes Marketplace.',
                 payroll:'Finalized runs by period end. Work counts are recorded payout-line snapshots, not summed across lines.',
                 loans:'Balances are current. Expand a loan for payments in this period.',
-                expenses:'Monthly reconciliation · Partial months and missing expenses remain unavailable.'
+                expenses:'Monthly reconciliation · Partial months and missing expenses remain unavailable.',
+                refunds:'Approved refund and shipping ledger entries by transaction date and recorded business. Signed amounts are shown for review, not deducted again.',
+                fulfillment:'Finalized fulfillment payroll transactions. PWE, label and hour counts are recorded per payout line, not summed across lines.'
             }[tab]+'  — means unavailable.';
             filters();
             root.querySelectorAll('[inert]').forEach(el=>el.inert=false);
@@ -236,7 +241,7 @@ function mount(root) {
     function filters(){
         const bar=$('[data-filters]');
         bar.replaceChildren();
-        for(const k of ['channel','source','status','current_status','type','member_type','columns']){
+        for(const k of ['channel','source','status','current_status','type','member_type','category','columns']){
             const columns=k==='columns';
             if(!columns&&!keys.includes(k)) continue;
             const defaults=tab==='payroll'&&k==='status'?['finalized','submitted_to_adp','paid']:[];
@@ -328,12 +333,12 @@ function mount(root) {
         }
         walk(rows,[]);
         const total=totals(rows,keys);
-        const metrics={sales:['gross','fees','net','settled','tips','shows'],payroll:['compensation','sales_pay','tips_pay','profit_share_pay','other_pay','net'],profit:['gross','cost','business','burden','margin'],loans:['original_amount','current_balance','period_total_payments','period_payroll_payments','period_manual_payments'],expenses:['business_revenue','burden','covered_expenses','other_expenses','recorded_compensation','profit']}[tab];
+        const metrics={sales:['gross','fees','net','settled','tips','shows'],payroll:['compensation','sales_pay','tips_pay','profit_share_pay','other_pay','net'],profit:['gross','cost','business','burden','margin'],loans:['original_amount','current_balance','period_total_payments','period_payroll_payments','period_manual_payments'],expenses:['business_revenue','burden','covered_expenses','other_expenses','recorded_compensation','profit'],refunds:['amount'],fulfillment:['compensation','loan','ledger','net']}[tab];
         const strip=$('[data-kpis]');
         if(strip){
             strip.replaceChildren();
             const iconKeys={cost:'cost',burden:'rate',margin:'rate',tips:'tips',tips_pay:'tips',shows:'count',profit:'profit',business:'profit',current_balance:'balance',net:'balance',recorded_compensation:'money',covered_expenses:'cost',other_expenses:'cost',fees:'cost'};
-            const emphasis={profit:'margin',sales:'settled',payroll:'net',loans:'current_balance',expenses:'profit'}[tab];
+            const emphasis={profit:'margin',sales:'settled',payroll:'net',loans:'current_balance',expenses:'profit',refunds:'amount',fulfillment:'net'}[tab];
             const addMetric=(k,label,display)=>{
                 const item=node('div',null,k===emphasis?'metric-highlight':'');
                 const icon=node('span',null,'book-metric-icon');icon.setAttribute('aria-hidden','true');
@@ -581,7 +586,8 @@ function mount(root) {
     });
     root.addEventListener('keydown',e=>{if(e.key==='Escape')root.querySelectorAll('details').forEach(m=>m.open=false)});
     if(window.ResizeObserver){const observer=new ResizeObserver(()=>{if(!root.isConnected){observer.disconnect();return}if(!grid.hidden&&mode==='sheet'&&cols){calculateWidths();render($('.head'),{},-1,'head');render($('.foot'),{r:totals(rows,keys),label:'Filtered total'},-1,'foot');paint()}});observer.observe(grid);}
-    const first=new URLSearchParams(location.search).get('worksheet')==='expenses'?'expenses':tab;
+    const worksheet=new URLSearchParams(location.search).get('worksheet');
+    const first=['expenses','refunds','fulfillment'].includes(worksheet)?worksheet:tab;
     open(first,first===tab?JSON.parse($('script').textContent):null);
 }
 function init(){document.querySelectorAll('.book[data-tab]').forEach(mount)}

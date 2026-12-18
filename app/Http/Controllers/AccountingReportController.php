@@ -9,6 +9,9 @@ use Illuminate\Validation\Rule;
 class AccountingReportController extends Controller
 {
     /** How the Sales worksheet's calculated columns are produced. */
+    /** Reference columns the worksheet hides by default (accounting-grid.js optionalColumns), left out of CSV downloads. */
+    public const CSV_OMITTED = ['profit'=>['lines','missing'],'payroll'=>['run','tips']];
+
     public const SALES_FORMULAS = [
         'sales_revenue'=>['label'=>'Gross Rev','rule'=>'Completed earnings when Whatnot has settled the show, otherwise the estimated Whatnot net after fees. Marketplace orders use their recorded marketplace net.','pick'=>['settled','net']],
         'hours'=>['label'=>'Hours','rule'=>'Recorded show duration in minutes ÷ 60. Marketplace orders have no hours.'],
@@ -246,6 +249,8 @@ class AccountingReportController extends Controller
                     $book->disconnectWorksheets();
                 },'accounting-'.$report.'.xlsx',$headers + ['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
             }
+            // CSV carries the columns the worksheet shows by default; Excel and PDF keep every column.
+            $columns = array_diff_key($columns, array_flip(self::CSV_OMITTED[$report] ?? []));
             return response()->streamDownload(function () use ($rows,$columns,$businessProfit,$summary,$totalRow) {
                 $out = fopen('php://output','w');
                 fputcsv($out,array_values($columns),escape:'');

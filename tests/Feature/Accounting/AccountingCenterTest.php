@@ -228,4 +228,27 @@ class AccountingCenterTest extends TestCase
         }
         $this->assertGreaterThan(20, $checked);
     }
+
+    public function test_csv_downloads_carry_only_the_worksheet_columns(): void
+    {
+        $this->fixture();
+        $this->actingAs($this->accountant());
+        $params = ['business' => $this->business->id, 'from' => '2026-11-01', 'until' => '2026-11-30'];
+
+        $profit = $this->get(route('accounting.reports.download', ['report' => 'profit'] + $params))->assertOk()->streamedContent();
+        $header = str_getcsv(strtok($profit, "\n"), escape: '');
+        $this->assertContains('Bus Rev', $header);
+        $this->assertNotContains('Recorded lines', $header);
+        $this->assertNotContains('Incomplete lines', $header);
+        $this->assertStringContainsString('Alpha Host', $profit);
+
+        $payroll = $this->get(route('accounting.reports.download', ['report' => 'payroll'] + $params))->assertOk()->streamedContent();
+        $header = str_getcsv(strtok($payroll, "\n"), escape: '');
+        $this->assertContains('Recorded net payout', $header);
+        $this->assertNotContains('Pay run', $header);
+        $this->assertNotContains('Included tips', $header);
+
+        // Excel keeps every column.
+        $this->get(route('accounting.reports.download', ['report' => 'profit', 'format' => 'xlsx'] + $params))->assertOk()->assertDownload('accounting-profit.xlsx');
+    }
 }

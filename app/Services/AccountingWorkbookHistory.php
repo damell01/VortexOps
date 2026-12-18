@@ -76,7 +76,7 @@ final class AccountingWorkbookHistory
         $reader->setLoadSheetsOnly($sheet);
         $reader->setReadFilter(new class($first,$last) implements IReadFilter {
             public function __construct(private int $first,private int $last) {}
-            public function readCell(string $columnAddress,int $row,string $worksheetName=''): bool
+            public function readCell($columnAddress, $row, $worksheetName = ''): bool
             {
                 return $row<=3 || ($row >= $this->first && $row <= $this->last);
             }

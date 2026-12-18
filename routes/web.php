@@ -277,6 +277,8 @@ Route::middleware(['web', 'auth', 'auth.session', \App\Http\Middleware\RestrictA
     ->prefix('admin/file-hub')->name('file-hub.')->group(function () {
         Route::get('documents/{document}/download', [\App\Http\Controllers\FileHubController::class, 'download'])->whereNumber('document')->middleware('throttle:120,1')->name('download');
         Route::get('documents/{document}/inline', [\App\Http\Controllers\FileHubController::class, 'inline'])->whereNumber('document')->middleware('throttle:240,1')->name('inline');
+        // A grid page asks for up to 36 of these at once, mostly answered with an empty 304.
+        Route::get('documents/{document}/thumb', [\App\Http\Controllers\FileHubController::class, 'thumb'])->whereNumber('document')->middleware('throttle:900,1')->name('thumb');
         Route::post('upload', [\App\Http\Controllers\FileHubController::class, 'upload'])->middleware('throttle:120,1')->name('upload');
         Route::post('documents/{document}/versions', [\App\Http\Controllers\FileHubController::class, 'replace'])->whereNumber('document')->middleware('throttle:60,1')->name('replace');
         Route::post('download-zip', [\App\Http\Controllers\FileHubController::class, 'zip'])->middleware('throttle:20,1')->name('zip');

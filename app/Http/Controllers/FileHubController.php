@@ -6,6 +6,7 @@ use App\Filament\Pages\FileHub;
 use App\FileHub\FileHubAccess;
 use App\FileHub\FileHubException;
 use App\FileHub\FileHubService;
+use App\FileHub\FileHubThumbnails;
 use App\FileHub\FileTypes;
 use App\Models\FileHubDocument;
 use App\Models\FileHubVersion;
@@ -38,8 +39,14 @@ class FileHubController extends Controller
         return $this->stream($doc, $version, 'attachment');
     }
 
-    /** For the in-app viewers (PDF, images, text). Never for types a browser could run. */
-    public function inline(Request $request, int $document): StreamedResponse
+    /**
+     * For the in-app viewers (PDF, images). Never for types a browser could run.
+     *
+     * Access is checked on every request, before anything else. The browser may
+     * keep the bytes but must ask again each time (no-cache); when it already
+     * has this exact version it gets an empty 304 instead of the whole file.
+     */
+    public function inline(Request $request, int $document): Response
     {
         $this->ensureModuleAccess();
         $user = $request->user();
@@ -51,7 +58,48 @@ class FileHubController extends Controller
 
         $this->files->recordView($user, $doc);
 
-        return $this->stream($doc, $version, 'inline');
+        if ($unchanged = $this->notModified($request, $version, 'inline')) return $unchanged;
+
+        return $this->revalidate($this->stream($doc, $version, 'inline'), $version, 'inline');
+    }
+
+    /**
+     * A small picture of an image document for its card in the grid, so the
+     * grid never pulls whole files. Same access check and caching as inline;
+     * it does not count as opening the document.
+     */
+    public function thumb(Request $request, int $document, FileHubThumbnails $thumbnails): Response
+    {
+        $this->ensureModuleAccess();
+        $doc = $this->viewable($document);
+        $version = $this->version($doc, $request->integer('version') ?: null);
+        abort_unless(in_array(strtolower((string) $version->extension), FileTypes::INLINE_IMAGES, true), 404);
+
+        if ($unchanged = $this->notModified($request, $version, 'thumb')) return $unchanged;
+
+        $thumb = $thumbnails->for($version);
+        if (! $thumb) {
+            // No thumbnail could be made (no GD, or a huge or broken image): a small
+            // original stands in, anything else answers 404 and the card keeps its icon.
+            abort_unless(! FileHubThumbnails::available() && (int) $version->size <= 2 * 1024 * 1024, 404);
+
+            return $this->revalidate($this->stream($doc, $version, 'inline'), $version, 'thumb');
+        }
+
+        $disk = Storage::disk($version->disk);
+
+        return $this->revalidate(response()->stream(function () use ($disk, $thumb) {
+            $stream = $disk->readStream($thumb['path']);
+            fpassthru($stream);
+            if (is_resource($stream)) fclose($stream);
+        }, 200, [
+            'Content-Type' => $thumb['mime'],
+            'Content-Length' => (string) $disk->size($thumb['path']),
+            'Content-Disposition' => 'inline',
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; sandbox",
+            'Cross-Origin-Resource-Policy' => 'same-origin',
+        ]), $version, 'thumb');
     }
 
     public function upload(Request $request): JsonResponse
@@ -159,6 +207,34 @@ class FileHubController extends Controller
         abort_unless($version, 404);
 
         return $version;
+    }
+
+    /** A version's bytes never change, so its id and checksum name them exactly. */
+    private function etag(FileHubVersion $version, string $kind): string
+    {
+        return '"fh-'.$kind.'-'.$version->id.'-'.substr((string) $version->checksum, 0, 16).'"';
+    }
+
+    /** An empty 304 when the browser already holds this exact version. Only ever called after the access check. */
+    private function notModified(Request $request, FileHubVersion $version, string $kind): ?Response
+    {
+        $response = $this->revalidate(new Response(), $version, $kind);
+
+        return $response->isNotModified($request) ? $response : null;
+    }
+
+    /**
+     * Private to this person's browser, kept, but checked with the server on
+     * every use, so a change of access applies at once.
+     */
+    private function revalidate(Response $response, FileHubVersion $version, string $kind): Response
+    {
+        $response->headers->set('Cache-Control', 'private, no-cache');
+        $response->setEtag(trim($this->etag($version, $kind), '"'));
+        if ($version->created_at) $response->setLastModified($version->created_at);
+        $response->headers->set('Vary', 'Cookie');
+
+        return $response;
     }
 
     private function stream(FileHubDocument $doc, FileHubVersion $version, string $disposition): StreamedResponse

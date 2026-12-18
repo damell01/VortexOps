@@ -957,10 +957,12 @@ class FulfillmentCenterWorkflowTest extends TestCase
         $page->call('exportPackers')->assertFileDownloaded();
         $page->call('exportShows')->assertFileDownloaded();
 
-        // A packer sees only their own numbers.
-        $mine = Livewire::actingAs($this->helper)->test(\App\Filament\Pages\FulfillmentReports::class)->assertOk()->assertSee('My summary');
-        $this->assertSame(1, $mine->instance()->kpis['packages']);
-        $this->assertSame([$this->helper->id], $mine->instance()->packers->map(fn ($r) => $r['user']->id)->all());
+        // A packer is sent to My packing report, which shows only their own numbers.
+        Livewire::actingAs($this->helper)->test(\App\Filament\Pages\FulfillmentReports::class)
+            ->assertRedirect(\App\Filament\Pages\FulfillmentMyReport::getUrl());
+        $mine = Livewire::actingAs($this->helper)->test(\App\Filament\Pages\FulfillmentMyReport::class)->assertOk()->assertSee('My Packing Report');
+        $this->assertSame(1, $mine->instance()->totals['packages']);
+        $this->assertSame(1, $mine->instance()->totals['buyers']);
 
         // Periods and custom ranges.
         $page->set('period', 'custom')->set('from', now()->subDays(40)->toDateString())->set('until', now()->subDays(30)->toDateString());

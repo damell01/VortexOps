@@ -424,7 +424,11 @@
     <div class="vxf-head">
         <div><h1>{{ $show->title }}</h1><p>{{ \App\Models\FulfillmentRun::statusLabel($run->status) }}</p></div>
         <div class="vxf-actions">
-            <a class="vxf-btn" href="{{ \App\Filament\Pages\FulfillmentActivity::getUrl(['run' => $run->id]) }}">Open show log</a>
+            @if ($this->isManager())
+                <a class="vxf-btn" href="{{ \App\Filament\Pages\FulfillmentActivity::getUrl(['run' => $run->id]) }}">Open show log</a>
+            @else
+                <a class="vxf-btn" href="{{ \App\Filament\Pages\FulfillmentMyReport::getUrl() }}">My packing report</a>
+            @endif
             <a class="vxf-btn" href="{{ \App\Filament\Pages\FulfillmentHome::getUrl() }}">Fulfillment Home</a>
         </div>
     </div>

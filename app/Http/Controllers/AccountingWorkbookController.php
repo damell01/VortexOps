@@ -67,9 +67,9 @@ class AccountingWorkbookController extends Controller
             foreach (array_keys($data['columns']) as $i=>$field) {
                 $col = Coordinate::stringFromColumnIndex($i+1);
                 $tab->getColumnDimension($col)->setWidth(max(18,strlen($data['columns'][$field])+3));
-                $text = in_array($field,explode(' ','streamer channel source type title status label month date created_date current_status from until run line loan_id'),true);
+                $text = in_array($field,explode(' ','streamer channel source type title status label month date created_date current_status from until run line loan_id member_type work_title work_date'),true);
                 $format = match($field) {
-                    'margin'=>'0.00"%"','hours'=>'0.00','lines','missing','shows'=>'0',default=>'"$"#,##0.00;[Red]("$"#,##0.00)',
+                    'margin'=>'0.00"%"','hours','recorded_hours'=>'0.00','lines','missing','shows','recorded_shipments','pwe_count','label_count'=>'0',default=>'"$"#,##0.00;[Red]("$"#,##0.00)',
                 };
                 if (!$text && count($data['rows'])) $tab->getStyle($col.'3:'.$col.(count($data['rows'])+2))->getNumberFormat()->setFormatCode($format);
                 foreach ($data['rows'] as $j=>$row) {
@@ -133,6 +133,10 @@ class AccountingWorkbookController extends Controller
         }
         if ($key==='profit') {
             $rows = $rows->reject(fn($r)=>$r->streamer==='Total');
+        }
+        if ($key==='payroll') {
+            $columns += ['member_type'=>'Worker type','work_date'=>'Work date','work_title'=>'Show / work description',
+                'recorded_hours'=>'Recorded hours','recorded_shipments'=>'Recorded shipments','pwe_count'=>'PWE count','label_count'=>'Label count'];
         }
         if ($key==='sales') {
             $columns = ['date'=>'Date','streamer'=>'Streamer','channel'=>'Channel','title'=>'Show','shows'=>'Shows','gross'=>'Whatnot gross',

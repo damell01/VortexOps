@@ -100,23 +100,23 @@ class NavigationMenusTest extends TestCase
         $owner = $this->owner();
         [$desktop, $phone] = $this->menus($owner);
         foreach (['desktop' => $desktop, 'phone' => $phone] as $where => $menu) {
-            foreach (['Whatnot Sync Monitor', 'No-Show Cleanup', 'AI Operations', 'Velocity Analytics', 'TV Whiteboard'] as $label) {
+            foreach (['Whatnot Sync Monitor', 'No-Show Cleanup', 'AI Operations', 'Velocity Analytics'] as $label) {
                 $this->assertContains($label, $this->labels($menu), "owner, {$where}: {$label}");
             }
+            $this->assertNotContains('TV Whiteboard', $this->labels($menu), "owner, {$where}");
         }
         // The sync monitor is one of the owner's tools, not the shared Admin list.
         $this->assertMatchesRegularExpression('#<details class="vx-owner-tools">(?:(?!</details>).)*Whatnot Sync Monitor#s', $desktop);
-        // The whiteboard is a TV page outside the panel: its own tab, no SPA hop.
-        $this->assertMatchesRegularExpression('#<a href="[^"]*/fulfillment/whiteboard"\s+target="_blank" rel="noopener"#', $desktop);
-        $this->assertMatchesRegularExpression('#<a href="[^"]*/fulfillment/whiteboard" [^>]*target="_blank" rel="noopener"#', $phone);
+        // The legacy whiteboard route is tested directly below, but no menu exposes it.
 
         // Admins: everything but the owner's sync monitor and the super-admin cleanup.
         [$desktop, $phone] = $this->menus($this->withRole('admin'));
         foreach (['desktop' => $desktop, 'phone' => $phone] as $where => $menu) {
             $labels = $this->labels($menu);
-            foreach (['AI Operations', 'Velocity Analytics', 'TV Whiteboard'] as $label) {
+            foreach (['AI Operations', 'Velocity Analytics'] as $label) {
                 $this->assertContains($label, $labels, "admin, {$where}: {$label}");
             }
+            $this->assertNotContains('TV Whiteboard', $labels, "admin, {$where}");
             $this->assertNotContains('Whatnot Sync Monitor', $labels, "admin, {$where}");
             $this->assertNotContains('No-Show Cleanup', $labels, "admin, {$where}");
         }
@@ -125,11 +125,13 @@ class NavigationMenusTest extends TestCase
         $this->assertContains('No-Show Cleanup', $this->labels($desktop));
         $this->assertNotContains('Whatnot Sync Monitor', $this->labels($desktop));
 
-        // Packers get the whiteboard, but not the admin and analytics pages.
+        // Packers get the show pool and schedule, not station navigation or admin tools.
         [$desktop, $phone] = $this->menus($this->fulfillmentMember());
         foreach (['desktop' => $desktop, 'phone' => $phone] as $where => $menu) {
             $labels = $this->labels($menu);
-            $this->assertContains('TV Whiteboard', $labels, "packer, {$where}");
+            $this->assertContains('Ready to Pack', $labels, "packer, {$where}");
+            $this->assertContains('Show Schedule', $labels, "packer, {$where}");
+            $this->assertNotContains('TV Whiteboard', $labels, "packer, {$where}");
             foreach (['AI Operations', 'Velocity Analytics', 'No-Show Cleanup', 'Whatnot Sync Monitor'] as $label) {
                 $this->assertNotContains($label, $labels, "packer, {$where}: {$label}");
             }

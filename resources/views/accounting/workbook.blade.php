@@ -2,6 +2,7 @@
     $scope = ['business'=>$businessId,'from'=>$filters['from'],'until'=>$filters['until']];
     $initial = $report==='loans' ? \App\Http\Controllers\AccountingWorkbookController::loans($workbookLoans,$filters) : \App\Http\Controllers\AccountingWorkbookController::project($report,$columns,$rows,$businessProfit);
     $initial['filterOptions'] = \App\Http\Controllers\AccountingWorkbookController::filterOptions((int) $businessId);
+    $initial['formulas'] = \App\Http\Controllers\AccountingWorkbookController::formulas($report);
 @endphp
 <style>
 .vx-accounting .book{
@@ -141,11 +142,27 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
  .book .dashboard-visuals{grid-template-columns:1fr}
  .book .book-export-menu>div,.book .book-more>div{left:0;right:auto}
 }
-@media print{.book .bar,.book .tabs,.book .book-modes{display:none!important}}
+@media print{.book .bar,.book .tabs,.book .book-modes,.book .book-formula{display:none!important}}
+.book .gridline .has-formula{cursor:pointer}
+.book .gridline .has-formula .cell-text{text-decoration:underline dotted color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:3px}
+.book .book-formula{position:fixed;right:16px;bottom:16px;z-index:40;width:min(420px,calc(100vw - 32px));max-height:min(70vh,560px);overflow:auto;box-sizing:border-box;padding:14px 16px;border:1px solid #bca5df;border-radius:12px;background:var(--bg);color:inherit;box-shadow:0 14px 36px #1d0b3540}
+.book .book-formula header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.book .book-formula h3{margin:0;font-size:15px;font-weight:750}
+.book .book-formula header p{margin:2px 0 0;font-size:12px;color:var(--sheet-muted)}
+.book .book-formula header button{border:1px solid var(--line);border-radius:7px;background:var(--bg);color:inherit;padding:5px 10px;font-size:12px;font-weight:650;cursor:pointer}
+.book .book-formula .formula-value{margin:8px 0 4px;font-size:22px;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.book .book-formula .formula-rule{margin:6px 0;font-size:12px;line-height:1.45;color:var(--sheet-muted)}
+.book .book-formula .formula-terms{list-style:none;margin:6px 0;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.book .book-formula .formula-terms li{display:grid;grid-template-columns:1.2em minmax(0,1fr) auto;gap:8px;padding:6px 9px;font-size:13px;border-bottom:1px solid var(--line)}
+.book .book-formula .formula-terms li:last-child{border-bottom:0}
+.book .book-formula .formula-terms strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+.book .book-formula .formula-terms .formula-result{background:var(--sheet-sub);font-weight:700}
+.book .book-formula .formula-sign{color:var(--sheet-muted);font-weight:700}
+.book .book-formula .formula-link{display:inline-block;margin-top:6px;font-size:13px;font-weight:650;color:inherit;text-decoration:underline;text-underline-offset:3px}
 </style>
 <section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}"
     data-url="{{ route('accounting.workbook',['sheet'=>'sales']) }}" data-today="{{ now('America/Chicago')->toDateString() }}"
-    data-group="{{ $filters['group']??'' }}">
+    data-group="{{ $filters['group']??'' }}" data-center="{{ route('filament.admin.pages.accounting-reports') }}">
     <div class="book-heading">
         <div class="book-title"><span class="book-title-icon"><x-filament::icon icon="heroicon-o-chart-bar" aria-hidden="true" /></span><h2 data-report-heading>{{ ['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans'][$report] ?? ucfirst($report) }}</h2></div>
         <div class="book-modes" role="group" aria-label="Report view">
@@ -206,6 +223,7 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
     </div>
     <output aria-live="polite"></output>
     </div>
+    <aside class="book-formula" data-formula hidden role="region" aria-live="polite" aria-label="How this figure was calculated"></aside>
 
 
 
@@ -217,4 +235,4 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
     @endif
     <script type="application/json">{!! json_encode($initial, JSON_HEX_TAG|JSON_HEX_AMP|JSON_THROW_ON_ERROR) !!}</script>
 </section>
-<script src="{{ asset('js/accounting-grid.js') }}?v=15" defer></script>
+<script src="{{ asset('js/accounting-grid.js') }}?v=16" defer></script>

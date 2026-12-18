@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Filament\Pages\AccountingReports;
 use App\Services\AccountingLoanReport;
+use App\Services\AccountingProfitReport;
 use App\Models\StreamerLoan;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -15,6 +16,26 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 class AccountingWorkbookController extends Controller
 {
     private const TABS = ['profit'=>'Totals and Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses','refunds'=>'Refunds and Shipping','fulfillment'=>'Fulfillment'];
+
+    /** The workbook's own ratio columns on Totals / Profit, computed in project(). */
+    public const PROFIT_RATIOS = [
+        'profit_hour'=>['label'=>'Profit Per Hour','rule'=>'Bus Rev ÷ Hours Streamed, as in the workbook.','ratio'=>['business','hours',1]],
+        'margin'=>['label'=>'Net Profit Margin','rule'=>'Bus Rev ÷ Gross Rev × 100, as in the workbook.','ratio'=>['business','gross',100]],
+    ];
+
+    /** Formula descriptions for a worksheet, taken from the code that computes its columns. */
+    public static function formulas(string $sheet): array
+    {
+        return match ($sheet) {
+            'profit' => self::PROFIT_RATIOS + AccountingProfitReport::FORMULAS,
+            'sales' => AccountingReportController::SALES_FORMULAS,
+            'payroll', 'fulfillment' => AccountingReportController::PAYROLL_FORMULAS,
+            'expenses' => \App\Services\AccountingBusinessProfit::FORMULAS,
+            'loans' => AccountingLoanReport::FORMULAS,
+            'refunds' => ['amount'=>['label'=>'Signed amount','rule'=>'The ledger entry amount as Whatnot recorded it; refunds are negative. Shown for review, not deducted again.']],
+            default => [],
+        };
+    }
 
     public function __invoke(Request $request, string $sheet)
     {
@@ -52,6 +73,7 @@ class AccountingWorkbookController extends Controller
         if ($sheet !== 'xlsx') {
             $result = $load($sheet);
             $result['filterOptions'] = self::filterOptions((int) $filters['business']);
+            $result['formulas'] = self::formulas($sheet);
             return response()->json($result,200,$headers);
         }
 
@@ -86,7 +108,7 @@ class AccountingWorkbookController extends Controller
     }
 
     /** Approved refund and shipping ledger entries scoped to the recorded business, never guessed by channel. */
-    public static function refunds(int $business, array $filters): array
+    public static function refunds(int $business, array $filters, ?int $streamerId = null): array
     {
         $columns = ['date'=>'Date','order_id'=>'Order ID','channel'=>'Channel','streamer'=>'Streamer',
             'category'=>'Category','transaction_type'=>'Transaction','amount'=>'Signed amount'];
@@ -96,6 +118,7 @@ class AccountingWorkbookController extends Controller
             ->leftJoin('whatnot_channels as c','c.id','=','le.whatnot_channel_id')
             ->where('a.business_id',$business)->where('a.status','approved')
             ->whereIn('a.category',['refunds','shipping'])
+            ->when($streamerId !== null, fn ($q) => $q->where('a.streamer_id', $streamerId))
             ->whereBetween('le.created_date',[
                 \Illuminate\Support\Carbon::parse($filters['from'],'America/Chicago')->startOfDay()->utc(),
                 \Illuminate\Support\Carbon::parse($filters['until'],'America/Chicago')->endOfDay()->utc(),
@@ -176,6 +199,9 @@ class AccountingWorkbookController extends Controller
                 // December workbook I/J columns use business revenue after profit share.
                 $values['profit_hour'] = $row->business !== null && $row->hours > 0 ? round($row->business/$row->hours,2) : null;
                 $values['margin'] = $row->business !== null && $row->gross > 0 ? round(100*$row->business/$row->gross,2) : null;
+                // Not columns: inputs for the formula breakdown and the streamer record link.
+                $values['compensation'] = $row->compensation ?? null;
+                $values['streamer_id'] = $row->streamer_id ?? null;
             }
             return $values;
         })->values();

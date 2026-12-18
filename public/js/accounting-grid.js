@@ -93,7 +93,7 @@ function mount(root) {
         root.querySelectorAll('[data-view-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.viewMode===mode)));
         if(dashboard)dashboard.hidden=mode!=='dashboard'||grid.hidden||!rows?.length;
         try{localStorage.setItem('vx.accounting.view.'+root.dataset.pref,mode)}catch{}
-        if(!grid.hidden&&rows){if(mode==='sheet')requestAnimationFrame(()=>{calculateWidths();render($('.head'),{},-1,'head');render($('.foot'),{r:totals(rows,keys),label:'Filtered total'},-1,'foot');paint()});else renderDashboard();}
+        if(!grid.hidden&&rows){if(mode==='sheet')requestAnimationFrame(()=>{calculateWidths();render($('.head'),{},-1,'head');render($('.foot'),{r:totals(rows,keys),label:'Filtered total',foot:true},-1,'foot');paint()});else renderDashboard();}
     }
     root.querySelectorAll('[data-view-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.viewMode));
     setMode(mode);
@@ -170,7 +170,7 @@ function mount(root) {
         if($('[data-empty]'))$('[data-empty]').hidden=true;
         if($('[data-quick-groups]'))$('[data-quick-groups]').replaceChildren();
         if($('[data-kpis]')){$('[data-kpis]').replaceChildren();$('[data-kpis]').hidden=true;}
-        output.textContent='Loading worksheet…';
+        output.textContent='Loading worksheet…';hideFormula();
         try{
             const next=initial||await fetch(url(key),{headers:{Accept:'application/json'},cache:'no-store'}).then(r=>{
                 if(!r.ok) throw Error(); return r.json();
@@ -224,7 +224,7 @@ function mount(root) {
                 expenses:'Monthly reconciliation · Partial months and missing expenses remain unavailable.',
                 refunds:'Approved refund and shipping ledger entries by transaction date and recorded business. Signed amounts are shown for review, not deducted again.',
                 fulfillment:'Finalized fulfillment payroll transactions. PWE, label and hour counts are recorded per payout line, not summed across lines.'
-            }[tab]+'  — means unavailable.';
+            }[tab]+'  — means unavailable. Select a dotted figure to see how it was calculated.';
             filters();
             root.querySelectorAll('[inert]').forEach(el=>el.inert=false);
             grid.hidden=false;
@@ -326,7 +326,7 @@ function mount(root) {
             for(const [name,part] of sets){
                 const branch=[...path,name], id=JSON.stringify(branch);
                 const opened=current.expanded.has(id)!==(depth<current.depth);
-                const line={id,opened,depth,label:String(name),count:part.length,r:totals(part,keys)};
+                const line={id,opened,depth,label:String(name),count:part.length,r:totals(part,keys),rows:part};
                 visible.push(line);
                 if(!depth) summary.push(line);
                 if(opened) walk(part,branch);
@@ -356,7 +356,7 @@ function mount(root) {
         grid.style.setProperty('--sheet-content-height',(44+33*(visible.length+1)+18)+'px');
         calculateWidths();
         render($('.head'),{},-1,'head');
-        render($('.foot'),{r:total,label:'Filtered total'},-1,'foot');
+        render($('.foot'),{r:total,label:'Filtered total',foot:true},-1,'foot');
         const parts=[rows.length+' records'];
         for(const k of ['channel','streamer'])if(keys.includes(k)){const count=new Set(rows.map(row=>row[k]).filter(Boolean)).size;if(count)parts.push(count+' '+k+(count===1?'':'s'));}
         if(group.value)parts.push(visible.length+' visible rows');
@@ -433,12 +433,105 @@ function mount(root) {
                 const complete=['active','paid_off','finalized','submitted_to_adp','paid','reconciled','completed','complete','recorded inputs complete'].includes(String(line.r[k]).toLowerCase());
                 cell.append(node('span',cell.title,status?'cell-text status-badge'+(complete?' is-complete':''):'cell-text'));
                 if(number(k)&&line.r[k]<0)cell.classList.add('negative');
+                if(j&&explainable(line,k)){cell.classList.add('has-formula');if(kind==='foot')cell.dataset.foot=k;}
                 if(k==='profit' && line.r[k]>0)cell.classList.add('positive');
                 if(!kind){cell.dataset.pos=i+','+j;if(selected(i,j))cell.classList.add('selected')}
             }
             el.append(cell);
         });
     }
+    // Formula breakdown: what a calculated cell is made of, as the server computed it.
+    // Rules come from the code that computes each column (data.formulas); values are the
+    // row's own figures, never recomputed here.
+    const panel=$('[data-formula]');
+    const labelOf=k=>data?.columns?.[k]||data?.formulas?.[k]?.label||prettyLabel(k);
+    const rowName=r=>[r.month&&dateLabel(r.month),r.date&&dateLabel(r.date),r.until&&!r.date&&('Period ending '+dateLabel(r.until)),r.streamer,r.title||r.work_title,r.category&&prettyLabel(r.category),r.loan_id&&('Loan #'+r.loan_id)].filter(Boolean).join(' · ')||'Record';
+    function explainable(line,k){
+        if(!number(k)||!data||line.detail)return false;
+        return !!(data.formulas?.[k]||line.rows||line.foot);
+    }
+    function hideFormula(){if(panel){panel.hidden=true;panel.replaceChildren();}}
+    function factRow(list,sign,label,valueText,strong){
+        const item=node('li',null,strong?'formula-result':'');
+        item.append(node('span',sign,'formula-sign'),node('span',label),node('strong',valueText));list.append(item);
+    }
+    function explain(line,k){
+        if(!panel)return;
+        const f=data.formulas?.[k];
+        panel.replaceChildren();
+        const head=node('header'),titles=node('div'),close=node('button','Close');
+        close.type='button';close.onclick=()=>{hideFormula();grid.focus({preventScroll:true})};
+        const aggregate=!!line.rows||!!line.foot;
+        titles.append(node('h3',labelOf(k)),node('p',line.foot?'Filtered total':aggregate?dateLabel(line.label)+' · '+line.count+' records':rowName(line.r)));
+        head.append(titles,close);
+        panel.append(head,node('p',format(k,line.r[k]),'formula-value'));
+        const list=node('ul',null,'formula-terms');
+        if(aggregate){
+            const source=line.rows||rows;
+            if(f?.ratio){
+                const [num,den,scale]=f.ratio;
+                panel.append(node('p','Ratio of this group\'s totals'+(scale===100?', × 100':'')+'. '+(f.rule||''),'formula-rule'));
+                factRow(list,'',labelOf(num),format(num,line.r[num]));
+                factRow(list,'÷',labelOf(den),format(den,line.r[den]));
+                factRow(list,'=',labelOf(k),format(k,line.r[k]),true);
+            }else if(lineOnly.has(k)||['profit_hour','sales_hour','margin'].includes(k)){
+                panel.append(node('p','Not added up: this figure is recorded per line, so a group total would count the same work more than once.','formula-rule'));
+            }else{
+                panel.append(node('p','Sum of '+source.length+' record'+(source.length===1?'':'s')+'. Shows — when any of them has no value yet.'+(f?.rule?' Each record: '+f.rule:''),'formula-rule'));
+                const top=source.filter(r=>r[k]!=null).slice().sort((a,b)=>Math.abs(b[k])-Math.abs(a[k]));
+                top.slice(0,8).forEach((r,i)=>factRow(list,i?'+':'',rowName(r),format(k,r[k])));
+                if(top.length>8)factRow(list,'+',(top.length-8)+' more records','');
+                const missing=source.filter(r=>r[k]==null).length;
+                if(missing)factRow(list,'',missing+' record'+(missing===1?'':'s')+' with no value','—');
+                factRow(list,'=',labelOf(k),format(k,line.r[k]),true);
+            }
+        }else{
+            const r=line.r;
+            panel.append(node('p',f?.rule||'Recorded value, not calculated on this worksheet.','formula-rule'));
+            if(f?.terms){
+                f.terms.forEach(([sign,term],i)=>factRow(list,i?(sign<0?'−':'+'):(sign<0?'−':''),labelOf(term),format(term,r[term])));
+                factRow(list,'=',labelOf(k),format(k,r[k]),true);
+            }else if(f?.ratio){
+                const [num,den,scale]=f.ratio;
+                factRow(list,'',labelOf(num),format(num,r[num]));
+                factRow(list,'÷',labelOf(den),format(den,r[den]));
+                if(scale===100)factRow(list,'×','100','');
+                factRow(list,'=',labelOf(k),format(k,r[k]),true);
+            }else if(f?.pick){
+                f.pick.forEach(term=>factRow(list,'',labelOf(term),format(term,r[term])));
+                factRow(list,'→',labelOf(k),format(k,r[k]),true);
+            }
+            const category=tab==='expenses'&&['covered_salaries','other_salaries','covered_expenses','other_expenses'].includes(k);
+            if(category){
+                const items=(data.items?.[r.month]||[]).filter(item=>item.category===k);
+                if(items.length){
+                    panel.append(node('p','Entries recorded for this month:','formula-rule'));
+                    const entries=node('ul',null,'formula-terms');
+                    items.forEach(item=>factRow(entries,'',item.description,format(k,item.amount)));
+                    panel.append(entries);
+                }
+            }
+            if(tab==='profit'&&r.streamer_id&&root.dataset.center){
+                const scopeParams=new URLSearchParams(scope),link=new URL(root.dataset.center,location.href);
+                const monthStart=r.month+'-01',monthEnd=iso(new Date(Date.UTC(+r.month.slice(0,4),+r.month.slice(5,7),0)));
+                link.search=new URLSearchParams({report:'streamer',streamer:r.streamer_id,business:scopeParams.get('business'),
+                    from:scopeParams.get('from')>monthStart?scopeParams.get('from'):monthStart,until:scopeParams.get('until')<monthEnd?scopeParams.get('until'):monthEnd}).toString();
+                const a=node('a','Show-by-show breakdown for '+r.streamer+' →','formula-link');a.href=link.toString();
+                panel.append(list,a);panel.hidden=false;close.focus({preventScroll:true});return;
+            }
+        }
+        if(list.children.length)panel.append(list);
+        panel.hidden=false;close.focus({preventScroll:true});
+    }
+    grid.addEventListener('click',e=>{
+        if(e.target.closest('button'))return;
+        const footCell=e.target.closest('[data-foot]');
+        if(footCell){explain({r:totals(rows,keys),foot:true,label:'Filtered total'},footCell.dataset.foot);return;}
+        const cell=e.target.closest('.has-formula[data-pos]');
+        if(!cell||(start&&end&&(start[0]!==end[0]||start[1]!==end[1])))return;
+        const [i,j]=cell.dataset.pos.split(',').map(Number);
+        if(visible[i]&&j)explain(visible[i],cols[j]);
+    });
     function paint(){
         if(!visible||grid.hidden||mode!=='sheet')return;
         const a=Math.min(visible.length,Math.max(0,Math.floor(grid.scrollTop/33)-6));
@@ -483,6 +576,7 @@ function mount(root) {
         end=cell.dataset.pos.split(',').map(Number);selection();
     };
     grid.onkeydown=e=>{
+        if(e.key==='Enter'&&end&&visible[end[0]]&&end[1]){const k=cols[end[1]];if(explainable(visible[end[0]],k)){e.preventDefault();explain(visible[end[0]],k);}return;}
         if(!visible.length||!e.key.startsWith('Arrow'))return;
         e.preventDefault();
         const [i,j]=end||[0,0];
@@ -585,8 +679,8 @@ function mount(root) {
     root.addEventListener('click',e=>{
         root.querySelectorAll('details[open]').forEach(menu=>{if(!menu.contains(e.target))menu.open=false});
     });
-    root.addEventListener('keydown',e=>{if(e.key==='Escape')root.querySelectorAll('details').forEach(m=>m.open=false)});
-    if(window.ResizeObserver){const observer=new ResizeObserver(()=>{if(!root.isConnected){observer.disconnect();return}if(!grid.hidden&&mode==='sheet'&&cols){calculateWidths();render($('.head'),{},-1,'head');render($('.foot'),{r:totals(rows,keys),label:'Filtered total'},-1,'foot');paint()}});observer.observe(grid);}
+    root.addEventListener('keydown',e=>{if(e.key==='Escape'){root.querySelectorAll('details').forEach(m=>m.open=false);hideFormula();}});
+    if(window.ResizeObserver){const observer=new ResizeObserver(()=>{if(!root.isConnected){observer.disconnect();return}if(!grid.hidden&&mode==='sheet'&&cols){calculateWidths();render($('.head'),{},-1,'head');render($('.foot'),{r:totals(rows,keys),label:'Filtered total',foot:true},-1,'foot');paint()}});observer.observe(grid);}
     const worksheet=new URLSearchParams(location.search).get('worksheet');
     const first=['expenses','refunds','fulfillment'].includes(worksheet)?worksheet:tab;
     open(first,first===tab?JSON.parse($('script').textContent):null);

@@ -8,6 +8,27 @@ use Illuminate\Validation\Rule;
 
 class AccountingReportController extends Controller
 {
+    /** How the Sales worksheet's calculated columns are produced. */
+    /** Reference columns the worksheet hides by default (accounting-grid.js optionalColumns), left out of CSV downloads. */
+    public const CSV_OMITTED = ['profit'=>['lines','missing'],'payroll'=>['run','tips']];
+
+    public const SALES_FORMULAS = [
+        'sales_revenue'=>['label'=>'Gross Rev','rule'=>'Completed earnings when Whatnot has settled the show, otherwise the estimated Whatnot net after fees. Marketplace orders use their recorded marketplace net.','pick'=>['settled','net']],
+        'hours'=>['label'=>'Hours','rule'=>'Recorded show duration in minutes ÷ 60. Marketplace orders have no hours.'],
+        'sales_hour'=>['label'=>'Sales/hr','rule'=>'Gross Rev ÷ Hours, for shows with a recorded duration.','ratio'=>['sales_revenue','hours',1]],
+        'refunds'=>['label'=>'Refunds (signed)','rule'=>'Approved refund ledger entries attributed to the show. Shown for review; not deducted again.'],
+    ];
+
+    /** How the Payroll worksheet's calculated columns are produced. */
+    public const PAYROLL_FORMULAS = [
+        'compensation'=>['label'=>'Recorded pay before loan/ledger deductions','rule'=>'Recorded net payout + loan deductions + ledger deductions.','terms'=>[[1,'net'],[1,'loan'],[1,'ledger']]],
+        'tips_pay'=>['label'=>'Tips','rule'=>'For a tips line, the whole recorded pay; otherwise the tips included on the payout line.'],
+        'sales_pay'=>['label'=>'Sales pay','rule'=>'Recorded pay less tips, when the line is a sales split; otherwise zero.'],
+        'profit_share_pay'=>['label'=>'Profit share','rule'=>'Recorded pay less tips, when the line is a profit share; otherwise zero.'],
+        'other_pay'=>['label'=>'Other pay','rule'=>'Recorded pay less tips for every other compensation type (hourly, hybrid, shift share, package, adjustments and so on); otherwise zero.'],
+        'net'=>['label'=>'Recorded net payout','rule'=>'The payout line\'s calculated payout on the finalized run, after loan and ledger deductions.'],
+    ];
+
     public function show(Request $request, string $report) {
         abort_unless($request->user()->isAccounting() || ($request->user()->isAdmin() && $request->user()->canSeeBusinessFinancials()),403);
         abort_unless(in_array($report, ['sales','payroll','profit'], true), 404);
@@ -132,7 +153,7 @@ class AccountingReportController extends Controller
                     ->where('b.business_id',$businessId)->whereIn('b.status',['finalized','submitted_to_adp','paid'])
                     ->whereDate('b.week_end','>=',$filters['from'])->whereDate('b.week_end','<=',$filters['until'])
                     ->orderBy('b.week_end')->orderBy('p.id')
-                    ->get(['b.id as run','b.week_start as from','b.week_end as until','b.status','s.name as streamer','c.name as channel','p.payout_type as type','p.id as line','p.tips_included as tips','p.loan_repayment_deducted as loan','p.ledger_charges_deducted as ledger','p.calculated_payout as net','s.member_type as member_type','sh.title as work_title','sh.show_date as work_date','p.hours_worked as recorded_hours','p.shipments_count as recorded_shipments','p.pwe_count','p.label_count'])
+                    ->get(['b.id as run','b.week_start as from','b.week_end as until','b.status','s.id as streamer_id','s.name as streamer','c.name as channel','p.payout_type as type','p.id as line','p.tips_included as tips','p.loan_repayment_deducted as loan','p.ledger_charges_deducted as ledger','p.calculated_payout as net','s.member_type as member_type','sh.title as work_title','sh.show_date as work_date','p.hours_worked as recorded_hours','p.shipments_count as recorded_shipments','p.pwe_count','p.label_count'])
                     ->map(function ($row) {
                         $row->compensation = $row->net === null ? null : round((float) $row->net + (float) $row->loan + (float) $row->ledger, 2);
                         $row->tips_pay = $row->type === 'show_tips' ? $row->compensation : (float) $row->tips;
@@ -228,6 +249,8 @@ class AccountingReportController extends Controller
                     $book->disconnectWorksheets();
                 },'accounting-'.$report.'.xlsx',$headers + ['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
             }
+            // CSV carries the columns the worksheet shows by default; Excel and PDF keep every column.
+            $columns = array_diff_key($columns, array_flip(self::CSV_OMITTED[$report] ?? []));
             return response()->streamDownload(function () use ($rows,$columns,$businessProfit,$summary,$totalRow) {
                 $out = fopen('php://output','w');
                 fputcsv($out,array_values($columns),escape:'');

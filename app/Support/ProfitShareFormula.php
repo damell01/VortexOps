@@ -50,6 +50,16 @@ class ProfitShareFormula
     }
 
     /**
+     * Which recorded figure earningsForShow() used: 'completed_earnings',
+     * 'estimated_net', or null when it returned null. Follows the same order.
+     */
+    public static function earningsSourceForShow(\App\Models\Show $show): ?string
+    {
+        if ($show->completed_earnings !== null) return 'completed_earnings';
+        return self::earningsForShow($show) === null ? null : 'estimated_net';
+    }
+
+    /**
      * The rates on the sheet this came from, offered as the starting point on
      * the settings page. Suggestions, not defaults — nothing applies them until
      * somebody saves them; see ratePerShipment().

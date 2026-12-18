@@ -51,6 +51,42 @@ class AccountingExpenseController extends Controller
         if ($request->expectsJson()) return response()->json(['message'=>'Recurring expense updated.']);
         return back()->with('status','Recurring expense updated.');
     }
+    /** Spreadsheet expense categories, as the monthly record stores them. */
+    public const CATEGORIES = ['covered_salaries'=>'Salaries Included','covered_expenses'=>'Expenses Included','other_salaries'=>'Other Salaries','other_expenses'=>'Other Expenses'];
+
+    /**
+     * Quick entry: one labelled expense added to a month. The month's existing entries,
+     * payroll mapping and notes are kept, and the whole month is saved through store(),
+     * so validation, totals and the audit log are the same as the full editor.
+     */
+    public function add(Request $request) {
+        abort_unless(\App\Filament\Pages\AccountingExpenses::canAccess(),403);
+        $entry = $request->validateWithBag('quick',[
+            'business_id'=>'required|exists:businesses,id','month'=>'required|date_format:Y-m',
+            'category'=>'required|in:'.implode(',',array_keys(self::CATEGORIES)),
+            'description'=>'required|string|max:250',
+            'amount'=>'required|numeric|decimal:0,2|min:0|max:999999999.99',
+            'note'=>'nullable|string|max:500',
+        ]);
+        $record = DB::table('accounting_monthly_expenses')->where('business_id',$entry['business_id'])->where('month',$entry['month'].'-01')->first();
+        $items = json_decode($record?->items ?? '[]',true) ?? [];
+        if ($record && $record->items === null) {
+            // Same conversion the full editor applies to a month saved as totals.
+            foreach (['covered_salaries','other_salaries','covered_expenses','other_expenses'] as $key) {
+                if ((float) ($record->$key ?? 0) !== 0.0) $items[] = ['category'=>$key,'description'=>self::CATEGORIES[$key].' (previously recorded total)','amount'=>$record->$key];
+            }
+        }
+        $items[] = ['category'=>$entry['category'],'description'=>$entry['description'],'amount'=>$entry['amount']];
+        $notes = trim(($record?->notes ?? '')."\n".($entry['note'] ?? '')) ?: 'Expense added from the Expenses page';
+        $this->store($request->duplicate([],[
+            'business_id'=>$entry['business_id'],'month'=>$entry['month'],'mode'=>'items','items'=>$items,
+            'notes'=>mb_substr($notes,0,2000),'payroll_selection'=>json_decode($record?->payroll_selection ?? '{}',true) ?: [],
+        ]));
+        $label = \Illuminate\Support\Carbon::createFromFormat('!Y-m',$entry['month'])->format('F Y');
+        if ($request->expectsJson()) return response()->json(['message'=>"Expense added to {$label}."]);
+        return redirect()->route('filament.admin.pages.accounting-expenses',['business'=>$entry['business_id'],'month'=>$entry['month']])
+            ->with('status',"Expense added to {$label}.");
+    }
     public function store(Request $request) {
         abort_unless(\App\Filament\Pages\AccountingExpenses::canAccess(),403);
         $data = $request->validate([

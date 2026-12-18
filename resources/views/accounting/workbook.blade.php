@@ -103,7 +103,7 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
 .dark .book .status-badge.is-complete{background:#234d37;color:#bcf5d3}
 .book output{display:block;min-height:24px;padding:9px 12px;font-size:12px;color:var(--sheet-muted);border-top:1px solid var(--line)}
 .book [data-empty]{padding:16px;background:var(--bg);color:var(--sheet-muted)}
-.book [data-empty][hidden],.book .book-dashboard[hidden]{display:none}
+.book [hidden]{display:none!important}
 .book[data-view=dashboard] .viewport{display:none}
 .book .book-dashboard{margin:0;background:var(--bg);padding:14px;min-width:0}
 .book .book-dashboard h3{margin:0;font-size:16px;font-weight:700}
@@ -154,8 +154,8 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
         </div>
     </div>
     <div class="tabs" role="group" aria-label="Accounting reports">
-        @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses'] as $id=>$name)
-            <button type="button" data-sheet="{{ $id }}"><x-filament::icon :icon="(['sales'=>'heroicon-o-chart-bar','payroll'=>'heroicon-o-banknotes','loans'=>'heroicon-o-credit-card','expenses'=>'heroicon-o-receipt-percent','profit'=>'heroicon-o-arrow-trending-up'])[$id]" aria-hidden="true" /> {{ $name }}</button>
+        @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses','refunds'=>'Refunds','fulfillment'=>'Fulfillment'] as $id=>$name)
+            <button type="button" data-sheet="{{ $id }}"><x-filament::icon :icon="(['sales'=>'heroicon-o-chart-bar','payroll'=>'heroicon-o-banknotes','loans'=>'heroicon-o-credit-card','expenses'=>'heroicon-o-receipt-percent','profit'=>'heroicon-o-arrow-trending-up','refunds'=>'heroicon-o-arrow-uturn-left','fulfillment'=>'heroicon-o-cube'])[$id]" aria-hidden="true" /> {{ $name }}</button>
         @endforeach
     </div>
     @foreach(['money'=>'heroicon-o-banknotes','cost'=>'heroicon-o-cube','rate'=>'heroicon-o-calculator','time'=>'heroicon-o-clock','count'=>'heroicon-o-rectangle-stack','tips'=>'heroicon-o-gift','profit'=>'heroicon-o-arrow-trending-up','balance'=>'heroicon-o-credit-card'] as $key=>$icon)
@@ -216,4 +216,4 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
     @endif
     <script type="application/json">{!! json_encode($initial, JSON_HEX_TAG|JSON_HEX_AMP|JSON_THROW_ON_ERROR) !!}</script>
 </section>
-<script src="{{ asset('js/accounting-grid.js') }}?v=13" defer></script>
+<script src="{{ asset('js/accounting-grid.js') }}?v=14" defer></script>

@@ -243,11 +243,12 @@ class PackingWithoutStationTest extends TestCase
         $this->actingAs($this->manager)->get(FulfillmentResource::getUrl('view', ['record' => $run->show_id]))
             ->assertOk()->assertSee($upcoming, false);
 
-        // A show the packer is assigned to before it airs is listed on that tab.
+        // A show the packer is assigned to before it airs is listed for them. Workers
+        // do not get the calendar, so the same link opens their My Shows tab.
         $later = Show::create(['title' => 'Saturday Night Mega Break', 'show_date' => \App\Support\BusinessTime::local()->addDays(2)->toDateString(), 'status' => 'draft', 'is_operational' => true]);
         $later->fulfillmentUsers()->sync([$this->packer->id]);
         Livewire::withQueryParams(['packing' => 'upcoming'])->actingAs($this->packer)->test(\App\Filament\Pages\FulfillmentHome::class)
-            ->assertSet('poolTab', 'upcoming')->assertSee('Saturday Night Mega Break')->assertSee('Waiting for show to end');
+            ->assertSet('poolTab', 'mine')->assertSee('Saturday Night Mega Break')->assertSee('Waiting for show to end');
     }
 
     public function test_shared_pool_respects_cutoff_without_losing_returned_packing_work(): void

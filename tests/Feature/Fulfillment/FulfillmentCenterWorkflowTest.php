@@ -855,9 +855,10 @@ class FulfillmentCenterWorkflowTest extends TestCase
             ->assertSee('Upcoming imported show')->assertSee('Drop worker here')->assertSee('Fulfillment team')->call('assignCalendarShow', $show->id, $this->packer->id)->assertHasNoErrors();
         $this->assertSame([$this->packer->id], $show->fulfillmentUsers()->pluck('users.id')->all());
         $this->assertFalse($show->fulfillmentRuns()->exists());
-        Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->call('selectPoolTab', 'upcoming')
+        // Workers never get the calendar: the assigned one sees the show under My Shows.
+        Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->call('selectPoolTab', 'mine')
             ->assertSee('Upcoming imported show');
-        Livewire::actingAs($this->helper)->test(FulfillmentHome::class)->call('selectPoolTab', 'upcoming')
+        Livewire::actingAs($this->helper)->test(FulfillmentHome::class)->call('selectPoolTab', 'mine')
             ->assertDontSee('Upcoming imported show')->call('assignCalendarShow', $show->id, $this->helper->id)->assertForbidden();
     }
 
@@ -957,10 +958,12 @@ class FulfillmentCenterWorkflowTest extends TestCase
         $page->call('exportPackers')->assertFileDownloaded();
         $page->call('exportShows')->assertFileDownloaded();
 
-        // A packer sees only their own numbers.
-        $mine = Livewire::actingAs($this->helper)->test(\App\Filament\Pages\FulfillmentReports::class)->assertOk()->assertSee('My summary');
-        $this->assertSame(1, $mine->instance()->kpis['packages']);
-        $this->assertSame([$this->helper->id], $mine->instance()->packers->map(fn ($r) => $r['user']->id)->all());
+        // A packer is sent to My packing report, which shows only their own numbers.
+        Livewire::actingAs($this->helper)->test(\App\Filament\Pages\FulfillmentReports::class)
+            ->assertRedirect(\App\Filament\Pages\FulfillmentMyReport::getUrl());
+        $mine = Livewire::actingAs($this->helper)->test(\App\Filament\Pages\FulfillmentMyReport::class)->assertOk()->assertSee('My Packing Report');
+        $this->assertSame(1, $mine->instance()->totals['packages']);
+        $this->assertSame(1, $mine->instance()->totals['buyers']);
 
         // Periods and custom ranges.
         $page->set('period', 'custom')->set('from', now()->subDays(40)->toDateString())->set('until', now()->subDays(30)->toDateString());

@@ -304,7 +304,7 @@
 /* Dialogs */
 .vxfh-modal-wrap { z-index: 70; display: grid; place-items: center; padding: 16px; }
 .vxfh-modal { position: relative; width: min(480px, 100%); max-height: calc(100dvh - 32px); overflow: auto; border-radius: 16px; background: var(--vxw-surface); border: 1px solid var(--vxw-border); box-shadow: var(--vxw-shadow-pop); }
-.vxfh-modal--wide { width: min(720px, 100%); }
+.vxfh-modal--wide { width: min(960px, 100%); }
 .vxfh-modal > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 16px 4px 22px; }
 .vxfh-modal h2 { margin: 0; font-size: 18px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vxfh-form { display: grid; gap: 14px; padding: 12px 22px 20px; }
@@ -418,4 +418,20 @@
   .vxfh-bulk { top: 64px; }
   .vxfh-modal-wrap { place-items: end center; padding: 0; }
   .vxfh-modal { width: 100%; border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+}
+
+/* Access editor: whole roles and individual grants side by side. */
+.vxfh-access-grid { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.2fr); gap: 16px; align-items: start; }
+.vxfh-access-grid > section { min-width: 0; }
+.vxfh-access-grid .vxfh-pick-list { max-height: 340px; }
+.vxfh-access-grid .vxfh-pick-who { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.vxfh-access-grid .vxfh-avatar, .vxfh-access-grid .vxfh-pick-badge { flex-shrink: 0; }
+.vxfh-form .vxfh-access-grid .vxfh-pick-row select { min-width: 0; width: 46%; max-width: 190px; }
+.vxfh-form .vxfh-access-toolbar input[type="search"], .vxfh-form .vxfh-access-toolbar select { border: 1px solid var(--vxw-border-strong); border-radius: 9px; background: var(--vxw-surface); color: var(--vxw-text); padding: 7px 9px; font-size: 13px; font-weight: 400; }
+.vxfh-form .vxfh-access-toolbar select { width: auto; max-width: 100%; }
+.vxfh-access-grid input[type="checkbox"] { accent-color: var(--vxw-accent); flex-shrink: 0; }
+.vxfh-access-grid details summary { font-weight: 500; }
+@media (max-width: 760px) {
+    .vxfh-access-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .vxfh-access-grid .vxfh-pick-list { max-height: 270px; }
 }

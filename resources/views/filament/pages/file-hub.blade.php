@@ -151,7 +151,7 @@
             </div>
         @endif
 
-        <div class="vxfh-body" wire:loading.class="is-loading" wire:target="openFolder,openSection,q,type,sort,setView">
+        <div class="vxfh-body" wire:loading.class="is-loading" wire:target="openFolder,openSection,q,type,sort,setView,goToBrowsePage">
             @if ($folders->isEmpty() && $documents->isEmpty())
                 <div class="vxfh-empty">
                     <span class="vxfh-empty-art">{!! $icon($section === 'all' && ! $searching ? 'heroicon-o-folder-open' : $sectionIcons[$section] ?? 'heroicon-o-folder') !!}</span>
@@ -199,7 +199,7 @@
                                     <label class="vxfh-check" title="Select"><input type="checkbox" @checked($isSel) wire:click="toggleSelect('{{ $key }}')" aria-label="Select {{ $d->name }}"></label>
                                     <div class="vxfh-thumb vxfh-kind--{{ $kind }}">
                                         @if (in_array(strtolower((string) $d->extension), FileTypes::INLINE_IMAGES, true) && $d->size < 8 * 1024 * 1024)
-                                            <img src="{{ route('file-hub.inline', ['document' => $d->id]) }}" alt="" loading="lazy">
+                                            <img src="{{ route('file-hub.inline', ['document' => $d->id]) }}" alt="" loading="lazy" decoding="async">
                                         @else
                                             <span class="vxfh-thumb-icon">{!! $icon(FileTypes::icon($d->extension)) !!}</span>
                                         @endif
@@ -222,7 +222,7 @@
                     <div class="vxfh-table-wrap">
                         <table class="vxfh-table">
                             <thead><tr>
-                                <th class="w-10"><input type="checkbox" wire:click="{{ $selectedCount ? 'clearSelection' : 'selectAll' }}" @checked($selectedCount && $selectedCount === $folders->count() + $documents->count()) aria-label="Select all"></th>
+                                <th class="w-10"><input type="checkbox" wire:click="{{ $selectedCount ? 'clearSelection' : 'selectAll' }}" @checked($selectedCount && $selectedCount === $folders->count() + $documents->count()) aria-label="Select all on this page"></th>
                                 <th>Name</th><th class="vxfh-col-md">{{ $section === 'all' && ! $searching ? 'Type' : 'Folder' }}</th><th class="vxfh-col-md">Updated</th><th class="vxfh-col-sm text-right">Size</th><th class="w-10"></th>
                             </tr></thead>
                             <tbody>
@@ -254,6 +254,17 @@
                 @endif
             @endif
         </div>
+
+        @if ($browseLastPage > 1)
+            <nav class="flex flex-wrap items-center justify-between gap-3 px-4 pb-4" aria-label="File pages">
+                <span class="text-sm text-gray-500 dark:text-gray-400">Showing {{ $browseOffset + 1 }}–{{ $browseOffset + $folders->count() + $documents->count() }} of {{ $browseTotal }} items</span>
+                <div class="flex items-center gap-2">
+                    <button type="button" class="vxfh-btn vxfh-btn--sm" wire:click="goToBrowsePage({{ $browseCurrentPage - 1 }})" @disabled($browseCurrentPage <= 1) wire:loading.attr="disabled">Previous</button>
+                    <span class="text-sm">Page {{ $browseCurrentPage }} of {{ $browseLastPage }}</span>
+                    <button type="button" class="vxfh-btn vxfh-btn--sm" wire:click="goToBrowsePage({{ $browseCurrentPage + 1 }})" @disabled($browseCurrentPage >= $browseLastPage) wire:loading.attr="disabled">Next</button>
+                </div>
+            </nav>
+        @endif
 
         {{-- Drop zone --}}
         <div class="vxfh-drop" x-show="dragging" x-transition.opacity x-cloak>

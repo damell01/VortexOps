@@ -172,6 +172,7 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
         </div></details>
 
         <select data-person aria-label="Streamer or worker"><option value="">All streamers / workers</option></select>
+        <a data-history href="{{ route('filament.admin.pages.accounting-reports',['history'=>1,'business'=>$businessId]) }}"><x-filament::icon icon="heroicon-o-document-text" aria-hidden="true" /> Historical workbook</a>
         <a data-classic href="{{ request()->fullUrlWithQuery(['classic'=>1]) }}"><x-filament::icon icon="heroicon-o-document-chart-bar" class="h-4 w-4 shrink-0" aria-hidden="true" /> Original reports / PDF</a>
         @if(\App\Filament\Pages\AccountingExpenses::canAccess())
         <a data-editor href="{{ route('filament.admin.pages.accounting-reports', ['report'=>'profit','expense_month'=>substr($filters['until'],0,7)]+$scope) }}"><x-filament::icon icon="heroicon-o-cog-6-tooth" class="h-4 w-4 shrink-0" aria-hidden="true" /> Manage expenses</a>
@@ -216,4 +217,4 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
     @endif
     <script type="application/json">{!! json_encode($initial, JSON_HEX_TAG|JSON_HEX_AMP|JSON_THROW_ON_ERROR) !!}</script>
 </section>
-<script src="{{ asset('js/accounting-grid.js') }}?v=14" defer></script>
+<script src="{{ asset('js/accounting-grid.js') }}?v=15" defer></script>

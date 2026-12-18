@@ -26,7 +26,6 @@
         </div>
         <div class="vxf-actions">
             <a class="vxf-btn" href="{{ \App\Filament\Pages\FulfillmentHome::getUrl() }}"><x-heroicon-o-home /> Fulfillment Home</a>
-            <a class="vxf-btn" href="{{ \App\Filament\Pages\FulfillmentStationBoard::getUrl() }}"><x-heroicon-o-qr-code /> Station Board</a>
         </div>
     </div>
 
@@ -313,12 +312,11 @@
             </div>
             <div class="vxf-table-wrap">
                 <table class="vxf-table">
-                    <thead><tr><th scope="col">Show</th><th scope="col">Station</th><th scope="col">Packers</th><th scope="col">Packed</th><th scope="col">Started → Finished</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
+                    <thead><tr><th scope="col">Show</th><th scope="col">Packers</th><th scope="col">Packed</th><th scope="col">Started → Finished</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
                     <tbody>
                         @forelse ($this->runs as $run)
                             <tr wire:key="r-{{ $run->id }}" @class(["vxf-row--attention" => $run->status === "completed"])>
                                 <td style="min-width:200px"><strong>{{ $run->show?->title }}</strong><span class="vxf-sub">{{ $run->show?->channel?->name }} · {{ $run->show?->show_date?->format('M j, Y') }}</span></td>
-                                <td>{{ $run->station?->name ?? '—' }}</td>
                                 <td>{{ $run->packers->pluck('name')->join(', ') ?: '—' }}</td>
                                 @php $logPct = $run->expected_packages ? min(100, (int) round($run->completed_packages / max(1, $run->expected_packages) * 100)) : 0; @endphp
                                 <td class="vxf-num" style="min-width:110px">{{ $run->completed_packages }}{!! $run->expected_packages !== null ? ' / ' . $run->expected_packages : ' <span class="vxf-unknown">/ ?</span>' !!}
@@ -331,7 +329,7 @@
                                     @else<button type="button" class="vxf-btn vxf-btn--sm" wire:click="openLog({{ $run->id }})">Open log</button>@endif</td>
                             </tr>
                         @empty
-                            <tr><td colspan="7" class="vxf-empty">No show logs yet. A log is created as soon as a show is ready or assigned.</td></tr>
+                            <tr><td colspan="6" class="vxf-empty">No show logs yet. A log is created as soon as a show is ready or assigned.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -575,3 +573,4 @@
     @include('fulfillment.signoff-review')
 </div>
 </x-filament-panels::page>
+

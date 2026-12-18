@@ -227,7 +227,11 @@ class FulfillmentHome extends Page
         } elseif ($this->poolTab === 'issues' && $manager) {
             $query->whereHas('flags',fn ($q)=>$q->where('status','open'))->latest('updated_at');
         } else {
-            $query->where('status',FulfillmentRun::READY)->whereDoesntHave('show.fulfillmentUsers')->oldest('ready_at');
+            $query->where('status',FulfillmentRun::READY)->whereDoesntHave('show.fulfillmentUsers')
+                // Hide old, never-started jobs but retain returned work with packing history.
+                ->where(fn ($ready) => $ready->whereNotNull('started_at')
+                    ->orWhereHas('show', fn ($show) => $show->whereDate('show_date', '>=', FulfillmentQueue::earliestShowDate())))
+                ->oldest('ready_at');
         }
         return $query->limit(150)->get();
     }
@@ -258,11 +262,22 @@ class FulfillmentHome extends Page
     {
         $this->poolAction(function () use ($id) {
             $run=$this->scopedPoolRun($id);
-            abort_unless($run->status===FulfillmentRun::READY && $run->show->is_operational && $run->show->status!=='cancelled',422);
+            abort_unless($this->canStartOrAssignPoolRun($run) && $run->show->is_operational && $run->show->status!=='cancelled',422);
             abort_if(\App\Support\ChannelContext::isScoped() && (int)$run->show->whatnot_channel_id !== (int)\App\Support\ChannelContext::currentId(),403);
             app(FulfillmentRunService::class)->start($run->show,null,auth()->user());
             $this->poolTab='mine';
         }, 'Packing started');
+    }
+
+    private function canStartOrAssignPoolRun(FulfillmentRun $run): bool
+    {
+        if ($run->status !== FulfillmentRun::READY) return false;
+
+        // Previously started/assigned work may still be finished after a cutoff
+        // change. Only new, unassigned work must satisfy the current packing window.
+        return $run->started_at !== null || $run->show->fulfillmentUsers()->exists()
+            || ($run->show->show_date !== null
+                && $run->show->show_date->toDateString() >= FulfillmentQueue::earliestShowDate());
     }
 
     private function scopedPoolRun(int $id): FulfillmentRun
@@ -290,7 +305,7 @@ class FulfillmentHome extends Page
         $this->validate(["poolAssignees.$id"=>'required|integer|exists:users,id']);
         $this->poolAction(function () use ($id) {
             $run=$this->scopedPoolRun($id);
-            abort_unless($run->status===FulfillmentRun::READY,422);
+            abort_unless($this->canStartOrAssignPoolRun($run),422);
             app(FulfillmentRunService::class)->assign($run->show,[(int)$this->poolAssignees[$id]],auth()->user());
         },'Show assigned');
     }

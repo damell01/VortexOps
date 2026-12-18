@@ -189,6 +189,7 @@ function mount(root) {
             $('[data-classic]').href=classic;
             $('[data-classic]').hidden=key==='refunds'||key==='fulfillment';
             $('[data-book]').href=url('xlsx');
+            const historical=$('[data-history]');if(historical){const link=new URL(historical.href);link.searchParams.set('business',dates.get('business'));historical.href=link;}
             const editor=$('[data-editor]');
             if(editor)editor.href=editor.href.split('?')[0]+'?'+scope+'&report=profit&expense_month='+new URLSearchParams(scope).get('until').slice(0,7);
             if(!initial) {

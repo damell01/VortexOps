@@ -392,11 +392,15 @@ test.describe('Current operational handbook screenshots', () => {
         const data = fixtures();
         await login(page);
 
-        await visit(page, '/admin/fulfillment-center');
+        await visit(page, '/admin/fulfillment?packing=mine');
+        await expect(page.getByRole('tab', { name: 'Assigned Shows' })).toBeVisible();
         await shot(page, 'ops-fulfillment-center');
 
-        await visit(page, `/admin/fulfillment-center/${data.fulfillment_show_id}`);
-        await expect(page.getByText(/Packing Workstation|Pack Show/).first()).toBeVisible({ timeout: 10000 });
+        await visit(page, `/admin/fulfillment-center/station/${data.fulfillment_show_id}`);
+        await expect(page.getByRole('heading', { name: 'Packing Details' })).toBeVisible({ timeout: 10000 });
+        const start = page.getByRole('button', { name: 'Start Packing', exact: true });
+        if (await start.isVisible()) await start.click();
+        await expect(page.getByRole('button', { name: 'Finish Packing', exact: true })).toBeVisible({ timeout: 10000 });
         await shot(page, 'ops-packing-workstation');
     });
 

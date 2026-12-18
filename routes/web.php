@@ -31,6 +31,7 @@ Route::middleware(['auth', 'auth.session'])->prefix('accounting')->name('account
     Route::get('manage-expenses', [\App\Http\Controllers\AccountingExpenseController::class, 'show'])->name('expenses.manage');
     Route::post('recurring-expenses', [\App\Http\Controllers\AccountingExpenseController::class, 'recurring'])->name('expenses.recurring');
     Route::post('manage-expenses', [\App\Http\Controllers\AccountingExpenseController::class, 'store'])->name('expenses.store');
+    Route::post('expenses/add', [\App\Http\Controllers\AccountingExpenseController::class, 'add'])->name('expenses.add');
     Route::get('reports/{report}', [\App\Http\Controllers\AccountingReportController::class, 'show'])->whereIn('report', ['sales', 'payroll', 'profit'])->name('reports');
     Route::get('exports/{report}', [\App\Http\Controllers\AccountingReportController::class, 'download'])->whereIn('report', ['sales', 'payroll', 'profit'])->name('reports.download');
     Route::get('loans', [\App\Http\Controllers\AccountingLoanReportController::class, 'show'])->name('loans');

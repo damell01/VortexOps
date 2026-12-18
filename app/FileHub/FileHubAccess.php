@@ -53,6 +53,11 @@ final class FileHubAccess
     /** @var array<int, Abilities> */
     private array $folderCache = [];
 
+    /** Permission rows batched for rendered documents, scoped to this access instance. */
+    private array $documentCache = [];
+
+    private array $visibleFolderCache = [];
+
     private function __construct(private readonly User $user)
     {
         $this->superUser = $user->isOwner() || $user->hasRole('super_admin');
@@ -201,6 +206,8 @@ final class FileHubAccess
         // A top-level document has no folder to follow, so it always uses its own rows.
         if ($document->inherits_permissions && ! $atRoot) return $this->folder((int) $document->folder_id);
 
+        if (isset($this->documentCache[$document->id])) return $this->documentCache[$document->id];
+
         $rows = FileHubDocumentPermission::query()
             ->where('document_id', $document->id)
             ->whereIn('role_id', $this->roleIds ?: [0])
@@ -211,6 +218,33 @@ final class FileHubAccess
         $mine = FileHubDocumentUserPermission::query()->where('document_id', $document->id)->where('user_id', $this->user->id)->first();
 
         return $this->combine($flags, $mine ? [(bool) $mine->can_view, (bool) $mine->can_download, (bool) $mine->can_upload, (bool) $mine->can_manage] : null);
+    }
+
+    /** Load only the current viewer's custom permission rows in two queries instead of two per card. */
+    public function primeDocumentAbilities(iterable $documents): void
+    {
+        if ($this->superUser) return;
+        $ids = [];
+        foreach ($documents as $document) {
+            if ($document->owner_id && (int) $document->owner_id === $this->user->id) continue;
+            if ($document->folder_id && $this->ownsFolderOrAncestor((int) $document->folder_id)) continue;
+            if ($document->inherits_permissions && $document->folder_id !== null) continue;
+            if (! isset($this->documentCache[$document->id])) $ids[] = $document->id;
+        }
+        if (! $ids) return;
+
+        $roles = FileHubDocumentPermission::query()->whereIn('document_id', $ids)
+            ->whereIn('role_id', $this->roleIds ?: [0])->get()->groupBy('document_id');
+        $people = FileHubDocumentUserPermission::query()->whereIn('document_id', $ids)
+            ->where('user_id', $this->user->id)->get()->keyBy('document_id');
+        foreach ($ids as $id) {
+            $flags = [];
+            foreach ($roles->get($id, []) as $row) {
+                $flags[(int) $row->role_id] = [(bool) $row->can_view, (bool) $row->can_download, (bool) $row->can_upload, (bool) $row->can_manage];
+            }
+            $mine = $people->get($id);
+            $this->documentCache[$id] = $this->combine($flags, $mine ? [(bool) $mine->can_view, (bool) $mine->can_download, (bool) $mine->can_upload, (bool) $mine->can_manage] : null);
+        }
     }
 
     public function can(string $ability, FileHubDocument|FileHubFolder $item): bool
@@ -228,13 +262,15 @@ final class FileHubAccess
      */
     public function viewableFolderIds(bool $includeArchived = false): array
     {
+        $key = (int) $includeArchived;
+        if (isset($this->visibleFolderCache[$key])) return $this->visibleFolderCache[$key];
         $ids = [];
         foreach ($this->folderTree() as $f) {
             if (! $includeArchived && $this->folderIsArchived($f->id)) continue;
             if ($this->folder($f->id)->view) $ids[] = $f->id;
         }
 
-        return $ids;
+        return $this->visibleFolderCache[$key] = $ids;
     }
 
     /**

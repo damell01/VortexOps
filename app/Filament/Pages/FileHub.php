@@ -61,6 +61,10 @@ class FileHub extends Page
 
     public string $detailTab = 'preview';
 
+    private const BROWSE_PAGE_SIZE = 36;
+
+    public int $browsePage = 1;
+
     /** @var list<string> keys like "d:12" or "f:3" */
     public array $selected = [];
 
@@ -152,15 +156,28 @@ class FileHub extends Page
 
     public function setView(string $view): void { $this->view = $view === 'list' ? 'list' : 'grid'; }
 
-    public function updatedQ(): void { $this->selected = []; }
+    public function updatedQ(): void { $this->resetBrowsePage(); }
 
-    public function updatedType(): void { $this->selected = []; }
+    public function updatedType(): void { $this->resetBrowsePage(); }
 
-    public function clearFilters(): void { $this->q = ''; $this->type = ''; }
+    public function updatedSort(): void { $this->resetBrowsePage(); }
+
+    public function clearFilters(): void { $this->q = ''; $this->type = ''; $this->resetBrowsePage(); }
+
+    public function goToBrowsePage(int $page): void
+    {
+        $this->browsePage = max(1, $page);
+        $this->selected = [];
+    }
+
+    private function resetBrowsePage(): void
+    {
+        $this->goToBrowsePage(1);
+    }
 
     private function resetBrowse(): void
     {
-        $this->selected = [];
+        $this->resetBrowsePage();
         $this->doc = null;
         $this->q = '';
     }
@@ -564,13 +581,14 @@ class FileHub extends Page
         $searching = $term !== '';
         $archived = $this->section === 'archived';
 
-        $docs = $access->documentQuery($archived)->with(['currentVersion:id,version_number', 'folder:id,name', 'updater:id,name']);
+        $docs = $access->documentQuery($archived);
+        if ($this->view === 'list') $docs->with('updater:id,name');
         $folders = collect();
 
         switch ($this->section) {
             case 'recent':
                 $docs->join('file_hub_recent_views as rv', fn ($j) => $j->on('rv.document_id', '=', 'file_hub_documents.id')->where('rv.user_id', $user->id))
-                    ->select('file_hub_documents.*', 'rv.viewed_at')->orderByDesc('rv.viewed_at')->limit(60);
+                    ->select('file_hub_documents.*', 'rv.viewed_at')->orderByDesc('rv.viewed_at');
                 $heading = 'Recent';
                 break;
             case 'favorites':
@@ -603,7 +621,8 @@ class FileHub extends Page
                     if ($scope) $docs->whereIn('file_hub_documents.folder_id', $scope);
                     $visible = $access->viewableFolderIds();
                     $folderIds = array_values(array_filter($visible, fn ($id) => ! $scope || (in_array($id, $scope, true) && $id !== $this->folder)));
-                    $folders = $this->foldersByIds($folderIds)->filter(fn ($f) => mb_stripos($f->name, $term) !== false)->values();
+                    $tree = $access->folderTree();
+                    $folders = $this->foldersByIds(array_values(array_filter($folderIds, fn ($id) => mb_stripos($tree[$id]->name, $term) !== false)));
                 } else {
                     $visible = array_flip($access->viewableFolderIds());
                     $tree = $access->folderTree();
@@ -647,23 +666,40 @@ class FileHub extends Page
                 'type' => $docs->orderBy('file_hub_documents.extension')->orderBy('file_hub_documents.name'),
                 default => $docs->orderBy('file_hub_documents.name'),
             };
-            $docs->limit(500);
         }
-
-        $documents = $docs->get();
+        $docs->orderBy('file_hub_documents.id');
         $folders = match ($this->sort) {
             'updated' => $folders->sortByDesc('updated_at')->values(),
             default => $folders->sortBy(fn ($f) => mb_strtolower($f->name))->values(),
         };
 
-        return ['folders' => $folders, 'documents' => $documents, 'heading' => $heading, 'searching' => $searching];
+        $folderCount = $folders->count();
+        $documentCount = (clone $docs)->reorder()->count('file_hub_documents.id');
+        if ($this->section === 'recent') $documentCount = min(60, $documentCount);
+        $total = $folderCount + $documentCount;
+        $lastPage = max(1, (int) ceil($total / self::BROWSE_PAGE_SIZE));
+        $page = min(max(1, $this->browsePage), $lastPage);
+        $offset = ($page - 1) * self::BROWSE_PAGE_SIZE;
+        $folders = $this->withFolderCounts($folders->slice($offset, self::BROWSE_PAGE_SIZE)->values());
+        $docOffset = max(0, $offset - $folderCount);
+        $docLimit = min(self::BROWSE_PAGE_SIZE - $folders->count(), max(0, $documentCount - $docOffset));
+        $documents = $docLimit > 0 ? $docs->offset($docOffset)->limit($docLimit)->get() : collect();
+        $access->primeDocumentAbilities($documents);
+
+        return ['folders' => $folders, 'documents' => $documents, 'heading' => $heading, 'searching' => $searching,
+            'browseCurrentPage' => $page, 'browseLastPage' => $lastPage, 'browseTotal' => $total, 'browseOffset' => $offset];
     }
 
     /** @param list<int> $ids */
     private function foldersByIds(array $ids): Collection
     {
-        if (! $ids) return collect();
-        $folders = FileHubFolder::query()->whereIn('id', $ids)->get();
+        return $ids ? FileHubFolder::query()->whereIn('id', $ids)->get() : collect();
+    }
+
+    private function withFolderCounts(Collection $folders): Collection
+    {
+        if ($folders->isEmpty()) return $folders;
+        $ids = $folders->pluck('id')->all();
         $access = FileHubAccess::for($this->user());
         $docCounts = $access->documentQuery($this->section === 'archived')->whereIn('folder_id', $ids)
             ->selectRaw('folder_id, count(*) as n')->groupBy('folder_id')->pluck('n', 'folder_id');
@@ -881,6 +917,8 @@ class FileHub extends Page
         if (in_array($this->modal, ['folder', 'upload', 'access'], true)) {
             $data['roles'] = FileHubRoles::assignable();
             $data['people'] = FileHubPeople::pickable()->keyBy('id');
+            $data['roleMembers'] = $data['people']->flatMap(fn (User $person) => $person->roles->map(fn ($role) => ['role' => $role->id, 'person' => $person]))
+                ->groupBy('role')->map(fn (Collection $members) => $members->pluck('person'));
             $data['atTop'] = $this->folder === null;
             $data['canPick'] = $this->canChooseAccessHere();
             $data['inheritName'] = null;

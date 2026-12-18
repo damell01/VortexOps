@@ -248,4 +248,45 @@ class FileHubDrivePageTest extends TestCase
             ->call('setView', 'list')
             ->assertSeeHtml('x-on:contextmenu.prevent');
     }
+
+    public function test_file_browsing_is_paginated_and_search_resets_the_page(): void
+    {
+        for ($i = 1; $i <= 38; $i++) {
+            $this->rootFile(sprintf('page-file-%02d.txt', $i));
+        }
+
+        $page = Livewire::actingAs($this->admin)->test(FileHub::class)
+            ->assertSee('Page 1 of 2')
+            ->assertSee('page-file-01.txt')
+            ->assertDontSee('page-file-38.txt')
+            ->call('selectAll')
+            ->assertSet('selected', fn ($keys) => count($keys) === 36)
+            ->call('goToBrowsePage', 2)
+            ->assertSet('selected', [])
+            ->assertSee('page-file-38.txt')
+            ->assertDontSee('page-file-01.txt')
+            ->set('q', 'page-file-01')
+            ->assertSet('browsePage', 1)
+            ->assertSee('page-file-01.txt')
+            ->assertDontSee('page-file-38.txt');
+    }
+
+    public function test_picker_accepts_multiple_people_in_one_choice(): void
+    {
+        $page = Livewire::actingAs($this->admin)->test(FileHub::class)
+            ->call('startUpload', 1)
+            ->call('setPickMode', 'custom')
+            ->assertSee('Individual people')
+            ->assertSee('View members')
+            ->assertSee($this->accounting->name)
+            ->assertSee($this->fulfillment->name)
+            ->set('pickUsers', [$this->accounting->id => 'download', $this->fulfillment->id => 'view', $this->streamer->id => ''])
+            ->call('confirmUpload')
+            ->assertSet('modal', null);
+
+        $page->assertDispatched('file-hub-upload-go', access: [
+            'mode' => 'custom', 'roles' => [], 'users' => [$this->accounting->id => 'download', $this->fulfillment->id => 'view'],
+        ]);
+    }
+
 }

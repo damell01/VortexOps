@@ -184,4 +184,25 @@ class FileHubDriveTest extends TestCase
         ])->assertStatus(422);
         $this->assertSame(1, FileHubDocument::count());
     }
+
+    public function test_batched_document_abilities_match_individual_checks(): void
+    {
+        $documents = collect([
+            $this->rootFile(['mode' => 'custom', 'roles' => [$this->roleId('streamer') => 'view']], 'role.txt'),
+            $this->rootFile(['mode' => 'custom', 'users' => [$this->streamer->id => 'download']], 'personal.txt'),
+            $this->rootFile(name: 'hidden.txt'),
+        ]);
+        $direct = FileHubAccess::for($this->streamer);
+        $expected = $documents->map(fn ($doc) => $direct->document($doc))->all();
+        FileHubAccess::flush();
+
+        $batched = FileHubAccess::for($this->streamer);
+        $batched->primeDocumentAbilities($documents);
+        $this->assertEquals($expected, $documents->map(fn ($doc) => $batched->document($doc))->all());
+        $this->assertTrue($batched->document($documents[0])->view);
+        $this->assertFalse($batched->document($documents[0])->download);
+        $this->assertTrue($batched->document($documents[1])->download);
+        $this->assertFalse($batched->document($documents[2])->view);
+    }
+
 }

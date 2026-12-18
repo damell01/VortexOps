@@ -778,8 +778,11 @@ class FulfillmentCenterWorkflowTest extends TestCase
         $this->assertMatchesRegularExpression('/href="[^"]*station=' . $this->station->id . '[^"]*"\s+aria-current="page"/', $single->getContent());
         $this->actingAs($this->packer)->get(route('fulfillment.whiteboard', ['station' => 999999]))->assertNotFound();
 
+        // The legacy whiteboard still works directly, but no station link is
+        // offered by the new shared-pool home.
         Livewire::withQueryParams(['view' => 'stations'])->actingAs($this->manager)->test(FulfillmentHome::class)
-            ->assertSee(route('fulfillment.whiteboard', ['station' => $this->station->id]), false);
+            ->assertDontSee('Packing Stations')
+            ->assertDontSee(route('fulfillment.whiteboard', ['station' => $this->station->id]), false);
     }
 
     public function test_shipment_tracking_groups_every_stored_status_and_filters_by_group(): void
@@ -802,33 +805,98 @@ class FulfillmentCenterWorkflowTest extends TestCase
         $this->assertSame([3, 2], [$stats['in_transit'], $stats['delivered']]); // in transit includes shipped
     }
 
-    public function test_a_manager_assigns_a_ready_show_from_an_idle_station(): void
+    public function test_manager_can_assign_a_ready_show_without_a_station(): void
     {
         $show = $this->show();
-        app(\App\Services\FulfillmentQueue::class)->sync();
-        $run = FulfillmentRun::query()->where('show_id', $show->id)->sole();
-        $idle = FulfillmentStation::query()->where('id', '!=', $this->station->id)->firstOrFail();
-
+        $run = app(FulfillmentQueue::class)->ensureRun($show);
+        $run->forceFill(['station_id' => $this->station->id])->save();
         $page = Livewire::actingAs($this->manager)->test(FulfillmentHome::class)
-            ->assertSee('Assign show')->assertSee('vxf-assign', false);
-        // The modal searches ready shows without re-rendering the page...
-        $found = $page->instance()->assignShows('Big Giveys');
-        $this->assertSame([$run->id], array_column($found, 'id'));
-        $this->assertSame([$this->packer->id], $found[0]['users']);
-        $this->assertSame([], $page->instance()->assignShows('no such show'));
-        // ...and saves people + station in one call.
-        $result = $page->instance()->saveAssignment($run->id, [$this->helper->id], $idle->id);
-        $this->assertTrue($result['ok']);
-        $this->assertSame($idle->id, $run->fresh()->station_id);
+            ->assertDontSee('Packing Stations')->call('selectPoolTab', 'mine')
+            ->set("poolAssignees.{$run->id}", $this->helper->id)
+            ->call('assignPoolRun', $run->id)->assertHasNoErrors();
+        $this->assertNull($run->fresh()->station_id);
+        $this->assertNull($run->fresh()->started_at);
         $this->assertSame([$this->helper->id], $show->fulfillmentUsers()->pluck('users.id')->all());
-        $bad = $page->instance()->saveAssignment($run->id, [999999], null);
-        $this->assertFalse($bad['ok']);
-        $this->assertStringContainsString('fulfillment team', $bad['message']);
-        $this->assertSame(['Station 1', $idle->name], array_slice(array_column($page->instance()->stationChoices, 'name'), 0, 2));
+        Livewire::actingAs($this->packer)->test(FulfillmentHome::class)
+            ->call('assignPoolRun', $run->id)->assertForbidden();
+    }
 
-        Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->assertDontSee('Assign show')->assertDontSee('vxf-assign', false);
-        Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->call('assignShows', '')->assertForbidden();
-        Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->call('saveAssignment', $run->id, [$this->packer->id])->assertForbidden();
+    public function test_worker_claims_a_pool_show_before_starting_its_timer(): void
+    {
+        $show = $this->show();
+        $show->fulfillmentUsers()->sync([]);
+        $run = app(FulfillmentQueue::class)->ensureRun($show);
+        $page = Livewire::actingAs($this->packer)->test(FulfillmentHome::class)
+            ->assertSee('Assign to Me')->assertDontSee('Packing Stations')
+            ->call('claimPoolRun', $run->id)->assertSet('poolTab', 'mine')->assertSee('Start Packing');
+        $this->assertSame([$this->packer->id], $show->fulfillmentUsers()->pluck('users.id')->all());
+        $this->assertNull($run->fresh()->started_at);
+        $this->assertSame(FulfillmentRun::READY, $run->fresh()->status);
+        try {
+            app(FulfillmentRunService::class)->claimReadyRun($run->id, $this->helper);
+            $this->fail('A second worker must not be able to claim a reserved show.');
+        } catch (ValidationException $e) {
+            $this->assertSame([$this->packer->id], $show->fulfillmentUsers()->pluck('users.id')->all());
+        }
+        $page->call('startPoolRun', $run->id)->assertHasNoErrors();
+        $this->assertSame(FulfillmentRun::PACKING, $run->fresh()->status);
+        $this->assertNotNull($run->fresh()->started_at);
+        $this->assertNull($run->fresh()->station_id);
+        $page->call('finishPoolRun', $run->id)->assertHasNoErrors();
+        $this->assertSame(FulfillmentRun::COMPLETED, $run->fresh()->status);
+    }
+
+    public function test_manager_can_assign_an_imported_upcoming_show_without_shift_times(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-21 10:00:00', \App\Support\BusinessTime::zone()));
+        $show = Show::create(['title' => 'Upcoming imported show', 'show_date' => \App\Support\BusinessTime::local()->addDays(3)->toDateString(),
+            'start_time' => '18:00:00', 'end_time' => '21:00:00', 'status' => 'draft', 'is_operational' => true]);
+        Livewire::actingAs($this->manager)->test(FulfillmentHome::class)->call('selectPoolTab', 'upcoming')
+            ->assertSee('Upcoming imported show')->assertSee('Drop worker here')->assertSee('Fulfillment team')->call('assignCalendarShow', $show->id, $this->packer->id)->assertHasNoErrors();
+        $this->assertSame([$this->packer->id], $show->fulfillmentUsers()->pluck('users.id')->all());
+        $this->assertFalse($show->fulfillmentRuns()->exists());
+        Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->call('selectPoolTab', 'upcoming')
+            ->assertSee('Upcoming imported show');
+        Livewire::actingAs($this->helper)->test(FulfillmentHome::class)->call('selectPoolTab', 'upcoming')
+            ->assertDontSee('Upcoming imported show')->call('assignCalendarShow', $show->id, $this->helper->id)->assertForbidden();
+    }
+
+    public function test_show_schedule_week_navigation_and_calendar_reassignment(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-21 10:00:00', \App\Support\BusinessTime::zone()));
+        $make = fn ($title, $date) => Show::create(['title' => $title, 'show_date' => $date,
+            'start_time' => '18:00:00', 'end_time' => '20:00:00', 'status' => 'draft', 'is_operational' => true]);
+        $show = $make('This week cards', '2026-12-23');
+        $next = $make('Next week cards', '2026-12-29');
+        $page = Livewire::actingAs($this->manager)->test(FulfillmentHome::class)
+            ->call('selectPoolTab', 'upcoming')->assertSee('This week cards')->assertDontSee('Next week cards')
+            ->call('moveScheduleWeek', 1)->assertSee('Next week cards')->assertDontSee('This week cards')
+            ->call('resetScheduleWeek')->assertSee('This week cards')
+            ->call('setScheduleView', 'agenda')->assertSet('scheduleView', 'agenda')
+            ->call('assignCalendarShow', $show->id, $this->packer->id)->assertHasNoErrors();
+        $this->assertSame([$this->packer->id], $show->fulfillmentUsers()->pluck('users.id')->all());
+        $page->call('assignCalendarShow', $show->id, $this->helper->id)->assertHasNoErrors();
+        $this->assertSame([$this->helper->id], $show->fulfillmentUsers()->pluck('users.id')->all());
+        $page->call('setScheduleCoverage', 'unassigned')->assertDontSee('This week cards')
+            ->call('setScheduleCoverage', 'assigned')->assertSee('This week cards')
+            ->call('assignCalendarShow', $show->id)->assertHasNoErrors()->assertDontSee('This week cards');
+        $this->assertFalse($show->fulfillmentUsers()->exists());
+        $this->assertFalse($show->fulfillmentRuns()->exists());
+    }
+
+    public function test_calendar_can_assign_a_ready_run_without_starting_it(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-23 10:00:00', \App\Support\BusinessTime::zone()));
+        $show = $this->show(date: '2026-12-22');
+        $show->fulfillmentUsers()->sync([]);
+        $run = app(FulfillmentQueue::class)->ensureRun($show);
+        Livewire::actingAs($this->manager)->test(FulfillmentHome::class)
+            ->call('selectPoolTab', 'upcoming')->assertSee('Ready · Needs worker')
+            ->call('assignCalendarShow', $show->id, $this->helper->id)->assertHasNoErrors();
+        $this->assertSame([$this->helper->id], $show->fulfillmentUsers()->pluck('users.id')->all());
+        $this->assertNull($run->fresh()->started_at);
+        $this->assertNull($run->fresh()->station_id);
+        $this->assertSame(FulfillmentRun::READY, $run->fresh()->status);
     }
 
     public function test_station_board_offers_light_and_dark_and_shows_real_order_numbers(): void
@@ -927,7 +995,7 @@ class FulfillmentCenterWorkflowTest extends TestCase
     {
         $run = $this->started();
         foreach ([$this->manager, $this->packer] as $user) {
-            Livewire::actingAs($user)->test(FulfillmentHome::class)->assertOk()->assertSee('Big Giveys Top Hit Tuesday');
+            Livewire::actingAs($user)->test(FulfillmentHome::class)->call('selectPoolTab', 'mine')->assertOk()->assertSee('Big Giveys Top Hit Tuesday');
             Livewire::actingAs($user)->test(FulfillmentStationBoard::class, ['runId' => $run->id])->assertOk()->assertSee('Alpha_Rips');
             foreach (array_keys(FulfillmentActivity::TABS) as $tab) {
                 Livewire::actingAs($user)->test(FulfillmentActivity::class)->set('tab', $tab)->assertOk();
@@ -1017,3 +1085,4 @@ class FulfillmentCenterWorkflowTest extends TestCase
             ->assertDontSee('https://labels.example.com/zoe.pdf', false)->assertSee('9400111');
     }
 }
+

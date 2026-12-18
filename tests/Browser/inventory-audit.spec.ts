@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page, Locator } from '@playwright/test';
 import fs from 'node:fs';
 const fixture = () => JSON.parse(fs.readFileSync('storage/framework/testing/inventory-audit-fixture.json','utf8'));
 const field = (page:Page, name:string) => page.locator('[wire\\:model="'+name+'"],[wire\\:model\\.live="'+name+'"],[wire\\:model\\.live\\.debounce\\.400ms="'+name+'"]').filter({visible:true});
@@ -46,14 +46,7 @@ async function addScannedStock(page:Page, location:number, quantity:number) {
     await item.getByLabel('Quantity', {exact:true}).fill(String(quantity));
     const locationInput = item.locator('#vx-qa-loc');
     await expect(locationInput).toBeAttached();
-    if (await locationInput.inputValue() !== String(location)) {
-        if (await locationInput.isVisible()) await locationInput.selectOption(String(location));
-        else {
-            const label = await locationInput.locator('option[value="'+location+'"]').textContent();
-            await locationInput.locator('xpath=following-sibling::button[contains(@class,"vx-picker-trigger")][1]').click();
-            await page.getByRole('dialog').or(page.locator('.vx-compact-picker')).getByRole('button',{name:label!.trim(),exact:false}).click();
-        }
-    }
+    await chooseInventoryOption(page, locationInput, location);
     await expect(locationInput).toHaveValue(String(location));
     await item.getByRole('button', {name: `Add ${quantity} ${quantity === 1 ? 'unit' : 'units'}`, exact:true}).filter({visible:true}).click();
     await expect(item.getByRole('status')).toContainText(`Added ${quantity} ${quantity === 1 ? 'unit' : 'units'} to`);
@@ -61,20 +54,34 @@ async function addScannedStock(page:Page, location:number, quantity:number) {
 
 async function select(page:Page, name:string, value:string|number) {
     const input=page.locator('select[wire\\:model\\.live="'+name+'"],select[wire\\:model="'+name+'"]');
+    await chooseInventoryOption(page, input, value);
+}
+
+async function chooseInventoryOption(page:Page, input:Locator, value:string|number) {
     await input.waitFor({state:'attached'});
     if (await input.inputValue() === String(value)) return;
+    const button=input.locator('xpath=following-sibling::button[contains(@class,"vx-picker-trigger")][1]');
+    // Plain inventory selects are enhanced on a requestAnimationFrame after a
+    // Livewire morph. On phones the native select can be visible briefly, then
+    // disappear before selectOption acts. Wait for the real visible picker,
+    // rather than racing that enhancement or forcing a hidden select.
+    const phone = await page.evaluate(() => matchMedia('(max-width: 767px)').matches);
+    if (phone) {
+        await expect(button).toBeVisible();
+        await expect(input).toBeHidden();
+    }
     const roundTrip=await input.getAttribute('wire:model.live')
         ? page.waitForResponse(r=>/\/livewire[^/]*\/update/.test(r.url()) && r.request().method()==='POST').then(r=>r.finished())
         : Promise.resolve();
-    if (await input.isVisible()) await input.selectOption(String(value));
+    if (!phone && await input.isVisible()) await input.selectOption(String(value));
     else {
-        const button=input.locator('xpath=following-sibling::button[contains(@class,"vx-picker-trigger")][1]');
         const label=await input.locator('option[value="'+value+'"]').textContent();
         await button.click();
         const picker = page.getByRole('dialog').or(page.locator('.vx-compact-picker'));
         await picker.getByRole('button',{name:label!.trim(),exact:false}).click();
     }
     await roundTrip;
+    await expect(input).toHaveValue(String(value));
 }
 
 test.beforeEach(async ({page})=>{

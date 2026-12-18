@@ -194,7 +194,122 @@ class FulfillmentHome extends Page
     public string $poolTab = 'ready';
     public array $poolAssignees = [];
     public array $poolIssues = [];
+    public array $scheduledAssignees = [];
 
+    public int $scheduleWeekOffset = 0;
+    public string $scheduleView = 'week';
+    public string $scheduleCoverage = 'all';
+    public string $scheduleChannel = 'all';
+
+    #[Computed]
+    public function scheduleStart(): \Carbon\CarbonInterface
+    {
+        return BusinessTime::local()->startOfWeek(\Carbon\CarbonInterface::MONDAY)
+            ->addWeeks(max(-52, min(52, $this->scheduleWeekOffset)));
+    }
+
+    public function moveScheduleWeek(int $direction): void
+    {
+        abort_unless(static::canAccess(), 403);
+        $this->scheduleWeekOffset = max(-52, min(52, $this->scheduleWeekOffset + ($direction <=> 0)));
+        $this->scheduleChannel = 'all';
+        unset($this->scheduleStart, $this->scheduleShows, $this->scheduleChannels);
+    }
+
+    public function resetScheduleWeek(): void
+    {
+        $this->scheduleWeekOffset = 0;
+        $this->scheduleChannel = 'all';
+        unset($this->scheduleStart, $this->scheduleShows, $this->scheduleChannels);
+    }
+
+    public function setScheduleView(string $view): void
+    {
+        abort_unless(in_array($view, ['week', 'agenda'], true), 422);
+        $this->scheduleView = $view;
+    }
+
+    public function setScheduleCoverage(string $coverage): void
+    {
+        abort_unless($this->isManager() && in_array($coverage, ['all', 'assigned', 'unassigned'], true), 403);
+        $this->scheduleCoverage = $coverage;
+        unset($this->scheduleShows);
+    }
+
+    #[Computed]
+    public function scheduleChannels(): array
+    {
+        abort_unless(static::canAccess(), 403);
+        $start = $this->scheduleStart;
+        return Show::query()->inChannelContext()->where('is_operational', true)
+            ->where('status', '!=', 'cancelled')->whereNotNull('whatnot_channel_id')
+            ->whereDate('show_date', '>=', $start->toDateString())
+            ->whereDate('show_date', '<=', $start->copy()->addDays(6)->toDateString())
+            ->when(!$this->isManager(), fn ($q) => $q->whereHas('fulfillmentUsers', fn ($p) => $p->where('users.id', auth()->id())))
+            ->select('whatnot_channel_id')->distinct()->with('channel:id,name')->get()
+            ->filter(fn ($show) => $show->channel)->pluck('channel.name', 'whatnot_channel_id')->sort()->all();
+    }
+
+    #[Computed]
+    public function scheduleShows(): \Illuminate\Support\Collection
+    {
+        abort_unless(static::canAccess(), 403);
+        $manager = $this->isManager();
+        $start = $this->scheduleStart;
+        return Show::query()->inChannelContext()->where('is_operational', true)
+            ->where('status', '!=', 'cancelled')
+            ->whereDate('show_date', '>=', $start->toDateString())
+            ->whereDate('show_date', '<=', $start->copy()->addDays(6)->toDateString())
+            ->when(!$manager, fn ($q) => $q->whereHas('fulfillmentUsers', fn ($p) => $p->where('users.id', auth()->id())))
+            ->when(ctype_digit($this->scheduleChannel), fn ($q) => $q->where('whatnot_channel_id', (int) $this->scheduleChannel))
+            ->when($manager && $this->scheduleCoverage === 'assigned', fn ($q) => $q->whereHas('fulfillmentUsers'))
+            ->when($manager && $this->scheduleCoverage === 'unassigned', fn ($q) => $q->whereDoesntHave('fulfillmentUsers'))
+            ->when(in_array($this->jobs, ['slow', 'quick'], true), fn ($q) => $q->where('is_slow_pack', $this->jobs === 'slow'))
+            ->when(trim($this->queueSearch) !== '', function ($q) {
+                $term = '%'.mb_substr(trim($this->queueSearch), 0, 120).'%';
+                $q->where(fn ($matches) => $matches->where('title', 'like', $term)
+                    ->orWhereHas('streamers', fn ($streamer) => $streamer->where('name', 'like', $term))
+                    ->orWhereHas('channel', fn ($channel) => $channel->where('name', 'like', $term)));
+            })
+            ->with(['channel:id,name', 'streamers:id,name', 'fulfillmentUsers:id,name', 'fulfillmentRuns:id,show_id,status'])
+            ->orderBy('show_date')->orderBy('start_time')->orderBy('id')->get();
+    }
+
+    /** The calendar accepts a reservation for future shows or assigns an existing ready run. */
+    public function assignCalendarShow(int $showId, ?int $workerId = null): void
+    {
+        abort_unless($this->isManager(), 403);
+        $this->poolAction(function () use ($showId, $workerId) {
+            $show = Show::query()->inChannelContext()->where('is_operational', true)
+                ->where('status', '!=', 'cancelled')->findOrFail($showId);
+            $run = $show->fulfillmentRuns()->where('status', '!=', FulfillmentRun::CANCELLED)
+                ->latest('id')->first();
+            $service = app(FulfillmentRunService::class);
+            if ($run) {
+                abort_unless($run->status === FulfillmentRun::READY, 422, 'This show is no longer ready for assignment.');
+                $service->assign($show, $workerId === null ? [] : [$workerId], auth()->user(), null, true);
+            } else {
+                $service->reserveShow($show, $workerId, auth()->user());
+            }
+            unset($this->scheduledAssignees[$showId]);
+        }, $workerId === null ? 'Assignment removed' : 'Show assigned');
+        unset($this->scheduleShows, $this->upcomingAssignments, $this->scheduleChannels);
+    }
+
+    public function saveCalendarAssignment(int $showId): void
+    {
+        abort_unless($this->isManager(), 403);
+        $this->validate(["scheduledAssignees.$showId" => 'required|integer|exists:users,id']);
+        $this->assignCalendarShow($showId, (int) $this->scheduledAssignees[$showId]);
+    }
+
+    /**
+     * The shared pool for everyone. Managers and fulfillment admins also get
+     * the manager panels around it: Needs you now, today's numbers, the live
+     * stations (with Assign show and the TV whiteboard links), today's
+     * activity and the in-page sign-off review. Members get a Continue
+     * packing button for the show they are on.
+     */
     public function getView(): string
     {
         return 'filament.pages.fulfillment-pool';
@@ -220,7 +335,11 @@ class FulfillmentHome extends Page
         } elseif ($this->poolTab === 'issues' && $manager) {
             $query->whereHas('flags',fn ($q)=>$q->where('status','open'))->latest('updated_at');
         } else {
-            $query->where('status',FulfillmentRun::READY)->whereDoesntHave('show.fulfillmentUsers')->oldest('ready_at');
+            $query->where('status',FulfillmentRun::READY)->whereDoesntHave('show.fulfillmentUsers')
+                // Hide old, never-started jobs but retain returned packing history.
+                ->where(fn ($ready) => $ready->whereNotNull('started_at')
+                    ->orWhereHas('show', fn ($show) => $show->whereDate('show_date', '>=', FulfillmentQueue::earliestShowDate())))
+                ->oldest('ready_at');
         }
         return $query->limit(150)->get();
     }
@@ -233,7 +352,7 @@ class FulfillmentHome extends Page
         return \App\Models\Show::query()->inChannelContext()->where('is_operational',true)
             ->where('status','!=','cancelled')->whereNull('fulfillment_ended_at')
             ->whereDate('show_date','>=',$now->toDateString())->whereDoesntHave('fulfillmentRuns')
-            ->whereHas('fulfillmentUsers',fn($q)=>$q->when(!$this->isManager(),fn($q)=>$q->where('users.id',auth()->id())))
+            ->when(!$this->isManager(),fn($q)=>$q->whereHas('fulfillmentUsers',fn($p)=>$p->where('users.id',auth()->id())))
             ->when(trim($this->queueSearch)!=='',fn($q)=>$q->where('title','like','%'.mb_substr(trim($this->queueSearch),0,120).'%'))
             ->with(['channel:id,name','streamers:id,name','fulfillmentUsers:id,name'])
             ->orderBy('show_date')->orderBy('start_time')->limit(200)->get()
@@ -253,9 +372,37 @@ class FulfillmentHome extends Page
             $run=$this->scopedPoolRun($id);
             abort_unless($run->status===FulfillmentRun::READY && $run->show->is_operational && $run->show->status!=='cancelled',422);
             abort_if(\App\Support\ChannelContext::isScoped() && (int)$run->show->whatnot_channel_id !== (int)\App\Support\ChannelContext::currentId(),403);
-            app(FulfillmentRunService::class)->start($run->show,null,auth()->user());
+            app(FulfillmentRunService::class)->claimReadyRun($run->id,auth()->user());
             $this->poolTab='mine';
+        }, 'Show assigned to you');
+    }
+
+    public function startPoolRun(int $id): void
+    {
+        $this->poolAction(function () use ($id) {
+            $run = $this->scopedPoolRun($id);
+            abort_unless($run->status === FulfillmentRun::READY, 422);
+            abort_unless($run->show->fulfillmentUsers()->exists()
+                && FulfillmentAccess::canWorkRun(auth()->user(), $run->id), 403);
+            app(FulfillmentRunService::class)->start($run->show, null, auth()->user());
+            $this->poolTab = 'mine';
         }, 'Packing started');
+    }
+
+    public function assignScheduledShow(int $showId, ?int $workerId = null): void
+    {
+        abort_unless($this->isManager(), 403);
+        $this->poolAction(function () use ($showId, $workerId) {
+            $show = Show::query()->inChannelContext()->findOrFail($showId);
+            app(FulfillmentRunService::class)->reserveShow($show, $workerId, auth()->user());
+            unset($this->upcomingAssignments, $this->scheduleShows);
+        }, $workerId ? 'Show assigned' : 'Assignment removed');
+    }
+
+    public function saveScheduledAssignment(int $showId): void
+    {
+        $this->validate(["scheduledAssignees.$showId" => 'required|integer|exists:users,id']);
+        $this->assignScheduledShow($showId, (int) $this->scheduledAssignees[$showId]);
     }
 
     private function scopedPoolRun(int $id): FulfillmentRun
@@ -284,7 +431,7 @@ class FulfillmentHome extends Page
         $this->poolAction(function () use ($id) {
             $run=$this->scopedPoolRun($id);
             abort_unless($run->status===FulfillmentRun::READY,422);
-            app(FulfillmentRunService::class)->assign($run->show,[(int)$this->poolAssignees[$id]],auth()->user());
+            app(FulfillmentRunService::class)->assign($run->show,[(int)$this->poolAssignees[$id]],auth()->user(),null,true);
         },'Show assigned');
     }
 
@@ -307,7 +454,7 @@ class FulfillmentHome extends Page
         } catch (ValidationException $e) {
             Notification::make()->title(collect($e->errors())->flatten()->first() ?: 'Unable to update show')->danger()->send();
         }
-        unset($this->poolRows);
+        unset($this->poolRows, $this->myWork, $this->stats, $this->needsYou);
     }
 
     public function getTitle(): string
@@ -325,7 +472,7 @@ class FulfillmentHome extends Page
         if (\Illuminate\Support\Facades\Cache::add('fulfillment:home-sync', 1, 120)) {
             app(FulfillmentQueue::class)->sync();
         }
-        if (!$this->isManager() && !request()->has('packing') && FulfillmentRun::query()->whereIn('status',FulfillmentRun::OPEN)->whereHas('show.fulfillmentUsers',fn($q)=>$q->where('users.id',auth()->id()))->exists()) $this->poolTab='mine';
+
     }
 
     public function isManager(): bool
@@ -391,17 +538,13 @@ class FulfillmentHome extends Page
     public function myWork(): array
     {
         $me = auth()->id();
-        $ids = DB::table('fulfillment_run_packers')->where('user_id', $me)->pluck('run_id')
-            ->merge(DB::table('fulfillment_runs')->join('show_fulfillment_user', 'show_fulfillment_user.show_id', '=', 'fulfillment_runs.show_id')
-                ->where('show_fulfillment_user.user_id', $me)->pluck('fulfillment_runs.id'))
-            ->unique()->all();
+        $ids = DB::table('fulfillment_runs')->join('show_fulfillment_user', 'show_fulfillment_user.show_id', '=', 'fulfillment_runs.show_id')
+            ->where('show_fulfillment_user.user_id', $me)->pluck('fulfillment_runs.id')->unique()->all();
         $runs = $ids ? FulfillmentRun::query()->whereIn('id', $ids)->whereIn('status', FulfillmentRun::OPEN)
             ->with(['show:id,title,show_date,start_time,whatnot_channel_id,cover_image_url', 'show.channel:id,name', 'station:id,name', 'currentBuyer:id,letter,buyer_username'])
             ->get() : collect();
         $rank = [FulfillmentRun::PACKING => 0, FulfillmentRun::PAUSED => 1, FulfillmentRun::READY => 2];
-        // Today's shift station first among equals, then the oldest show.
-        $shiftStation = FulfillmentShift::query()->where('user_id', $me)->where('starts_at', '<=', now())->where('ends_at', '>', now())->value('station_id');
-        $runs = $runs->sortBy(fn ($r) => sprintf('%d-%d-%s', $rank[$r->status] ?? 9, $shiftStation && (int) $r->station_id === (int) $shiftStation ? 0 : 1, $r->show?->show_date?->format('Ymd') ?? '99999999'))->values();
+        $runs = $runs->sortBy(fn ($r) => sprintf('%d-%s', $rank[$r->status] ?? 9, $r->show?->show_date?->format('Ymd') ?? '99999999'))->values();
         $current = $runs->first();
         if ($current) {
             $counts = DB::table('fulfillment_run_packages')->where('run_id', $current->id)
@@ -438,7 +581,7 @@ class FulfillmentHome extends Page
         $out = [];
         foreach ($this->signoffQueue->take(3) as $r) {
             $out[] = ['tone' => 'ok', 'icon' => 'heroicon-o-check-badge', 'title' => 'Sign off: '.($r->show?->title ?? 'Show'),
-                'sub' => trim(($r->station?->name ? $r->station->name.' finished' : 'Finished').' · '.((int) $r->completed_packages).' packages'.($r->open_flags_count ? ' · '.$r->open_flags_count.' open '.str('issue')->plural($r->open_flags_count) : '')),
+                'sub' => trim('Finished'.' · '.((int) $r->completed_packages).' packages'.($r->open_flags_count ? ' · '.$r->open_flags_count.' open '.str('issue')->plural($r->open_flags_count) : '')),
                 'action' => 'Review', 'kind' => 'signoff', 'value' => $r->id];
         }
         foreach (\App\Models\FulfillmentFlag::query()->with(['show:id,title', 'buyer:id,letter,buyer_username'])->where('status', 'open')->latest()->limit(3)->get() as $f) {
@@ -446,20 +589,10 @@ class FulfillmentHome extends Page
                 'sub' => ($f->show?->title ?? 'Show').' · '.$f->created_at?->diffForHumans(short: true),
                 'action' => 'Resolve', 'kind' => 'link', 'value' => FulfillmentActivity::getUrl(['tab' => 'issues'])];
         }
-        // The long/quick filter on the page applies here too.
-        $unassigned = FulfillmentRun::query()->where('status', FulfillmentRun::READY)->whereNull('station_id')->whereDoesntHave('packers')
-            ->whereHas('show', fn ($s) => $s->whereDate('show_date', '>=', FulfillmentQueue::earliestShowDate()))
-            ->when(in_array($this->jobs, ['slow', 'quick'], true), fn ($q) => $q->whereHas('show', fn ($s) => $s->where('is_slow_pack', $this->jobs === 'slow')))
-            ->with('show:id,title,show_date')->orderByDesc('ready_at')->limit(2)->get();
-        foreach ($unassigned as $r) {
-            $out[] = ['tone' => 'blue', 'icon' => 'heroicon-o-arrow-right-circle', 'title' => ($r->show?->title ?? 'Show').' has no station',
-                'sub' => 'Ready to pack'.($r->show?->show_date ? ' · streamed '.$r->show->show_date->format('M j') : ''),
-                'action' => 'Assign', 'kind' => 'assign', 'value' => ['runId' => $r->id, 'title' => $r->show?->title]];
-        }
         $stalled = FulfillmentRun::query()->where('status', FulfillmentRun::PAUSED)->where('paused_at', '<', now()->subMinutes(20))
-            ->with(['station:id,name', 'packers:id,name'])->orderBy('paused_at')->limit(2)->get();
+            ->with(['show:id,title', 'packers:id,name'])->orderBy('paused_at')->limit(2)->get();
         foreach ($stalled as $r) {
-            $out[] = ['tone' => 'warn', 'icon' => 'heroicon-o-pause-circle', 'title' => ($r->station?->name ?? 'A station').' paused '.(int) $r->paused_at->diffInMinutes(now()).' min',
+            $out[] = ['tone' => 'warn', 'icon' => 'heroicon-o-pause-circle', 'title' => ($r->show?->title ?? 'A show').' paused '.(int) $r->paused_at->diffInMinutes(now()).' min',
                 'sub' => trim($r->packers->pluck('name')->join(', ').' · '.FulfillmentRun::pauseReasonLabel($r->pause_reason), ' ·'),
                 'action' => 'Open', 'kind' => 'link', 'value' => FulfillmentStationBoard::getUrl(['run' => $r->id])];
         }
@@ -521,6 +654,7 @@ class FulfillmentHome extends Page
         $team = User::query()->whereHas('roles', fn ($q) => $q->whereIn('name', ['fulfillment', 'fulfillment_admin']))->pluck('id');
 
         return [
+            'packing_active' => FulfillmentRun::query()->where('status', FulfillmentRun::PACKING)->count(),
             'stations_active' => FulfillmentRun::query()->whereNotNull('station_occupied_id')->count(),
             'stations_total' => FulfillmentStation::query()->where('active', true)->count(),
             'ready' => (int) ($open->ready_count ?? 0),
@@ -647,17 +781,19 @@ class FulfillmentHome extends Page
     public function saveAssignment(int $runId, array $users = [], ?int $stationId = null): array
     {
         abort_unless($this->isManager(), 403);
-        $run = FulfillmentRun::query()->with('show')->find($runId);
+        $run = $this->scopedPoolRun($runId);
         if (! $run || ! $run->show) return ['ok' => false, 'message' => 'That show is no longer ready to pack.'];
         $users = array_values(array_unique(array_map('intval', array_filter($users, 'is_numeric'))));
-        $stationId = $stationId ?: null;
+        $stationId = null;
         try {
-            app(FulfillmentRunService::class)->assign($run->show, $users, auth()->user(), $stationId);
+            app(FulfillmentRunService::class)->assign($run->show, $users, auth()->user(), $stationId, true);
         } catch (ValidationException $e) {
             return ['ok' => false, 'message' => (string) collect($e->errors())->flatten()->first()];
         }
-        unset($this->stations, $this->queue, $this->queueTotal, $this->stats, $this->stationChoices);
-        foreach (['floor', 'queue', 'side'] as $island) $this->renderIsland($island);
+        // The pool list and the alerts are part of the page; the stations, the
+        // numbers and the side panel are islands, so redraw those too.
+        unset($this->stations, $this->queue, $this->queueTotal, $this->stats, $this->stationChoices, $this->poolRows, $this->needsYou);
+        foreach (['stats', 'side'] as $island) $this->renderIsland($island);
         Notification::make()->title('Assignment saved')->success()->send();
 
         return ['ok' => true, 'message' => 'Assignment saved'];
@@ -671,8 +807,8 @@ class FulfillmentHome extends Page
 
     protected function signoffSaved(): void
     {
-        unset($this->stats, $this->activity);
-        foreach (['signoff', 'floor', 'side', 'feed'] as $island) $this->renderIsland($island);
+        unset($this->stats, $this->activity, $this->poolRows, $this->needsYou);
+        foreach (['signoff', 'side', 'feed'] as $island) $this->renderIsland($island);
     }
 
     public function statusPill(string $state): string
@@ -688,3 +824,4 @@ class FulfillmentHome extends Page
         return $state === 'hold' ? 'On hold' : FulfillmentRun::statusLabel($state);
     }
 }
+

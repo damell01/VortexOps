@@ -11,8 +11,9 @@ final class FileHubPeople
     /** @return Collection<int, User> sorted by name */
     public static function pickable(): Collection
     {
-        return User::query()->with('roles:id,name')->orderBy('name')->get(['id', 'name', 'email'])
-            ->filter(fn (User $u) => $u->roles->isNotEmpty() && ! $u->isInactiveFulfillmentWorker())
+        return User::query()->with('roles:id,name')->orderBy('name')->select(['id', 'name', 'email'])
+            ->withExists(['streamer as has_inactive_streamer' => fn ($query) => $query->where('status', 'inactive')])->get()
+            ->filter(fn (User $u) => $u->roles->isNotEmpty() && ! (! $u->isOwner() && $u->getRoleNames()->sort()->values()->all() === ['fulfillment'] && $u->has_inactive_streamer))
             ->values();
     }
 }

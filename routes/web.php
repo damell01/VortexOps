@@ -26,7 +26,8 @@ Route::get('/', function () {
 
 Route::middleware(['auth', 'auth.session'])->prefix('accounting')->name('accounting.')->group(function () {
     Route::get('workbook/{sheet}', \App\Http\Controllers\AccountingWorkbookController::class)
-        ->whereIn('sheet', ['profit','sales','payroll','loans','expenses','xlsx'])->name('workbook');
+        ->whereIn('sheet', ['profit','sales','payroll','loans','expenses','refunds','fulfillment','xlsx'])->name('workbook');
+    Route::post('history', [\App\Http\Controllers\AccountingWorkbookHistoryController::class, 'store'])->name('history.store');
     Route::get('manage-expenses', [\App\Http\Controllers\AccountingExpenseController::class, 'show'])->name('expenses.manage');
     Route::post('recurring-expenses', [\App\Http\Controllers\AccountingExpenseController::class, 'recurring'])->name('expenses.recurring');
     Route::post('manage-expenses', [\App\Http\Controllers\AccountingExpenseController::class, 'store'])->name('expenses.store');

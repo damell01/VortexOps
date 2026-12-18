@@ -249,6 +249,52 @@ class PackingWithoutStationTest extends TestCase
             ->assertSet('poolTab', 'upcoming')->assertSee('Saturday Night Mega Break')->assertSee('Waiting for show to end');
     }
 
+    public function test_shared_pool_respects_cutoff_without_losing_returned_packing_work(): void
+    {
+        $old = $this->released([]);
+        $recent = $this->released([]);
+        $returned = $this->released([]);
+        $assigned = $this->released([$this->packer->id]);
+
+        $old->show->forceFill(['show_date' => today()->subDays(5)->toDateString()])->save();
+        $assigned->show->forceFill(['show_date' => today()->subDays(5)->toDateString()])->save();
+        $returned->show->forceFill(['show_date' => today()->subDays(5)->toDateString()])->save();
+
+        $service = app(FulfillmentRunService::class);
+        $service->start($returned->show, null, $this->packer);
+        $service->returnToPool($returned->id, $this->packer);
+
+        Setting::set('fulfillment_pack_from', today()->subDays(2)->toDateString());
+        Setting::flushMemo();
+
+        $page = Livewire::actingAs($this->manager)->test(\App\Filament\Pages\FulfillmentHome::class)
+            ->call('selectPoolTab', 'ready');
+        $this->assertEqualsCanonicalizing([$recent->id, $returned->id], $page->instance()->poolRows->pluck('id')->all());
+
+        $page->call('selectPoolTab', 'mine');
+        $this->assertContains($assigned->id, $page->instance()->poolRows->pluck('id')->all());
+
+        // A stale cached ready row cannot be newly claimed or assigned.
+        Livewire::actingAs($this->packer)->test(\App\Filament\Pages\FulfillmentHome::class)
+            ->call('claimPoolRun', $old->id)->assertStatus(422);
+        Livewire::actingAs($this->manager)->test(\App\Filament\Pages\FulfillmentHome::class)
+            ->set('poolAssignees.'.$old->id, $this->helper->id)
+            ->call('assignPoolRun', $old->id)->assertStatus(422);
+        $this->assertNull($old->fresh()->started_at);
+        $this->assertFalse($old->show->fulfillmentUsers()->exists());
+
+        // The returning worker's clock and history are not discarded.
+        $started = $returned->fresh()->started_at;
+        $worker = Livewire::actingAs($this->helper)->test(\App\Filament\Pages\FulfillmentHome::class)
+            ->call('claimPoolRun', $returned->id)->assertHasNoErrors();
+        $this->assertSame(FulfillmentRun::READY, $returned->fresh()->status);
+        $this->assertSame([$this->helper->id], $returned->show->fulfillmentUsers()->pluck('users.id')->all());
+        $worker->call('startPoolRun', $returned->id)->assertHasNoErrors();
+        $this->assertSame(FulfillmentRun::PACKING, $returned->fresh()->status);
+        $this->assertTrue($started->equalTo($returned->fresh()->started_at));
+        $this->assertEqualsCanonicalizing([$this->packer->id, $this->helper->id], $returned->packers()->pluck('users.id')->all());
+    }
+
     public function test_a_show_not_yet_released_has_no_station_board(): void
     {
         $run = $this->released();

@@ -112,48 +112,67 @@ class PackingWithoutStationTest extends TestCase
         $this->assertSame(900, $run->activeSeconds());
     }
 
-    public function test_a_station_the_manager_put_the_show_on_is_used_when_the_packer_starts(): void
+    public function test_a_worker_starts_without_occupying_a_legacy_station(): void
     {
         $run = $this->released();
         $station = FulfillmentStation::query()->where('active', true)->orderBy('sort')->skip(1)->firstOrFail();
         $run->forceFill(['station_id' => $station->id])->save();
 
         Livewire::actingAs($this->packer)->test(FulfillmentStationBoard::class, ['runId' => $run->id])
-            ->call('startPacking')->assertHasNoErrors()->assertSee($station->name);
-
-        $this->assertSame($station->id, $run->fresh()->station_occupied_id);
-    }
-
-    public function test_a_packer_cannot_pick_a_station_through_the_address_bar_but_a_manager_still_can(): void
-    {
-        $stations = FulfillmentStation::query()->where('active', true)->orderBy('sort')->orderBy('id')->get();
-        $run = $this->released();
-        Livewire::actingAs($this->packer)->test(FulfillmentStationBoard::class, ['runId' => $run->id])
-            ->set('stationId', $stations[2]->id)->call('startPacking')->assertHasNoErrors();
-        $this->assertNull($run->fresh()->station_occupied_id);
-
-        $other = $this->released();
-        Livewire::actingAs($this->manager)->test(FulfillmentStationBoard::class, ['runId' => $other->id])
-            ->assertSee('Station (optional)')
-            ->set('stationId', $stations[2]->id)->call('startPacking')->assertHasNoErrors();
-        $this->assertSame($stations[2]->id, $other->fresh()->station_occupied_id);
-    }
-
-    public function test_a_show_shared_by_two_packers_gets_a_free_station_on_its_own(): void
-    {
-        $stations = FulfillmentStation::query()->where('active', true)->orderBy('sort')->orderBy('id')->get();
-        // Station 1 is busy with another show.
-        $busy = $this->released([$this->helper->id]);
-        app(FulfillmentRunService::class)->start($busy->show, $stations[0]->id, $this->helper);
-
-        $run = $this->released([$this->packer->id, $this->helper->id]);
-        Livewire::actingAs($this->packer)->test(FulfillmentStationBoard::class, ['runId' => $run->id])
-            ->call('startPacking')->assertHasNoErrors();
+            ->assertDontSee('Station (optional)')
+            ->call('startPacking')->assertHasNoErrors()->assertSee('Active packing time');
 
         $run->refresh();
         $this->assertSame(FulfillmentRun::PACKING, $run->status);
-        $this->assertSame($stations[1]->id, $run->station_occupied_id);
-        $this->assertEqualsCanonicalizing([$this->packer->id, $this->helper->id], $run->packers()->pluck('users.id')->all());
+        $this->assertNull($run->station_id);
+        $this->assertNull($run->station_occupied_id);
+        $this->assertNotNull($run->started_at);
+        $this->assertDatabaseHas('fulfillment_stations', ['id'=>$station->id]);
+    }
+
+    public function test_neither_a_packer_nor_manager_can_start_packing_with_a_station_from_the_address_bar(): void
+    {
+        $stations = FulfillmentStation::query()->where('active', true)->orderBy('sort')->orderBy('id')->get();
+        foreach ([$this->packer, $this->manager] as $worker) {
+            $run = $this->released();
+            Livewire::actingAs($worker)->test(FulfillmentStationBoard::class, ['runId' => $run->id])
+                ->assertDontSee('Station (optional)')
+                ->set('stationId', $stations[2]->id)->call('startPacking')->assertHasNoErrors();
+            $run->refresh();
+            $this->assertSame(FulfillmentRun::PACKING, $run->status);
+            $this->assertNull($run->station_id);
+            $this->assertNull($run->station_occupied_id);
+        }
+    }
+
+    public function test_a_legacy_multi_worker_ready_show_requires_manager_correction_before_stationless_start(): void
+    {
+        $station = FulfillmentStation::query()->where('active', true)->orderBy('sort')->firstOrFail();
+        $service = app(FulfillmentRunService::class);
+        $busy = $this->released([$this->helper->id]);
+        $service->start($busy->show, $station->id, $this->helper);
+
+        $run = $this->released([$this->packer->id, $this->helper->id]);
+        Livewire::actingAs($this->packer)->test(FulfillmentStationBoard::class, ['runId' => $run->id])
+            ->call('startPacking');
+        $this->assertSame(FulfillmentRun::READY, $run->fresh()->status);
+        $this->assertNull($run->fresh()->started_at);
+        $this->assertNull($run->fresh()->station_occupied_id);
+        $this->assertEqualsCanonicalizing([$this->packer->id,$this->helper->id], $run->show->fulfillmentUsers()->pluck('users.id')->all());
+
+        Livewire::actingAs($this->manager)->test(\App\Filament\Pages\FulfillmentHome::class)
+            ->call('selectPoolTab','mine')->set('poolAssignees.'.$run->id, $this->packer->id)
+            ->call('assignPoolRun',$run->id)->assertHasNoErrors();
+        $this->assertSame([$this->packer->id], $run->show->fulfillmentUsers()->pluck('users.id')->all());
+        Livewire::actingAs($this->packer)->test(FulfillmentStationBoard::class, ['runId' => $run->id])
+            ->call('startPacking')->assertHasNoErrors();
+        $run->refresh();
+        $this->assertSame(FulfillmentRun::PACKING, $run->status);
+        $this->assertNull($run->station_id);
+        $this->assertNull($run->station_occupied_id);
+        $this->assertSame([$this->packer->id], $run->packers()->pluck('users.id')->all());
+        // Existing legacy station work stays untouched.
+        $this->assertSame($station->id, $busy->fresh()->station_occupied_id);
     }
 
     public function test_a_shared_show_goes_back_to_the_packers_last_station_when_it_is_free(): void

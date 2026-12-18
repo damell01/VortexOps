@@ -36,7 +36,7 @@ class FulfillmentRunService
     }
 
     /** Assign (or reassign) people, and optionally a station, to a show. Managers only. */
-    public function assign(Show $show, array $userIds, User $actor, ?int $stationId = null): FulfillmentRun
+    public function assign(Show $show, array $userIds, User $actor, ?int $stationId = null, bool $poolOnly = false): FulfillmentRun
     {
         abort_unless(FulfillmentAccess::isManager($actor), 403);
         $userIds = array_values(array_unique(array_map('intval', $userIds)));
@@ -51,14 +51,22 @@ class FulfillmentRunService
         $run = app(FulfillmentQueue::class)->ensureRun($show, $actor->id);
         $before = $show->fulfillmentUsers()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
 
-        DB::transaction(function () use ($show, $run, $userIds, $stationId, $actor) {
+        DB::transaction(function () use ($show, $run, $userIds, $stationId, $actor, $poolOnly) {
             $this->lockActiveWorkers($userIds);
             $run = FulfillmentRun::query()->lockForUpdate()->findOrFail($run->id);
+            if ($poolOnly && $run->status !== FulfillmentRun::READY) {
+                throw ValidationException::withMessages(['show' => 'Only ready shows can be assigned.']);
+            }
+            if ($poolOnly && ($stationId !== null || count($userIds) > 1)) {
+                throw ValidationException::withMessages(['packers' => 'Assign one worker without a station.']);
+            }
             if ($stationId === null && $run->station_id === null && count($userIds) > 1) {
                 throw ValidationException::withMessages(['packers' => 'Assign only one worker to a shared pool show.']);
             }
             $show->fulfillmentUsers()->sync($userIds);
-            if ($stationId !== null && $run->status === FulfillmentRun::READY) {
+            if ($poolOnly) {
+                $run->forceFill(['station_id' => null, 'station_occupied_id' => null])->save();
+            } elseif ($stationId !== null && $run->status === FulfillmentRun::READY) {
                 $run->forceFill(['station_id' => $stationId])->save();
             }
             // Someone added while the show is being packed works on it straight away.
@@ -82,6 +90,29 @@ class FulfillmentRunService
         }
 
         return $run->fresh();
+    }
+
+    /** Claim an available run without starting its packing timer. */
+    public function claimReadyRun(int $runId, User $actor): void
+    {
+        abort_unless(FulfillmentAccess::moduleEnabled() && FulfillmentAccess::isMember($actor), 403);
+        DB::transaction(function () use ($runId, $actor) {
+            $this->lockActiveWorkers([$actor->id]);
+            $run = FulfillmentRun::query()->lockForUpdate()->findOrFail($runId);
+            $show = Show::query()->inChannelContext()->findOrFail($run->show_id);
+            abort_unless($show->is_operational && $show->status !== 'cancelled', 422);
+            if ($run->status !== FulfillmentRun::READY) {
+                throw ValidationException::withMessages(['show' => 'This show is no longer available.']);
+            }
+            $assigned = $show->fulfillmentUsers()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
+            if ($assigned === [(int) $actor->id]) return;
+            if ($assigned) {
+                throw ValidationException::withMessages(['show' => 'Another worker has already claimed this show.']);
+            }
+            $show->fulfillmentUsers()->sync([$actor->id]);
+            $run->forceFill(['station_id' => null, 'station_occupied_id' => null])->save();
+            FulfillmentLog::record('assigned', $run->id, $actor->id, ['user_ids' => [$actor->id], 'source' => 'pool']);
+        });
     }
 
     /** Reserve a scheduled show without creating a ready packing run. */
@@ -608,3 +639,4 @@ class FulfillmentRunService
         return $run;
     }
 }
+

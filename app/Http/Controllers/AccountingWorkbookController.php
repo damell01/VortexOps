@@ -96,12 +96,15 @@ class AccountingWorkbookController extends Controller
             ->leftJoin('whatnot_channels as c','c.id','=','le.whatnot_channel_id')
             ->where('a.business_id',$business)->where('a.status','approved')
             ->whereIn('a.category',['refunds','shipping'])
-            ->whereDate('le.created_date','>=',$filters['from'])->whereDate('le.created_date','<=',$filters['until'])
+            ->whereBetween('le.created_date',[
+                \Illuminate\Support\Carbon::parse($filters['from'],'America/Chicago')->startOfDay()->utc(),
+                \Illuminate\Support\Carbon::parse($filters['until'],'America/Chicago')->endOfDay()->utc(),
+            ])
             ->orderBy('le.created_date')->orderBy('le.id')
             ->get(['le.created_date as date','le.whatnot_order_id as order_id','c.name as channel','s.name as streamer',
                 'a.category','le.transaction_type','le.amount'])
             ->map(function ($row) {
-                $row->date = substr((string)$row->date,0,10);
+                $row->date = \Illuminate\Support\Carbon::parse($row->date,'UTC')->timezone('America/Chicago')->toDateString();
                 return (array)$row;
             })->values();
         return compact('columns','rows');

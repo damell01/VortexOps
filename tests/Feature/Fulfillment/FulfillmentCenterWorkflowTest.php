@@ -778,8 +778,11 @@ class FulfillmentCenterWorkflowTest extends TestCase
         $this->assertMatchesRegularExpression('/href="[^"]*station=' . $this->station->id . '[^"]*"\s+aria-current="page"/', $single->getContent());
         $this->actingAs($this->packer)->get(route('fulfillment.whiteboard', ['station' => 999999]))->assertNotFound();
 
+        // The legacy whiteboard still works directly, but no station link is
+        // offered by the new shared-pool home.
         Livewire::withQueryParams(['view' => 'stations'])->actingAs($this->manager)->test(FulfillmentHome::class)
-            ->assertSee(route('fulfillment.whiteboard', ['station' => $this->station->id]), false);
+            ->assertDontSee('Packing Stations')
+            ->assertDontSee(route('fulfillment.whiteboard', ['station' => $this->station->id]), false);
     }
 
     public function test_shipment_tracking_groups_every_stored_status_and_filters_by_group(): void

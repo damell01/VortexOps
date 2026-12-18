@@ -198,10 +198,10 @@
                                     <button type="button" class="vxfh-hit" wire:click="openDocument({{ $d->id }})" aria-label="Open {{ $d->name }}"></button>
                                     <label class="vxfh-check" title="Select"><input type="checkbox" @checked($isSel) wire:click="toggleSelect('{{ $key }}')" aria-label="Select {{ $d->name }}"></label>
                                     <div class="vxfh-thumb vxfh-kind--{{ $kind }}">
-                                        @if (in_array(strtolower((string) $d->extension), FileTypes::INLINE_IMAGES, true) && $d->size < 8 * 1024 * 1024)
-                                            <img src="{{ route('file-hub.inline', ['document' => $d->id]) }}" alt="" loading="lazy" decoding="async">
-                                        @else
-                                            <span class="vxfh-thumb-icon">{!! $icon(FileTypes::icon($d->extension)) !!}</span>
+                                        <span class="vxfh-thumb-icon">{!! $icon(FileTypes::icon($d->extension)) !!}</span>
+                                        @if (in_array(strtolower((string) $d->extension), FileTypes::INLINE_IMAGES, true))
+                                            {{-- A small server-made picture, fetched only when the card scrolls into view; the icon shows if it can't load. --}}
+                                            <img src="{{ route('file-hub.thumb', ['document' => $d->id, 'version' => $d->current_version_id]) }}" alt="" loading="lazy" decoding="async" fetchpriority="low" width="{{ \App\FileHub\FileHubThumbnails::SIZE }}" height="{{ (int) (\App\FileHub\FileHubThumbnails::SIZE * 0.6) }}" x-data x-on:error="$el.remove()">
                                         @endif
                                         <span class="vxfh-ext">{{ strtoupper($d->extension ?: 'file') }}</span>
                                     </div>
@@ -296,7 +296,7 @@
         </ul>
     </div>
 
-    {{-- ── Document drawer ─────────────────────────────────── --}}
+    {{-- ── Document viewer ─────────────────────────────────── --}}
     @if ($detail)
         @include('filament.pages.partials.file-hub-detail', ['detail' => $detail, 'icon' => $icon, 'favoriteDocs' => $favoriteDocs])
     @endif

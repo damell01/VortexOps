@@ -773,8 +773,10 @@ class FileHub extends Page
             'doc' => $doc,
             'abilities' => $abilities,
             'kind' => FileTypes::kind($doc->extension),
-            'preview' => $version && $this->detailTab === 'preview' ? app(FileHubPreview::class)->for($version) : null,
-            'inlineUrl' => route('file-hub.inline', ['document' => $doc->id]),
+            // The preview sits in the middle of the viewer whichever side tab is open (parsed previews are cached per version).
+            'preview' => $version ? app(FileHubPreview::class)->for($version) : null,
+            // Names the exact version, so the browser's copy is reused until a new version is uploaded.
+            'inlineUrl' => route('file-hub.inline', array_filter(['document' => $doc->id, 'version' => $version?->id])),
             'downloadUrl' => $abilities->download ? route('file-hub.download', ['document' => $doc->id]) : null,
             'versions' => $this->detailTab === 'versions' ? FileHubVersion::where('document_id', $doc->id)->with('uploader:id,name')->orderByDesc('version_number')->get() : collect(),
             'activity' => $this->detailTab === 'activity' ? $this->activityFor($doc) : collect(),

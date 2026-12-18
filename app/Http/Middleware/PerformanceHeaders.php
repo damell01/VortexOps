@@ -57,8 +57,13 @@ class PerformanceHeaders
                 // Never expose signed-in HTML through a shared/public page cache.
                 // Content-named files (inline-assets) say immutable and keep their
                 // private one-year cache: their name changes whenever they do.
+                // A private response that must be revalidated on every use (an
+                // ETag with no-cache, like File Hub previews) is kept as well:
+                // the browser asks each time and the route checks access first.
+                $cache = (string) $response->headers->get('Cache-Control');
+                $revalidated = str_contains($cache, 'private') && str_contains($cache, 'no-cache') && $response->headers->has('ETag');
                 if (($request->user() || $request->is('admin*', 'livewire*'))
-                    && ! str_contains((string) $response->headers->get('Cache-Control'), 'immutable')) {
+                    && ! str_contains($cache, 'immutable') && ! $revalidated) {
                     $response->headers->set('Cache-Control', 'private, no-store');
                 }
             }

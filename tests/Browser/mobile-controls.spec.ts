@@ -28,3 +28,29 @@ test('shared mobile controls preserve bindings, keyboard access and list pages',
     await expect(page.locator('#location')).toBeVisible();
     await expect(page.locator('.vx-picker-trigger')).toBeHidden();
 });
+
+test('mobile controls recover after the panel root is replaced and then morphed', async ({ page }) => {
+    await page.setViewportSize({width:390,height:844});
+    await page.setContent('<div class="fi-body"><main class="fi-main"><label>Location<select id="location"><option value="1">Warehouse</option><option value="2">Shelf</option></select></label></main></div>');
+    await page.addStyleTag({content:fs.readFileSync('resources/css/mobile-controls.css','utf8')});
+    await page.addScriptTag({content:fs.readFileSync('resources/js/mobile-controls.js','utf8').replace(/^import .*;\n/,'')});
+    const current = () => page.getByRole('button',{name:'Location: Warehouse',exact:true});
+    await expect(current()).toBeVisible();
+
+    await page.evaluate(() => {
+        // Livewire navigation replaces the panel root, then emits navigated.
+        document.querySelector('.fi-body')!.outerHTML = '<div class="fi-body"><main class="fi-main"><label>Location<select id="location"><option value="1">Warehouse</option><option value="2">Shelf</option></select></label></main></div>';
+        document.dispatchEvent(new Event('livewire:navigated'));
+    });
+    await expect(current()).toBeVisible();
+    await page.evaluate(() => {
+        // morph-safe removes injected controls before each server morph.
+        document.querySelectorAll('[data-vx-injected]').forEach(el => el.remove());
+    });
+    await expect(current()).toBeVisible();
+    await expect(page.locator('#location')).toBeHidden();
+    await current().click();
+    await page.getByRole('group',{name:'Location',exact:true}).getByRole('button',{name:'Shelf',exact:true}).click();
+    await expect(page.locator('#location')).toHaveValue('2');
+    await expect(page.getByRole('button',{name:'Location: Shelf',exact:true})).toBeVisible();
+});

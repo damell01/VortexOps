@@ -344,12 +344,22 @@ function schedule() {
     scheduled = true;
     requestAnimationFrame(() => { scheduled = false; decorateControls(); paginate(); });
 }
+// Livewire navigation can replace the observed panel root. Rebind its
+// observer on navigation so subsequent morphs also regenerate injected controls.
+const controlsObserver = new MutationObserver(schedule);
+let observedRoot = null;
+function observeControls() {
+    const root = document.querySelector('.fi-body') || document.body;
+    if (root === observedRoot) return;
+    controlsObserver.disconnect();
+    controlsObserver.observe(root, {childList:true,subtree:true});
+    observedRoot = root;
+}
 function boot() {
-    decorateControls(); paginate();
-    new MutationObserver(schedule).observe(document.querySelector('.fi-body') || document.body, {childList:true,subtree:true});
+    decorateControls(); paginate(); observeControls();
 }
 phone.addEventListener('change', () => { dismiss?.(); for(const state of collections.values()) draw(state); });
 document.addEventListener('livewire:navigating', () => dismiss?.());
-document.addEventListener('livewire:navigated', schedule);
+document.addEventListener('livewire:navigated', () => { observeControls(); schedule(); });
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded',boot,{once:true}); else boot();
 

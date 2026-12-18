@@ -102,4 +102,25 @@ class AccountingReportsAccessTest extends TestCase
         $this->assertEquals(15,$data['rows'][0]['profit_hour']);
         $this->assertEquals(15,$data['rows'][0]['margin']);
     }
+
+    public function test_accounting_workbook_exposes_report_views_and_specific_exports(): void
+    {
+        $business = Business::create(['name'=>'Report workspace']);
+        $accountant = User::factory()->create();
+        $accountant->assignRole(User::ACCOUNTING_ROLE);
+        $accountant->accountingBusinesses()->attach($business);
+        $this->actingAs($accountant)->get(route('filament.admin.pages.accounting-reports',[
+            'report'=>'profit','business'=>$business->id,'from'=>'2026-12-01','until'=>'2026-12-18',
+        ]))->assertOk()
+            ->assertSee('Totals / Profit')
+            ->assertSee('Dashboard')
+            ->assertSee('Spreadsheet')
+            ->assertSee('Filtered rows · CSV')
+            ->assertSee('Grouped totals · CSV')
+            ->assertSee('All reports · Excel')
+            ->assertSee('Hourly GMV')
+            ->assertSee('Profit Per Hour')
+            ->assertSee('Net Profit Margin');
+    }
+
 }

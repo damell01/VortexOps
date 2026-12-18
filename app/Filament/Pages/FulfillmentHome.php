@@ -335,7 +335,11 @@ class FulfillmentHome extends Page
         } elseif ($this->poolTab === 'issues' && $manager) {
             $query->whereHas('flags',fn ($q)=>$q->where('status','open'))->latest('updated_at');
         } else {
-            $query->where('status',FulfillmentRun::READY)->whereDoesntHave('show.fulfillmentUsers')->oldest('ready_at');
+            $query->where('status',FulfillmentRun::READY)->whereDoesntHave('show.fulfillmentUsers')
+                // Hide old, never-started jobs but retain returned packing history.
+                ->where(fn ($ready) => $ready->whereNotNull('started_at')
+                    ->orWhereHas('show', fn ($show) => $show->whereDate('show_date', '>=', FulfillmentQueue::earliestShowDate())))
+                ->oldest('ready_at');
         }
         return $query->limit(150)->get();
     }

@@ -57,6 +57,9 @@ class FulfillmentRunService
             if ($poolOnly && $run->status !== FulfillmentRun::READY) {
                 throw ValidationException::withMessages(['show' => 'Only ready shows can be assigned.']);
             }
+            if ($poolOnly) {
+                abort_unless($this->withinPoolPackingWindow($run, $show), 422);
+            }
             if ($poolOnly && ($stationId !== null || count($userIds) > 1)) {
                 throw ValidationException::withMessages(['packers' => 'Assign one worker without a station.']);
             }
@@ -109,10 +112,19 @@ class FulfillmentRunService
             if ($assigned) {
                 throw ValidationException::withMessages(['show' => 'Another worker has already claimed this show.']);
             }
+            abort_unless($this->withinPoolPackingWindow($run, $show), 422);
             $show->fulfillmentUsers()->sync([$actor->id]);
             $run->forceFill(['station_id' => null, 'station_occupied_id' => null])->save();
             FulfillmentLog::record('assigned', $run->id, $actor->id, ['user_ids' => [$actor->id], 'source' => 'pool']);
         });
+    }
+
+    /** Existing assignments and returned work survive a packing-window change. */
+    private function withinPoolPackingWindow(FulfillmentRun $run, Show $show): bool
+    {
+        return $run->started_at !== null || $show->fulfillmentUsers()->exists()
+            || ($show->show_date !== null
+                && $show->show_date->toDateString() >= FulfillmentQueue::earliestShowDate());
     }
 
     /** Reserve a scheduled show without creating a ready packing run. */

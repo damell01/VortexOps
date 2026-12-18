@@ -4,44 +4,52 @@
     $a = $detail['abilities'];
     $isFav = in_array($d->id, $favoriteDocs, true);
     $archived = $d->archived_at !== null || $detail['folderIsArchived'];
-    $tabs = ['preview' => 'Preview', 'details' => 'Details', 'versions' => 'Versions', 'activity' => 'Activity'] + ($detail['canChangeAccess'] ? ['access' => 'Access'] : []);
+    $infoOpen = $detailTab !== 'preview';
+    $tabs = ['details' => 'Details', 'versions' => 'Versions', 'activity' => 'Activity'] + ($detail['canChangeAccess'] ? ['access' => 'Access'] : []);
     $where = $d->folder_id === null ? 'Files' : $visibleFolderName($d->folder_id);
     $activityIcons = ['created' => 'heroicon-o-arrow-up-tray', 'version_uploaded' => 'heroicon-o-arrow-path', 'version_restored' => 'heroicon-o-arrow-uturn-left', 'updated' => 'heroicon-o-pencil', 'renamed' => 'heroicon-o-pencil-square', 'moved' => 'heroicon-o-arrows-right-left', 'copied' => 'heroicon-o-document-duplicate', 'archived' => 'heroicon-o-archive-box', 'restored' => 'heroicon-o-arrow-uturn-left', 'permissions_updated' => 'heroicon-o-lock-closed', 'shared' => 'heroicon-o-share', 'downloaded' => 'heroicon-o-arrow-down-tray'];
 @endphp
-<div class="vxfh-drawer-wrap" wire:key="drawer-{{ $d->id }}" x-on:keydown.escape.window="$wire.closeDocument()" x-on:dragenter.stop x-on:dragover.prevent.stop x-on:drop.prevent.stop>
-    <div class="vxfh-scrim" wire:click="closeDocument"></div>
-    <section class="vxfh-drawer" role="dialog" aria-modal="true" aria-label="{{ $d->name }}"
+{{--
+    The document viewer: a centered window sized to the screen (full screen on
+    phones) with the preview in the middle, and the details, versions, activity
+    and access in a side panel that opens from Info. Nothing heavy is made until
+    the viewer is open: the image or PDF is only requested here, from the inline
+    route, for this exact version.
+--}}
+<div class="vxfh-viewer-wrap" wire:key="viewer-{{ $d->id }}" x-on:keydown.escape.window="$wire.closeDocument()" x-on:dragenter.stop x-on:dragover.prevent.stop x-on:drop.prevent.stop>
+    <div class="vxfh-scrim vxfh-scrim--viewer" wire:click="closeDocument"></div>
+    <section @class(['vxfh-viewer', 'has-info' => $infoOpen]) role="dialog" aria-modal="true" aria-labelledby="vxfh-viewer-title"
              x-data="fileHubUploader()" data-url="{{ route('file-hub.replace', ['document' => $d->id]) }}" data-can-upload="{{ $a->upload && ! $archived ? '1' : '0' }}"
              data-max-bytes="{{ (int) config('filehub.max_upload_mb', 50) * 1048576 }}" data-allowed="{{ $d->extension }}">
         <input type="file" class="hidden" x-ref="fileInput" x-on:change="picked($event)" accept=".{{ $d->extension }}">
-        <header class="vxfh-drawer-head">
+        <header class="vxfh-viewer-head">
             <span class="vxfh-row-icon vxfh-row-icon--lg vxfh-kind--{{ $detail['kind'] }}">{!! $icon(FileTypes::icon($d->extension)) !!}</span>
-            <div class="vxfh-drawer-title">
-                <h2 title="{{ $d->name }}">{{ $d->name }}</h2>
+            <div class="vxfh-viewer-title">
+                <h2 id="vxfh-viewer-title" title="{{ $d->name }}">{{ $d->name }}</h2>
                 <p>@if ($where){{ $where }} · @endif{{ FileTypes::label($d->extension) }} · {{ FileTypes::humanSize((int) $d->size) }} · version {{ $d->currentVersion?->version_number ?? 1 }}</p>
             </div>
-            <button type="button" class="vxfh-icon-btn" wire:click="closeDocument" aria-label="Close">{!! $icon('heroicon-o-x-mark') !!}</button>
+            <div class="vxfh-viewer-actions">
+                @if ($detail['downloadUrl'])
+                    <a class="vxfh-btn vxfh-btn--primary vxfh-btn--sm" href="{{ $detail['downloadUrl'] }}" download data-no-spa title="Download">{!! $icon('heroicon-o-arrow-down-tray') !!}<span>Download</span></a>
+                @endif
+                <button type="button" class="vxfh-btn vxfh-btn--sm vxfh-btn--quiet" wire:click="toggleFavorite('d:{{ $d->id }}')" title="{{ $isFav ? 'Remove from Favorites' : 'Add to Favorites' }}" aria-label="{{ $isFav ? 'Remove from Favorites' : 'Add to Favorites' }}">{!! $icon($isFav ? 'heroicon-s-star' : 'heroicon-o-star', $isFav ? 'is-star' : '') !!}<span>{{ $isFav ? 'Favorited' : 'Favorite' }}</span></button>
+                @unless ($archived)
+                    <button type="button" class="vxfh-btn vxfh-btn--sm vxfh-btn--quiet" wire:click="startShare('d:{{ $d->id }}')" title="Share">{!! $icon('heroicon-o-share') !!}<span>Share</span></button>
+                    @if ($a->upload)
+                        <button type="button" class="vxfh-btn vxfh-btn--sm vxfh-btn--quiet" x-on:click="pick()" :disabled="active" title="Upload new version">{!! $icon('heroicon-o-arrow-path') !!}<span x-text="active ? `Uploading ${queue[queue.length-1]?.progress ?? 0}%` : 'New version'">New version</span></button>
+                    @endif
+                @endunless
+                @if ($a->manage)
+                    @if ($d->archived_at)
+                        <button type="button" class="vxfh-btn vxfh-btn--sm vxfh-btn--quiet" wire:click="restore('d:{{ $d->id }}')">{!! $icon('heroicon-o-arrow-uturn-left') !!}<span>Restore</span></button>
+                    @elseif (! $archived)
+                        @include('filament.pages.partials.file-hub-menu', ['key' => 'd:'.$d->id, 'item' => $d, 'abilities' => $a, 'isDoc' => true, 'icon' => $icon, 'isFav' => $isFav, 'inline' => true, 'noContext' => true])
+                    @endif
+                @endif
+                <button type="button" @class(['vxfh-btn vxfh-btn--sm vxfh-btn--quiet vxfh-viewer-info-btn', 'is-on' => $infoOpen]) wire:click="setDetailTab('{{ $infoOpen ? 'preview' : 'details' }}')" aria-pressed="{{ $infoOpen ? 'true' : 'false' }}" title="Details, versions, activity{{ $detail['canChangeAccess'] ? ' and access' : '' }}">{!! $icon('heroicon-o-information-circle') !!}<span>Info</span></button>
+            </div>
+            <button type="button" class="vxfh-icon-btn vxfh-viewer-close" wire:click="closeDocument" aria-label="Close">{!! $icon('heroicon-o-x-mark') !!}</button>
         </header>
-
-        <div class="vxfh-drawer-actions">
-            @if ($detail['downloadUrl'])
-                <a class="vxfh-btn vxfh-btn--primary vxfh-btn--sm" href="{{ $detail['downloadUrl'] }}" download data-no-spa>{!! $icon('heroicon-o-arrow-down-tray') !!}<span>Download</span></a>
-            @endif
-            <button type="button" class="vxfh-btn vxfh-btn--sm" wire:click="toggleFavorite('d:{{ $d->id }}')">{!! $icon($isFav ? 'heroicon-s-star' : 'heroicon-o-star', $isFav ? 'is-star' : '') !!}<span>{{ $isFav ? 'Favorited' : 'Favorite' }}</span></button>
-            @unless ($archived)
-                <button type="button" class="vxfh-btn vxfh-btn--sm" wire:click="startShare('d:{{ $d->id }}')">{!! $icon('heroicon-o-share') !!}<span>Share</span></button>
-                @if ($a->upload)
-                    <button type="button" class="vxfh-btn vxfh-btn--sm" x-on:click="pick()" :disabled="active">{!! $icon('heroicon-o-arrow-path') !!}<span x-text="active ? `Uploading ${queue[queue.length-1]?.progress ?? 0}%` : 'Upload new version'">Upload new version</span></button>
-                @endif
-            @endunless
-            @if ($a->manage)
-                @if ($d->archived_at)
-                    <button type="button" class="vxfh-btn vxfh-btn--sm" wire:click="restore('d:{{ $d->id }}')">{!! $icon('heroicon-o-arrow-uturn-left') !!}<span>Restore</span></button>
-                @elseif (! $archived)
-                    @include('filament.pages.partials.file-hub-menu', ['key' => 'd:'.$d->id, 'item' => $d, 'abilities' => $a, 'isDoc' => true, 'icon' => $icon, 'isFav' => $isFav, 'inline' => true, 'noContext' => true])
-                @endif
-            @endif
-        </div>
         <template x-if="queue.some(f => f.status === 'error')">
             <p class="vxfh-alert" x-text="queue.filter(f => f.status === 'error').map(f => f.message).join(' ')"></p>
         </template>
@@ -49,16 +57,9 @@
             <p class="vxfh-alert vxfh-alert--muted">{!! $icon('heroicon-o-archive-box') !!} {{ $d->archived_at ? 'This document is archived.' : 'This document is in an archived folder.' }} It keeps its access settings.</p>
         @endif
 
-        <nav class="vxfh-tabs" role="tablist">
-            @foreach ($tabs as $tab => $label)
-                @continue($tab === 'access' && ! $detail['canChangeAccess'] && ! $a->manage)
-                <button type="button" role="tab" aria-selected="{{ $detailTab === $tab ? 'true' : 'false' }}" @class(['is-active' => $detailTab === $tab]) wire:click="setDetailTab('{{ $tab }}')">{{ $label }}</button>
-            @endforeach
-        </nav>
-
-        <div class="vxfh-drawer-body" wire:loading.class="is-loading" wire:target="setDetailTab">
-            @if ($detailTab === 'preview')
-                @php $p = $detail['preview']; @endphp
+        <div class="vxfh-viewer-main">
+        <div class="vxfh-viewer-stage" wire:loading.class="is-loading" wire:target="closeDocument">
+            @php $p = $detail['preview']; @endphp
                 @if (! $p || $p['type'] === 'none')
                     <div class="vxfh-noprev">
                         <span class="vxfh-row-icon vxfh-row-icon--xl vxfh-kind--{{ $detail['kind'] }}">{!! $icon(FileTypes::icon($d->extension)) !!}</span>
@@ -83,14 +84,17 @@
                         </div>
                     </div>
                 @elseif ($p['type'] === 'image')
-                    <div class="vxfh-image" x-data="{ z: 1 }">
+                    <div class="vxfh-image" x-data="{ z: 1, loaded: false }">
                         <div class="vxfh-pdf-bar">
                             <span class="vxfh-pdf-spacer"></span>
                             <button type="button" class="vxfh-icon-btn" x-on:click="z = Math.max(.25, z - .25)" aria-label="Zoom out">{!! $icon('heroicon-m-minus') !!}</button>
-                            <button type="button" class="vxfh-pdf-zoom" x-on:click="z = 1" x-text="Math.round(z * 100) + '%'"></button>
+                            <button type="button" class="vxfh-pdf-zoom" x-on:click="z = 1" x-text="z === 1 ? 'Fit' : Math.round(z * 100) + '%'" title="Fit to the window">Fit</button>
                             <button type="button" class="vxfh-icon-btn" x-on:click="z = Math.min(5, z + .25)" aria-label="Zoom in">{!! $icon('heroicon-m-plus') !!}</button>
                         </div>
-                        <div class="vxfh-image-stage"><img src="{{ $detail['inlineUrl'] }}" alt="{{ $d->name }}" :style="`width:${z * 100}%`"></div>
+                        <div class="vxfh-image-stage" :class="{ 'is-zoomed': z !== 1 }">
+                            <div class="vxfh-spinner" x-show="!loaded"></div>
+                            <img src="{{ $detail['inlineUrl'] }}" alt="{{ $d->name }}" loading="lazy" decoding="async" x-init="if ($el.complete) loaded = true" x-on:load="loaded = true" x-on:error="loaded = true" :style="z === 1 ? '' : `width:${z * 100}%`">
+                        </div>
                     </div>
                 @elseif ($p['type'] === 'table')
                     <div class="vxfh-sheet" x-data="{ s: 0 }">
@@ -158,8 +162,19 @@
                     <pre class="vxfh-text">{{ $p['text'] }}</pre>
                     @if ($p['truncated'])<p class="vxfh-note">Showing the start of the file. Download it to see the rest.</p>@endif
                 @endif
+        </div>
 
-            @elseif ($detailTab === 'details')
+        @if ($infoOpen)
+        <aside class="vxfh-viewer-info" aria-label="About this document">
+            <nav class="vxfh-tabs" role="tablist">
+                @foreach ($tabs as $tab => $label)
+                    @continue($tab === 'access' && ! $detail['canChangeAccess'] && ! $a->manage)
+                    <button type="button" role="tab" aria-selected="{{ $detailTab === $tab ? 'true' : 'false' }}" @class(['is-active' => $detailTab === $tab]) wire:click="setDetailTab('{{ $tab }}')">{{ $label }}</button>
+                @endforeach
+                <button type="button" class="vxfh-icon-btn vxfh-viewer-info-close" wire:click="setDetailTab('preview')" aria-label="Close info">{!! $icon('heroicon-o-x-mark') !!}</button>
+            </nav>
+            <div class="vxfh-viewer-info-body" wire:loading.class="is-loading" wire:target="setDetailTab">
+            @if ($detailTab === 'details')
                 <dl class="vxfh-facts">
                     @if ($where)<div><dt>Folder</dt><dd>{{ $where }}</dd></div>@endif
                     <div><dt>Type</dt><dd>{{ FileTypes::label($d->extension) }} (.{{ $d->extension }})</dd></div>
@@ -236,6 +251,9 @@
                 @endif
                 <p class="vxfh-note">Owners and the business owner always keep full control.</p>
             @endif
+            </div>
+        </aside>
+        @endif
         </div>
     </section>
 </div>

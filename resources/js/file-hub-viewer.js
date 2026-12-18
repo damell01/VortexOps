@@ -21,7 +21,8 @@ export async function mountPdf(canvas, src, onState) {
         if (destroyed) return;
         if (rendering) { try { rendering.cancel(); } catch {} }
         const pdfPage = await doc.getPage(page);
-        const box = canvas.parentElement.clientWidth || 800;
+        // Fit the page to the viewer, but not wider than a comfortable reading width.
+        const box = Math.min(canvas.parentElement.clientWidth || 800, 980);
         const base = pdfPage.getViewport({ scale: 1 });
         const fit = Math.max(0.2, (box - 2) / base.width);
         const scale = fit * zoom;

@@ -34,27 +34,11 @@
 @if (! $run)
     {{-- Choose a station or a show --}}
     <div class="vxf-head">
-        <div><h1>Station Board</h1><p>Open the show you're packing and press Start Packing.</p></div>
+        <div><h1>Packing Details</h1><p>Open the show you're packing and press Start Packing.</p></div>
         <a class="vxf-btn" href="{{ \App\Filament\Pages\FulfillmentHome::getUrl() }}"><x-heroicon-o-arrow-left /> Fulfillment Home</a>
     </div>
-    @if ($this->isManager())
-    <section aria-labelledby="vxf-pick-station">
-        <h2 id="vxf-pick-station" class="vxf-step"><b>1</b> Your station</h2>
-        <div class="vxf-tiles">
-            @foreach ($this->stations as $station)
-                @php $active = $station->activeRun; @endphp
-                <button type="button" wire:click="chooseStation({{ $station->id }})" @class(['vxf-tile', 'vxf-tile--busy' => $active, 'is-selected' => $stationId === $station->id]) aria-pressed="{{ $stationId === $station->id ? 'true' : 'false' }}">
-                    <span class="vxf-tile__top"><strong>{{ $station->name }}</strong>
-                        <span class="vxf-pill vxf-pill--{{ $active ? 'packing' : 'ready' }}">{{ $active ? 'Packing' : 'Free' }}</span></span>
-                    <span class="vxf-tile__sub">{{ $active?->show?->title ?? 'Ready for a show' }}</span>
-                    @if ($stationId === $station->id)<span class="vxf-tile__check" aria-hidden="true"><x-heroicon-s-check-circle /></span>@endif
-                </button>
-            @endforeach
-        </div>
-    </section>
-    @endif
     <section aria-labelledby="vxf-pick-show">
-        <h2 id="vxf-pick-show" class="vxf-step">@if ($this->isManager())<b>2</b> @endif Open a show</h2>
+        <h2 id="vxf-pick-show" class="vxf-step">Open a show</h2>
         @forelse ($this->startable as $ready)
             @if ($loop->first)<div class="vxf-showcards">@endif
             <article class="vxf-showcard">
@@ -100,30 +84,12 @@
             </div>
             <ul class="vxf-whatnext">
                 <li><x-heroicon-o-language /> Buyers load A–Z, each with a letter.</li>
-                <li><x-heroicon-o-tv /> The TV whiteboard shows your progress live.</li>
             </ul>
         </section>
         <section class="vxf-ready__go">
             @if ($needsReport)
                 <p class="vxf-alert" role="alert"><x-heroicon-o-lock-closed style="width:18px;height:18px;flex-shrink:0" /> The streamer report has to be approved before packing can start.</p>
             @endif
-            @if ($this->isManager() && ! $run->started_at && $this->stations->isNotEmpty())
-                {{-- Managers may put the show on a station; packers just start. --}}
-                <details class="vxf-stationpick" @if ($stationId) open @endif>
-                    <summary class="vxf-step">Station <span class="vxf-sub">(optional)</span></summary>
-                    <div class="vxf-tiles vxf-tiles--pick" role="radiogroup" aria-label="Station (optional)">
-                        @foreach ($this->stations as $station)
-                            @php $busy = $station->activeRun; @endphp
-                            <button type="button" role="radio" aria-checked="{{ (int) $stationId === $station->id ? 'true' : 'false' }}" wire:click="$set('stationId', {{ (int) $stationId === $station->id ? 'null' : $station->id }})" @disabled($busy)
-                                @class(['vxf-tile', 'vxf-tile--busy' => $busy, 'is-selected' => (int) $stationId === $station->id])>
-                                <span class="vxf-tile__top"><strong>{{ $station->name }}</strong>@if ((int) $stationId === $station->id)<span class="vxf-tile__check" aria-hidden="true"><x-heroicon-s-check-circle /></span>@endif</span>
-                                <span class="vxf-tile__sub">{{ $busy ? 'Busy · ' . $busy->show?->title : 'Free' }}</span>
-                            </button>
-                        @endforeach
-                    </div>
-                </details>
-            @endif
-            @error('stationId')<p class="vxf-flash vxf-flash--bad" role="alert">{{ $message }}</p>@enderror
             <button type="button" class="vxf-big vxf-big--go vxf-big--hero" wire:click="startPacking" wire:loading.attr="disabled" @disabled($needsReport)>
                 <x-heroicon-o-play /> Start Packing
             </button>
@@ -139,7 +105,7 @@
             beep(ok) { try { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; this.ac ??= new C(); const t = this.ac.currentTime; (ok ? [[880, 0]] : [[220, 0], [180, 0.18]]).forEach(([f, d]) => { const o = this.ac.createOscillator(), g = this.ac.createGain(); o.frequency.value = f; o.type = ok ? 'sine' : 'square'; g.gain.setValueAtTime(0.12, t + d); g.gain.exponentialRampToValueAtTime(0.001, t + d + 0.16); o.connect(g).connect(this.ac.destination); o.start(t + d); o.stop(t + d + 0.17); }); } catch (e) {} try { navigator.vibrate?.(ok ? 40 : [90, 60, 90]); } catch (e) {} } }"
          @vxf-scan-done.window="$nextTick(() => focusScan())" @vxf-scan-result.window="beep($event.detail.ok ?? $event.detail[0]?.ok)">
         <header class="vxf-sbar">
-            <span class="vxf-sbar__station {{ $paused ? 'is-paused' : '' }}"><i aria-hidden="true"></i>{{ $run->station?->name ? $run->station->name . ' · ' : '' }}{{ $paused ? 'Paused · ' . \App\Models\FulfillmentRun::pauseReasonLabel($run->pause_reason) : 'Packing' }}</span>
+            <span class="vxf-sbar__station {{ $paused ? 'is-paused' : '' }}"><i aria-hidden="true"></i>{{ $paused ? 'Paused · ' . \App\Models\FulfillmentRun::pauseReasonLabel($run->pause_reason) : 'Packing' }}</span>
             <x-show-cover :show="$show" :size="40" class="vxf-sbar__cover" />
             <div class="vxf-sbar__show">
                 <h1 title="{{ $show->title }}">{{ $show->title }}</h1>
@@ -156,7 +122,6 @@
                 <button type="button" class="vxf-iconbtn" @click="set(effective() === 'dark' ? 'light' : 'dark')" :aria-label="effective() === 'dark' ? 'Switch to light' : 'Switch to dark'" :title="effective() === 'dark' ? 'Light board' : 'Dark board'">
                     <span x-show="effective() !== 'dark'"><x-heroicon-o-moon /></span><span x-show="effective() === 'dark'" x-cloak><x-heroicon-o-sun /></span>
                 </button>
-                <a class="vxf-iconbtn" href="{{ route('fulfillment.whiteboard', ['station' => $run->station_occupied_id]) }}" target="_blank" rel="noopener" aria-label="Open this station on the TV" title="TV view"><x-heroicon-o-tv /></a>
             </div>
         </header>
 
@@ -315,9 +280,7 @@
                                     </div>
                                 </div>
                             </div>
-                            @if ($run->station_occupied_id)
-                                <button type="button" class="vxf-acttile vxf-acttile--bad" wire:click="blockStation" wire:confirm="Mark this station blocked, pause packing, and alert the fulfillment managers?"><x-heroicon-o-no-symbol /><span>Station Blocked</span></button>
-                            @endif
+
                         @endunless
                         <button type="button" class="vxf-acttile vxf-acttile--brand vxf-finish-primary" wire:click="confirmDone" wire:confirm="Finish packing this show and record the completion time?" wire:loading.attr="disabled"><x-heroicon-o-check-badge /><span>Finish Packing</span></button>
                     </div>
@@ -325,7 +288,7 @@
                         <button type="button" class="vxf-btn vxf-btn--sm" wire:click="reopenBuyer({{ $current->id }})" wire:confirm="Reopen {{ $current->letter }} so it can be packed again?">Reopen buyer</button>
                     @endif
                 @else
-                    <p class="vxf-sub">You are viewing this station. Only the assigned packers can pack.</p>
+                    <p class="vxf-sub">You are viewing this show. Only the assigned packers can pack.</p>
                 @endif
             </section>
         </div>
@@ -455,7 +418,7 @@
 @else
     {{-- Finished --}}
     <div class="vxf-head">
-        <div><h1>{{ $show->title }}</h1><p>{{ \App\Models\FulfillmentRun::statusLabel($run->status) }}{{ $run->station?->name ? ' · ' . $run->station->name : '' }}</p></div>
+        <div><h1>{{ $show->title }}</h1><p>{{ \App\Models\FulfillmentRun::statusLabel($run->status) }}</p></div>
         <div class="vxf-actions">
             <a class="vxf-btn" href="{{ \App\Filament\Pages\FulfillmentActivity::getUrl(['run' => $run->id]) }}">Open show log</a>
             <a class="vxf-btn" href="{{ \App\Filament\Pages\FulfillmentHome::getUrl() }}">Fulfillment Home</a>
@@ -534,3 +497,4 @@
 @endif
 </div>
 </x-filament-panels::page>
+

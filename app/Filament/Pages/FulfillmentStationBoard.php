@@ -113,7 +113,7 @@ class FulfillmentStationBoard extends Page
 
     public function getTitle(): string
     {
-        return 'Station Board';
+        return 'Packing Details';
     }
 
     public function mount(): void
@@ -282,18 +282,13 @@ class FulfillmentStationBoard extends Page
         $run = $this->run;
         abort_unless($run, 404);
         $this->authorizeView($run);
-        // No station to pick first: Start Packing starts the show (and its timer) straight away.
-        // A manager may still choose one; otherwise the service picks a sensible default.
-        $this->validate(['stationId' => ['nullable', 'integer', 'exists:fulfillment_stations,id']]);
         $this->act(function () use ($run) {
-            $service = app(FulfillmentRunService::class);
-            $stationId = $service->stationForStart($run, auth()->user(), $this->isManager() ? $this->stationId : null);
-            $service->start($run->show, $stationId, auth()->user());
-            $this->stationId = $stationId;
-            $name = $stationId ? FulfillmentStation::query()->whereKey($stationId)->value('name') : null;
-            $this->say('Packing started' . ($name ? ' at ' . $name : ''), true);
+            app(FulfillmentRunService::class)->start($run->show, null, auth()->user());
+            $this->stationId = null;
+            $this->say('Packing started', true);
         });
     }
+
 
     public function selectBuyer(int $buyerId): void
     {
@@ -556,3 +551,4 @@ class FulfillmentStationBoard extends Page
         unset($this->run, $this->buyers, $this->current, $this->currentPackages, $this->coverage, $this->labels, $this->stations, $this->startable);
     }
 }
+

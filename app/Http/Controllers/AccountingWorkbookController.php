@@ -14,7 +14,7 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class AccountingWorkbookController extends Controller
 {
-    private const TABS = ['profit'=>'Totals and Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses'];
+    private const TABS = ['profit'=>'Totals and Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses','refunds'=>'Refunds and Shipping','fulfillment'=>'Fulfillment'];
 
     public function __invoke(Request $request, string $sheet)
     {
@@ -31,6 +31,7 @@ class AccountingWorkbookController extends Controller
         $headers = ['Cache-Control'=>'private, no-store'];
         $profit = null;
         $load = function ($key) use ($request, $filters, &$profit) {
+            if ($key === 'refunds') return self::refunds((int)$filters['business'],$filters);
             if ($key === 'loans') {
                 $rows = app(AccountingLoanReport::class)->between($filters['from'],$filters['until'],(int)$filters['business']);
                 return self::loans($rows,$filters);
@@ -39,9 +40,10 @@ class AccountingWorkbookController extends Controller
             if (in_array($key,['profit','expenses'],true)) {
                 $data = $profit ??= $reports->workbookData($request,'profit');
             } else {
-                $data = $reports->workbookData($request,$key);
+                $data = $reports->workbookData($request,$key==='fulfillment'?'payroll':$key);
             }
-            $result = self::project($key,$data['columns'],$data['rows'],$data['businessProfit']);
+            if ($key==='fulfillment') $data['rows'] = $data['rows']->filter(fn($row)=>$row->member_type==='fulfillment');
+            $result = self::project($key==='fulfillment'?'payroll':$key,$data['columns'],$data['rows'],$data['businessProfit']);
             if ($key === 'expenses') {
                 $result['items'] = $this->expenseItems((int)$filters['business'],$result['rows']);
             }
@@ -67,9 +69,9 @@ class AccountingWorkbookController extends Controller
             foreach (array_keys($data['columns']) as $i=>$field) {
                 $col = Coordinate::stringFromColumnIndex($i+1);
                 $tab->getColumnDimension($col)->setWidth(max(18,strlen($data['columns'][$field])+3));
-                $text = in_array($field,explode(' ','streamer channel source type title status label month date created_date current_status from until run line loan_id'),true);
+                $text = in_array($field,explode(' ','streamer channel source type title status label month date created_date current_status from until run line loan_id member_type work_title work_date order_id transaction_type category'),true);
                 $format = match($field) {
-                    'margin'=>'0.00"%"','hours'=>'0.00','lines','missing','shows'=>'0',default=>'"$"#,##0.00;[Red]("$"#,##0.00)',
+                    'margin'=>'0.00"%"','hours','recorded_hours'=>'0.00','lines','missing','shows','recorded_shipments','pwe_count','label_count'=>'0',default=>'"$"#,##0.00;[Red]("$"#,##0.00)',
                 };
                 if (!$text && count($data['rows'])) $tab->getStyle($col.'3:'.$col.(count($data['rows'])+2))->getNumberFormat()->setFormatCode($format);
                 foreach ($data['rows'] as $j=>$row) {
@@ -81,6 +83,31 @@ class AccountingWorkbookController extends Controller
         }
         return response()->streamDownload(fn()=>(new Xlsx($book))->save('php://output'),'Accounting-'.$filters['until'].'.xlsx',
             $headers+['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    }
+
+    /** Approved refund and shipping ledger entries scoped to the recorded business, never guessed by channel. */
+    public static function refunds(int $business, array $filters): array
+    {
+        $columns = ['date'=>'Date','order_id'=>'Order ID','channel'=>'Channel','streamer'=>'Streamer',
+            'category'=>'Category','transaction_type'=>'Transaction','amount'=>'Signed amount'];
+        $rows = \Illuminate\Support\Facades\DB::table('ledger_attributions as a')
+            ->join('whatnot_ledger_entries as le','le.id','=','a.whatnot_ledger_entry_id')
+            ->leftJoin('streamers as s','s.id','=','a.streamer_id')
+            ->leftJoin('whatnot_channels as c','c.id','=','le.whatnot_channel_id')
+            ->where('a.business_id',$business)->where('a.status','approved')
+            ->whereIn('a.category',['refunds','shipping'])
+            ->whereBetween('le.created_date',[
+                \Illuminate\Support\Carbon::parse($filters['from'],'America/Chicago')->startOfDay()->utc(),
+                \Illuminate\Support\Carbon::parse($filters['until'],'America/Chicago')->endOfDay()->utc(),
+            ])
+            ->orderBy('le.created_date')->orderBy('le.id')
+            ->get(['le.created_date as date','le.whatnot_order_id as order_id','c.name as channel','s.name as streamer',
+                'a.category','le.transaction_type','le.amount'])
+            ->map(function ($row) {
+                $row->date = \Illuminate\Support\Carbon::parse($row->date,'UTC')->timezone('America/Chicago')->toDateString();
+                return (array)$row;
+            })->values();
+        return compact('columns','rows');
     }
 
     public static function filterOptions(int $business): array
@@ -133,6 +160,10 @@ class AccountingWorkbookController extends Controller
         }
         if ($key==='profit') {
             $rows = $rows->reject(fn($r)=>$r->streamer==='Total');
+        }
+        if ($key==='payroll') {
+            $columns += ['member_type'=>'Worker type','work_date'=>'Work date','work_title'=>'Show / work description',
+                'recorded_hours'=>'Recorded hours','recorded_shipments'=>'Recorded shipments','pwe_count'=>'PWE count','label_count'=>'Label count'];
         }
         if ($key==='sales') {
             $columns = ['date'=>'Date','streamer'=>'Streamer','channel'=>'Channel','title'=>'Show','shows'=>'Shows','gross'=>'Whatnot gross',

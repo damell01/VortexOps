@@ -50,7 +50,12 @@ class AccountingAddExpenseTest extends TestCase
         $row = $this->record();
         $this->assertEquals(12.5, $row->other_expenses);
         $this->assertEquals(0, $row->covered_salaries);
-        $this->assertSame([['category' => 'other_expenses', 'description' => 'Packing tape', 'amount' => '12.50']], json_decode($row->items, true));
+        // MySQL stores JSON object keys in its own order. Keep strict
+        // values/types and list cardinality without depending on key order.
+        $items = json_decode($row->items, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertCount(1, $items);
+        ksort($items[0]);
+        $this->assertSame(['amount' => '12.50', 'category' => 'other_expenses', 'description' => 'Packing tape'], $items[0]);
         $this->assertSame('Expense added from the Expenses page', $row->notes);
         $this->assertSame($this->owner()->id, (int) $row->updated_by);
         $this->assertDatabaseHas('activity_log', ['log_name' => 'accounting', 'description' => 'Monthly expense totals updated']);

@@ -848,16 +848,55 @@ class FulfillmentCenterWorkflowTest extends TestCase
 
     public function test_manager_can_assign_an_imported_upcoming_show_without_shift_times(): void
     {
-        $show = Show::create(['title' => 'Upcoming imported show', 'show_date' => today()->addDays(3)->toDateString(),
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-21 10:00:00', \App\Support\BusinessTime::zone()));
+        $show = Show::create(['title' => 'Upcoming imported show', 'show_date' => \App\Support\BusinessTime::local()->addDays(3)->toDateString(),
             'start_time' => '18:00:00', 'end_time' => '21:00:00', 'status' => 'draft', 'is_operational' => true]);
         Livewire::actingAs($this->manager)->test(FulfillmentHome::class)->call('selectPoolTab', 'upcoming')
-            ->assertSee('Upcoming imported show')->call('assignScheduledShow', $show->id, $this->packer->id)->assertHasNoErrors();
+            ->assertSee('Upcoming imported show')->assertSee('Drop worker here')->assertSee('Fulfillment team')->call('assignCalendarShow', $show->id, $this->packer->id)->assertHasNoErrors();
         $this->assertSame([$this->packer->id], $show->fulfillmentUsers()->pluck('users.id')->all());
         $this->assertFalse($show->fulfillmentRuns()->exists());
         Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->call('selectPoolTab', 'upcoming')
             ->assertSee('Upcoming imported show');
         Livewire::actingAs($this->helper)->test(FulfillmentHome::class)->call('selectPoolTab', 'upcoming')
-            ->assertDontSee('Upcoming imported show')->call('assignScheduledShow', $show->id, $this->helper->id)->assertForbidden();
+            ->assertDontSee('Upcoming imported show')->call('assignCalendarShow', $show->id, $this->helper->id)->assertForbidden();
+    }
+
+    public function test_show_schedule_week_navigation_and_calendar_reassignment(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-21 10:00:00', \App\Support\BusinessTime::zone()));
+        $make = fn ($title, $date) => Show::create(['title' => $title, 'show_date' => $date,
+            'start_time' => '18:00:00', 'end_time' => '20:00:00', 'status' => 'draft', 'is_operational' => true]);
+        $show = $make('This week cards', '2026-12-23');
+        $next = $make('Next week cards', '2026-12-29');
+        $page = Livewire::actingAs($this->manager)->test(FulfillmentHome::class)
+            ->call('selectPoolTab', 'upcoming')->assertSee('This week cards')->assertDontSee('Next week cards')
+            ->call('moveScheduleWeek', 1)->assertSee('Next week cards')->assertDontSee('This week cards')
+            ->call('resetScheduleWeek')->assertSee('This week cards')
+            ->call('setScheduleView', 'agenda')->assertSet('scheduleView', 'agenda')
+            ->call('assignCalendarShow', $show->id, $this->packer->id)->assertHasNoErrors();
+        $this->assertSame([$this->packer->id], $show->fulfillmentUsers()->pluck('users.id')->all());
+        $page->call('assignCalendarShow', $show->id, $this->helper->id)->assertHasNoErrors();
+        $this->assertSame([$this->helper->id], $show->fulfillmentUsers()->pluck('users.id')->all());
+        $page->call('setScheduleCoverage', 'unassigned')->assertDontSee('This week cards')
+            ->call('setScheduleCoverage', 'assigned')->assertSee('This week cards')
+            ->call('assignCalendarShow', $show->id)->assertHasNoErrors()->assertDontSee('This week cards');
+        $this->assertFalse($show->fulfillmentUsers()->exists());
+        $this->assertFalse($show->fulfillmentRuns()->exists());
+    }
+
+    public function test_calendar_can_assign_a_ready_run_without_starting_it(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-23 10:00:00', \App\Support\BusinessTime::zone()));
+        $show = $this->show(date: '2026-12-22');
+        $show->fulfillmentUsers()->sync([]);
+        $run = app(FulfillmentQueue::class)->ensureRun($show);
+        Livewire::actingAs($this->manager)->test(FulfillmentHome::class)
+            ->call('selectPoolTab', 'upcoming')->assertSee('Ready · Needs worker')
+            ->call('assignCalendarShow', $show->id, $this->helper->id)->assertHasNoErrors();
+        $this->assertSame([$this->helper->id], $show->fulfillmentUsers()->pluck('users.id')->all());
+        $this->assertNull($run->fresh()->started_at);
+        $this->assertNull($run->fresh()->station_id);
+        $this->assertSame(FulfillmentRun::READY, $run->fresh()->status);
     }
 
     public function test_station_board_offers_light_and_dark_and_shows_real_order_numbers(): void

@@ -8,8 +8,8 @@
 @endif
 <div class="vxf vx-pool" wire:poll.30s>
     <header class="vxf-head">
-        <div><h1>Fulfillment</h1><p>{{ $manager ? 'Assign a ready show directly to a worker, or leave it available for anyone to claim.' : 'Claim any available show, then start packing when you are ready.' }}</p></div>
-        @if ($manager)
+        <div><h1>{{ $poolTab === 'upcoming' ? 'Show Schedule' : 'Fulfillment' }}</h1><p>{{ $poolTab === 'upcoming' ? ($manager ? 'Assign fulfillment workers to scheduled streams.' : 'See your assigned shows.') : ($manager ? 'Assign a ready show directly to a worker, or leave it available for anyone to claim.' : 'Claim any available show, then start packing when you are ready.') }}</p></div>
+        @if ($manager && $poolTab !== 'upcoming')
             <div class="vxf-actions vxf-head-actions">
                 @if ($this->signoffQueue->isNotEmpty())
                     <div class="vx-pool-signpick" x-data>
@@ -39,7 +39,7 @@
         @endif
     </header>
 
-    @unless ($manager)
+    @if (!$manager && $poolTab !== 'upcoming')
         {{-- A packer's show in progress: one button back to it. --}}
         @php $mine = $this->myWork; $current = $mine['current']; @endphp
         @if ($current)
@@ -56,9 +56,9 @@
                 <a class="vxf-btn vxf-btn--primary vxf-btn--lg" href="{{ $boardUrl }}">{{ $label }}@if ($mine['buyer']) · buyer {{ $mine['buyer']->letter }}@endif <x-heroicon-o-arrow-right /></a>
             </section>
         @endif
-    @endunless
+    @endif
 
-    @if ($manager)
+    @if ($manager && $poolTab !== 'upcoming')
         @if (count($this->needsYou))
             <section class="vxf-needs" aria-labelledby="vxf-needs-title">
                 <h2 id="vxf-needs-title"><x-heroicon-o-bell-alert /> Needs you now <span>{{ count($this->needsYou) }}</span></h2>
@@ -122,47 +122,11 @@
             <input class="vxf-input vx-pool-search" type="search" wire:model.live.debounce.300ms="queueSearch" aria-label="Search shows" placeholder="Search shows…">
         </div>
     </div>
-    @if($manager)
+    @if($manager && $poolTab !== 'upcoming')
         @include('filament.pages.partials.fulfillment-package-search')
     @endif
     @if($poolTab==='upcoming')
-    @if($manager)
-        <section class="vxf-card" style="padding:12px" aria-label="Fulfillment team">
-            <h2>Assign scheduled shows</h2>
-            <p class="vxf-sub">Drag a worker onto a show, or use its assignment menu. The show already has its scheduled date and time.</p>
-            <div class="vx-pool-actions" style="flex-wrap:wrap" x-data>
-                @foreach($this->team as $worker)
-                    <span class="vxf-btn vxf-btn--sm" draggable="true" style="cursor:grab" x-on:dragstart="$event.dataTransfer.setData('text/plain', '{{ $worker['id'] }}'); $event.dataTransfer.effectAllowed = 'move'">{{ $worker['name'] }}</span>
-                @endforeach
-            </div>
-        </section>
-    @endif
-    <div class="vxf-card vx-pool-panel vxf-table-wrap">
-        <table class="vxf-table vx-pool-table">
-            <thead><tr><th>Show</th><th>Streamer / Channel</th><th>Scheduled time</th><th>Assigned worker</th><th>Status</th>@if($manager)<th>Assign worker</th>@endif</tr></thead>
-            <tbody>
-            @forelse($this->upcomingAssignments as $show)
-                <tr wire:key="upcoming-{{ $show->id }}" @if($manager) x-data="{ over: false }" x-on:dragover.prevent="over = true" x-on:dragleave="over = false" x-on:drop.prevent="over = false; const id = Number($event.dataTransfer.getData('text/plain')); if (Number.isInteger(id) && id > 0) $wire.assignScheduledShow({{ $show->id }}, id)" x-bind:style="over ? 'outline:2px solid #7c3aed;outline-offset:-2px' : ''" @endif>
-                    <td><strong>{{ $show->title }}</strong><small>#{{ $show->id }}</small></td>
-                    <td data-label="Streamer / Channel">{{ $show->streamers->pluck('name')->join(', ') ?: 'Unassigned' }}<small>{{ $show->channel?->name }}</small></td>
-                    <td data-label="Scheduled time">{{ $show->show_date?->format('M j, Y') }}<small>{{ $show->start_time?->format('g:i A') ?? 'Time TBD' }}</small></td>
-                    <td data-label="Assigned worker">{{ $show->fulfillmentUsers->pluck('name')->join(', ') ?: 'Unassigned' }}</td>
-                    <td data-label="Status"><span class="vxf-pill">Waiting for show to end</span></td>
-                    @if($manager)
-                        <td><div class="vx-pool-actions">
-                            <select class="vxf-select" aria-label="Assign worker to {{ $show->title }}" wire:model="scheduledAssignees.{{ $show->id }}"><option value="">Choose worker</option>@foreach($this->teamOptions as $id=>$name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select>
-                            <x-filament::button size="sm" wire:click="saveScheduledAssignment({{ $show->id }})" wire:loading.attr="disabled">Assign</x-filament::button>
-                            @if($show->fulfillmentUsers->isNotEmpty())<x-filament::button size="sm" color="gray" wire:click="assignScheduledShow({{ $show->id }})" wire:loading.attr="disabled">Unassign</x-filament::button>@endif
-                            @error('scheduledAssignees.'.$show->id)<small>{{ $message }}</small>@enderror
-                        </div></td>
-                    @endif
-                </tr>
-            @empty
-                <tr><td colspan="{{ $manager ? 6 : 5 }}" class="vx-pool-empty"><strong>No upcoming shows.</strong><span class="vxf-sub">Scheduled shows will appear here.</span></td></tr>
-            @endforelse
-            </tbody>
-        </table>
-    </div>
+        @include('filament.pages.partials.fulfillment-show-schedule')
     @else
     <div class="vxf-card vx-pool-panel vxf-table-wrap">
         <table class="vxf-table vx-pool-table">
@@ -214,8 +178,7 @@
     </div>
     @endif
 
-    @if ($manager)
-        {{-- Today: what was packed, what waits for sign-off, issues and who is on shift. --}}
+    @if ($manager && $poolTab !== 'upcoming')
         <div class="vxf-today-grid vx-pool-today" id="vxf-today-panel">
             <div class="vxf-activity-col">
             @island(name: 'feed', lazy: $section !== 'today')
@@ -315,6 +278,8 @@
         <p class="vx-pool-foot"><a class="vxf-linkbtn" href="{{ \App\Filament\Pages\FulfillmentActivity::getUrl(['tab'=>'issues']) }}" wire:navigate>Review issues and final sign-off</a></p>
 
 
+    @endif
+    @if ($manager)
         @island(name: 'signoff')
             @include('fulfillment.signoff-review')
         @endisland

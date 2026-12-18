@@ -196,6 +196,113 @@ class FulfillmentHome extends Page
     public array $poolIssues = [];
     public array $scheduledAssignees = [];
 
+    public int $scheduleWeekOffset = 0;
+    public string $scheduleView = 'week';
+    public string $scheduleCoverage = 'all';
+    public string $scheduleChannel = 'all';
+
+    #[Computed]
+    public function scheduleStart(): \Carbon\CarbonInterface
+    {
+        return BusinessTime::local()->startOfWeek(\Carbon\CarbonInterface::MONDAY)
+            ->addWeeks(max(-52, min(52, $this->scheduleWeekOffset)));
+    }
+
+    public function moveScheduleWeek(int $direction): void
+    {
+        abort_unless(static::canAccess(), 403);
+        $this->scheduleWeekOffset = max(-52, min(52, $this->scheduleWeekOffset + ($direction <=> 0)));
+        $this->scheduleChannel = 'all';
+        unset($this->scheduleStart, $this->scheduleShows, $this->scheduleChannels);
+    }
+
+    public function resetScheduleWeek(): void
+    {
+        $this->scheduleWeekOffset = 0;
+        $this->scheduleChannel = 'all';
+        unset($this->scheduleStart, $this->scheduleShows, $this->scheduleChannels);
+    }
+
+    public function setScheduleView(string $view): void
+    {
+        abort_unless(in_array($view, ['week', 'agenda'], true), 422);
+        $this->scheduleView = $view;
+    }
+
+    public function setScheduleCoverage(string $coverage): void
+    {
+        abort_unless($this->isManager() && in_array($coverage, ['all', 'assigned', 'unassigned'], true), 403);
+        $this->scheduleCoverage = $coverage;
+        unset($this->scheduleShows);
+    }
+
+    #[Computed]
+    public function scheduleChannels(): array
+    {
+        abort_unless(static::canAccess(), 403);
+        $start = $this->scheduleStart;
+        return Show::query()->inChannelContext()->where('is_operational', true)
+            ->where('status', '!=', 'cancelled')->whereNotNull('whatnot_channel_id')
+            ->whereDate('show_date', '>=', $start->toDateString())
+            ->whereDate('show_date', '<=', $start->copy()->addDays(6)->toDateString())
+            ->when(!$this->isManager(), fn ($q) => $q->whereHas('fulfillmentUsers', fn ($p) => $p->where('users.id', auth()->id())))
+            ->select('whatnot_channel_id')->distinct()->with('channel:id,name')->get()
+            ->filter(fn ($show) => $show->channel)->pluck('channel.name', 'whatnot_channel_id')->sort()->all();
+    }
+
+    #[Computed]
+    public function scheduleShows(): \Illuminate\Support\Collection
+    {
+        abort_unless(static::canAccess(), 403);
+        $manager = $this->isManager();
+        $start = $this->scheduleStart;
+        return Show::query()->inChannelContext()->where('is_operational', true)
+            ->where('status', '!=', 'cancelled')
+            ->whereDate('show_date', '>=', $start->toDateString())
+            ->whereDate('show_date', '<=', $start->copy()->addDays(6)->toDateString())
+            ->when(!$manager, fn ($q) => $q->whereHas('fulfillmentUsers', fn ($p) => $p->where('users.id', auth()->id())))
+            ->when(ctype_digit($this->scheduleChannel), fn ($q) => $q->where('whatnot_channel_id', (int) $this->scheduleChannel))
+            ->when($manager && $this->scheduleCoverage === 'assigned', fn ($q) => $q->whereHas('fulfillmentUsers'))
+            ->when($manager && $this->scheduleCoverage === 'unassigned', fn ($q) => $q->whereDoesntHave('fulfillmentUsers'))
+            ->when(in_array($this->jobs, ['slow', 'quick'], true), fn ($q) => $q->where('is_slow_pack', $this->jobs === 'slow'))
+            ->when(trim($this->queueSearch) !== '', function ($q) {
+                $term = '%'.mb_substr(trim($this->queueSearch), 0, 120).'%';
+                $q->where(fn ($matches) => $matches->where('title', 'like', $term)
+                    ->orWhereHas('streamers', fn ($streamer) => $streamer->where('name', 'like', $term))
+                    ->orWhereHas('channel', fn ($channel) => $channel->where('name', 'like', $term)));
+            })
+            ->with(['channel:id,name', 'streamers:id,name', 'fulfillmentUsers:id,name', 'fulfillmentRuns:id,show_id,status'])
+            ->orderBy('show_date')->orderBy('start_time')->orderBy('id')->get();
+    }
+
+    /** The calendar accepts a reservation for future shows or assigns an existing ready run. */
+    public function assignCalendarShow(int $showId, ?int $workerId = null): void
+    {
+        abort_unless($this->isManager(), 403);
+        $this->poolAction(function () use ($showId, $workerId) {
+            $show = Show::query()->inChannelContext()->where('is_operational', true)
+                ->where('status', '!=', 'cancelled')->findOrFail($showId);
+            $run = $show->fulfillmentRuns()->where('status', '!=', FulfillmentRun::CANCELLED)
+                ->latest('id')->first();
+            $service = app(FulfillmentRunService::class);
+            if ($run) {
+                abort_unless($run->status === FulfillmentRun::READY, 422, 'This show is no longer ready for assignment.');
+                $service->assign($show, $workerId === null ? [] : [$workerId], auth()->user(), null, true);
+            } else {
+                $service->reserveShow($show, $workerId, auth()->user());
+            }
+            unset($this->scheduledAssignees[$showId]);
+        }, $workerId === null ? 'Assignment removed' : 'Show assigned');
+        unset($this->scheduleShows, $this->upcomingAssignments, $this->scheduleChannels);
+    }
+
+    public function saveCalendarAssignment(int $showId): void
+    {
+        abort_unless($this->isManager(), 403);
+        $this->validate(["scheduledAssignees.$showId" => 'required|integer|exists:users,id']);
+        $this->assignCalendarShow($showId, (int) $this->scheduledAssignees[$showId]);
+    }
+
     /**
      * The shared pool for everyone. Managers and fulfillment admins also get
      * the manager panels around it: Needs you now, today's numbers, the live
@@ -284,7 +391,7 @@ class FulfillmentHome extends Page
         $this->poolAction(function () use ($showId, $workerId) {
             $show = Show::query()->inChannelContext()->findOrFail($showId);
             app(FulfillmentRunService::class)->reserveShow($show, $workerId, auth()->user());
-            unset($this->upcomingAssignments);
+            unset($this->upcomingAssignments, $this->scheduleShows);
         }, $workerId ? 'Show assigned' : 'Assignment removed');
     }
 

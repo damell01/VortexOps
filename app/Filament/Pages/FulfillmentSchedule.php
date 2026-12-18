@@ -37,7 +37,7 @@ class FulfillmentSchedule extends Page
     public function mount(): void
     {
         // Normal fulfillment assignments are made directly against shows.
-        $this->redirect(FulfillmentHome::getUrl());
+        $this->redirect(FulfillmentHome::getUrl(['packing' => 'upcoming']));
     }
 
     public function changeWeek(int $weeks): void

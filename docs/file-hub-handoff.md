@@ -43,6 +43,15 @@ Damell asked for File Hub to work like Google Drive, Vortex themed: folders or f
 - Why: `resources/js/spa-links.js` turns any plain `/admin/...` link click into `Livewire.navigate()`. For the download URL that fetched the whole file with `fetch()`, read it as text, pushed the URL into history and swapped the file's bytes in as the new page, with the full-screen navigation loader on top: the page froze. `download` (and `data-no-spa`) make both spa-links.js and the navigation loader in app.js leave the click to the browser, which saves the file and leaves the page as it was.
 - Tests: `FileHubDownloadLinksTest`.
 
+## Viewer, sharing and previews (feature/file-hub-preview, 2026-12-18)
+Builds on PR 687 (paging in batches of 36, batched grants, people checklist) and includes PR 679's download fix.
+- Viewer: `partials/file-hub-detail.blade.php` is now a centered window (`.vxfh-viewer`, full screen under 820px) with the preview in the middle. Info (`setDetailTab('details'|'versions'|'activity'|'access')`) opens a side panel; `detailTab = 'preview'` means the panel is closed. The preview is built whatever tab is open (parsed previews are cached per version). On phones Info replaces the preview until closed.
+- Access picker (`partials/file-hub-picker.blade.php`): roles on the left (head count, whole-role level), the open role's people on the right (or Everyone) with checkboxes, Select all, a level each, "Set selected to", and a summary of every grant. `pickRoles` and `pickUsers` are entangled (deferred), so Save sends everything at once; `pickedChoice()` and the service re-check it unchanged. `pickAddUser`/`removePickUser` still exist for tests.
+- Thumbnails: `file-hub.thumb` (`FileHubThumbnails`, GD only, no package) makes a 480px webp (png if no webp) once per version under `thumbs/` on the `file_hub` disk; images over 24 MP or 30 MB get none and the card keeps its icon. Thumbnails are not backed up (they are rebuilt on demand). PDFs and Office files have no thumbnails: that would need Imagick/Ghostscript or LibreOffice on the server.
+- Caching: `file-hub.inline` and `file-hub.thumb` send ETag + Last-Modified with `private, no-cache`, and answer 304 only after the access check. `PerformanceHeaders` keeps that header for private, no-cache responses with an ETag (everything else signed-in stays `no-store`). Downloads stay `no-store`. Viewer URLs carry `?version=`.
+- `spa-links.js` also leaves any `/admin` URL with a path segment starting `download` to the browser.
+- Tests: `FileHubViewerTest`, `FileHubSharePickerTest`, plus `FileHubDownloadLinksTest`.
+
 ## Run locally
 ```
 cp .env.example .env; set DB_CONNECTION=sqlite; php artisan key:generate

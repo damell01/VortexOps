@@ -132,7 +132,7 @@
                                     $hasWorker = $show->fulfillmentUsers->isNotEmpty();
                                     $state = $run?->status ?? ($show->fulfillment_ended_at ? 'done' : $show->scheduleStateAt($now));
                                     $status = match($state) {
-                                        'upcoming' => $hasWorker ? 'Assigned' : 'Needs worker',
+                                        'upcoming' => !$manager ? 'Waiting for show to end' : ($hasWorker ? 'Assigned' : 'Needs worker'),
                                         'ready' => $hasWorker ? 'Ready · Assigned' : 'Ready · Needs worker',
                                         'live' => 'Live now',
                                         'done' => 'Show ended',

@@ -94,6 +94,9 @@
                 <x-heroicon-o-play /> Start Packing
             </button>
             <p class="vxf-sub">Your packing time starts when you press Start Packing.</p>
+            @if ($this->canWork() && $show->fulfillmentUsers->isNotEmpty())
+                <button type="button" class="vxf-btn" wire:click="returnToPool" wire:confirm="Return this show to the shared pool so someone else can pack it?" wire:loading.attr="disabled"><x-heroicon-o-arrow-uturn-left /> Return to Pool</button>
+            @endif
             @if ($flash)<p class="vxf-flash vxf-flash--{{ $flash['ok'] ? 'ok' : 'bad' }}" role="status">{{ $flash['text'] }}</p>@endif
         </section>
     </div>
@@ -282,6 +285,7 @@
                             </div>
 
                         @endunless
+                        <button type="button" class="vxf-acttile" wire:click="returnToPool" wire:confirm="Return this show to the shared pool? Your packing time so far is kept and the next worker carries on." wire:loading.attr="disabled"><x-heroicon-o-arrow-uturn-left /><span>Return to Pool</span></button>
                         <button type="button" class="vxf-acttile vxf-acttile--brand vxf-finish-primary" wire:click="confirmDone" wire:confirm="Finish packing this show and record the completion time?" wire:loading.attr="disabled"><x-heroicon-o-check-badge /><span>Finish Packing</span></button>
                     </div>
                     @if ($this->isManager() && $current && $current->status === 'packed')

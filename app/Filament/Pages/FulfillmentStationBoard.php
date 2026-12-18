@@ -290,6 +290,26 @@ class FulfillmentStationBoard extends Page
     }
 
 
+    /**
+     * Give the show back to the shared pool. Packing time and packed buyers
+     * stay recorded; the next worker carries on from where this one stopped.
+     */
+    public function returnToPool(): void
+    {
+        $run = $this->run;
+        abort_unless($run, 404);
+        abort_unless($this->canWork(), 403);
+        try {
+            app(FulfillmentRunService::class)->returnToPool($run->id, auth()->user());
+        } catch (ValidationException $e) {
+            $this->say(collect($e->errors())->flatten()->first() ?: 'That did not work.', false);
+            $this->clearComputed();
+            return;
+        }
+        Notification::make()->title('Show returned to the pool')->body('Your packing time so far is kept.')->success()->send();
+        $this->redirect(FulfillmentHome::getUrl());
+    }
+
     public function selectBuyer(int $buyerId): void
     {
         $this->act(fn () => app(FulfillmentRunService::class)->selectBuyer($this->runId, $buyerId, auth()->user()));

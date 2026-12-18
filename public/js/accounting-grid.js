@@ -23,11 +23,20 @@ function totals(rows, keys) {
     result.margin = result.gross>0 && result.business!=null ? 100*result.business/result.gross : null;
     return result;
 }
+const columnOrder = {
+    profit:['month','streamer','gross','cost','basis','hours','sales_hour','business','burden','profit_hour','margin','lines','missing'],
+    sales:['date','streamer','channel','title','shows','gross','fees','net','settled','sales_revenue','tips','hours','sales_hour','status','source','refunds','corrections'],
+    payroll:['from','until','status','streamer','channel','type','line','sales_pay','tips_pay','profit_share_pay','other_pay','compensation','loan','ledger','net','run','tips'],
+    loans:['streamer','loan_id','created_date','current_status','original_amount','current_balance','period_manual_payments','period_payroll_payments','period_other_payments','period_total_payments','label','lifetime_recorded_payments','unreconciled_balance_difference'],
+    expenses:['month','business_revenue','burden','covered_salaries','other_salaries','covered_expenses','other_expenses','burden_balance','profit','recorded_compensation','status']
+};
+const optionalColumns = {profit:['lines','missing'],sales:[],payroll:['run','tips'],loans:['label','lifetime_recorded_payments','unreconciled_balance_difference'],expenses:[]};
+const defaultGroup = {profit:'year month',sales:'channel streamer',payroll:'month streamer',loans:'',expenses:'year month'};
 const groups = {
     sales:['channel streamer','streamer','streamer month week day','month streamer','year quarter month','month week day','week day','day','channel','source'],
     profit:['year month','streamer month','month streamer','streamer','quarter'],
     payroll:['streamer run','run streamer','month streamer','channel streamer','type','run'],
-    loans:['streamer','current_status streamer'], expenses:['year','quarter','month']
+    loans:['streamer','current_status streamer'], expenses:['year month','year','quarter','month']
 };
 const iso = d=>d.toISOString().slice(0,10);
 function bucket(r,k) {
@@ -46,7 +55,15 @@ function bucket(r,k) {
     if(k==='run') return '#'+r.run+' · '+r.from+' – '+r.until;
     return r[k]??'Unassigned';
 }
-function columnLetter(index){let label='';for(let n=index+1;n>0;n=Math.floor((n-1)/26))label=String.fromCharCode(65+(n-1)%26)+label;return label;}
+const prettyLabel = value => String(value).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
+const groupLabel = value => value.split(' ').map(prettyLabel).join(' › ');
+function dateLabel(value){
+    if(/^\d{4}-\d{2}(?:-\d{2})?$/.test(String(value))) {
+        const day=String(value).length===7?value+'-01':value;
+        return new Date(day+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',...(String(value).length===10?{day:'numeric'}:{}),year:'numeric',timeZone:'UTC'});
+    }
+    return String(value);
+}
 function node(tag,label,cls) {
     const el=document.createElement(tag);
     if(label!=null) el.textContent=label;
@@ -60,7 +77,7 @@ function mount(root) {
     const group=$('[data-grouping]'), level=$('[data-level]'), find=$('[data-find]'), output=$('output');
     const url=key=>root.dataset.url.replace(/sales$/,key)+'?'+scope;
     let tab=root.dataset.tab, scope=new URLSearchParams(new FormData(form)).toString();
-    let data, keys, cols, rows, visible, summary, current, start, end, drag, request=0, timer;
+    let data, keys, cols, rows, visible, summary, current, widths={}, start, end, drag, request=0, timer;
     const state=new Map();
     const dashboard=$('[data-dashboard]');
     let mode='sheet';
@@ -71,7 +88,7 @@ function mount(root) {
         root.querySelectorAll('[data-view-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.viewMode===mode)));
         if(dashboard)dashboard.hidden=mode!=='dashboard'||grid.hidden||!rows?.length;
         try{localStorage.setItem('vx.accounting.view.'+root.dataset.pref,mode)}catch{}
-        if(!grid.hidden&&rows){if(mode==='sheet')requestAnimationFrame(paint);else renderDashboard();}
+        if(!grid.hidden&&rows){if(mode==='sheet')requestAnimationFrame(()=>{calculateWidths();render($('.head'),{},-1,'head');render($('.foot'),{r:totals(rows,keys),label:'Filtered total'},-1,'foot');paint()});else renderDashboard();}
     }
     root.querySelectorAll('[data-view-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.viewMode));
     setMode(mode);
@@ -143,7 +160,7 @@ function mount(root) {
         root.querySelectorAll('[data-filters], [data-find], [data-grouping], [data-level], [data-expand], [data-collapse], [data-reset]').forEach(el=>el.inert=true);
         clearTimeout(timer);
         if(current && !grid.hidden) Object.assign(current,{top:grid.scrollTop,left:grid.scrollLeft,query:find.value});
-        root.querySelectorAll('[data-csv],[data-summary]').forEach(b=>b.disabled=true);
+        root.querySelectorAll('[data-csv],[data-summary],[data-detail-export]').forEach(b=>b.disabled=true);
         grid.hidden=true;if(dashboard)dashboard.hidden=true;
         if($('[data-empty]'))$('[data-empty]').hidden=true;
         if($('[data-quick-groups]'))$('[data-quick-groups]').replaceChildren();
@@ -173,14 +190,15 @@ function mount(root) {
                 if(key==='expenses')classic.searchParams.set('worksheet','expenses');
                 history.replaceState(history.state,'',classic);
             }
-            keys=Object.keys(data.columns);
+            const available=Object.keys(data.columns);
+            keys=[...columnOrder[tab].filter(k=>available.includes(k)),...available.filter(k=>!columnOrder[tab].includes(k))];
             let config={};
             try{config=JSON.parse(localStorage.getItem(preference()))||{}}catch{}
-            current=state.get(tab)||{width:{},hide:[],...config,filters:{},expanded:new Set(),depth:0,query:''};
+            current=state.get(tab)||{width:{},hide:optionalColumns[tab],by:defaultGroup[tab],...config,filters:{},expanded:new Set(),depth:1,query:''};
             state.set(tab,current);
             find.value=current.query;
             group.replaceChildren();
-            for(const g of [...groups[tab],'']) group.add(new Option('Group by · '+(g?g.replaceAll(' ',' › '):'None'),g));
+            for(const g of [...groups[tab],'']) group.add(new Option('Group by: '+(g?groupLabel(g):'None'),g));
             const preset={timeline:'streamer month week day',streamer:'streamer',none:''}[root.dataset.group];
             if(initial && preset!==undefined && key==='sales') current.by=preset;
             if([...group.options].some(o=>o.value===current.by)) group.value=current.by;
@@ -200,7 +218,10 @@ function mount(root) {
             rebuild();
             grid.scrollTop=current.top||0; grid.scrollLeft=current.left||0;
             paint();
-            root.querySelectorAll('[data-csv],[data-summary]').forEach(b=>b.disabled=false);
+            const exportDetails=$('[data-detail-export]');
+            exportDetails.hidden=!data.items&&!data.payments;
+            exportDetails.textContent=tab==='loans'?'Loan payments · CSV':'Expense items · CSV';
+            root.querySelectorAll('[data-csv],[data-summary],[data-detail-export]').forEach(b=>b.disabled=false);
         }catch(e){
             if(id===request){root.querySelectorAll('[inert]').forEach(el=>el.inert=false);grid.hidden=true;if(dashboard)dashboard.hidden=true;if($('[data-kpis]'))$('[data-kpis]').hidden=true;console.error(e);output.textContent='Unable to load worksheet. Check dates and access, then apply again.'}
         }
@@ -230,7 +251,7 @@ function mount(root) {
             none.onclick=()=>list.querySelectorAll('input').forEach(i=>i.checked=false);
             const label=title.textContent;
             const actions=node('div',null,'sheet-filter-actions');actions.append(all,none,apply);
-            const update=()=>title.textContent=columns?label:label+': '+(current.filters[k] ? (current.filters[k].size===1?[...current.filters[k]][0]:current.filters[k].size+' selected') : 'All');
+            const update=()=>title.textContent=columns?label+' ('+keys.filter(k=>!current.hide.includes(k)||k===keys[0]).length+')':label+': '+(current.filters[k] ? (current.filters[k].size===1?[...current.filters[k]][0]:current.filters[k].size+' selected') : 'All');
             update();
             for(const value of options){
                 const l=node('label'), input=node('input');
@@ -292,7 +313,7 @@ function mount(root) {
             for(const [name,part] of sets){
                 const branch=[...path,name], id=JSON.stringify(branch);
                 const opened=current.expanded.has(id)!==(depth<current.depth);
-                const line={id,opened,depth,label:String(name),r:totals(part,keys)};
+                const line={id,opened,depth,label:String(name),count:part.length,r:totals(part,keys)};
                 visible.push(line);
                 if(!depth) summary.push(line);
                 if(opened) walk(part,branch);
@@ -300,14 +321,33 @@ function mount(root) {
         }
         walk(rows,[]);
         const total=totals(rows,keys);
-        const metrics={sales:['gross','fees','net','settled','tips','shows'],payroll:['compensation','sales_pay','tips_pay','profit_share_pay','other_pay','net'],profit:['gross','cost','business','burden','margin'],loans:['original_amount','current_balance','period_total_payments'],expenses:['business_revenue','burden','covered_expenses','other_expenses','recorded_compensation','profit']}[tab];
+        const metrics={sales:['gross','fees','net','settled','tips','shows'],payroll:['compensation','sales_pay','tips_pay','profit_share_pay','other_pay','net'],profit:['gross','cost','business','burden','margin'],loans:['original_amount','current_balance','period_total_payments','period_payroll_payments','period_manual_payments'],expenses:['business_revenue','burden','covered_expenses','other_expenses','recorded_compensation','profit']}[tab];
         const strip=$('[data-kpis]');
-        if(strip){strip.replaceChildren();for(const k of metrics.filter(k=>keys.includes(k))){const item=node('div');item.append(node('span',data.columns[k]),node('strong',format(k,total[k])));strip.append(item)}strip.hidden=!strip.children.length;}
+        if(strip){
+            strip.replaceChildren();
+            const iconKeys={cost:'cost',burden:'rate',margin:'rate',tips:'tips',tips_pay:'tips',shows:'count',profit:'profit',business:'profit',current_balance:'balance',net:'balance',recorded_compensation:'money',covered_expenses:'cost',other_expenses:'cost',fees:'cost'};
+            const emphasis={profit:'margin',sales:'settled',payroll:'net',loans:'current_balance',expenses:'profit'}[tab];
+            const addMetric=(k,label,display)=>{
+                const item=node('div',null,k===emphasis?'metric-highlight':'');
+                const icon=node('span',null,'book-metric-icon');icon.setAttribute('aria-hidden','true');
+                const template=$('template[data-metric-icon="'+(iconKeys[k]||'money')+'"]');if(template)icon.append(template.content.cloneNode(true));
+                const copy=node('div',null,'metric-copy');copy.append(node('span',label),node('strong',display));
+                item.append(icon,copy);strip.append(item);
+            };
+            for(const k of metrics.filter(k=>keys.includes(k))) addMetric(k,data.columns[k],format(k,total[k]));
+            if(tab==='loans')addMetric('shows','Active loans',String(rows.filter(row=>row.current_status==='active').length));
+            strip.hidden=!strip.children.length;
+        }
         
         if(!summary.length) summary.push({label:'Filtered total',r:total});
+        grid.style.setProperty('--sheet-content-height',(44+33*(visible.length+1)+18)+'px');
+        calculateWidths();
         render($('.head'),{},-1,'head');
         render($('.foot'),{r:total,label:'Filtered total'},-1,'foot');
-        output.textContent=rows.length+' matching records · '+visible.length+' visible rows';
+        const parts=[rows.length+' records'];
+        for(const k of ['channel','streamer'])if(keys.includes(k)){const count=new Set(rows.map(row=>row[k]).filter(Boolean)).size;if(count)parts.push(count+' '+k+(count===1?'':'s'));}
+        if(group.value)parts.push(visible.length+' visible rows');
+        output.textContent=parts.join(' · ');
         const empty=$('[data-empty]');
         if(empty){empty.hidden=rows.length>0;empty.textContent=data.rows.length?'No records match the selected filters. Reset filters to see available records.':'No records available for this business and date range. Try another date range or report.';}
         grid.classList.toggle('is-empty',!rows.length);
@@ -315,19 +355,34 @@ function mount(root) {
         renderDashboard();
         paint();
     }
-    function value(line,k,j){return !j&&line.label!=null?line.label:line.detail&&line.r[k]==null?'':format(k,line.r[k])}
+    function value(line,k,j){
+        if(!j&&line.label!=null)return line.detail?line.label:dateLabel(line.label);
+        if(line.detail&&line.r[k]==null)return '';
+        if(line.r[k]!=null&&['date','month','from','until','created_date'].includes(k))return dateLabel(line.r[k]);
+        if(line.r[k]!=null&&['status','current_status','type'].includes(k))return prettyLabel(line.r[k]);
+        return format(k,line.r[k]);
+    }
+    function calculateWidths(){
+        widths=Object.fromEntries(cols.map((k,j)=>[k,current.width[k]||(!j?(group.value?280:156):Math.max(105,Math.min(220,data.columns[k].length*6+28)))]));
+        const extra=grid.clientWidth-42-Object.values(widths).reduce((a,b)=>a+b,0);
+        const flexible=cols.filter(k=>!current.width[k]);
+        if(extra>0&&flexible.length){const each=Math.floor(extra/flexible.length);flexible.forEach((k,i)=>widths[k]+=each+(i===0?extra-each*flexible.length:0));}
+    }
     function render(el,line,i,kind){
         el.replaceChildren();el.setAttribute('role','row');
-        const gutter=node('div',kind==='head'?'1':kind==='foot'?'':String(i+2),'sheet-gutter');
+        const gutter=node('div',kind==='head'?'#':kind==='foot'?'':String(i+1),'sheet-gutter');
         gutter.setAttribute('role','presentation'); gutter.setAttribute('aria-hidden','true'); el.append(gutter);
         cols.forEach((k,j)=>{
             const cell=node('div');
-            cell.style.width=(current.width[k]||(!j?300:Math.min(220,Math.max(112,data.columns[k].length*6+28))))+'px';
+            cell.style.width=(widths[k]||current.width[k]||140)+'px';
             cell.setAttribute('role',kind==='head'?'columnheader':'gridcell');
-            if(j&&number(k)) cell.style.textAlign='right';
+            if(j&&number(k)) cell.classList.add('cell-number');
             if(kind==='head'){
                 const grip=node('i');
-                cell.append(node('small',columnLetter(j)),(!j&&group.value?group.value.split(' ').map(s=>s[0].toUpperCase()+s.slice(1)).join(' / ')+' / '+data.columns[k]:data.columns[k])+(current.sort===k?(current.dir===1?' ↑':' ↓'):''),grip);
+                const label=!j&&group.value?groupLabel(group.value)+(group.value.split(' ').includes(k)?'':' / '+data.columns[k]):data.columns[k];
+                cell.title=label;
+                cell.append(node('span',label,'cell-text'),node('span',current.sort===k?(current.dir===1?'↑':'↓'):'↕','sort-mark'),grip);
+                cell.setAttribute('aria-sort',current.sort===k?(current.dir===1?'ascending':'descending'):'none');
                 cell.tabIndex=0;
                 cell.onclick=e=>{
                     if(e.target===grip)return;
@@ -339,7 +394,7 @@ function mount(root) {
                     grip.setPointerCapture(e.pointerId);
                     grip.onpointermove=ev=>{
                         const width=Math.max(84,w+ev.clientX-x);
-                        current.width[k]=width;
+                        current.width[k]=width;widths[k]=width;
                         grid.querySelectorAll('.gridline > :nth-child('+(j+2)+')').forEach(c=>c.style.width=width+'px');
                     };
                     grip.onlostpointercapture=()=>{grip.onpointermove=null;save()};
@@ -348,7 +403,7 @@ function mount(root) {
                 if(!j&&!kind){
                     const spacer=node('span',null,'sheet-indent');spacer.style.width=line.depth*16+'px';spacer.setAttribute('aria-hidden','true');cell.append(spacer);
                     if(line.id){
-                        const btn=node('button',line.opened?'−':'+');
+                        const btn=node('button',line.opened?'⌄':'›');
                         btn.type='button';
                         btn.setAttribute('aria-expanded',String(line.opened));
                         btn.setAttribute('aria-label','Toggle '+(line.label||line.r.label));
@@ -359,14 +414,11 @@ function mount(root) {
                         };
                         cell.append(btn);
                     }
-                    if(line.label && !line.detail && line.id && group.value.split(' ')[line.depth]==='streamer'){
-                        const initials=line.label.trim().split(/\s+/).slice(0,2).map(s=>s[0]||'').join('').toUpperCase();
-                        const avatar=node('span',initials,'book-avatar');avatar.setAttribute('aria-hidden','true');cell.append(avatar);
-                    }else if(line.label && line.id && group.value.split(' ')[line.depth]==='channel'){
-                        const mark=node('span','▦','book-channel-mark');mark.setAttribute('aria-hidden','true');cell.append(mark);
-                    }
                 }
-                cell.title=value(line,k,j);cell.append(cell.title);
+                cell.title=value(line,k,j);
+                const status=!kind&&!line.label&&!line.detail&&['status','current_status'].includes(k)&&line.r[k]!=null;
+                const complete=['active','paid_off','finalized','submitted_to_adp','paid','reconciled','completed','complete','recorded inputs complete'].includes(String(line.r[k]).toLowerCase());
+                cell.append(node('span',cell.title,status?'cell-text status-badge'+(complete?' is-complete':''):'cell-text'));
                 if(number(k)&&line.r[k]<0)cell.classList.add('negative');
                 if(k==='profit' && line.r[k]>0)cell.classList.add('positive');
                 if(!kind){cell.dataset.pos=i+','+j;if(selected(i,j))cell.classList.add('selected')}
@@ -426,7 +478,8 @@ function mount(root) {
         if(!start||!e.shiftKey)start=end;
         const top=end[0]*33;
         if(top<grid.scrollTop)grid.scrollTop=top;
-        if(top+116>grid.scrollTop+grid.clientHeight)grid.scrollTop=top+116-grid.clientHeight;
+        const chrome=$('.head').offsetHeight+$('.foot').offsetHeight+33;
+        if(top+chrome>grid.scrollTop+grid.clientHeight)grid.scrollTop=top+chrome-grid.clientHeight;
         paint();selection();
         const cell=body.querySelector('[data-pos="'+end+'"]');
         if(cell&&end[1]){
@@ -440,28 +493,34 @@ function mount(root) {
         const s=String(v??'');
         return /^\s*[=+@-]/.test(s)&&!Number.isFinite(Number(s))?"'"+s:s;
     }
-    function download(grouped){
-        clearTimeout(timer);const y=grid.scrollTop;rebuild();grid.scrollTop=y;paint();
-        const records=grouped?summary.map(x=>[x.label,...keys.slice(1).map(k=>x.r[k])]):rows.map(r=>keys.map(k=>r[k]));
-        const headings=Object.values(data.columns);
-        if(!grouped && (data.items||data.payments)) {
-            headings.push('Detail type','Detail date','Detail description','Detail amount');
-            const details=[];
-            rows.forEach((r,i)=>{
-                const id=r.loan_id??r.month;
-                const children=data.items?.[r.month]||data.payments?.[r.loan_id]||[];
-                for(const p of children) details.push([id,...keys.slice(1).map(()=>null),p.category||p.source,p.date||r.month,p.description,p.amount]);
-            });
-            for(const record of records) record.push(null,null,null,null);
-            for(const record of details) records.push(record);
-        }
-        if(grouped)headings[0]='Group';
+    function csvFile(headings,records,suffix){
         const csv=[headings,...records].map(line=>line.map(v=>'"'+safe(v).replaceAll('"','""')+'"').join(',')).join('\r\n');
         const a=node('a');a.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));
-        a.download=tab+(grouped?'-summary':'-details')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+        a.download=tab+'-'+suffix+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+        $('.book-export-menu').open=false;
+    }
+    function download(grouped){
+        clearTimeout(timer);const y=grid.scrollTop;rebuild();grid.scrollTop=y;paint();
+        if(grouped){
+            const numeric=cols.filter(number);
+            const heading=group.value?prettyLabel(group.value.split(' ')[0]):'Group';
+            csvFile([heading,...numeric.map(k=>data.columns[k])],summary.map(x=>[x.label,...numeric.map(k=>x.r[k])]),'summary');
+        }else{
+            // Export original filtered records, not rollups, hidden columns or UI-only cells.
+            csvFile(cols.map(k=>data.columns[k]),rows.map(row=>cols.map(k=>row[k])),'details');
+        }
+    }
+    function downloadDetails(){
+        clearTimeout(timer);rebuild();
+        if(tab==='loans'){
+            csvFile(['Streamer','Loan ID','Payment date','Source','Amount'],rows.flatMap(r=>(data.payments?.[r.loan_id]||[]).map(p=>[r.streamer,r.loan_id,p.date,p.source,p.amount])),'payments');
+        }else if(tab==='expenses'){
+            csvFile(['Month','Category','Description','Amount'],rows.flatMap(r=>(data.items?.[r.month]||[]).map(p=>[r.month,p.category,p.description,p.amount])),'items');
+        }
     }
     $('[data-csv]').onclick=()=>download(false);
     $('[data-summary]').onclick=()=>download(true);
+    $('[data-detail-export]').onclick=downloadDetails;
     $('[data-full]').onclick=async()=>{if(document.fullscreenElement)await document.exitFullscreen();else await root.requestFullscreen();paint()};
     function expand(depth){current.depth=depth;current.expanded.clear();rebuild()}
     $('[data-expand]').onclick=()=>expand(99);
@@ -470,7 +529,7 @@ function mount(root) {
     group.onchange=()=>{current.by=group.value;save();expand(0)};
     find.oninput=()=>{clearTimeout(timer);timer=setTimeout(rebuild,180)};
     $('[data-reset]').onclick=()=>{
-        Object.assign(current,{filters:{},width:{},hide:[],sort:null,by:groups[tab][0]});
+        Object.assign(current,{filters:{},width:{},hide:optionalColumns[tab],sort:null,by:defaultGroup[tab]});
         group.value=current.by;find.value='';filters();save();expand(0);
     };
     const period=$('[data-period]');
@@ -511,7 +570,7 @@ function mount(root) {
         root.querySelectorAll('details[open]').forEach(menu=>{if(!menu.contains(e.target))menu.open=false});
     });
     root.addEventListener('keydown',e=>{if(e.key==='Escape')root.querySelectorAll('details').forEach(m=>m.open=false)});
-    if(window.ResizeObserver){const observer=new ResizeObserver(()=>{if(!root.isConnected){observer.disconnect();return}if(!grid.hidden)paint()});observer.observe(grid);}
+    if(window.ResizeObserver){const observer=new ResizeObserver(()=>{if(!root.isConnected){observer.disconnect();return}if(!grid.hidden&&mode==='sheet'&&cols){calculateWidths();render($('.head'),{},-1,'head');render($('.foot'),{r:totals(rows,keys),label:'Filtered total'},-1,'foot');paint()}});observer.observe(grid);}
     const first=new URLSearchParams(location.search).get('worksheet')==='expenses'?'expenses':tab;
     open(first,first===tab?JSON.parse($('script').textContent):null);
 }

@@ -407,6 +407,11 @@ test.describe('Current operational handbook screenshots', () => {
         await expect(start).toBeVisible({ timeout: 10000 });
         await start.click();
         await expect(page.getByRole('button', { name: 'Finish Packing', exact: true })).toBeVisible({ timeout: 10000 });
+        // A first-time worker sees the packing tutorial; dismiss it so the actual controls appear in the manual.
+        await expect(page.getByRole('heading', { name: 'How to pack a show' })).toBeVisible();
+        await page.getByRole('button', { name: 'Got it', exact: true }).click();
+        await expect(page.getByRole('heading', { name: 'How to pack a show' })).toBeHidden();
+        await expect(page.getByRole('button', { name: 'Finish Packing', exact: true })).toBeVisible();
         await shot(page, 'ops-packing-workstation');
     });
 
@@ -415,8 +420,7 @@ test.describe('Current operational handbook screenshots', () => {
         await visit(page, '/admin/fulfillment?packing=upcoming');
         await expect(page.getByRole('heading', { name: 'Show Schedule', exact: true })).toBeVisible();
         await expect(page.getByRole('tab', { name: 'Show Schedule', exact: true })).toBeVisible();
-        await ready(page);
-        await page.screenshot({ path: 'tests/Browser/output/fulfillment-manager-schedule.png' });
+        await shot(page, 'ops-fulfillment-manager-schedule');
     });
 
     test('payroll and pay run', async ({ page }) => {

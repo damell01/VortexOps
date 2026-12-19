@@ -12,6 +12,7 @@ type Fixtures = {
     show_id: number;
     review_log_id: number;
     fulfillment_show_id: number;
+    fulfillment_email: string;
     pay_run_id: number;
     streamer_email: string | null;
     streamer_show_id: number;
@@ -390,18 +391,32 @@ test.describe('Current operational handbook screenshots', () => {
 
     test('fulfillment', async ({ page }) => {
         const data = fixtures();
-        await login(page);
+        await login(page, data.fulfillment_email, OWNER_PASSWORD);
 
         await visit(page, '/admin/fulfillment?packing=mine');
-        await expect(page.getByRole('tab', { name: 'Assigned Shows' })).toBeVisible();
+        await expect(page.getByRole('tab', { name: 'My Shows', exact: true })).toBeVisible();
+        await expect(page.getByRole('tab', { name: 'Ready to Pack', exact: true })).toBeVisible();
+        await expect(page.getByRole('tab', { name: 'Assigned Shows' })).toHaveCount(0);
+        await expect(page.getByRole('link', { name: 'My packing report', exact: true }).first()).toBeVisible();
         await shot(page, 'ops-fulfillment-center');
 
         await visit(page, `/admin/fulfillment-center/station/${data.fulfillment_show_id}`);
-        await expect(page.getByRole('heading', { name: 'Packing Details' })).toBeVisible({ timeout: 10000 });
+        // The ready packing page uses the show title, not a generic heading.
+        await expect(page).toHaveURL(url => url.pathname === '/admin/fulfillment/station' && url.searchParams.has('run'));
         const start = page.getByRole('button', { name: 'Start Packing', exact: true });
-        if (await start.isVisible()) await start.click();
+        await expect(start).toBeVisible({ timeout: 10000 });
+        await start.click();
         await expect(page.getByRole('button', { name: 'Finish Packing', exact: true })).toBeVisible({ timeout: 10000 });
         await shot(page, 'ops-packing-workstation');
+    });
+
+    test('fulfillment manager schedule screenshot', async ({ page }) => {
+        await login(page);
+        await visit(page, '/admin/fulfillment?packing=upcoming');
+        await expect(page.getByRole('heading', { name: 'Show Schedule', exact: true })).toBeVisible();
+        await expect(page.getByRole('tab', { name: 'Show Schedule', exact: true })).toBeVisible();
+        await ready(page);
+        await page.screenshot({ path: 'tests/Browser/output/fulfillment-manager-schedule.png' });
     });
 
     test('payroll and pay run', async ({ page }) => {

@@ -34,7 +34,7 @@ class FulfillmentManual
                 ],
                 [
                     'title' => 'Start, flag, return or finish',
-                    'where' => 'My Shows → Packing Details',
+                    'where' => 'My Shows → Details',
                     'screen' => \App\Filament\Pages\FulfillmentHome::class,
                     'body' => [
                         'Open the assigned show and select Start Packing when you are physically ready. The packing timer starts automatically.',
@@ -60,7 +60,7 @@ class FulfillmentManual
                         'Assign or reassign ready shows directly; remove a future reservation when coverage changes. Leave a completed, unassigned show in Ready to Pack for workers to claim.',
                         'After packing, choose the show you want to review in Sign-offs. Review any blocking issues and verified worksheet counts before completing the manager handoff.',
                     ],
-                    'shot' => null,
+                    'shot' => 'ops-fulfillment-manager-schedule.png',
                     'fields' => [
                         ['Show Schedule', 'Upcoming streams and staffing coverage.'],
                         ['Assigned Shows', 'Work already assigned to a fulfillment member.'],

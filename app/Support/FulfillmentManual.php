@@ -5,57 +5,68 @@ namespace App\Support;
 class FulfillmentManual
 {
     public static function title(): string { return 'Fulfillment Handbook'; }
-    public static function subtitle(): string { return 'From an approved streamer report to assigned, packed and complete.'; }
+    public static function subtitle(): string { return 'Claim, pack and complete shows without station assignments.'; }
 
     public static function sections(): array
     {
         return [[
             'title' => 'Fulfillment workflow',
             'icon' => 'heroicon-o-truck',
-            'blurb' => 'The streamer report becomes the packing list, then the assigned fulfillment member owns the physical work.',
+            'blurb' => 'Each show has one assigned worker; managers can assign ready or scheduled shows.',
             'steps' => [
                 [
-                    'title' => 'Receive assigned fulfillment work',
-                    'where' => 'Fulfillment',
-                    'screen' => \App\Filament\Resources\FulfillmentResource::class,
+                    'title' => 'Choose a show to pack',
+                    'where' => 'Fulfillment → Ready to Pack / My Shows',
+                    'screen' => \App\Filament\Pages\FulfillmentHome::class,
                     'body' => [
-                        'A show enters Fulfillment only after the streamer report is approved and contains logged items. Imported order or shipment rows by themselves never create fulfillment work.',
-                        'Admins, owners and fulfillment admins can see all active fulfillment. A regular fulfillment member sees the approved shows assigned to them.',
-                        'The queue is based on streamer-log lines and units: item lines, total units, units remaining, packing progress and issues. Buyer names and Whatnot shipment grouping are intentionally excluded from the fulfillment workspace.',
+                        'Ready to Pack lists ended operational shows available for someone to claim. Show readiness is separate from approval of the streamer payroll report.',
+                        'Select Assign to Me on an available show. Assigned shows and active packing work appear in My Shows. Claiming does not start the timer.',
+                        'If a manager assigned you an upcoming show, it appears under Coming up in My Shows; when it is released, your existing assignment carries forward. Notifications follow your enabled preferences.',
                     ],
                     'shot' => 'ops-fulfillment-center.png',
                     'fields' => [
-                        ['Needs Assignment', 'Approved streamer report that still needs a fulfillment team member.'],
-                        ['Ready to Pack', 'Assigned show with streamer-logged units ready to be packed.'],
-                        ['Packing', 'Assigned show where some logged units have already been accounted for.'],
-                        ['Issues', 'Streamer-logged items with a packing exception that must be resolved.'],
-                        ['Ready to Complete', 'All logged units are accounted for and no deliberately tracked box is open.'],
-                        ['Completed', 'Fulfillment signoff is complete and the show can move toward payroll.'],
+                        ['Ready to Pack', 'Unassigned shows ready for packing.'],
+                        ['Assign to Me', 'Claims a ready show without starting packing time.'],
+                        ['My Shows', 'Your assigned, active and upcoming work.'],
+                        ['My Packing Report', 'Your own completed shows and packing statistics.'],
                     ],
-                    'note' => 'Historical scraper/backfill shows are kept for reporting but do not create fulfillment work unless an admin restores them to the operational workflow.',
+                    'note' => 'The manager can assign a show instead. New unassigned shows before the configured packing date are excluded; prior assigned or returned work remains available.',
                 ],
                 [
-                    'title' => 'Pack the streamer log',
-                    'where' => 'Fulfillment → Open Show',
-                    'screen' => \App\Filament\Resources\FulfillmentResource::class,
+                    'title' => 'Start, flag, return or finish',
+                    'where' => 'My Shows → Details',
+                    'screen' => \App\Filament\Pages\FulfillmentHome::class,
                     'body' => [
-                        'The Streamer Packing List is the physical source of truth. Pack the item and quantity the streamer logged using the scanner, +1, or Pack Remaining.',
-                        'No buyer name, shipment count, or Whatnot grouping is needed to do the job.',
-                        'A VortexOps box is optional. You can pack directly from the streamer log without creating a box. If the team chooses to track a physical box, future scans can be linked to that box and the box must be sealed before the show can be completed.',
-                        'Complete Fulfillment becomes available when all logged units are packed, no item issues remain, and any deliberately tracked boxes are sealed.',
+                        'Open the assigned show and select Start Packing when you are physically ready. The packing timer starts automatically.',
+                        'Pack the physical orders. Buyer and label details can help when available, but you do not need to mark every individual order or item packed to finish the show.',
+                        'Use Flag Issue to describe missing, damaged or otherwise problematic work. The issue stays visible for management review; do not hide it to finish a show.',
+                        'Return to Pool if someone else needs to take over. Your recorded packing history is retained; the next worker claims and starts the show. Select Finish Packing only when physical packing is finished.',
                     ],
                     'shot' => 'ops-packing-workstation.png',
                     'fields' => [
-                        ['Units Left', 'Streamer-logged units still requiring packing.'],
-                        ['Lines Done', 'Streamer-log lines whose full quantity is accounted for.'],
-                        ['Issues', 'Open packing exceptions that block completion.'],
-                        ['Tracked Boxes', 'Optional VortexOps box records; zero is valid.'],
-                        ['+1 / Pack remaining', 'Incremental or remainder packing controls for a streamer-log line.'],
-                        ['Flag Issue', 'Records an exception instead of forcing an incorrect pack count.'],
-                        ['Optional Physical Box Tracking', 'Links future scans to a physical box only when that tracking is useful.'],
-                        ['Complete Fulfillment', 'Final signoff after every logged unit is accounted for and any tracked boxes are closed.'],
+                        ['Start Packing', 'Starts active packing time; assigned shows otherwise stay ready.'],
+                        ['Flag Issue', 'Records an exception and asks management to review it.'],
+                        ['Return to Pool', 'Makes the show available again while preserving recorded work.'],
+                        ['Finish Packing', 'Records packing completion and stops the active timer.'],
                     ],
-                    'note' => 'Whatnot buyer and shipment data can remain in the database for analytics or scraper work, but it is not shown as fulfillment work.',
+                    'note' => 'A manager can review completed shows, outstanding issues and worksheet counts before final sign-off and payroll handoff.',
+                ],
+                [
+                    'title' => 'Schedule and review work (managers)',
+                    'where' => 'Fulfillment → Show Schedule / Assigned Shows',
+                    'screen' => \App\Filament\Pages\FulfillmentHome::class,
+                    'body' => [
+                        'In Show Schedule, drag a fulfillment worker onto an existing scheduled show or choose the worker using the assignment control. The show keeps its existing date and time.',
+                        'Assign or reassign ready shows directly; remove a future reservation when coverage changes. Leave a completed, unassigned show in Ready to Pack for workers to claim.',
+                        'After packing, choose the show you want to review in Sign-offs. Review any blocking issues and verified worksheet counts before completing the manager handoff.',
+                    ],
+                    'shot' => 'ops-fulfillment-manager-schedule.png',
+                    'fields' => [
+                        ['Show Schedule', 'Upcoming streams and staffing coverage.'],
+                        ['Assigned Shows', 'Work already assigned to a fulfillment member.'],
+                        ['Open Issues', 'Exceptions needing management attention.'],
+                        ['Sign-offs', 'Select a finished show for review.'],
+                    ],
                 ],
             ],
         ]];
@@ -64,18 +75,18 @@ class FulfillmentManual
     public static function troubleshooting(): array
     {
         return [
-            ['A show is missing from my queue', 'Confirm its streamer report is approved, it has logged items, and you are assigned to the show. Admins can see the full active fulfillment queue.'],
-            ['Complete Fulfillment is unavailable', 'Check units remaining, open item issues, and any optional VortexOps boxes that were created but not sealed. A box is not required when none was created.'],
-            ['An old scraper show is asking for work', 'Admins can mark the show Historical. Historical shows stay available for reporting without creating streamer, fulfillment or payroll tasks.'],
-            ['A packed line is wrong', 'Reset the line or flag an issue rather than continuing with an incorrect count.'],
+            ['A show is missing from my queue', 'Check Ready to Pack and My Shows. If it has not ended, it appears under Coming up when assigned. A manager can check show readiness, channel scope, assignment and the packing date cutoff.'],
+            ['The timer has not started', 'Assign to Me only claims the show. Open My Shows and press Start Packing.'],
+            ['I cannot finish or sign off a show', 'Check that packing has started. Report any exception and ask a manager to review blocking issues or missing worksheet verification.'],
+            ['I need another worker to take over', 'Use Return to Pool; the work already recorded remains attached to the show.'],
         ];
     }
 
     public static function screenIndex(): array
     {
         return [
-            ['Fulfillment Center', 'Assigned and active shows organized around streamer-log lines, units remaining and issues.', \App\Filament\Resources\FulfillmentResource::class],
-            ['Packing Workstation', 'Streamer packing list, scanner, optional physical box tracking and final fulfillment signoff.', \App\Filament\Resources\FulfillmentResource::class],
+            ['Fulfillment', 'Ready to Pack, My Shows and manager assignment/scheduling.', \App\Filament\Pages\FulfillmentHome::class],
+            ['My Packing Report', 'Your own packing statistics and recorded work.', \App\Filament\Pages\FulfillmentMyReport::class],
         ];
     }
 }

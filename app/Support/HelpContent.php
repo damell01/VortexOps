@@ -562,27 +562,22 @@ class HelpContent
             ],
             'page.fulfillment' => [
                 'title' => 'Fulfillment center',
-                'intro' => 'Manage packing work and shipment tracking for approved shows.',
+                'intro' => 'Claim a ready show, start packing and record completion without choosing a station.',
                 'steps' => [
-                    'Open Fulfillment and choose the show you need to work on.',
-                    'Confirm the show, assigned team and outstanding packing work.',
-                    'Review the packing lines, record actual packed quantities and resolve any discrepancies.',
-                    'Review shipment tracking and outstanding issues before completing the show.',
+                    'Open Ready to Pack and select Assign to Me, or open a show already assigned to you in My Shows.',
+                    'Press Start Packing when you are ready. Claiming a show does not start packing time.',
+                    'Flag an issue if something is wrong. Return to Pool if another worker needs to take over; recorded work is retained.',
+                    'Press Finish Packing when the physical work is complete. No individual order confirmations are required.',
                 ],
                 'sections' => [
-                    ['heading' => 'Assign packing work', 'items' => [
-                        'Open the show. Use Assign Fulfillment when no team is assigned, or Change Assignment to update the team.',
-                        'Select the Fulfillment Team and confirm the assignment. Open Station Board to review the work at packing stations.',
+                    ['heading' => 'My packing work', 'items' => [
+                        'My Shows lists assigned and active work, plus your assigned upcoming shows.',
+                        'My Packing Report shows your own packing statistics.',
                     ]],
-                    ['heading' => 'Shipping and package counts', 'items' => [
-                        'Open Shipping & Labels to work with shipment information and labels.',
-                        'Use Envelope / package counts to record the actual Envelopes (PWE) and Packages. Verify the counts before saving.',
-                        'Use All Shipment Tracking in the Go to menu when checking shipments across shows.',
-                    ]],
-                    ['heading' => 'Handling a packing issue', 'items' => [
-                        'Confirm the show and assigned packing work before changing quantities.',
-                        'If a logged item cannot be packed, record the actual quantity and flag the issue with a clear reason.',
-                        'Resolve outstanding exceptions before completing fulfillment. Use Fulfillment Home to return to the queue.',
+                    ['heading' => 'Manager scheduling and review', 'items' => [
+                        'Use Show Schedule to drag a worker onto an existing stream or choose an assignment. The show keeps its date and time.',
+                        'Assign ready shows or leave them available for someone to claim. Review reported issues and choose a finished show in Sign-offs.',
+                        'If the packing worksheet and shipment counts need verification, complete the manager review before payroll handoff.',
                     ]],
                 ],
             ],
@@ -1016,6 +1011,8 @@ class HelpContent
             Pages\InventoryScanner::class => 'page.scanner',
             Resources\VendorResource::class => 'page.vendors',
             Pages\FulfillmentCenter::class => 'page.fulfillment',
+            Pages\FulfillmentHome::class => 'page.fulfillment',
+            Pages\FulfillmentStationBoard::class => 'page.fulfillment',
             Pages\WhatnotLosses::class => 'page.whatnot-losses',
             Pages\NotificationSettings::class => 'page.notifications',
             Pages\AppSettings::class => 'page.settings',

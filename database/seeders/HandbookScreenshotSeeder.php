@@ -88,8 +88,12 @@ class HandbookScreenshotSeeder extends Seeder
         $worker = User::updateOrCreate(['email' => 'handbook-fulfillment@example.test'], [
             'name' => 'Sample Packer',
             'password' => Hash::make('handbook-fixture-password'),
-            'must_change_password' => false,
         ]);
+        $worker->forceFill([
+            'must_change_password' => false,
+            'email_verified_at' => now(),
+            'celebrations' => 'off',
+        ])->save();
         $worker->syncRoles([\Spatie\Permission\Models\Role::findOrCreate('fulfillment', 'web')]);
         $fulfillmentShow->fulfillmentUsers()->sync([$worker->id]);
         app(\App\Services\FulfillmentQueue::class)->ensureRun($fulfillmentShow, $admin->id);

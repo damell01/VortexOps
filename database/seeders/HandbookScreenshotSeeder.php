@@ -85,7 +85,13 @@ class HandbookScreenshotSeeder extends Seeder
 
         // Synthetic screenshot show follows the stationless readiness flow.
         $fulfillmentShow->forceFill(['is_operational' => true, 'fulfillment_ended_at' => now()->subHour()])->save();
-        $fulfillmentShow->fulfillmentUsers()->sync([$admin->id]);
+        $worker = User::updateOrCreate(['email' => 'handbook-fulfillment@example.test'], [
+            'name' => 'Sample Packer',
+            'password' => Hash::make('handbook-fixture-password'),
+            'must_change_password' => false,
+        ]);
+        $worker->syncRoles([\Spatie\Permission\Models\Role::findOrCreate('fulfillment', 'web')]);
+        $fulfillmentShow->fulfillmentUsers()->sync([$worker->id]);
         app(\App\Services\FulfillmentQueue::class)->ensureRun($fulfillmentShow, $admin->id);
 
         $reviewLog = StreamerLogEntry::updateOrCreate(
@@ -129,6 +135,7 @@ class HandbookScreenshotSeeder extends Seeder
             'show_id' => $fulfillmentShow->id,
             'review_log_id' => $reviewLog->id,
             'fulfillment_show_id' => $fulfillmentShow->id,
+            'fulfillment_email' => $worker->email,
             'pay_run_id' => $payRun->id,
         ];
 

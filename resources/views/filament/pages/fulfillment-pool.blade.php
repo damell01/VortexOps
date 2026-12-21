@@ -116,9 +116,20 @@
     @endif
 
     <div class="vx-pool-toolbar">
-        <div class="vxf-tabs vx-pool-tabs" role="tablist" aria-label="Packing status">
+        <div class="vxf-tabs vx-pool-tabs" role="tablist" aria-label="Packing status"
+            x-data x-on:keydown="
+                const tabs = Array.from($el.querySelectorAll('[role=tab]'));
+                const index = tabs.indexOf($event.target);
+                const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[$event.key];
+                if (next !== undefined) {
+                    $event.preventDefault();
+                    const tab = tabs[(next + tabs.length) % tabs.length];
+                    tab.focus();
+                    tab.click();
+                }
+            ">
             @foreach($this->poolTabs() as $key=>$label)
-                <button type="button" role="tab" class="vxf-tab" wire:click="selectPoolTab('{{ $key }}')" aria-selected="{{ $poolTab===$key?'true':'false' }}">{{ $label }}</button>
+                <button type="button" role="tab" id="pool-tab-{{ $key }}" aria-controls="pool-results" tabindex="{{ $poolTab === $key ? 0 : -1 }}" class="vxf-tab" wire:click="selectPoolTab('{{ $key }}')" aria-selected="{{ $poolTab===$key?'true':'false' }}">{{ $label }}</button>
             @endforeach
         </div>
         <div class="vx-pool-actions">
@@ -130,6 +141,7 @@
     @if($manager && $poolTab !== 'upcoming')
         @include('filament.pages.partials.fulfillment-package-search')
     @endif
+    <div id="pool-results" role="tabpanel" aria-labelledby="pool-tab-{{ $poolTab }}" tabindex="0">
     @if($poolTab==='upcoming' && $manager)
         @include('filament.pages.partials.fulfillment-show-schedule')
     @else
@@ -159,7 +171,7 @@
                         <x-filament::button size="sm" color="success" wire:click="finishPoolRun({{ $run->id }})" wire:confirm="Confirm all packing is finished?" wire:loading.attr="disabled">Finish Packing</x-filament::button>
                     @endif
                     @if(in_array($run->status,['ready','packing','paused']) && $canPack && $assigned->isNotEmpty())
-                        <x-filament::button size="sm" color="gray" wire:click="releasePoolRun({{ $run->id }})" wire:confirm="Return this show to the shared pool?" wire:loading.attr="disabled">Return to Pool</x-filament::button>
+                        <x-filament::button size="sm" color="gray" wire:click="releasePoolRun({{ $run->id }})" wire:confirm="Return this show to the shared pool? Recorded packing time will be saved." wire:loading.attr="disabled">Return to Pool</x-filament::button>
                     @endif
                     @if($manager && $run->status==='ready')
                         <details><summary>{{ $assigned->isEmpty() ? 'Assign worker' : 'Change worker' }}</summary><select class="vxf-select" aria-label="Assign worker" wire:model="poolAssignees.{{ $run->id }}"><option value="">Choose worker</option>@foreach($this->teamOptions as $id=>$name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select><x-filament::button size="sm" wire:click="assignPoolRun({{ $run->id }})">Assign</x-filament::button></details>
@@ -176,7 +188,10 @@
                     </div></td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="vx-pool-empty"><strong>No shows in this view.</strong><span class="vxf-sub">{{ $poolTab==='ready' ? 'Shows appear here once they end and are ready to pack.' : 'Try another tab or clear the search.' }}</span></td></tr>
+                <tr><td colspan="7" class="vx-pool-empty"><strong>No shows in this view.</strong>
+                    @if(!$manager && $poolTab === 'mine' && trim($queueSearch) === '' && $jobs === 'all')
+                        <button type="button" class="vxf-btn vxf-btn--primary" wire:click="selectPoolTab('ready')">Find a show to pack</button>
+                    @endif<span class="vxf-sub">{{ $poolTab==='ready' ? 'Shows appear here once they end and are ready to pack.' : 'Try another tab or clear the search.' }}</span></td></tr>
             @endforelse
             </tbody>
         </table>
@@ -204,6 +219,7 @@
         </section>
     @endif
     @endif
+    </div>
 
     @if ($manager && $poolTab !== 'upcoming')
         <div class="vxf-today-grid vx-pool-today" id="vxf-today-panel">

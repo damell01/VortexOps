@@ -80,7 +80,7 @@ class AccountingReportsAccessTest extends TestCase
         $user->accountingBusinesses()->attach($business);
         $this->actingAs($user);
         $dates = ['from'=>'2026-12-01','until'=>'2026-12-14'];
-        foreach (['profit','sales','payroll','loans','expenses','refunds','fulfillment','xlsx'] as $sheet) {
+        foreach (['profit','sales','payroll','loans','expenses','refunds','fulfillment','streamer','xlsx'] as $sheet) {
             $url = fn($id) => route('accounting.workbook',['sheet'=>$sheet] + $dates + ['business'=>$id]);
             $this->getJson($url($outside->id))->assertUnprocessable();
             $response = $this->getJson($url($business->id))->assertOk();
@@ -115,6 +115,9 @@ class AccountingReportsAccessTest extends TestCase
             ->assertSee('Totals / Profit')
             ->assertSee('Dashboard')
             ->assertSee('Spreadsheet')
+            ->assertSee('Streamer detail')
+            ->assertSee('Shows / Work')
+            ->assertSee('Monthly totals')
             ->assertSee('Filtered rows · CSV')
             ->assertSee('Grouped totals · CSV')
             ->assertSee('All reports · Excel')

@@ -285,7 +285,7 @@ class UserResource extends Resource
                     ->preload()
                     ->visible(fn (Get $get): bool => (auth()->user()?->isOwner() ?? false)
                         && Role::query()->where('name', User::ACCOUNTING_ROLE)->whereIn('id', $get('roles') ?? [])->exists())
-                    ->helperText('The Accounting account can only see loans for these businesses. Leave blank to grant no report access.'),
+                    ->helperText('Accounting users can view and export read-only reports for these businesses. Leave blank to grant no report access.'),
 
                 TagsInput::make('streamer_aliases')
                     ->label('Streamer Aliases')

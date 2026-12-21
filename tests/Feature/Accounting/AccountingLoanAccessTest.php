@@ -36,7 +36,7 @@ class AccountingLoanAccessTest extends TestCase
         $user = $this->accountant();
         $user->assignRole(Role::findOrCreate('admin', 'web'));
 
-        $this->get('/admin')->assertRedirect(route('filament.admin.pages.accounting-reports', ['report'=>'loans']));
+        $this->get('/admin')->assertRedirect(route('filament.admin.pages.accounting-reports', ['report'=>'profit']));
         $this->get(route('filament.admin.pages.accounting-reports', ['report'=>'loans']))->assertOk();
         $this->get(route('app-version'))->assertOk();
         $this->get(route('pwa.unread-count'))->assertOk()->assertJson(['count' => 0]);

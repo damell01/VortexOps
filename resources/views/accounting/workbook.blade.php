@@ -72,7 +72,7 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
 .book .book-sheet-frame{margin-top:3px;border:1px solid var(--line);border-radius:10px;background:var(--bg);box-shadow:0 2px 7px #30134a0b;min-width:0;overflow:hidden}
 .book .viewport{height:min(clamp(260px,calc(100dvh - 320px),1000px),var(--sheet-content-height,500px));overflow:auto;position:relative;user-select:none;overflow-anchor:none;scrollbar-width:thin;scrollbar-color:#a48ac9 transparent}
 .book .viewport.is-empty{height:auto}
-.book .gridline{display:flex;min-width:100%;width:max-content;height:33px;background:var(--bg)}
+.book .gridline{display:flex;min-width:100%;width:max-content;height:var(--row-height,33px);background:var(--bg)}
 .book .gridline>*{display:flex;align-items:center;gap:4px;flex:none;position:relative;box-sizing:border-box;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:5px 9px;overflow:hidden;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px}
 .book .gridline .cell-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .book .gridline .cell-number{justify-content:flex-end}
@@ -184,6 +184,46 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
  .book .bar details[open]>div{position:fixed;top:auto;bottom:12px;left:5vw;right:5vw;width:auto;max-width:none;z-index:50}
  .book .bar .book-date>summary::before{display:none}
 }
+
+.book .book-tools{gap:8px}
+.book .book-tools input[type=search]{flex:1 1 160px;max-width:340px;min-width:0}
+.book .book-tools .book-more{margin-left:auto}
+.book .book-tools [aria-expanded=true]{border-color:var(--accent);color:var(--accent);background:var(--sheet-sub)}
+.book .book-filter-panel{margin:6px 0;padding:10px;background:var(--sheet-sub);border-radius:8px}
+.book .book-levels{width:100%;border-top:1px solid var(--line);padding-top:10px;margin-top:4px}
+.book .book-group-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px}
+.book .book-quick-groups{margin:0}
+.book [data-streamer-tools],.book [data-related]{gap:8px;padding:6px 0;margin-bottom:12px}
+.book [data-worker]{min-width:min(220px,100%);margin-right:8px}
+.book[data-roomy] .gridline>*{padding-inline:12px}
+.book[data-roomy] .book-kpis>div{padding:14px}
+.book[data-roomy] .gridline button{height:32px;min-width:30px}
+@media(max-width:700px){
+ .book .book-heading{gap:8px;margin-bottom:6px}
+ .book .book-heading .bar{display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .book .book-heading .bar .book-date{grid-column:1/-1}
+ .book .book-heading .bar .book-export-menu{grid-column:1/-1}
+ .book .book-heading .bar .book-export-menu>summary{justify-content:center}
+ .book .book-heading .book-modes{margin:0;width:100%}
+ .book .book-modes button{flex:1;justify-content:center}
+ .book .book-kpis{display:flex;overflow-x:auto;scroll-snap-type:x proximity;margin-bottom:6px}
+ .book .book-kpis>div{flex:0 0 45%;scroll-snap-align:start}
+ .book .book-kpis .metric-highlight{order:-1}
+ .book .book-tools{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px}
+ .book .book-tools input[type=search]{width:100%}
+ .book .book-tools :is(button,summary){padding-inline:8px}
+ .book .book-filter-panel :is(select,[data-filters]){width:100%}
+ .book .book-filter-panel [data-filters]>details{flex:1 1 135px;min-width:0}
+ .book .book-filter-panel summary{white-space:normal;overflow-wrap:anywhere}
+ .book .book-filter-panel [data-reset]{margin-left:0}
+ .book [data-worker]{width:100%;margin:0}
+ .book [data-streamer-tools]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .book [data-streamer-tools] :is(select,[data-month-reset]){grid-column:1/-1}
+ .book [data-streamer-tools] [data-month-reset]{justify-self:start;min-height:34px;padding-inline:10px}
+ .book [data-streamer-tools] button{overflow-wrap:anywhere;min-width:0}
+ .book [data-streamer-tools] button{flex:1;justify-content:center;white-space:normal;padding-inline:5px}
+ .book [data-note]{font-size:11px}
+}
 </style>
 <section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}"
     data-url="{{ route('accounting.workbook',['sheet'=>'sales']) }}" data-today="{{ now('America/Chicago')->toDateString() }}"
@@ -233,24 +273,32 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
     @foreach(['money'=>'heroicon-o-banknotes','cost'=>'heroicon-o-cube','rate'=>'heroicon-o-calculator','time'=>'heroicon-o-clock','count'=>'heroicon-o-rectangle-stack','tips'=>'heroicon-o-gift','profit'=>'heroicon-o-arrow-trending-up','balance'=>'heroicon-o-credit-card'] as $key=>$icon)
         <template data-metric-icon="{{ $key }}"><x-filament::icon :icon="$icon" aria-hidden="true" /></template>
     @endforeach
-    <div class="book-kpis" data-kpis aria-label="Filtered financial totals" hidden></div>
-    <div class="bar">
-        <select data-person aria-label="Streamer or worker"><option value="">All streamers / workers</option></select>
+    <div class="book-kpis" role="region" tabindex="0" data-kpis aria-label="Filtered financial totals" hidden></div>
+    <div class="bar book-tools">
+        <input type="search" aria-label="Search worksheet" placeholder="Search records…" data-find>
+        <button type="button" data-toggle-filters aria-controls="worksheet-filters" aria-expanded="false">
+            <x-filament::icon icon="heroicon-o-funnel" aria-hidden="true" />
+            <span data-filter-label>Filters</span>
+        </button>
+        <details class="book-more"><summary>Options</summary><div>
+        <button data-full><x-filament::icon icon="heroicon-o-arrows-pointing-out" class="h-4 w-4 shrink-0" aria-hidden="true" /> Full screen</button>
         <a data-history href="{{ route('filament.admin.pages.accounting-reports',['history'=>1,'business'=>$businessId]) }}"><x-filament::icon icon="heroicon-o-document-text" aria-hidden="true" /> Historical workbook</a>
         <a data-classic href="{{ request()->fullUrlWithQuery(['classic'=>1]) }}"><x-filament::icon icon="heroicon-o-document-chart-bar" class="h-4 w-4 shrink-0" aria-hidden="true" /> Original reports / PDF</a>
         @if(\App\Filament\Pages\AccountingExpenses::canAccess())
         <a data-editor href="{{ route('filament.admin.pages.accounting-reports', ['report'=>'profit','expense_month'=>substr($filters['until'],0,7)]+$scope) }}"><x-filament::icon icon="heroicon-o-cog-6-tooth" class="h-4 w-4 shrink-0" aria-hidden="true" /> Manage expenses</a>
         @endif
-        <input type="search" aria-label="Search worksheet" placeholder="Search records…" data-find>
-        <span class="bar" data-filters></span>
-        <select aria-label="Group by" data-grouping></select>
-        <button data-expand><x-filament::icon icon="heroicon-o-chevron-double-down" class="h-4 w-4 shrink-0" aria-hidden="true" /> Expand all</button><button data-collapse><x-filament::icon icon="heroicon-o-chevron-double-up" class="h-4 w-4 shrink-0" aria-hidden="true" /> Collapse all</button>
-        <button type="button" data-reset><x-filament::icon icon="heroicon-o-arrow-path" aria-hidden="true" /> Reset filters</button>
-        <details class="book-more"><summary>Options</summary><div>
-        <select aria-label="Expand to level" data-level></select>
-        <button data-full><x-filament::icon icon="heroicon-o-arrows-pointing-out" class="h-4 w-4 shrink-0" aria-hidden="true" /> Full screen</button>
-        <div class="book-group-bar"><strong>Quick groups</strong><div class="book-quick-groups" data-quick-groups></div></div>
         </div></details>
+    </div>
+    <div class="bar book-filter-panel" id="worksheet-filters" role="group" aria-label="Worksheet filters" hidden>
+        <select data-person aria-label="Streamer or worker"><option value="">All streamers / workers</option></select>
+        <select aria-label="Group by" data-grouping></select>
+        <span class="bar" data-filters></span>
+        <button type="button" data-reset><x-filament::icon icon="heroicon-o-arrow-path" aria-hidden="true" /> Reset filters</button>
+        <div class="bar book-levels">
+        <button data-expand><x-filament::icon icon="heroicon-o-chevron-double-down" class="h-4 w-4 shrink-0" aria-hidden="true" /> Expand all</button><button data-collapse><x-filament::icon icon="heroicon-o-chevron-double-up" class="h-4 w-4 shrink-0" aria-hidden="true" /> Collapse all</button>
+        <select aria-label="Expand to level" data-level></select>
+        <div class="book-group-bar"><strong>Quick groups</strong><div class="book-quick-groups" data-quick-groups></div></div>
+        </div>
     </div>
     <div data-note></div>
     <div class="book-sheet-frame">
@@ -273,4 +321,4 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
     @endif
     <script type="application/json">{!! json_encode($initial, JSON_HEX_TAG|JSON_HEX_AMP|JSON_THROW_ON_ERROR) !!}</script>
 </section>
-<script src="{{ asset('js/accounting-grid.js') }}?v=17" defer></script>
+<script src="{{ asset('js/accounting-grid.js') }}?v=18" defer></script>

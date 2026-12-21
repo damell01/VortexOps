@@ -85,6 +85,19 @@ function mount(root) {
     const person=$('[data-person]');let selectedPerson='';
     const state=new Map();
     const worker=$('[data-worker]');
+    let rowHeight=33;
+    const toggleFilters=$('[data-toggle-filters]'), filterPanel=$('.book-filter-panel');
+    function showFilters(open){
+        filterPanel.hidden=!open;
+        toggleFilters.setAttribute('aria-expanded',String(open));
+    }
+    toggleFilters.onclick=()=>showFilters(filterPanel.hidden);
+    filterPanel.addEventListener('keydown',event=>{
+        if(event.key==='Escape'&&!filterPanel.querySelector('details[open]')){
+            showFilters(false);
+            toggleFilters.focus();
+        }
+    });
     const params=new URLSearchParams(location.search);
     let detail=false, workerId=params.get('worker_id')||'', detailMonth=params.get('work_month')||'';
     function rememberWorker(){
@@ -97,8 +110,17 @@ function mount(root) {
     }
     const family=key=>({refunds:'sales',fulfillment:'payroll'})[key]||key;
     function navigation(){
+        const roomy=detail||tab==='payroll'||tab==='fulfillment';
+        rowHeight=roomy?42:33;
+        root.toggleAttribute('data-roomy',roomy);
+        root.style.setProperty('--row-height',rowHeight+'px');
         const active=detail?'streamer':family(tab);
         root.querySelectorAll('[data-sheet]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.sheet===active)));
+        const tabs=$('.tabs'), selectedTab=$('[data-sheet][aria-pressed=true]');
+        if(selectedTab&&tabs.scrollWidth>tabs.clientWidth){
+            const delta=selectedTab.getBoundingClientRect().left-tabs.getBoundingClientRect().left;
+            tabs.scrollLeft+=delta-(tabs.clientWidth-selectedTab.offsetWidth)/2;
+        }
         $('[data-related]').hidden=!['sales','payroll'].includes(active);
         root.querySelectorAll('[data-related-sheet]').forEach(b=>{
             b.hidden=family(b.dataset.relatedSheet)!==active;
@@ -178,7 +200,7 @@ function mount(root) {
                 for(const other of sets.keys())if(other!==label)current.expanded.add(JSON.stringify([other]));
                 current.by=group.value;save();rebuild();setMode('sheet');
                 const index=visible.findIndex(line=>line.label===String(label)&&line.depth===0);
-                if(index>=0){grid.scrollTop=index*33;paint()}
+                if(index>=0){grid.scrollTop=index*rowHeight;paint()}
             };
             th.append(button);row.append(th);
             const values=totals(part,keys);
@@ -336,6 +358,8 @@ function mount(root) {
         grid.scrollTop=0;
         const search=find.value.trim().toLowerCase();
         const conditions=Object.entries(current.filters);
+        const count=conditions.length+Number(!detail&&!person.disabled&&!!selectedPerson);
+        $('[data-filter-label]').textContent=count?'Filters ('+count+')':'Filters';
         rows=data.rows.filter(r=>(detail
             ? workerId && String(r.streamer_id)===workerId && (!detailMonth||bucket(r,'month')===detailMonth)
             : !selectedPerson||!keys.includes('streamer')||r.streamer===selectedPerson)&&conditions.every(([k,set])=>set.has(String(r[k]??'Unassigned'))) &&
@@ -404,7 +428,7 @@ function mount(root) {
         }
         
         if(!summary.length) summary.push({label:'Filtered total',r:total});
-        grid.style.setProperty('--sheet-content-height',(44+33*(visible.length+1)+18)+'px');
+        grid.style.setProperty('--sheet-content-height',(44+rowHeight*(visible.length+1)+18)+'px');
         calculateWidths();
         render($('.head'),{},-1,'head');
         render($('.foot'),{r:total,label:'Filtered total',foot:true},-1,'foot');
@@ -596,9 +620,9 @@ function mount(root) {
     });
     function paint(){
         if(!visible||grid.hidden||mode!=='sheet')return;
-        const a=Math.min(visible.length,Math.max(0,Math.floor(grid.scrollTop/33)-6));
-        const b=Math.min(visible.length,a+Math.ceil(grid.clientHeight/33)+14);
-        body.style.paddingTop=a*33+'px';body.style.paddingBottom=(visible.length-b)*33+'px';
+        const a=Math.min(visible.length,Math.max(0,Math.floor(grid.scrollTop/rowHeight)-6));
+        const b=Math.min(visible.length,a+Math.ceil(grid.clientHeight/rowHeight)+14);
+        body.style.paddingTop=a*rowHeight+'px';body.style.paddingBottom=(visible.length-b)*rowHeight+'px';
         const fragment=document.createDocumentFragment();
         for(let i=a;i<b;i++){
             const el=node('div',null,'gridline'+(visible[i].id?' group':'')+' depth-'+Math.min(visible[i].depth,3));
@@ -645,9 +669,9 @@ function mount(root) {
         end=[Math.min(visible.length-1,Math.max(0,i+(e.key==='ArrowDown')-(e.key==='ArrowUp'))),
             Math.min(cols.length-1,Math.max(0,j+(e.key==='ArrowRight')-(e.key==='ArrowLeft')))];
         if(!start||!e.shiftKey)start=end;
-        const top=end[0]*33;
+        const top=end[0]*rowHeight;
         if(top<grid.scrollTop)grid.scrollTop=top;
-        const chrome=$('.head').offsetHeight+$('.foot').offsetHeight+33;
+        const chrome=$('.head').offsetHeight+$('.foot').offsetHeight+rowHeight;
         if(top+chrome>grid.scrollTop+grid.clientHeight)grid.scrollTop=top+chrome-grid.clientHeight;
         paint();selection();
         const cell=body.querySelector('[data-pos="'+end+'"]');
@@ -751,6 +775,7 @@ function mount(root) {
     form.elements.business.onchange=()=>form.requestSubmit();
     root.querySelectorAll('[data-sheet],[data-related-sheet],[data-detail]').forEach(b=>b.onclick=()=>{
         if(scope!==new URLSearchParams(new FormData(form)).toString()){output.textContent='Apply business and date changes first.';return}
+        showFilters(false);
         if(!b.dataset.detail)detailMonth='';
         const isDetail=b.dataset.sheet==='streamer'||!!b.dataset.detail;
         open(b.dataset.detail||b.dataset.relatedSheet||(isDetail?'sales':b.dataset.sheet),null,isDetail);

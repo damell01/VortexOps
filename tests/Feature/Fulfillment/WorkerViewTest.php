@@ -280,6 +280,12 @@ class WorkerViewTest extends TestCase
         $service->confirmDone($run->id, $this->helper); // the two buyers left are confirmed at finish
 
         $this->assertSame(2400, $run->fresh()->activeSeconds());
+        $team = Livewire::actingAs($this->manager)->test(FulfillmentReports::class)->instance()->packers->keyBy('user.id');
+        $this->assertSame(1, $team[$this->packer->id]['packages']);
+        $this->assertSame(3, $team[$this->helper->id]['packages']);
+        $this->assertSame(3, $team[$this->helper->id]['buyers']);
+        $this->assertSame(0.17, $team[$this->packer->id]['hours']);
+        $this->assertSame(0.5, $team[$this->helper->id]['hours']);
         $dennis = Livewire::actingAs($this->packer)->test(FulfillmentMyReport::class)->instance()->totals;
         $monica = Livewire::actingAs($this->helper)->test(FulfillmentMyReport::class)->instance()->totals;
         $this->assertSame([1, 1, 600], [$dennis['shows'], $dennis['packages'], $dennis['seconds']]);

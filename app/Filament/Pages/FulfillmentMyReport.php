@@ -137,7 +137,7 @@ class FulfillmentMyReport extends Page
             ->whereBetween('finished_at', [$from->utc(), $until->utc()])
             ->whereHas('packers', fn ($q) => $q->where('users.id', $me))
             ->with(['show:id,title,show_date,whatnot_channel_id', 'show.channel:id,name'])
-            ->withCount('packers')
+            ->with('packers:id')->withCount('packers')
             ->orderByDesc('finished_at')->orderByDesc('id')
             ->get();
         if ($runs->isEmpty()) return collect();
@@ -156,7 +156,7 @@ class FulfillmentMyReport extends Page
 
         $finishers = $shared->isEmpty() ? collect() : FulfillmentEvent::query()->whereIn('run_id', $shared)->where('type', 'finished')
             ->orderBy('id')->get(['run_id', 'user_id'])->keyBy('run_id')->map(fn ($e) => (int) $e->user_id);
-        $timeShares = $this->timeShares($runs->whereIn('id', $shared->all()), $me);
+        $timeShares = \App\Services\PackingTimeShares::forRuns($runs->whereIn('id', $shared->all()));
 
         return $runs->map(function (FulfillmentRun $run) use ($me, $buyers, $packages, $finishers, $timeShares) {
             $solo = $run->packers_count <= 1;
@@ -168,7 +168,7 @@ class FulfillmentMyReport extends Page
 
             return [
                 'run' => $run,
-                'seconds' => $solo ? $run->activeSeconds() : (int) ($timeShares[$run->id] ?? 0),
+                'seconds' => $solo ? $run->activeSeconds() : (int) ($timeShares[$run->id][$me] ?? 0),
                 // A run without package rows still records how many packages it finished with.
                 'packages' => $solo && $p->isEmpty() ? (int) $run->completed_packages : (int) $p->sum('n'),
                 'buyers' => (int) $b->sum('n'),
@@ -177,63 +177,6 @@ class FulfillmentMyReport extends Page
                 'shared' => ! $solo,
             ];
         })->values();
-    }
-
-    /**
-     * My part of each shared run's active time. Walks the run's own log (start,
-     * pause, resume, return to the pool, finish) to see who held the show while
-     * the clock ran, then scales that to the run's recorded active time so the
-     * shares add up to it. With no usable log the time is split evenly.
-     *
-     * @param  Collection<int, FulfillmentRun>  $runs
-     * @return array<int, int> run id => my seconds
-     */
-    private function timeShares(Collection $runs, int $me): array
-    {
-        if ($runs->isEmpty()) return [];
-        $events = FulfillmentEvent::query()->whereIn('run_id', $runs->pluck('id'))
-            ->whereIn('type', ['started', 'paused', 'resumed', 'returned_to_pool', 'finished'])
-            ->orderBy('id')->get(['run_id', 'user_id', 'type', 'data', 'created_at'])->groupBy('run_id');
-
-        $out = [];
-        foreach ($runs as $run) {
-            $held = [];
-            $holders = [];
-            $running = false;
-            $last = null;
-            foreach ($events->get($run->id, []) as $e) {
-                $at = $e->created_at;
-                if ($running && $holders && $last) {
-                    $span = max(0, $last->diffInSeconds($at));
-                    foreach ($holders as $id) $held[$id] = ($held[$id] ?? 0) + $span / count($holders);
-                }
-                $packers = array_values(array_filter(array_map('intval', (array) ($e->data['packers'] ?? []))));
-                switch ($e->type) {
-                    case 'started':
-                        $holders = $packers ?: array_filter([(int) $e->user_id]);
-                        $running = true;
-                        break;
-                    case 'resumed':
-                        if ($packers) $holders = $packers;
-                        $running = true;
-                        break;
-                    case 'returned_to_pool':
-                        $holders = [];
-                        $running = false;
-                        break;
-                    default: // paused, finished
-                        $running = false;
-                }
-                $last = $at;
-            }
-            $total = array_sum($held);
-            $active = $run->activeSeconds();
-            $out[$run->id] = $total > 0
-                ? (int) round($active * ($held[$me] ?? 0) / $total)
-                : (int) round($active / max(1, (int) $run->packers_count));
-        }
-
-        return $out;
     }
 
     #[Computed]

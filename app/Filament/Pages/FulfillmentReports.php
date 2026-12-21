@@ -114,14 +114,46 @@ class FulfillmentReports extends Page
         return [$from->utc(), $until->utc()];
     }
 
-    /** Every package packed in the period (the member's own, for a member). */
+    /** Credit unscanned work at confirmation without changing the original scan history. */
+    private function packingRecords(string $table): Collection
+    {
+        [$from, $until] = $this->utc();
+        $scanned = DB::table($table)->where('status', 'packed')->whereBetween('packed_at', [$from, $until])
+            ->get(['run_id', 'packed_by', 'packed_at']);
+        $confirmed = DB::table($table)->where('status', 'packed')->whereNull('packed_at')
+            ->whereIn('run_id', $this->runs->pluck('id'))->get(['run_id', 'packed_by', 'packed_at']);
+        $runs = $this->runs->keyBy('id');
+        foreach ($confirmed as $row) {
+            $row->packed_at = $runs[$row->run_id]->finished_at;
+            $row->packed_by ??= $this->finishers->get($row->run_id);
+        }
+
+        return $scanned->concat($confirmed)
+            ->when(!$this->isManager(), fn ($rows) => $rows->where('packed_by', auth()->id()));
+    }
+
+    #[Computed]
+    public function finishers(): Collection
+    {
+        $ids = \App\Models\FulfillmentEvent::query()->whereIn('run_id', $this->runs->pluck('id'))
+            ->where('type', 'finished')->orderBy('id')->pluck('user_id', 'run_id');
+        foreach ($this->runs as $run) {
+            if ($run->packers->count() === 1) $ids[$run->id] = $run->packers->first()->id;
+        }
+
+        return $ids;
+    }
+
+    #[Computed]
+    public function buyerCounts(): Collection
+    {
+        return $this->packingRecords('fulfillment_run_buyers')->countBy('packed_by');
+    }
+
     #[Computed]
     public function packages(): Collection
     {
-        [$from, $until] = $this->utc();
-        return DB::table('fulfillment_run_packages')->where('status', 'packed')->whereBetween('packed_at', [$from, $until])
-            ->when(! $this->isManager(), fn ($q) => $q->where('packed_by', auth()->id()))
-            ->get(['run_id', 'packed_by', 'packed_at']);
+        return $this->packingRecords('fulfillment_run_packages');
     }
 
     /** Shows finished in the period, with what the report needs. */
@@ -142,8 +174,7 @@ class FulfillmentReports extends Page
     public function kpis(): array
     {
         [$from, $until] = $this->utc();
-        $buyers = DB::table('fulfillment_run_buyers')->where('status', 'packed')->whereBetween('packed_at', [$from, $until])
-            ->when(! $this->isManager(), fn ($q) => $q->where('packed_by', auth()->id()))->count();
+        $buyers = $this->buyerCounts->sum();
         $activeHours = $this->runs->sum(fn (FulfillmentRun $r) => $r->activeSeconds()) / 3600;
         $flags = DB::table('fulfillment_flags')->whereBetween('created_at', [$from, $until])
             ->when(! $this->isManager(), fn ($q) => $q->where('reported_by', auth()->id()));
@@ -219,15 +250,17 @@ class FulfillmentReports extends Page
     {
         [$from, $until] = $this->utc();
         $pk = $this->packages->groupBy('packed_by');
-        $buyers = DB::table('fulfillment_run_buyers')->where('status', 'packed')->whereBetween('packed_at', [$from, $until])
-            ->select('packed_by', DB::raw('COUNT(*) as n'))->groupBy('packed_by')->pluck('n', 'packed_by');
+        $buyers = $this->buyerCounts;
         $flags = DB::table('fulfillment_flags')->whereBetween('created_at', [$from, $until])
             ->select('reported_by', DB::raw('COUNT(*) as n'))->groupBy('reported_by')->pluck('n', 'reported_by');
+        $shares = \App\Services\PackingTimeShares::forRuns(
+            $this->runs->filter(fn ($run) => $run->packers->count() > 1)
+        );
         $hours = [];
         $shows = [];
         foreach ($this->runs as $run) {
             foreach ($run->packers as $p) {
-                $hours[$p->id] = ($hours[$p->id] ?? 0) + $run->activeSeconds() / 3600;
+                $hours[$p->id] = ($hours[$p->id] ?? 0) + ($shares[$run->id][$p->id] ?? $run->activeSeconds()) / 3600;
                 $shows[$p->id][$run->id] = true;
             }
         }
@@ -253,9 +286,15 @@ class FulfillmentReports extends Page
     {
         $rows = DB::table('fulfillment_run_packages')->whereIn('run_id', $this->runs->pluck('id'))->where('status', 'packed')
             ->select('run_id', 'packed_by', DB::raw('COUNT(*) as n'))->groupBy('run_id', 'packed_by')->get();
+        foreach ($rows as $row) $row->packed_by ??= $this->finishers->get($row->run_id);
         $names = User::query()->whereIn('id', $rows->pluck('packed_by')->filter()->unique())->pluck('name', 'id');
         $out = [];
-        foreach ($rows as $r) $out[$r->run_id][] = ['name' => $names[$r->packed_by] ?? 'Unknown', 'n' => (int) $r->n];
+        foreach ($rows as $r) {
+            $out[$r->run_id][$r->packed_by] = [
+                'name' => $names[$r->packed_by] ?? 'Unknown',
+                'n' => ($out[$r->run_id][$r->packed_by]['n'] ?? 0) + (int) $r->n,
+            ];
+        }
         return $out;
     }
 

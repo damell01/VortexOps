@@ -30,7 +30,7 @@ class ProductSheetImporter
     public const PREVIEW_LIMIT = 500;
 
     /** Header text → the key it fills. */
-    private const EXPECTED_HEADERS = [
+    public const EXPECTED_HEADERS = [
         'name'       => 'PRODUCT NAME',
         'sku'        => 'SKU',
         'type'       => 'Type',

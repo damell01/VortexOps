@@ -7,6 +7,7 @@
 @import '../../fulfillment.css';
 @import '../../motion.css';
 @import '../../file-hub.css';
+@import '../../inventory-import.css';
 
 @source '../../../../app/Filament/**/*.php';
 @source '../../../views/**/*.blade.php';

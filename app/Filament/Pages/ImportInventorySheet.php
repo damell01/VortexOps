@@ -40,6 +40,7 @@ class ImportInventorySheet extends Page
     {
         abort_unless(static::canAccess(), 403);
         if (! in_array($mode, ['all','prices','new','existing','missing'], true)) return;
+        $this->reset(['search', 'result']);
         $this->importMode = $mode;
         $this->overwrite = $mode !== 'missing';
         $this->filter = 'all';
@@ -97,7 +98,18 @@ class ImportInventorySheet extends Page
 
     public function getSubheading(): ?string
     {
-        return 'Read a product sheet, preview cost, target and margin, then decide. Completely empty rows are ignored.';
+        return 'Preview product and price changes before updating inventory.';
+    }
+
+    public function downloadTemplate(): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        abort_unless(static::canAccess(), 403);
+
+        return response()->streamDownload(function () {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, array_values(ProductSheetImporter::EXPECTED_HEADERS), escape: '');
+            fclose($out);
+        }, 'inventory-template.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     protected static function passesModuleAccessCheck(): bool
@@ -108,7 +120,7 @@ class ImportInventorySheet extends Page
     public function updatedUpload(): void
     {
         abort_unless(static::canAccess(), 403);
-        $this->reset(['rows', 'summary', 'error', 'result', 'sheets', 'sheet', 'storedPath', 'fileName', 'filter', 'edits', 'decisions', 'lookAlikes', 'defaultsApplied', 'editingLine', 'editForm']);
+        $this->reset(['search', 'page', 'rows', 'summary', 'error', 'result', 'sheets', 'sheet', 'storedPath', 'fileName', 'filter', 'edits', 'decisions', 'lookAlikes', 'defaultsApplied', 'editingLine', 'editForm']);
         $this->validate(['upload' => ['required', 'file', 'max:20480', 'mimes:xlsx,xls,csv,txt']], [], ['upload' => 'sheet']);
 
         $this->storedPath = $this->upload->store('imports', 'local');
@@ -127,7 +139,12 @@ class ImportInventorySheet extends Page
         $this->analyse();
     }
 
-    public function updatedSheet(): void { $this->reset(['edits', 'decisions', 'lookAlikes', 'defaultsApplied', 'editingLine', 'editForm']); $this->filter = 'all'; $this->analyse(); }
+    public function updatedSheet(): void
+    {
+        $this->reset(['search', 'page', 'result', 'edits', 'decisions', 'lookAlikes', 'defaultsApplied', 'editingLine', 'editForm']);
+        $this->filter = 'all';
+        $this->analyse();
+    }
     public function updatedOverwrite(): void { $this->overwrite = $this->importMode !== 'missing'; $this->analyse(); }
 
     /** The sheet's rows with the edits made on this screen laid over them. */
@@ -476,6 +493,7 @@ class ImportInventorySheet extends Page
     {
         abort_unless(static::canAccess(), 403);
         if ($this->storedPath) Storage::disk('local')->delete($this->storedPath);
-        $this->reset(['upload', 'storedPath', 'fileName', 'sheets', 'sheet', 'rows', 'summary', 'error', 'result', 'filter', 'overwrite', 'importMode', 'edits', 'decisions', 'lookAlikes', 'defaultsApplied', 'editingLine', 'editForm']);
+        $this->resetValidation();
+        $this->reset(['search', 'page', 'upload', 'storedPath', 'fileName', 'sheets', 'sheet', 'rows', 'summary', 'error', 'result', 'filter', 'overwrite', 'importMode', 'edits', 'decisions', 'lookAlikes', 'defaultsApplied', 'editingLine', 'editForm']);
     }
 }

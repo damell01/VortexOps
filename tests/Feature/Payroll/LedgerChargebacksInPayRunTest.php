@@ -348,7 +348,12 @@ class LedgerChargebacksInPayRunTest extends TestCase
         $page = Livewire::test(UnchargedLedgers::class)
             ->set('from', $date)
             ->set('until', $date)
-            ->set('streamer', (string) $ed->id)
+            ->assertSee('Total undeducted')->assertSee('All entries (2)')
+            ->set('channel', 'Other channel')->assertSee('No matching entries.')
+            ->set('channel', '+Channel, Inc')->set('search', 'WAIVED')
+            ->assertSee('All entries (1)')->assertSee('−$15.00')
+            ->call('sortBy', 'amount')->assertSet('ascending', true)
+            ->set('search', '')->set('streamer', (string) $ed->id)
             ->assertSee('Partially deducted')
             ->set('status', 'Partially deducted');
 

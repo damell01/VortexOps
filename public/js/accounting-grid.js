@@ -5,7 +5,7 @@ const number = k => !textFields.has(k);
 const cash = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
 const format = (k,v) => v == null ? '—' : !number(k) ? String(v)
     : ['hours','recorded_hours'].includes(k) ? (+v).toFixed(2) : k==='margin' ? (+v).toFixed(2)+'%'
-    : ['lines','missing','shows','recorded_shipments','pwe_count','label_count'].includes(k) ? String(v) : cash.format(v);
+    : ['lines','missing','shows','shipments','recorded_shipments','pwe_count','label_count'].includes(k) ? String(v) : cash.format(v);
 
 // Work snapshots on different payout lines can refer to the same work. Do not sum them.
 const lineOnly = new Set(['recorded_hours','recorded_shipments','pwe_count','label_count']);
@@ -27,19 +27,19 @@ function totals(rows, keys) {
 }
 const columnOrder = {
     profit:['month','streamer','gross','cost','basis','hours','sales_hour','business','burden','profit_hour','margin','lines','missing'],
-    sales:['date','streamer','channel','title','shows','gross','fees','net','settled','sales_revenue','tips','hours','sales_hour','status','source','refunds','corrections'],
-    payroll:['from','until','status','streamer','channel','type','line','sales_pay','tips_pay','profit_share_pay','other_pay','compensation','loan','ledger','net','member_type','work_date','work_title','recorded_hours','recorded_shipments','pwe_count','label_count','run','tips'],
+    sales:['title','date','streamer','channel','shows','gross','fees','net','settled','sales_revenue','tips','hours','sales_hour','status','source','refunds','corrections'],
+    payroll:['streamer','from','until','sales_pay','tips_pay','profit_share_pay','other_pay','compensation','loan','ledger','net','status','channel','type','line','member_type','work_date','work_title','recorded_hours','recorded_shipments','pwe_count','label_count','run','tips'],
     loans:['streamer','loan_id','created_date','current_status','original_amount','current_balance','period_manual_payments','period_payroll_payments','period_other_payments','period_total_payments','label','lifetime_recorded_payments','unreconciled_balance_difference'],
     expenses:['month','business_revenue','burden','covered_salaries','other_salaries','covered_expenses','other_expenses','burden_balance','profit','recorded_compensation','status'],
     refunds:['date','order_id','channel','streamer','category','transaction_type','amount'],
     fulfillment:['streamer','work_date','work_title','from','until','status','type','recorded_hours','recorded_shipments','pwe_count','label_count','compensation','loan','ledger','net','line','channel','member_type','run','sales_pay','tips_pay','profit_share_pay','other_pay','tips']
 };
 const optionalColumns = {profit:['lines','missing'],sales:[],payroll:['run','tips'],loans:['label','lifetime_recorded_payments','unreconciled_balance_difference'],expenses:[],refunds:[],fulfillment:['run','tips','sales_pay','tips_pay','profit_share_pay','other_pay','member_type']};
-const defaultGroup = {profit:'year month',sales:'channel streamer',payroll:'month streamer',loans:'',expenses:'year month',refunds:'month streamer',fulfillment:'streamer month'};
+const defaultGroup = {profit:'month',sales:'channel streamer',payroll:'streamer',loans:'',expenses:'',refunds:'month streamer',fulfillment:'streamer month'};
 const groups = {
     sales:['channel streamer','streamer','streamer month week day','month streamer','year quarter month','month week day','week day','day','channel','source'],
-    profit:['year month','streamer month','month streamer','streamer','quarter'],
-    payroll:['streamer run','run streamer','month streamer','channel streamer','type','run'],
+    profit:['month','year month','streamer month','month streamer','streamer','quarter'],
+    payroll:['streamer','streamer run','run streamer','month streamer','channel streamer','type','run'],
     loans:['streamer','current_status streamer'], expenses:['year month','year','quarter','month'],refunds:['month streamer','channel streamer','streamer','category','month'],fulfillment:['streamer month','month streamer','run streamer','streamer','type']
 };
 const iso = d=>d.toISOString().slice(0,10);
@@ -84,6 +84,43 @@ function mount(root) {
     let data, keys, cols, rows, visible, summary, current, widths={}, start, end, drag, request=0, timer;
     const person=$('[data-person]');let selectedPerson='';
     const state=new Map();
+    const worker=$('[data-worker]');
+    const params=new URLSearchParams(location.search);
+    let detail=false, workerId=params.get('worker_id')||'', detailMonth=params.get('work_month')||'';
+    function rememberWorker(){
+        const link=new URL(location.href);
+        for(const [key,value] of [['worker_id',workerId],['work_month',detailMonth]]){
+            if(value)link.searchParams.set(key,value);
+            else link.searchParams.delete(key);
+        }
+        history.replaceState(history.state,'',link);
+    }
+    const family=key=>({refunds:'sales',fulfillment:'payroll'})[key]||key;
+    function navigation(){
+        const active=detail?'streamer':family(tab);
+        root.querySelectorAll('[data-sheet]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.sheet===active)));
+        $('[data-related]').hidden=!['sales','payroll'].includes(active);
+        root.querySelectorAll('[data-related-sheet]').forEach(b=>{
+            b.hidden=family(b.dataset.relatedSheet)!==active;
+            b.setAttribute('aria-pressed',String(b.dataset.relatedSheet===tab));
+        });
+        $('[data-streamer-tools]').hidden=!detail;
+        person.hidden=detail;
+        root.querySelectorAll('[data-detail]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.detail===tab)));
+        if(!detail)return;
+        const people=new Map((data.filterOptions?.people||[]).map(p=>[String(p.id),p.name]));
+        for(const row of data.rows)if(row.streamer_id)people.set(String(row.streamer_id),row.streamer);
+        worker.replaceChildren(new Option('Select streamer',''),...[...people].map(([id,name])=>new Option(name+' · #'+id,id)));
+        if(!workerId)workerId=String(data.rows.find(r=>r.streamer_id)?.streamer_id||people.keys().next().value||'');
+        worker.value=workerId;
+        if(workerId&&!worker.value){
+            worker.add(new Option('No matching worker',workerId));
+            worker.value=workerId;
+        }
+        rememberWorker();
+        $('[data-month-reset]').hidden=!detailMonth;
+        $('[data-month-reset]').textContent=dateLabel(detailMonth)+' ×';
+    }
     const dashboard=$('[data-dashboard]');
     let mode='sheet';
     try{if(localStorage.getItem('vx.accounting.view.'+root.dataset.pref)==='dashboard')mode='dashboard'}catch{}
@@ -108,8 +145,8 @@ function mount(root) {
         const heading=node('h3','Breakdown by '+dimension.replaceAll('_',' '));
         const intro=node('div',null,'dashboard-heading');intro.append(heading,node('p','Select a group to review its underlying records in the spreadsheet.','dashboard-note'));dashboard.append(intro);
         const table=node('table'),thead=node('thead'),tr=node('tr');
-        const metrics=({sales:['gross','net','sales_revenue','tips'],payroll:['sales_pay','tips_pay','profit_share_pay','other_pay','net'],loans:['original_amount','period_total_payments','current_balance'],profit:['gross','cost','business'],expenses:['business_revenue','recorded_compensation','profit'],refunds:['amount'],fulfillment:['compensation','loan','ledger','net']}[tab]||[]).filter(k=>keys.includes(k));
-        const chartMetric=({sales:'sales_revenue',payroll:'net',loans:'current_balance',profit:'business',expenses:'profit',refunds:'amount',fulfillment:'net'})[tab];
+        const metrics=detail&&tab==='sales'?['gross','cost','compensation','business']:({sales:['gross','net','sales_revenue','tips'],payroll:['sales_pay','tips_pay','profit_share_pay','other_pay','net'],loans:['original_amount','period_total_payments','current_balance'],profit:['gross','cost','business'],expenses:['business_revenue','recorded_compensation','profit'],refunds:['amount'],fulfillment:['compensation','loan','ledger','net']}[tab]||[]).filter(k=>keys.includes(k));
+        const chartMetric=detail&&tab==='sales'?'business':({sales:'sales_revenue',payroll:'net',loans:'current_balance',profit:'business',expenses:'profit',refunds:'amount',fulfillment:'net'})[tab];
         const chartRows=[...sets].map(([label,part])=>({label,value:totals(part,keys)[chartMetric]})).filter(x=>x.value!=null&&Number.isFinite(x.value));
         if(chartRows.length){
             const visuals=node('div',null,'dashboard-visuals'), chart=node('section',null,'dashboard-chart'), breakdown=node('section',null,'dashboard-chart');
@@ -156,11 +193,11 @@ function mount(root) {
         const wrap=node('div',null,'dashboard-table');wrap.append(table);dashboard.append(wrap);
         dashboard.hidden=mode!=='dashboard'||grid.hidden||!rows.length;
     }
-    const preference=()=> 'vx.sheet.'+root.dataset.pref+'.'+tab;
+    const preference=()=> 'vx.sheet.'+root.dataset.pref+'.'+(detail?'detail.':'')+tab;
     function save(){
         try{ localStorage.setItem(preference(),JSON.stringify({width:current.width,hide:current.hide,by:group.value})); }catch{}
     }
-    async function open(key,initial=null){
+    async function open(key,initial=null,inDetail=false){
         const id=++request;
         root.querySelectorAll('[data-person], [data-filters], [data-find], [data-grouping], [data-level], [data-expand], [data-collapse], [data-reset]').forEach(el=>el.inert=true);
         clearTimeout(timer);
@@ -172,13 +209,18 @@ function mount(root) {
         if($('[data-kpis]')){$('[data-kpis]').replaceChildren();$('[data-kpis]').hidden=true;}
         output.textContent='Loading worksheet…';hideFormula();
         try{
-            const next=initial||await fetch(url(key),{headers:{Accept:'application/json'},cache:'no-store'}).then(r=>{
+            const next=(inDetail&&key==='sales'?null:initial)||await fetch(url(inDetail&&key==='sales'?'streamer':key),{headers:{Accept:'application/json'},cache:'no-store'}).then(r=>{
                 if(!r.ok) throw Error(); return r.json();
             });
             if(id!==request) return;
-            tab=key; data=next;
+            tab=key; data=next; detail=inDetail;
             const dates=new URLSearchParams(scope), dateLabel=$('[data-date-label]');
             if(dateLabel){const fmt=v=>new Date(v+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});dateLabel.textContent=fmt(dates.get('from'))+' – '+fmt(dates.get('until'));}
+            const yearPicker=$('[data-year]');
+            if(yearPicker){
+                const y=dates.get('from').slice(0,4);
+                yearPicker.value=dates.get('from')===y+'-01-01'&&dates.get('until')===y+'-12-31'?y:'';
+            }
             const dateMenu=$('.book-date');if(dateMenu)dateMenu.open=false;
             const classic=new URL($('[data-classic]').href);
             const report=({expenses:'profit',refunds:'sales',fulfillment:'payroll'})[key]||key;
@@ -194,6 +236,7 @@ function mount(root) {
             if(editor)editor.href=editor.href.split('?')[0]+'?'+scope+'&report=profit&expense_month='+new URLSearchParams(scope).get('until').slice(0,7);
             if(!initial) {
                 classic.searchParams.delete('classic');
+                if(detail)classic.searchParams.set('worksheet','streamer');
                 if(['expenses','refunds','fulfillment'].includes(key))classic.searchParams.set('worksheet',key);
                 history.replaceState(history.state,'',classic);
             }
@@ -202,11 +245,13 @@ function mount(root) {
             person.replaceChildren(new Option('All streamers / workers',''),...people.map(name=>new Option(name,name)));
             person.value=selectedPerson;person.disabled=!available.includes('streamer');
             if(person.disabled)person.replaceChildren(new Option('Business-wide report',''));
-            keys=[...columnOrder[tab].filter(k=>available.includes(k)),...available.filter(k=>!columnOrder[tab].includes(k))];
+            keys=detail&&tab==='sales'?['title',...available.filter(k=>k!=='title')]:[...columnOrder[tab].filter(k=>available.includes(k)),...available.filter(k=>!columnOrder[tab].includes(k))];
             let config={};
             try{config=JSON.parse(localStorage.getItem(preference()))||{}}catch{}
-            current=state.get(tab)||{width:{},hide:optionalColumns[tab],by:defaultGroup[tab],...config,filters:{},expanded:new Set(),depth:1,query:''};
-            state.set(tab,current);
+            const stateKey=detail?'detail.'+tab:tab;
+            const grouping=detail?'':defaultGroup[tab];
+            current=state.get(stateKey)||{width:{},hide:optionalColumns[tab],by:grouping,...config,filters:{},expanded:new Set(),depth:tab==='profit'&&(!config.by||config.by==='month')?0:1,query:''};
+            state.set(stateKey,current);
             find.value=current.query;
             group.replaceChildren();
             for(const g of [...groups[tab],'']) group.add(new Option('Group by: '+(g?groupLabel(g):'None'),g));
@@ -214,12 +259,12 @@ function mount(root) {
             if(initial && preset!==undefined && key==='sales') current.by=preset;
             if([...group.options].some(o=>o.value===current.by)) group.value=current.by;
             current.by=group.value;
-            root.querySelectorAll('[data-sheet]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.sheet===key)));
-            const heading=$('[data-report-heading]');if(heading)heading.textContent=({profit:'Totals / Profit',sales:'Sales',payroll:'Payroll',loans:'Loans',expenses:'Expenses',refunds:'Refunds & Shipping',fulfillment:'Fulfillment'})[key];
+            navigation();
+            const heading=$('[data-report-heading]');if(heading)heading.textContent=detail?'Streamer detail':({profit:'Totals / Profit',sales:'Sales',payroll:'Payroll',loans:'Loans',expenses:'Expenses',refunds:'Refunds & Shipping',fulfillment:'Fulfillment'})[key];
             $('[data-note]').textContent={
                 profit:'Monthly streamer totals · Profit/hr and margin use business revenue. See Expenses for final profit after costs.',
-                sales:'Gross Rev uses completed earnings when available, otherwise estimated net. Sales/hr excludes Marketplace.',
-                payroll:'Finalized runs by period end. Work counts are recorded payout-line snapshots, not summed across lines.',
+                sales:detail?'Show and marketplace lines from Totals / Profit. Unrecorded costs or payouts remain unavailable.':'Gross Rev uses completed earnings when available, otherwise estimated net. Sales/hr excludes Marketplace.',
+                payroll:'Finalized runs by period end. Other pay includes mixed compensation without a recorded split. Tips are shown separately.',
                 loans:'Balances are current. Expand a loan for payments in this period.',
                 expenses:'Monthly reconciliation · Partial months and missing expenses remain unavailable.',
                 refunds:'Approved refund and shipping ledger entries by transaction date and recorded business. Signed amounts are shown for review, not deducted again.',
@@ -291,7 +336,9 @@ function mount(root) {
         grid.scrollTop=0;
         const search=find.value.trim().toLowerCase();
         const conditions=Object.entries(current.filters);
-        rows=data.rows.filter(r=>(!selectedPerson||!keys.includes('streamer')||r.streamer===selectedPerson)&&conditions.every(([k,set])=>set.has(String(r[k]??'Unassigned'))) &&
+        rows=data.rows.filter(r=>(detail
+            ? workerId && String(r.streamer_id)===workerId && (!detailMonth||bucket(r,'month')===detailMonth)
+            : !selectedPerson||!keys.includes('streamer')||r.streamer===selectedPerson)&&conditions.every(([k,set])=>set.has(String(r[k]??'Unassigned'))) &&
             (!search||Object.values(r).join(' ').toLowerCase().includes(search)));
         const k=current.sort;
         if(k) rows.sort((a,b)=>current.dir*(number(k)?a[k]-b[k]:String(a[k]).localeCompare(String(b[k]))));
@@ -334,12 +381,12 @@ function mount(root) {
         }
         walk(rows,[]);
         const total=totals(rows,keys);
-        const metrics={sales:['gross','fees','net','settled','tips','shows'],payroll:['compensation','sales_pay','tips_pay','profit_share_pay','other_pay','net'],profit:['gross','cost','business','burden','margin'],loans:['original_amount','current_balance','period_total_payments','period_payroll_payments','period_manual_payments'],expenses:['business_revenue','burden','covered_expenses','other_expenses','recorded_compensation','profit'],refunds:['amount'],fulfillment:['compensation','loan','ledger','net']}[tab];
+        const metrics=detail&&tab==='sales'?['gross','hours','cost','compensation','business']:{sales:['gross','fees','net','settled','tips','shows'],payroll:['compensation','sales_pay','tips_pay','profit_share_pay','other_pay','net'],profit:['gross','cost','business','burden','margin'],loans:['original_amount','current_balance','period_total_payments','period_payroll_payments','period_manual_payments'],expenses:['business_revenue','burden','covered_expenses','other_expenses','recorded_compensation','profit'],refunds:['amount'],fulfillment:['compensation','loan','ledger','net']}[tab];
         const strip=$('[data-kpis]');
         if(strip){
             strip.replaceChildren();
             const iconKeys={cost:'cost',burden:'rate',margin:'rate',tips:'tips',tips_pay:'tips',shows:'count',profit:'profit',business:'profit',current_balance:'balance',net:'balance',recorded_compensation:'money',covered_expenses:'cost',other_expenses:'cost',fees:'cost'};
-            const emphasis={profit:'margin',sales:'settled',payroll:'net',loans:'current_balance',expenses:'profit',refunds:'amount',fulfillment:'net'}[tab];
+            const emphasis={profit:'profit',sales:'settled',payroll:'net',loans:'current_balance',expenses:'profit',refunds:'amount',fulfillment:'net'}[tab];
             const addMetric=(k,label,display)=>{
                 const item=node('div',null,k===emphasis?'metric-highlight':'');
                 const icon=node('span',null,'book-metric-icon');icon.setAttribute('aria-hidden','true');
@@ -349,6 +396,10 @@ function mount(root) {
             };
             for(const k of metrics.filter(k=>keys.includes(k))) addMetric(k,data.columns[k],format(k,total[k]));
             if(tab==='loans')addMetric('shows','Active loans',String(rows.filter(row=>row.current_status==='active').length));
+            if(tab==='profit'&&!detail&&data.reconciliation?.length&&!selectedPerson&&!search&&!conditions.length){
+                const reconciliation=totals(data.reconciliation,['profit']);
+                addMetric('profit','Business profit / loss',format('profit',reconciliation.profit));
+            }
             strip.hidden=!strip.children.length;
         }
         
@@ -376,15 +427,14 @@ function mount(root) {
         return format(k,line.r[k]);
     }
     function calculateWidths(){
-        widths=Object.fromEntries(cols.map((k,j)=>[k,current.width[k]||(!j?(group.value?280:156):Math.max(105,Math.min(220,data.columns[k].length*6+28)))]));
-        const extra=grid.clientWidth-42-Object.values(widths).reduce((a,b)=>a+b,0);
+        widths=Object.fromEntries(cols.map((k,j)=>[k,current.width[k]||(!j?(group.value?(tab==='profit'?168:220):k==='title'?245:156):k==='streamer'?185:Math.max(105,Math.min(220,data.columns[k].length*6+28)))]));
+        if(grid.clientWidth<700)widths[cols[0]]=Math.min(widths[cols[0]],Math.max(100,Math.floor(grid.clientWidth*.44)));
+        const extra=grid.clientWidth-Object.values(widths).reduce((a,b)=>a+b,0);
         const flexible=cols.filter(k=>!current.width[k]);
         if(extra>0&&flexible.length){const each=Math.floor(extra/flexible.length);flexible.forEach((k,i)=>widths[k]+=each+(i===0?extra-each*flexible.length:0));}
     }
     function render(el,line,i,kind){
         el.replaceChildren();el.setAttribute('role','row');
-        const gutter=node('div',kind==='head'?'#':kind==='foot'?'':String(i+1),'sheet-gutter');
-        gutter.setAttribute('role','presentation'); gutter.setAttribute('aria-hidden','true'); el.append(gutter);
         cols.forEach((k,j)=>{
             const cell=node('div');
             cell.style.width=(widths[k]||current.width[k]||140)+'px';
@@ -408,7 +458,7 @@ function mount(root) {
                     grip.onpointermove=ev=>{
                         const width=Math.max(84,w+ev.clientX-x);
                         current.width[k]=width;widths[k]=width;
-                        grid.querySelectorAll('.gridline > :nth-child('+(j+2)+')').forEach(c=>c.style.width=width+'px');
+                        grid.querySelectorAll('.gridline > :nth-child('+(j+1)+')').forEach(c=>c.style.width=width+'px');
                     };
                     grip.onlostpointercapture=()=>{grip.onpointermove=null;save()};
                 };
@@ -432,6 +482,18 @@ function mount(root) {
                 const status=!kind&&!line.label&&!line.detail&&['status','current_status'].includes(k)&&line.r[k]!=null;
                 const complete=['active','paid_off','finalized','submitted_to_adp','paid','reconciled','completed','complete','recorded inputs complete'].includes(String(line.r[k]).toLowerCase());
                 cell.append(node('span',cell.title,status?'cell-text status-badge'+(complete?' is-complete':''):'cell-text'));
+                if(!kind&&!detail&&tab==='profit'&&k==='streamer'&&line.r.streamer_id){
+                    const drill=node('button','Shows ›','drill');
+                    drill.type='button';
+                    drill.setAttribute('aria-label','Shows for '+line.r.streamer+' in '+dateLabel(line.r.month));
+                    drill.onclick=()=>{
+                        workerId=String(line.r.streamer_id);
+                        detailMonth=line.r.month;
+                        state.delete('detail.sales');
+                        open('sales',null,true);
+                    };
+                    cell.append(drill);
+                }
                 if(number(k)&&line.r[k]<0)cell.classList.add('negative');
                 if(j&&explainable(line,k)){cell.classList.add('has-formula');if(kind==='foot')cell.dataset.foot=k;}
                 if(k==='profit' && line.r[k]>0)cell.classList.add('positive');
@@ -590,7 +652,7 @@ function mount(root) {
         paint();selection();
         const cell=body.querySelector('[data-pos="'+end+'"]');
         if(cell&&end[1]){
-            const x=cell.offsetLeft, frozen=$('.head').children[0].offsetWidth+$('.head').children[1].offsetWidth;
+            const x=cell.offsetLeft, frozen=$('.head').children[0].offsetWidth;
             if(x<grid.scrollLeft+frozen)grid.scrollLeft=x-frozen;
             else if(x+cell.offsetWidth>grid.scrollLeft+grid.clientWidth)grid.scrollLeft=x+cell.offsetWidth-grid.clientWidth;
         }
@@ -603,7 +665,7 @@ function mount(root) {
     function csvFile(headings,records,suffix){
         const csv=[headings,...records].map(line=>line.map(v=>'"'+safe(v).replaceAll('"','""')+'"').join(',')).join('\r\n');
         const a=node('a');a.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));
-        a.download=tab+'-'+suffix+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+        a.download=(detail?'streamer-'+workerId+'-':'')+tab+'-'+suffix+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
         $('.book-export-menu').open=false;
     }
     function download(grouped){
@@ -635,13 +697,27 @@ function mount(root) {
     level.onchange=()=>expand(+level.value);
     group.onchange=()=>{current.by=group.value;save();expand(0)};
     find.oninput=()=>{clearTimeout(timer);timer=setTimeout(rebuild,180)};
+    worker.onchange=()=>{workerId=worker.value;rememberWorker();rebuild()};
+    $('[data-month-reset]').onclick=()=>{detailMonth='';navigation();rebuild()};
     person.onchange=()=>{selectedPerson=person.value;if(data&&current)rebuild();};
     $('[data-reset]').onclick=()=>{
-        selectedPerson='';person.value='';
-        Object.assign(current,{filters:{},width:{},hide:optionalColumns[tab],sort:null,by:defaultGroup[tab]});
+        selectedPerson='';person.value='';detailMonth='';navigation();
+        Object.assign(current,{filters:{},width:{},hide:optionalColumns[tab],sort:null,by:detail?'':defaultGroup[tab]});
         group.value=current.by;find.value='';filters();save();expand(0);
     };
     const period=$('[data-period]');
+    const year=$('[data-year]');
+    if(year){
+        const thisYear=Number(root.dataset.today.slice(0,4));
+        for(let y=thisYear;y>=thisYear-10;y--)year.add(new Option(String(y),String(y)));
+        year.onchange=()=>{
+            if(!year.value)return;
+            form.elements.from.value=year.value+'-01-01';
+            form.elements.until.value=year.value+'-12-31';
+            period.selectedIndex=0;
+            form.requestSubmit();
+        };
+    }
     period.onchange=()=>{
         if(period.value==='Custom')return;
         const d=new Date(root.dataset.today), from=new Date(d), to=new Date(d);
@@ -665,16 +741,19 @@ function mount(root) {
         if(!form.elements.from.value||!form.elements.until.value){output.textContent='Choose both start and end dates.';return}
         if(form.elements.until.value<form.elements.from.value){output.textContent='End date must follow start date.';return}
         const query=new URLSearchParams(new FormData(form));
-        if(new URLSearchParams(scope).get('business')!==query.get('business'))selectedPerson='';
+        if(new URLSearchParams(scope).get('business')!==query.get('business')){selectedPerson='';workerId=''}
+        detailMonth='';
         scope=query.toString();
         state.clear();
         current=null;
-        open(tab);
+        open(tab,null,detail);
     };
     form.elements.business.onchange=()=>form.requestSubmit();
-    root.querySelectorAll('[data-sheet]').forEach(b=>b.onclick=()=>{
+    root.querySelectorAll('[data-sheet],[data-related-sheet],[data-detail]').forEach(b=>b.onclick=()=>{
         if(scope!==new URLSearchParams(new FormData(form)).toString()){output.textContent='Apply business and date changes first.';return}
-        open(b.dataset.sheet);
+        if(!b.dataset.detail)detailMonth='';
+        const isDetail=b.dataset.sheet==='streamer'||!!b.dataset.detail;
+        open(b.dataset.detail||b.dataset.relatedSheet||(isDetail?'sales':b.dataset.sheet),null,isDetail);
     });
     root.addEventListener('click',e=>{
         root.querySelectorAll('details[open]').forEach(menu=>{if(!menu.contains(e.target))menu.open=false});
@@ -683,7 +762,7 @@ function mount(root) {
     if(window.ResizeObserver){const observer=new ResizeObserver(()=>{if(!root.isConnected){observer.disconnect();return}if(!grid.hidden&&mode==='sheet'&&cols){calculateWidths();render($('.head'),{},-1,'head');render($('.foot'),{r:totals(rows,keys),label:'Filtered total',foot:true},-1,'foot');paint()}});observer.observe(grid);}
     const worksheet=new URLSearchParams(location.search).get('worksheet');
     const first=['expenses','refunds','fulfillment'].includes(worksheet)?worksheet:tab;
-    open(first,first===tab?JSON.parse($('script').textContent):null);
+    open(first,first===tab?JSON.parse($('script').textContent):null,worksheet==='streamer'&&['sales','profit','payroll'].includes(first));
 }
 function init(){document.querySelectorAll('.book[data-tab]').forEach(mount)}
 init();

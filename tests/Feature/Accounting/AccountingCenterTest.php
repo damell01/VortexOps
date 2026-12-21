@@ -187,6 +187,41 @@ class AccountingCenterTest extends TestCase
         }
     }
 
+    public function test_accounting_login_can_export_the_same_pay_components_and_streamer_lines(): void
+    {
+        ['alpha' => $alpha] = $this->fixture();
+        $user = User::factory()->create();
+        $user->assignRole(User::ACCOUNTING_ROLE);
+        $user->accountingBusinesses()->attach($this->business);
+        $this->actingAs($user);
+        $url = fn ($sheet) => route('accounting.workbook', [
+            'sheet' => $sheet, 'business' => $this->business->id, 'from' => '2026-11-01', 'until' => '2026-11-30',
+        ]);
+        $lines = $this->getJson($url('streamer'))->assertOk()->json('rows');
+        $this->assertCount(3, $lines);
+        $this->assertEquals($alpha->id, $lines[0]['streamer_id']);
+        $this->assertEquals(443, $lines[0]['business']);
+        $this->assertArrayNotHasKey('snapshot', $lines[0]);
+
+        $pay = $this->getJson($url('payroll'))->assertOk()->json('rows.0');
+        $file = tempnam(sys_get_temp_dir(), 'workbook');
+        try {
+            file_put_contents($file, $this->get($url('xlsx'))->assertOk()->streamedContent());
+            $book = (new \PhpOffice\PhpSpreadsheet\Reader\Xlsx())->load($file);
+            foreach (['Sales', 'Payroll', 'Loans', 'Streamer detail'] as $name) {
+                $this->assertNotNull($book->getSheetByName($name));
+            }
+            $sheet = $book->getSheetByName('Payroll')->toArray(null, false, false);
+            $row = array_combine($sheet[1], $sheet[2]);
+            foreach (['Sales pay'=>'sales_pay', 'Tips'=>'tips_pay', 'Profit share'=>'profit_share_pay', 'Other pay'=>'other_pay'] as $label => $key) {
+                $this->assertEquals($pay[$key], $row[$label]);
+            }
+            $this->assertEquals(57, $pay['profit_share_pay']);
+        } finally {
+            unlink($file);
+        }
+    }
+
     public function test_workbook_cell_formulas_reproduce_every_calculated_value(): void
     {
         $this->fixture();

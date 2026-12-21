@@ -20,7 +20,7 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
 .book .book-title-icon,.book .book-metric-icon{display:grid;place-items:center;width:36px;height:36px;flex:0 0 36px;border-radius:9px;background:var(--tint);color:var(--sheet-purple)}
 .dark .book .book-title-icon,.dark .book .book-metric-icon{color:#d8bbff}
 .book .book-title-icon svg,.book .book-metric-icon svg{width:21px;height:21px}
-.book .book-modes{display:flex;align-items:center;margin-left:auto;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:2px;gap:2px}
+.book .book-modes{display:flex;align-items:center;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:2px;gap:2px}
 .book .book-modes button{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:0;border-radius:7px;background:transparent;color:inherit;font-size:13px;font-weight:650;cursor:pointer}
 .book .book-modes button[aria-pressed=true]{background:var(--sheet-purple);color:white}
 .book .book-modes svg,.book .tabs svg,.book .bar svg{width:16px;height:16px;flex-shrink:0}
@@ -76,14 +76,12 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
 .book .gridline>*{display:flex;align-items:center;gap:4px;flex:none;position:relative;box-sizing:border-box;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:5px 9px;overflow:hidden;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px}
 .book .gridline .cell-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .book .gridline .cell-number{justify-content:flex-end}
-.book .gridline>.sheet-gutter{width:42px;flex:0 0 42px;position:sticky;left:0;z-index:3;justify-content:center;color:var(--sheet-muted);background:inherit;font-size:12px;font-weight:500;padding:5px 3px}
-.book .gridline>:nth-child(2){position:sticky;left:42px;z-index:2;background:inherit}
+.book .gridline>:first-child{position:sticky;left:0;z-index:2;background:inherit;box-shadow:1px 0 var(--line)}
 .book .gridline.head,.book .gridline.foot{position:sticky;z-index:5;top:0;background:var(--sheet-dark);color:#fff;font-weight:700}
 .book .gridline.head{height:44px;cursor:pointer}
 .book .gridline.head>*{font-size:12px;line-height:1.2;border-color:#ffffff2b;white-space:normal}
 .book .gridline.head .cell-text{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .book .gridline.head .sort-mark{font-size:11px;opacity:.8;margin-left:auto;flex-shrink:0}
-.book .gridline.head>.sheet-gutter,.book .gridline.foot>.sheet-gutter{background:var(--sheet-dark);color:#fff}
 .book .gridline.foot{top:auto;bottom:0}
 .book .gridline.foot>*{border-color:#ffffff2b;font-size:13px}
 .book .gridline.group.depth-0{background:var(--sheet-band);font-weight:750}
@@ -138,7 +136,6 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
  .book .tabs button,.book .book-modes button,.book .bar :is(button,input,select,summary,a){min-height:44px}
  .book .bar input[type=search]{flex:1 1 100%}
  .book .bar [data-reset]{margin-left:0}
- .book .gridline>:nth-child(2){position:relative;left:auto}
  .book .dashboard-visuals{grid-template-columns:1fr}
  .book .book-export-menu>div,.book .book-more>div{left:0;right:auto}
 }
@@ -159,55 +156,96 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
 .book .book-formula .formula-terms .formula-result{background:var(--sheet-sub);font-weight:700}
 .book .book-formula .formula-sign{color:var(--sheet-muted);font-weight:700}
 .book .book-formula .formula-link{display:inline-block;margin-top:6px;font-size:13px;font-weight:650;color:inherit;text-decoration:underline;text-underline-offset:3px}
+
+.book .tabs{gap:0;padding:0;margin-bottom:12px}
+.book .tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:transparent;box-shadow:none;font-size:14px;padding:10px 16px}
+.book .tabs button[aria-pressed=true]{color:var(--accent);border-color:currentColor;background:transparent}
+.book{--accent:#6920bd;--heading-bg:#e9eaf0}
+.dark .book{--accent:#d8baff;--heading-bg:#383444}
+.book .bar button[aria-pressed=true],.book .bar .book-export-menu>summary{background:var(--sheet-purple);color:white}
+.book [data-related],.book [data-streamer-tools]{margin-bottom:10px}
+.book .book-kpis>div{border-radius:7px;box-shadow:none}
+.book .book-kpis .book-metric-icon{display:none}
+.book .book-kpis .metric-highlight{background:var(--sheet-sub);border-color:var(--line);color:var(--accent)}
+.book .gridline.head,.book .gridline.foot{background:var(--heading-bg);color:var(--sheet-text)}
+.book .gridline.foot{background:var(--sheet-band)}
+.book .gridline.head>*,.book .gridline.foot>*{border-color:var(--line)}
+.book .gridline.foot .negative{color:#b91c1c}
+.book .gridline.foot .positive{color:#166534}
+.dark .book .gridline.foot .negative{color:#ffb4b4}
+.dark .book .gridline.foot .positive{color:#bbf7d0}
+.book .gridline button.drill{width:auto;font:inherit;color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.book .book-heading form{min-width:0}
+@media(max-width:700px){
+ .book .book-heading form{width:100%}
+ .book .bar .book-date>div,.book .bar .book-export-menu>div{left:0;right:auto;max-width:calc(100vw - 56px)}
+ .book .book-date{flex-basis:100%}
+ .book .bar details[open]{position:static}
+ .book .bar details[open]>div{position:fixed;top:auto;bottom:12px;left:5vw;right:5vw;width:auto;max-width:none;z-index:50}
+ .book .bar .book-date>summary::before{display:none}
+}
 </style>
 <section class="book" wire:ignore data-vx-no-pagination data-tab="{{ $report }}" data-pref="{{ auth()->id() }}"
     data-url="{{ route('accounting.workbook',['sheet'=>'sales']) }}" data-today="{{ now('America/Chicago')->toDateString() }}"
     data-group="{{ $filters['group']??'' }}" data-center="{{ route('filament.admin.pages.accounting-reports') }}">
     <div class="book-heading">
         <div class="book-title"><span class="book-title-icon"><x-filament::icon icon="heroicon-o-chart-bar" aria-hidden="true" /></span><h2 data-report-heading>{{ ['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans'][$report] ?? ucfirst($report) }}</h2></div>
+        <form class="bar" style="margin-left:auto">
+            <select name="business" aria-label="Business">@foreach($businesses as $id=>$name)<option value="{{ $id }}" @selected($businessId==$id)>{{ $name }}</option>@endforeach</select>
+            <select data-year aria-label="Full calendar year"><option value="">Year</option></select>
+            <details class="book-date"><summary><span data-date-label>{{ $filters['from'] }} – {{ $filters['until'] }}</span></summary><div>
+            <select aria-label="Date range" data-period><option>Custom</option>@foreach(['Today','Yesterday','This week','Last week','This month','Last month','This quarter','This year','Last year','All time'] as $period)<option>{{ $period }}</option>@endforeach</select>
+            <input required aria-label="From" type="date" name="from" value="{{ $filters['from'] }}">
+            <input required aria-label="Through" type="date" name="until" value="{{ $filters['until'] }}">
+            <button class="primary"><x-filament::icon icon="heroicon-o-check" class="h-4 w-4 shrink-0" aria-hidden="true" /> Apply</button>
+            </div></details>
+
+            <details class="book-export-menu"><summary><x-filament::icon icon="heroicon-o-arrow-down-tray" aria-hidden="true" /> Export workbook</summary><div>
+                <button type="button" data-csv>Filtered rows · CSV</button>
+                <button type="button" data-summary>Grouped totals · CSV</button>
+                <button type="button" data-detail-export hidden>Payment / expense details · CSV</button>
+                <a data-book href="{{ route('accounting.workbook',['sheet'=>'xlsx']+$scope) }}">All reports · Excel</a>
+            </div></details>
+        </form>
         <div class="book-modes" role="group" aria-label="Report view">
             <button type="button" data-view-mode="dashboard" aria-pressed="false"><x-filament::icon icon="heroicon-o-squares-2x2" aria-hidden="true" /> Dashboard</button>
             <button type="button" data-view-mode="sheet" aria-pressed="true"><x-filament::icon icon="heroicon-o-table-cells" aria-hidden="true" /> Spreadsheet</button>
         </div>
     </div>
     <div class="tabs" role="group" aria-label="Accounting reports">
-        @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses','refunds'=>'Refunds','fulfillment'=>'Fulfillment'] as $id=>$name)
-            <button type="button" data-sheet="{{ $id }}"><x-filament::icon :icon="(['sales'=>'heroicon-o-chart-bar','payroll'=>'heroicon-o-banknotes','loans'=>'heroicon-o-credit-card','expenses'=>'heroicon-o-receipt-percent','profit'=>'heroicon-o-arrow-trending-up','refunds'=>'heroicon-o-arrow-uturn-left','fulfillment'=>'heroicon-o-cube'])[$id]" aria-hidden="true" /> {{ $name }}</button>
+        @foreach(['profit'=>'Totals / Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses','streamer'=>'Streamer detail'] as $id=>$name)
+            <button type="button" data-sheet="{{ $id }}">{{ $name }}</button>
         @endforeach
+    </div>
+    <div class="bar" data-related hidden role="group" aria-label="Related reports">
+        <button type="button" data-related-sheet="sales">Sales &amp; shows</button>
+        <button type="button" data-related-sheet="refunds">Refunds &amp; shipping</button>
+        <button type="button" data-related-sheet="payroll">Payroll transactions</button>
+        <button type="button" data-related-sheet="fulfillment">Fulfillment</button>
+    </div>
+    <div class="bar" data-streamer-tools hidden>
+        <select data-worker aria-label="Select streamer"></select>
+        <button type="button" data-month-reset hidden aria-label="Show full date range"></button>
+        <button type="button" data-detail="sales">Shows / Work</button>
+        <button type="button" data-detail="payroll">Transactions</button>
+        <button type="button" data-detail="profit">Monthly totals</button>
     </div>
     @foreach(['money'=>'heroicon-o-banknotes','cost'=>'heroicon-o-cube','rate'=>'heroicon-o-calculator','time'=>'heroicon-o-clock','count'=>'heroicon-o-rectangle-stack','tips'=>'heroicon-o-gift','profit'=>'heroicon-o-arrow-trending-up','balance'=>'heroicon-o-credit-card'] as $key=>$icon)
         <template data-metric-icon="{{ $key }}"><x-filament::icon :icon="$icon" aria-hidden="true" /></template>
     @endforeach
     <div class="book-kpis" data-kpis aria-label="Filtered financial totals" hidden></div>
-    <form class="bar">
-        <select name="business" aria-label="Business">@foreach($businesses as $id=>$name)<option value="{{ $id }}" @selected($businessId==$id)>{{ $name }}</option>@endforeach</select>
-        <details class="book-date"><summary><span data-date-label>{{ $filters['from'] }} – {{ $filters['until'] }}</span></summary><div>
-        <select aria-label="Date range" data-period><option>Custom</option>@foreach(['Today','Yesterday','This week','Last week','This month','Last month','This quarter','This year','Last year','All time'] as $period)<option>{{ $period }}</option>@endforeach</select>
-        <input required aria-label="From" type="date" name="from" value="{{ $filters['from'] }}">
-        <input required aria-label="Through" type="date" name="until" value="{{ $filters['until'] }}">
-        <button class="primary"><x-filament::icon icon="heroicon-o-check" class="h-4 w-4 shrink-0" aria-hidden="true" /> Apply</button>
-        </div></details>
-
+    <div class="bar">
         <select data-person aria-label="Streamer or worker"><option value="">All streamers / workers</option></select>
         <a data-history href="{{ route('filament.admin.pages.accounting-reports',['history'=>1,'business'=>$businessId]) }}"><x-filament::icon icon="heroicon-o-document-text" aria-hidden="true" /> Historical workbook</a>
         <a data-classic href="{{ request()->fullUrlWithQuery(['classic'=>1]) }}"><x-filament::icon icon="heroicon-o-document-chart-bar" class="h-4 w-4 shrink-0" aria-hidden="true" /> Original reports / PDF</a>
         @if(\App\Filament\Pages\AccountingExpenses::canAccess())
         <a data-editor href="{{ route('filament.admin.pages.accounting-reports', ['report'=>'profit','expense_month'=>substr($filters['until'],0,7)]+$scope) }}"><x-filament::icon icon="heroicon-o-cog-6-tooth" class="h-4 w-4 shrink-0" aria-hidden="true" /> Manage expenses</a>
         @endif
-    </form>
-    
-    <div class="bar">
         <input type="search" aria-label="Search worksheet" placeholder="Search records…" data-find>
         <span class="bar" data-filters></span>
         <select aria-label="Group by" data-grouping></select>
         <button data-expand><x-filament::icon icon="heroicon-o-chevron-double-down" class="h-4 w-4 shrink-0" aria-hidden="true" /> Expand all</button><button data-collapse><x-filament::icon icon="heroicon-o-chevron-double-up" class="h-4 w-4 shrink-0" aria-hidden="true" /> Collapse all</button>
         <button type="button" data-reset><x-filament::icon icon="heroicon-o-arrow-path" aria-hidden="true" /> Reset filters</button>
-        <details class="book-export-menu"><summary><x-filament::icon icon="heroicon-o-arrow-down-tray" aria-hidden="true" /> Export</summary><div>
-            <button type="button" data-csv>Filtered rows · CSV</button>
-            <button type="button" data-summary>Grouped totals · CSV</button>
-            <button type="button" data-detail-export hidden>Payment / expense details · CSV</button>
-            <a data-book href="{{ route('accounting.workbook',['sheet'=>'xlsx']+$scope) }}">All reports · Excel</a>
-        </div></details>
         <details class="book-more"><summary>Options</summary><div>
         <select aria-label="Expand to level" data-level></select>
         <button data-full><x-filament::icon icon="heroicon-o-arrows-pointing-out" class="h-4 w-4 shrink-0" aria-hidden="true" /> Full screen</button>
@@ -235,4 +273,4 @@ body:has(main.accounting-portal .book) main.accounting-portal{max-width:none;wid
     @endif
     <script type="application/json">{!! json_encode($initial, JSON_HEX_TAG|JSON_HEX_AMP|JSON_THROW_ON_ERROR) !!}</script>
 </section>
-<script src="{{ asset('js/accounting-grid.js') }}?v=16" defer></script>
+<script src="{{ asset('js/accounting-grid.js') }}?v=17" defer></script>

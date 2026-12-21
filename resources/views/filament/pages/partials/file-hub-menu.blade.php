@@ -6,7 +6,7 @@
     <div class="vxfh-menu-pop" x-show="open" x-transition.origin.top.right x-cloak x-on:click="open = false">
         @if ($isDoc)
             <button type="button" wire:click="openDocument({{ $item->id }})">{!! $icon('heroicon-o-eye') !!}Open</button>
-            @if ($abilities->download)
+            @if ($abilities->download && !($rowDownload ?? false))
                 <a href="{{ route('file-hub.download', ['document' => $item->id]) }}" download data-no-spa>{!! $icon('heroicon-o-arrow-down-tray') !!}Download</a>
             @endif
         @else

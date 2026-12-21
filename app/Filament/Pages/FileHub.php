@@ -56,8 +56,8 @@ class FileHub extends Page
     #[Url(except: 'name')]
     public string $sort = 'name';
 
-    #[Url(except: 'grid')]
-    public string $view = 'grid';
+    #[Url(except: 'list')]
+    public string $view = 'list';
 
     public string $detailTab = 'preview';
 
@@ -117,7 +117,7 @@ class FileHub extends Page
     public function mount(): void
     {
         if (! array_key_exists($this->section, self::SECTIONS)) $this->section = 'all';
-        if (! in_array($this->view, ['grid', 'list'], true)) $this->view = 'grid';
+        if (! in_array($this->view, ['grid', 'list'], true)) $this->view = 'list';
         if ($this->folder && ! $this->safeFolder($this->folder)) $this->folder = null;
         if ($this->doc && ! $this->safeDocument($this->doc)) $this->doc = null;
     }
@@ -549,6 +549,7 @@ class FileHub extends Page
 
         return [
             ...$data,
+            'sharing' => $this->view === 'list' ? $this->sharingLabels($data, $access) : [],
             'access' => $access,
             'currentFolder' => $folder,
             'folderAbilities' => $folderAbilities,
@@ -570,6 +571,51 @@ class FileHub extends Page
             'canCreateRoot' => $access->canCreateRootFolders(),
             'visibleFolderName' => $this->visibleFolderNameLookup(),
         ];
+    }
+
+    /** Read grants in batches for visible items whose sharing settings the viewer can manage. */
+    private function sharingLabels(array $data, FileHubAccess $access): array
+    {
+        $sources = [];
+        foreach (['folders'=>'f', 'documents'=>'d'] as $group=>$prefix) {
+            foreach ($data[$group] as $item) {
+                if (!$this->services()->canChangeAccess($this->user(), $item)) continue;
+                $key = $prefix.':'.$item->id;
+                $folderId = $prefix === 'f' ? $item->id : ($item->inherits_permissions ? $item->folder_id : null);
+                $source = $folderId ? $access->permissionSourceFolderId($folderId) : null;
+                if ($source && !$access->folder($source)->manage) continue;
+                $sources[$key] = $source ? 'f:'.$source : $key;
+            }
+        }
+
+        $labels = [];
+        foreach ([
+            'f'=>['folder_id', \App\Models\FileHubFolderPermission::class, \App\Models\FileHubFolderUserPermission::class],
+            'd'=>['document_id', \App\Models\FileHubDocumentPermission::class, \App\Models\FileHubDocumentUserPermission::class],
+        ] as $prefix=>[$field, $roles, $people]) {
+            $ids = collect($sources)->unique()->filter(fn ($k)=>str_starts_with($k, $prefix.':'))->map(fn ($k)=>(int) substr($k, 2));
+            if ($ids->isEmpty()) continue;
+            $granted = fn ($q) => $q->where('can_view', true)->orWhere('can_download', true)
+                ->orWhere('can_upload', true)->orWhere('can_manage', true);
+            foreach ($roles::with('role:id,name')->whereIn($field, $ids)->where($granted)->get() as $grant) {
+                if ($grant->role) $labels[$prefix.':'.$grant->$field][] = FileHubRoles::label($grant->role->name);
+            }
+            foreach ($people::whereIn($field, $ids)->where($granted)->groupBy($field)->selectRaw($field.', COUNT(*) as n')->get() as $group) {
+                $labels[$prefix.':'.$group->$field][] = $group->n.' '.\Illuminate\Support\Str::plural('person', $group->n);
+            }
+        }
+
+        return array_map(fn ($source) => $labels[$source] ?? [], $sources);
+    }
+
+    public function toggleGroup(string $prefix): void
+    {
+        abort_unless(in_array($prefix, ['f','d'], true), 422);
+        $data = $this->browseData();
+        $keys = $data[$prefix === 'f' ? 'folders' : 'documents']->map(fn ($item) => $prefix.':'.$item->id)->all();
+        $this->selected = array_values(array_diff($keys, $this->selected)
+            ? array_unique(array_merge($this->selected, $keys))
+            : array_diff($this->selected, $keys));
     }
 
     /** @return array{folders: Collection, documents: Collection, heading: string, searching: bool} */
@@ -661,6 +707,7 @@ class FileHub extends Page
 
         if ($this->section !== 'recent') {
             match ($this->sort) {
+                'name_desc' => $docs->orderByDesc('file_hub_documents.name'),
                 'updated' => $docs->orderByDesc('file_hub_documents.updated_at'),
                 'size' => $docs->orderByDesc('file_hub_documents.size'),
                 'type' => $docs->orderBy('file_hub_documents.extension')->orderBy('file_hub_documents.name'),
@@ -669,6 +716,7 @@ class FileHub extends Page
         }
         $docs->orderBy('file_hub_documents.id');
         $folders = match ($this->sort) {
+            'name_desc' => $folders->sortByDesc(fn ($f) => mb_strtolower($f->name))->values(),
             'updated' => $folders->sortByDesc('updated_at')->values(),
             default => $folders->sortBy(fn ($f) => mb_strtolower($f->name))->values(),
         };

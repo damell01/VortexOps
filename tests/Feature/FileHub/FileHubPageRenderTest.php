@@ -40,7 +40,13 @@ class FileHubPageRenderTest extends TestCase
         $page = Livewire::actingAs($this->owner)->withQueryParams(['folder' => $company->id])->test(FileHub::class)
             ->assertOk()->assertSee('notes.txt')->assertSee('Policies');
 
-        $page->call('setView', 'list')->assertOk()->assertSee('budget.xlsx');
+        $page->assertSet('view', 'list')->assertSee('Shared with')->assertSee('Manage access')
+            ->assertSee('budget.xlsx')->call('toggleGroup', 'f')->assertSet('selected', ['f:'.$sub->id])
+            ->call('toggleGroup', 'f')->assertSet('selected', [])
+            ->set('sort', 'name_desc')->assertSeeInOrder(['stock.csv', 'budget.xlsx'])
+            ->call('setView', 'grid')->assertSeeHtml('vxfh-grid')
+            ->call('setView', 'list')->assertOk();
+
         foreach (array_keys(FileHub::SECTIONS) as $section) {
             $page->call('openSection', $section)->assertOk();
         }

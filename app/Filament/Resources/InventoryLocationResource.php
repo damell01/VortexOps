@@ -76,12 +76,12 @@ class InventoryLocationResource extends Resource
 
         // Admins who also have the streamer role may edit locations visible
         // to them. Ordinary streamers remain read-only.
-        if (\\App\\Support\\InventoryVisibility::isReadOnlyStreamer($user)
-            && ! ($user?->isAdmin() && \\App\\Support\\InventoryVisibility::adminCanSeeLocation($user, (int) $record->getKey()))) {
+        if (\App\Support\InventoryVisibility::isReadOnlyStreamer($user)
+            && ! ($user?->isAdmin() && \App\Support\InventoryVisibility::adminCanSeeLocation($user, (int) $record->getKey()))) {
             return false;
         }
 
-        if (\\App\\Support\\RoleAccess::allowsEditing(static::class)) {
+        if (\App\Support\RoleAccess::allowsEditing(static::class)) {
             return true;
         }
 

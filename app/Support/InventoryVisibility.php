@@ -30,7 +30,7 @@ class InventoryVisibility
     {
         if ($user === null) return false;
         if ($user->isOwner()) return true;
-        if (! $user->isAdmin() || self::isReadOnlyStreamer($user)) return false;
+        if (! $user->isAdmin()) return false;
         $raw = Setting::get('inventory_hidden_admins:' . $locationId);
         $hidden = is_array($raw) ? $raw : json_decode((string) ($raw ?? '[]'), true);
         return ! in_array((int) $user->id, array_map('intval', is_array($hidden) ? $hidden : []), true);
@@ -72,7 +72,10 @@ class InventoryVisibility
                 InventoryLocation::query()->whereNull('streamer_id')->pluck('id')->map(fn ($id) => (int) $id)->all(),
                 static::ownLocationIds($user),
             )));
-        } elseif ($user->isAdmin() && ! self::isReadOnlyStreamer($user)) {
+        } elseif ($user->isAdmin()) {
+            // An admin who also streams still sees every location they are
+            // not hidden from; isReadOnlyStreamer() keeps them from changing
+            // stock outside their own shelf.
             $ids = self::adminVisibleLocationIds($user);
         } else {
             $own = static::ownLocationIds($user);
@@ -93,6 +96,13 @@ class InventoryVisibility
         $user ??= auth()->user();
         return $user !== null && ! $user->isOwner() && ! $user->isShowSupervisor()
             && ($user->hasRole('streamer') || ($user->streamer?->isStreamer() ?? false));
+    }
+
+    /** Owners and admins (streaming or not) may pick "All locations" on inventory screens. */
+    public static function seesAllLocations(?User $user = null): bool
+    {
+        $user ??= auth()->user();
+        return $user !== null && ($user->isOwner() || $user->isAdmin());
     }
 
     private static int $unrestrictedDepth = 0;

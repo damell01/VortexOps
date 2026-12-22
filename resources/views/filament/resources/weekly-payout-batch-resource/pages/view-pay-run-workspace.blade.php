@@ -668,6 +668,32 @@
                     </div>
                 </section>
             <?php endif; ?>
+            @php
+                $vcxPair = (auth()->user()?->canSeeBusinessFinancials() && $vcxId && ($isVcx || (int) $run->business_id === $vcxId)) ? $this->vcxPairNet() : null;
+            @endphp
+            @if($vcxPair)
+                <section class="vxw-card" data-vx-vcx-pair-net>
+                    <div class="vxw-card-head">
+                        <h3 class="vxw-h2">VCX net streams · Breaks + Cards</h3>
+                        <span class="vxw-pill vxw-pill--accent">{{ $money($vcxPair['pair']['net']) }}</span>
+                    </div>
+                    <div class="vxw-card-body">
+                        <dl class="vxw-dl">
+                            @forelse($vcxPair['channels'] as $c)
+                                <div><dt>{{ $c['channel'] }} <span class="vxw-meta">({{ $c['shows'] }} {{ \Illuminate\Support\Str::plural('show', $c['shows']) }})</span></dt><dd>{{ $money($c['net']) }}</dd></div>
+                            @empty
+                                <div><dt class="vxw-meta">No VCX shows on Breaks or Cards in this period.</dt><dd></dd></div>
+                            @endforelse
+                            <div><dt><strong>Breaks + Cards total</strong></dt><dd><strong>{{ $money($vcxPair['pair']['net']) }}</strong></dd></div>
+                            @if(($vcxPair['pair']['chargebacks'] ?? 0) != 0)
+                                <div><dt>− Ledger chargebacks (charged to the channel)</dt><dd style="white-space:nowrap">−{{ $money($vcxPair['pair']['chargebacks']) }}</dd></div>
+                                <div><dt><strong>Net after chargebacks</strong></dt><dd><strong>{{ $money($vcxPair['pair']['after_chargebacks']) }}</strong></dd></div>
+                            @endif
+                        </dl>
+                        <p class="vxw-meta mt-2">Whatnot net on Vortex Breaks and Vortex Cards shows hosted by VCX streamers, {{ $run->week_start?->format('M j') }} – {{ $run->week_end?->format('M j') }}. Other channels are left out.</p>
+                    </div>
+                </section>
+            @endif
             <section class="vxw-card" data-vx-tip-streamers>
                 <div class="vxw-card-head">
                     <h3 class="vxw-h2">Verified tips by streamer</h3>
@@ -702,55 +728,6 @@
                     </details>
                 </div>
             </section>
-            @if(!$isVcx && auth()->user()?->canSeeBusinessFinancials())
-                @include('accounting.inventory-repurchase-transfer',['repurchase'=>\App\Support\InventoryRepurchaseTransfer::forRun($run)])
-            @endif
-            <?php if (!$isVcx && auth()->user()?->canSeeBusinessFinancials() && ($transfer = \App\Support\BusinessTransfer::forRun($run))): ?>
-            @php
-                $signed = fn ($v) => ((float) $v < 0 ? '−' : '') . '$' . number_format(abs((float) $v), 2);
-            @endphp
-            <section class="vxw-card" data-vx-transfer>
-                <div class="vxw-card-head">
-                    <h3 class="vxw-h2">Business account transfer<x-vx-help topic="payrun.transfer" /></h3>
-                    <span class="vxw-pill vxw-pill--accent">Estimate — review required</span>
-                </div>
-                <div class="vxw-card-body">
-                    <p class="vxw-meta">Estimated combined allocation, not an instruction to transfer funds. Verify complete earnings, product costs and compensation, and reconcile any separate inventory repurchase allocation before moving money. For the {{ $transfer['shows'] }} {{ \Illuminate\Support\Str::plural('show', $transfer['shows']) }} on this run. Pay counts everything for them except tips{{ $run->kind === 'wages' ? ', including profit share paid on a later run' : '' }}.</p>
-                    @if(!empty($transfer['review_issues']))
-                        @php
-                            $reviewGroups = collect($transfer['review_issues'])->groupBy(fn ($issue) => preg_match('/^Show #(\d+):/', $issue, $match) ? (int) $match[1] : 0);
-                            $reviewShows = \App\Models\Show::whereIn('id', $reviewGroups->keys()->filter()->all())->get()->keyBy('id');
-                        @endphp
-                        <details class="mt-3">
-                            <summary class="vxw-meta cursor-pointer font-semibold">{{ $reviewGroups->count() }} shows · {{ count($transfer['review_issues']) }} issues</summary>
-                            <div class="mt-2 space-y-2" style="max-height:320px;overflow:auto">
-                                @foreach($reviewGroups as $showId => $issues)
-                                    <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3">
-                                        <div class="flex flex-wrap items-center justify-between gap-2">
-                                            <strong class="text-sm break-words">{{ $reviewShows->get($showId)?->title ?? ('Show #'.$showId) }}</strong>
-                                            @if($reviewShows->has($showId))
-                                                <a class="text-sm font-semibold text-primary-600 dark:text-primary-400 underline" href="{{ \App\Filament\Resources\ShowResource::getUrl('view', ['record' => $showId]) }}" target="_blank" rel="noopener">Open show #{{ $showId }} ↗</a>
-                                            @endif
-                                        </div>
-                                        @foreach($issues as $issue)
-                                            <p class="vxw-meta mt-1">{{ preg_replace('/^Show #\d+:\s*/', '', $issue) }}</p>
-                                        @endforeach
-                                    </div>
-                                @endforeach
-                            </div>
-                        </details>
-                    @endif
-                    <dl class="vxw-dl mt-2">
-                        <div><dt>Product cost</dt><dd>{{ $signed($transfer['product_cost']) }}</dd></div>
-                        <div><dt>Whatnot net earnings</dt><dd>{{ $signed($transfer['net']) }}</dd></div>
-                        @if(($transfer['chargebacks'] ?? 0) != 0)<div><dt>− Ledger chargebacks</dt><dd>{{ $signed($transfer['chargebacks']) }}</dd></div>@endif
-                        <div><dt>− Pay for these shows</dt><dd>{{ $signed($transfer['payouts']) }}</dd></div>
-                        <div><dt>= Business revenue</dt><dd>{{ $signed($transfer['business_revenue']) }}</dd></div>
-                        <div><dt><strong>Estimated transfer</strong></dt><dd><strong>{{ $signed($transfer['transfer']) }}</strong></dd></div>
-                    </dl>
-                </div>
-            </section>
-            <?php endif; ?>
             @php $history = $this->history(); @endphp
             <section class="vxw-card" aria-label="Pay run history">
                 <details class="vxw-disclose" open>

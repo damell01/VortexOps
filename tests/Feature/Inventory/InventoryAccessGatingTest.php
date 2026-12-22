@@ -140,7 +140,11 @@ class InventoryAccessGatingTest extends TestCase
 
     public function test_admin_role_does_not_restore_streamer_write_access(): void
     {
-        $user = $this->admin();$user->assignRole('streamer');$this->actingAs($user->fresh());
+        $user = $this->admin(hideOthers: false);$user->assignRole('streamer');$this->actingAs($user->fresh());
+        // An admin who also streams sees every location, but still can't change stock.
+        InventoryVisibility::flushMemo();
+        $this->assertEqualsCanonicalizing(InventoryLocation::pluck('id')->all(), InventoryVisibility::locationIdsFor(auth()->user()));
+        $this->assertTrue(InventoryVisibility::seesAllLocations(auth()->user()));
         $this->assertFalse(InventoryItemResource::canCreate());
         $this->assertFalse(InventoryItemResource::canEdit($this->item));
         $this->assertFalse(InventoryItemResource::canDeleteAny());

@@ -72,8 +72,13 @@ class StockGate
             return true;
         }
 
-        // A streamer is a streamer even with an admin role on top: they run
-        // their own shelf, not Main.
+        // Admin access takes precedence over a streamer profile or role.
+        // Admin+streamers run shared locations and all visible stock just like
+        // other admins; ordinary streamers remain limited to their own shelf.
+        if ($user->isAdmin()) {
+            return true;
+        }
+
         if (static::isFulfillmentOnly($user) || $user->streamer?->isStreamer() || $user->isStreamerAssistant() || $user->hasRole('streamer')) {
             return false;
         }

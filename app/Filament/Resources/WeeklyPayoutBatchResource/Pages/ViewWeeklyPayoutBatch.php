@@ -189,8 +189,7 @@ class ViewWeeklyPayoutBatch extends ViewRecord
 
     /**
      * VCX's Vortex Breaks + Vortex Cards Whatnot net for this run's dates,
-     * shown on other businesses' runs (Estill) beside their own streams.
-     * Only the two pair channels are listed.
+     * shown on VCX pay runs. Only the two pair channels are listed.
      */
     public function vcxPairNet(): ?array
     {

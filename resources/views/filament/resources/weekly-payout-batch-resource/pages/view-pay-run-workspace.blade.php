@@ -669,7 +669,7 @@
                 </section>
             <?php endif; ?>
             @php
-                $vcxPair = (! $isVcx && $run->business_id && $vcxId && (int) $run->business_id !== $vcxId) ? $this->vcxPairNet() : null;
+                $vcxPair = ($vcxId && ($isVcx || (int) $run->business_id === $vcxId)) ? $this->vcxPairNet() : null;
             @endphp
             @if($vcxPair)
                 <section class="vxw-card" data-vx-vcx-pair-net>

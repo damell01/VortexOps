@@ -135,12 +135,12 @@ class PayrollChecksTest extends TestCase
         $run = WeeklyPayoutBatch::create(['business_id' => $this->vcx->id, 'week_start' => now()->subDays(6)->toDateString(), 'week_end' => now()->toDateString(), 'status' => 'draft']);
         Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])
             ->assertSee('VCX Transfer Amount')->assertSee('Vortex Breaks + Vortex Cards')->assertSee('$950.50')->assertSee('$1,050.50')
-            ->assertDontSee('VCX net streams · Breaks + Cards')->assertDontSee('Business account transfer');
+            ->assertSee('VCX net streams · Breaks + Cards')->assertSee('Breaks + Cards total')->assertDontSee('Business account transfer');
 
-        // The Estill run shows VCX's Breaks + Cards net (not Vortex Shop), and no transfer cards.
+        // VCX's Breaks + Cards net (not Vortex Shop) belongs to VCX runs only, not Estill's.
         $estillRun = WeeklyPayoutBatch::create(['business_id' => $this->estill->id, 'week_start' => now()->subDays(6)->toDateString(), 'week_end' => now()->toDateString(), 'status' => 'draft']);
         $page = Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $estillRun->getRouteKey()])
-            ->assertSee('VCX net streams · Breaks + Cards')->assertSee('$950.50')->assertSee('Estill streams · Whatnot net')
+            ->assertDontSee('VCX net streams · Breaks + Cards')->assertSee('Estill streams · Whatnot net')
             ->assertDontSee('Business account transfer')->assertDontSee('Inventory repurchase');
         $this->assertSame(['VortexBreaks', 'Vortex Cards'], array_column($page->instance()->vcxPairNet()['channels'], 'channel'));
     }

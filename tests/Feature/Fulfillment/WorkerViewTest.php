@@ -129,6 +129,27 @@ class WorkerViewTest extends TestCase
         $this->assertSame(0, $run->buyers()->where('status', '!=', 'packed')->count());
     }
 
+    public function test_a_worker_can_report_an_issue_while_the_show_is_paused(): void
+    {
+        $run = $this->released();
+        Livewire::actingAs($this->packer)->test(FulfillmentStationBoard::class, ['runId' => $run->id])
+            ->call('startPacking')->call('pause', 'break')
+            ->assertSee('Resume Packing')->assertSee('Flag Issue')
+            ->call('openFlag')->set('flagType', array_key_first(\App\Services\FulfillmentFlagService::CATEGORIES))
+            ->set('flagDetails', 'Two boxes missing from the shelf')->call('submitFlag')->assertHasNoErrors();
+        $this->assertDatabaseHas('fulfillment_flags', ['run_id' => $run->id, 'reported_by' => $this->packer->id]);
+    }
+
+    public function test_the_ready_to_pack_notice_opens_the_assigned_worker_on_my_shows(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        $run = $this->released();
+        app(FulfillmentQueue::class)->announceReady($run->fresh(), $run->show->fresh());
+
+        \Illuminate\Support\Facades\Notification::assertSentTo($this->packer, \App\Notifications\VortexAlert::class,
+            fn ($alert) => str_starts_with($alert->title, 'Ready to pack') && str_contains((string) (array_values($alert->links)[0] ?? ''), 'packing=mine'));
+    }
+
     public function test_a_worker_cannot_return_a_show_someone_else_holds(): void
     {
         $run = $this->released();

@@ -265,8 +265,9 @@
                         <button type="button" class="vxf-big" x-on:click="focusScan()"><x-heroicon-o-qr-code /> Scan Item</button>
                     @endif
                     <div class="vxf-acttiles">
+                        {{-- Report an issue works while paused too: a missing box is often why the show stopped. --}}
+                        <button type="button" class="vxf-acttile vxf-acttile--bad" wire:click="openFlag"><x-heroicon-o-flag /><span>Flag Issue</span></button>
                         @unless ($paused)
-                            <button type="button" class="vxf-acttile vxf-acttile--bad" wire:click="openFlag"><x-heroicon-o-flag /><span>Flag Issue</span></button>
                             <div x-data="{ open: false }" class="vxf-pausepick" @keydown.escape.window="open = false" style="position:relative;display:contents">
                                 <button type="button" class="vxf-acttile vxf-acttile--warn" @click="open = true" :aria-expanded="open"><x-heroicon-o-pause /><span>Pause</span></button>
                                 <div x-show="open" x-cloak x-transition.opacity class="vxf-pausepick__backdrop" @click.self="open = false" role="dialog" aria-modal="true" aria-labelledby="vxf-pause-title">

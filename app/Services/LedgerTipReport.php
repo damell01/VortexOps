@@ -24,7 +24,9 @@ class LedgerTipReport
             })
             ->whereRaw('LOWER(TRIM(whatnot_ledger_entries.transaction_type)) IN (?, ?)', ['tip', 'tips'])
             ->leftJoin('shows as tip_show', 'tip_show.id', '=', 'attribution.show_id')
-            ->where(fn ($q) => $q->whereBetween('tip_show.show_date', [$from, $until])
+            // Half-open by day, so a show date stored with a time still counts.
+            ->where(fn ($q) => $q->where(fn ($q) => $q->where('tip_show.show_date', '>=', $from)
+                    ->where('tip_show.show_date', '<', Carbon::parse($until)->addDay()->toDateString()))
                 ->orWhere(fn ($q) => $q->whereNull('tip_show.show_date')
                     ->where('whatnot_ledger_entries.created_date', '>=', Carbon::parse($from, 'America/Chicago')->startOfDay()->utc())
                     ->where('whatnot_ledger_entries.created_date', '<', Carbon::parse($until, 'America/Chicago')->startOfDay()->addDay()->utc())))
@@ -103,7 +105,9 @@ class LedgerTipReport
             ->when(ctype_digit($business), fn ($q) => $q->where('attribution.business_id', (int) $business))
             ->whereRaw('LOWER(TRIM(whatnot_ledger_entries.transaction_type)) IN (?, ?)', ['tip', 'tips'])
             ->leftJoin('shows as tip_show', 'tip_show.id', '=', 'attribution.show_id')
-            ->where(fn ($q) => $q->whereBetween('tip_show.show_date', [$from, $until])
+            // Half-open by day, so a show date stored with a time still counts.
+            ->where(fn ($q) => $q->where(fn ($q) => $q->where('tip_show.show_date', '>=', $from)
+                    ->where('tip_show.show_date', '<', Carbon::parse($until)->addDay()->toDateString()))
                 ->orWhere(fn ($q) => $q->whereNull('tip_show.show_date')
                     ->where('whatnot_ledger_entries.created_date', '>=', Carbon::parse($from, 'America/Chicago')->startOfDay()->utc())
                     ->where('whatnot_ledger_entries.created_date', '<', Carbon::parse($until, 'America/Chicago')->startOfDay()->addDay()->utc())))

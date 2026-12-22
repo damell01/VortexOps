@@ -34,9 +34,9 @@ class InventoryLocationPolicy
 
         // An admin+streamer may edit only locations visible to that admin.
         // A regular streamer remains read-only.
-        if (\\App\\Support\\InventoryVisibility::isReadOnlyStreamer($authUser)
-            && ! ($isAdmin && $authUser instanceof \\App\\Models\\User
-                && \\App\\Support\\InventoryVisibility::adminCanSeeLocation($authUser, (int) $inventoryLocation->getKey()))) {
+        if (\App\Support\InventoryVisibility::isReadOnlyStreamer($authUser)
+            && ! ($isAdmin && $authUser instanceof \App\Models\User
+                && \App\Support\InventoryVisibility::adminCanSeeLocation($authUser, (int) $inventoryLocation->getKey()))) {
             return false;
         }
 

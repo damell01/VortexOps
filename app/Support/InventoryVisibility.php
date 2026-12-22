@@ -87,14 +87,16 @@ class InventoryVisibility
     }
 
     /**
-     * A streamer stays read-only even when another role also grants admin
-     * access — except a Streamer Supervisor, whom the owner trusts to run
-     * products and stock (StockGate::runsWarehouseStock).
+     * Only users whose effective access is the streamer role are read-only.
+     * Admin and owner access always takes precedence when roles are combined:
+     * an admin who also streams retains the same administrative capabilities
+     * as any other admin. Streamer Supervisors retain their separately granted
+     * warehouse permissions (StockGate::runsWarehouseStock).
      */
     public static function isReadOnlyStreamer(?User $user = null): bool
     {
         $user ??= auth()->user();
-        return $user !== null && ! $user->isOwner() && ! $user->isShowSupervisor()
+        return $user !== null && ! $user->isOwner() && ! $user->isAdmin() && ! $user->isShowSupervisor()
             && ($user->hasRole('streamer') || ($user->streamer?->isStreamer() ?? false));
     }
 

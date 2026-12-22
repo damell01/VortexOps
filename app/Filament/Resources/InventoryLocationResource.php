@@ -72,16 +72,21 @@ class InventoryLocationResource extends Resource
 
     public static function canEdit(Model $record): bool
     {
-        if (\App\Support\InventoryVisibility::isReadOnlyStreamer()) return false;
-        // "Can Edit" on Roles & Permissions, which used to be a checkbox
-        // nothing read.
-        if (\App\Support\RoleAccess::allowsEditing(static::class)) {
+        $user = auth()->user();
+
+        // Admins who also have the streamer role may edit locations visible
+        // to them. Ordinary streamers remain read-only.
+        if (\\App\\Support\\InventoryVisibility::isReadOnlyStreamer($user)
+            && ! ($user?->isAdmin() && \\App\\Support\\InventoryVisibility::adminCanSeeLocation($user, (int) $record->getKey()))) {
+            return false;
+        }
+
+        if (\\App\\Support\\RoleAccess::allowsEditing(static::class)) {
             return true;
         }
 
-        return auth()->user()?->isAdmin() ?? false;
+        return $user?->isAdmin() ?? false;
     }
-
     // Streamers see only their own locations + shared locations (no streamer assigned)
     public static function getEloquentQuery(): Builder
     {

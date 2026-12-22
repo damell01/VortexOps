@@ -137,6 +137,25 @@ class PayrollChecksTest extends TestCase
             ->assertSee('VCX Transfer Amount')->assertSee('Vortex Breaks + Vortex Cards')->assertSee('$950.50')->assertSee('$1,050.50');
     }
 
+    public function test_another_business_pay_run_also_shows_vcx_net_streams_on_breaks_and_cards(): void
+    {
+        $nat = $this->member('Natbat', $this->vcx);
+        $estiller = $this->member('Estill Ed', $this->estill);
+        $this->show($nat, $this->breaks, 400);
+        $this->show($nat, $this->cards, 300.25);
+        $this->show($estiller, $this->cards, 9999); // the other business's show is not VCX's
+        $shop = WhatnotChannel::create(['name' => 'Vortex Shop', 'status' => 'active']);
+        $this->show($nat, $shop, 100); // not Breaks or Cards
+
+        $run = WeeklyPayoutBatch::create(['business_id' => $this->estill->id, 'week_start' => now()->subDays(6)->toDateString(), 'week_end' => now()->toDateString(), 'status' => 'draft']);
+        Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])
+            ->assertSee('VCX net streams · Breaks + Cards')->assertSee('$700.25')->assertSee('Breaks + Cards total');
+
+        // A VCX run already has the figure in its own card, so it isn't shown twice.
+        $vcxRun = WeeklyPayoutBatch::create(['business_id' => $this->vcx->id, 'week_start' => now()->subDays(6)->toDateString(), 'week_end' => now()->toDateString(), 'status' => 'draft']);
+        Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $vcxRun->getRouteKey()])->assertDontSee('VCX net streams · Breaks + Cards');
+    }
+
     public function test_cross_channel_report_keeps_recorded_pay_and_unallocated_lines_separate(): void
     {
         $host = $this->member('Cross channel host', $this->vcx);

@@ -188,6 +188,26 @@ class ViewWeeklyPayoutBatch extends ViewRecord
     }
 
     /**
+     * VCX's streams on Vortex Breaks and Vortex Cards for this run's dates,
+     * for a run of another business (a VCX run, or one with no business,
+     * already shows them in its own business card). Same figures as that
+     * card: Whatnot net on shows a VCX streamer hosted. Read-only.
+     */
+    public function vcxStreamsNet(): ?array
+    {
+        $vcxId = \App\Services\BusinessChannelNet::vcxId();
+        if (! $vcxId || ! $this->record->business_id || (int) $this->record->business_id === $vcxId) {
+            return null;
+        }
+        $net = app(\App\Services\BusinessChannelNet::class)->between($vcxId,
+            $this->record->week_start->toDateString(), $this->record->week_end->toDateString());
+        $net['pair_channels'] = array_values(array_filter($net['channels'],
+            fn ($c) => \App\Services\BusinessChannelNet::isPairChannel($c['channel'])));
+
+        return $net;
+    }
+
+    /**
      * Every ledger charge behind the business card's channel chargebacks, in
      * a popup with a channel filter. Opened with { channel: 'Vortex Cards' }
      * to start on one channel.

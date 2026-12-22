@@ -668,6 +668,31 @@
                     </div>
                 </section>
             <?php endif; ?>
+            <?php if (auth()->user()?->canSeeBusinessFinancials() && ($vcxNet = $this->vcxStreamsNet())): ?>
+                <section class="vxw-card" data-vx-vcx-net-streams>
+                    <div class="vxw-card-head">
+                        <h3 class="vxw-h2">VCX net streams · Breaks + Cards</h3>
+                        <span class="vxw-pill vxw-pill--accent">{{ $money($vcxNet['pair']['net']) }}</span>
+                    </div>
+                    <div class="vxw-card-body">
+                        <?php if ($vcxNet['pair_channels']): ?>
+                            <dl class="vxw-dl">
+                                @foreach($vcxNet['pair_channels'] as $c)
+                                    <div><dt>{{ $c['channel'] }} <span class="vxw-meta">({{ $c['shows'] }} {{ \Illuminate\Support\Str::plural('show', $c['shows']) }})</span></dt><dd>{{ $money($c['net']) }}</dd></div>
+                                @endforeach
+                                <div><dt><strong>Breaks + Cards total</strong></dt><dd><strong>{{ $money($vcxNet['pair']['net']) }}</strong></dd></div>
+                                @if(($vcxNet['pair']['chargebacks'] ?? 0) != 0)
+                                    <div><dt>− Ledger chargebacks</dt><dd style="white-space:nowrap">−{{ $money($vcxNet['pair']['chargebacks']) }}</dd></div>
+                                    <div><dt><strong>After chargebacks</strong></dt><dd><strong>{{ $money($vcxNet['pair']['after_chargebacks']) }}</strong></dd></div>
+                                @endif
+                            </dl>
+                        <?php else: ?>
+                            <p class="vxw-meta">No VCX shows on Breaks or Cards in this period.</p>
+                        <?php endif; ?>
+                        <p class="vxw-meta mt-2">Whatnot net on shows VCX streamers hosted on Vortex Breaks and Vortex Cards, {{ $run->week_start?->format('M j') }} – {{ $run->week_end?->format('M j') }}. Other channels are left out.</p>
+                    </div>
+                </section>
+            <?php endif; ?>
             <section class="vxw-card" data-vx-tip-streamers>
                 <div class="vxw-card-head">
                     <h3 class="vxw-h2">Verified tips by streamer</h3>

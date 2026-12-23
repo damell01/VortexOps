@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 
 class EditPallet extends EditRecord
 {
+    private ?int $pendingDestinationId = null;
     protected static string $resource = PalletResource::class;
 
     protected function getHeaderActions(): array
@@ -30,9 +31,20 @@ class EditPallet extends EditRecord
         return $data;
     }
 
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        $this->pendingDestinationId = isset($data['receive_location_id'])
+            ? (int) $data['receive_location_id']
+            : null;
+
+        unset($data['receive_location_id']);
+
+        return $data;
+    }
+
     protected function afterSave(): void
     {
-        $destinationId = $this->data['receive_location_id'] ?? null;
+        $destinationId = $this->pendingDestinationId;
 
         if ($destinationId) {
             $destination = \App\Models\InventoryLocation::visibleTo()->find($destinationId);

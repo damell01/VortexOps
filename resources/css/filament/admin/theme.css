@@ -63,6 +63,29 @@ body,.fi-layout,.fi-main{background:var(--vx-page);color:var(--vx-text)}
 .fi-tabs-item.fi-active{border-bottom-color:var(--primary-600);background:transparent}
 .dark{--vx-page:#16161d;--vx-surface:#141a33;--vx-border:#46465a;--vx-divider:#46465a;--vx-text:#ffffff;--vx-muted:#aab1c8;--vx-faint:#8a8a98}
 .dark .fi-ta-header-cell{background:var(--vx-sidebar)}
+/* Keep responsive table cards on the dark Vortex surface instead of
+   Filament's default white row background. */
+.fi-ta-row,
+.fi-ta-row > .fi-ta-cell {
+  background-color:var(--vx-surface) !important;
+  color:var(--vx-text);
+}
+.fi-ta-row { border-color:var(--vx-border) !important; }
+.fi-ta-row > .fi-ta-cell { border-color:var(--vx-divider) !important; }
+
+/* Form-flow tabs should remain usable on narrow phones without widening the
+   page or cutting off the final tab label. */
+.fi-tabs {
+  max-width:100%;
+  overflow-x:auto;
+  overflow-y:hidden;
+  flex-wrap:nowrap;
+  scrollbar-width:none;
+  -webkit-overflow-scrolling:touch;
+}
+.fi-tabs::-webkit-scrollbar { display:none; }
+.fi-tabs-item { flex:0 0 auto; white-space:nowrap; }
+
 @media(min-width:1024px){.fi-page-content{padding:32px}}
 @media(max-width:1023px){
  .fi-sidebar{width:288px}

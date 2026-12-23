@@ -12,7 +12,8 @@
     $estimatedPay = $canSeePay ? \App\Filament\Resources\StreamerLogResource::payFor($record) : null;
     $payState = $estimatedPay['state'] ?? null;
     $payLabel = 'Estimated Pay';
-    $payHint = match ($payState) { 'paid' => 'Recorded as paid in payroll', 'final' => 'Finalized in payroll', 'draft' => 'Saved in a draft pay run; subject to change', default => 'Estimate only · final amount determined in pay run' };
+    $freshPay = $canSeePay ? \App\Filament\Resources\StreamerLogResource::freshPayFor($record) : null;
+    $payHint = match ($payState) { 'paid' => 'Recorded as paid in payroll', 'final' => 'Finalized in payroll', 'draft' => ($estimatedPay['on_run'] ?? true) ? 'Saved in a draft pay run; subject to change' : 'Saved pay line, not on any pay run yet; subject to change', default => 'Estimate only · final amount determined in pay run' };
 @endphp
 <div class="mx-auto w-full max-w-6xl space-y-5" data-vx-page="report-review" x-data="{ tab: 'report' }">
     <section class="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
@@ -28,6 +29,9 @@
                     <p class="text-xs font-semibold text-primary-700 dark:text-primary-300">{{ $payLabel }}</p>
                     <p class="mt-1 text-xl font-bold">{{ isset($estimatedPay['amount']) ? '$' . number_format((float) $estimatedPay['amount'], 2) : 'Unavailable' }}</p>
                     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $payHint }}</p>
+                    @if($freshPay !== null)
+                        <p class="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-300" data-vx-pay-out-of-date>Out of date: ${{ number_format($freshPay, 2) }} with this report's figures. {{ ($estimatedPay['on_run'] ?? true) ? 'Recalculate the draft pay run to update it.' : 'It updates when a pay run for this date is created or recalculated.' }}</p>
+                    @endif
                 </div>
             @endif
         </div>

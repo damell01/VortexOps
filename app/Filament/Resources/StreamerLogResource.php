@@ -770,6 +770,29 @@ class StreamerLogResource extends Resource
         return static::$payMemo[$record];
     }
 
+    /**
+     * For pay saved on a draft run: what that pay would be if the run were
+     * recalculated now, or null when it would come out the same (or cannot
+     * be worked out yet). A draft line keeps the figures it was saved with;
+     * a report or Whatnot earnings that came in later only reach it on
+     * Recalculate. Read-only.
+     */
+    public static function freshPayFor(StreamerLogEntry $record): ?float
+    {
+        $saved = static::payFor($record);
+        if (($saved['state'] ?? null) !== 'draft' || ! $record->show || ! $record->streamer) return null;
+        $show = $record->show->loadMissing(['streamers', 'channel']);
+        $show->setRelation('streamerLogEntry', $record);
+        try {
+            $now = app(\App\Services\PayoutService::class)->payForShow($show, $record->streamer, collect());
+        } catch (\Throwable) {
+            return null;
+        }
+        if ($now === null || abs((float) $now['amount'] - (float) $saved['amount']) < 0.005) return null;
+
+        return (float) $now['amount'];
+    }
+
     public static function reportStartDate(): ?string
     {
         try {

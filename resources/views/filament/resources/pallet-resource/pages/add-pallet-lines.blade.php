@@ -12,15 +12,16 @@
                 </p>
             </div>
 
-            <div class="grid min-w-[18rem] gap-1.5">
-                <label for="vx-location" class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Receive everything into</label>
-                <select id="vx-location" wire:model="locationId"
-                    class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 shadow-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100">
-                    <option value="">Decide when it lands</option>
+            <div class="grid min-w-[18rem] gap-1.5" data-vx-pallet-location>
+                <label for="vx-location" class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">1 · Which location is this pallet for? <span class="text-danger-600">*</span></label>
+                <select id="vx-location" wire:model.live="locationId"
+                    class="w-full rounded-lg border {{ $locationId ? 'border-gray-300' : 'border-warning-400 ring-2 ring-warning-200' }} bg-white px-3 py-2.5 text-sm text-gray-900 shadow-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100">
+                    <option value="">Choose a location…</option>
                     @foreach(\App\Models\InventoryLocation::activeOptions() as $id => $name)
                         <option value="{{ $id }}">{{ $name }}</option>
                     @endforeach
                 </select>
+                <p class="text-xs text-gray-500 dark:text-gray-400">{{ $locationId ? 'Item search only shows inventory from this location\'s list.' : 'Pick this first — item search shows only what that location carries.' }}</p>
             </div>
         </div>
 
@@ -110,10 +111,10 @@
                                         }">
                                         {{-- Trigger — opens the picker, never types inline. A field you can only
                                              half-see the options in is the exact complaint this replaces. --}}
-                                        <button type="button" @click="openPicker()"
-                                            class="flex w-full items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-500 shadow-sm hover:border-violet-400 hover:text-gray-700 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-400 dark:hover:text-gray-200">
+                                        <button type="button" @click="openPicker()" @disabled(! $locationId)
+                                            class="flex w-full items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-500 shadow-sm hover:border-violet-400 hover:text-gray-700 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:hover:border-gray-300 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-400 dark:hover:text-gray-200">
                                             <x-heroicon-o-magnifying-glass class="h-5 w-5 flex-shrink-0 text-gray-400" />
-                                            Search or browse inventory…
+                                            {{ $locationId ? 'Search or browse inventory…' : 'Choose a location above first' }}
                                         </button>
 
                                         {{-- Teleported to <body> on purpose: a modal that inherits some ancestor's

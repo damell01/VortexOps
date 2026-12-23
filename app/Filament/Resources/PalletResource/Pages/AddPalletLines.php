@@ -37,7 +37,21 @@ class AddPalletLines extends Page
     {
         $this->record = $this->resolveRecord($record);
         $this->authorize('update', $this->record);
-        $this->locationId = InventoryLocation::defaultReceivingId();
+        // Where this pallet is going decides which items can be picked, so it
+        // comes first: chosen on the pallet form, else where its lines already
+        // go, else the configured receiving location.
+        $visible = array_keys(InventoryLocation::activeOptions());
+        $candidates = [
+            request()->integer('location') ?: null,
+            $this->record->lines()->whereNotNull('inventory_location_id')->value('inventory_location_id'),
+            InventoryLocation::defaultReceivingId(),
+        ];
+        foreach ($candidates as $candidate) {
+            if ($candidate && in_array((int) $candidate, array_map('intval', $visible), true)) {
+                $this->locationId = (int) $candidate;
+                break;
+            }
+        }
 
         $this->rows = $this->record->lines()
             ->orderBy('line_number')
@@ -98,16 +112,53 @@ class AddPalletLines extends Page
         }
     }
 
+    /**
+     * Locations whose items this pallet may list: the chosen location's group
+     * (its business's locations, or the shared ones). Empty until a location
+     * is chosen, so nothing from another business's list shows up.
+     *
+     * @return list<int>
+     */
+    public function catalogueLocationIds(): array
+    {
+        if (! $this->locationId || ! array_key_exists((int) $this->locationId, InventoryLocation::activeOptions())) {
+            return [];
+        }
+
+        $location = InventoryLocation::query()->find($this->locationId);
+
+        return $location ? $location->catalogueGroupIds() : [];
+    }
+
+    /**
+     * Products this pallet may link: stocked in the chosen location's list,
+     * or not stocked anywhere yet (a new catalogue item belongs to no list).
+     * An item another business stocks, and this list does not, is refused.
+     */
+    private function allowedProducts(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        $ids = $this->catalogueLocationIds();
+        $stock = fn ($s) => $s->from('inventory_stock')->whereColumn('inventory_stock.inventory_item_id', 'products.id');
+
+        return $query->where(fn ($q) => $q
+            ->whereExists(fn ($s) => $stock($s)->whereIn('inventory_stock.inventory_location_id', $ids ?: [0]))
+            ->orWhereNotExists(fn ($s) => $stock($s)));
+    }
+
     /** @return array<int, array<string, mixed>> */
     public function searchProducts(string $term): array
     {
-        return ProductSearch::search($term);
+        $ids = $this->catalogueLocationIds();
+
+        return $ids === [] ? [] : ProductSearch::search($term, 12, $ids);
     }
 
     /** @return array<int, array<string, mixed>> */
     public function browseProducts(string $term = ''): array
     {
-        return ProductSearch::browse($term);
+        $ids = $this->catalogueLocationIds();
+
+        return $ids === [] ? [] : ProductSearch::browse($term, 50, $ids);
     }
 
     public function selectProduct(int $index, int $productId): void
@@ -116,13 +167,16 @@ class AddPalletLines extends Page
             return;
         }
 
-        $product = Product::query()
-            ->where('is_active', true)
-            ->findOrFail($productId);
+        $product = $this->allowedProducts(Product::query()->where('is_active', true))->findOrFail($productId);
 
         $this->rows[$index]['inventory_item_id'] = (string) $product->id;
         $this->rows[$index]['description'] = (string) $product->name;
-        $this->rows[$index]['is_container'] = (string) (int) $product->is_container;
+        // Packaging is what is arriving on this pallet. Fill it from the item
+        // only when nobody has chosen yet — a picked "Single item" or "Case"
+        // stays as picked.
+        if (($this->rows[$index]['is_container'] ?? '') === '') {
+            $this->rows[$index]['is_container'] = (string) (int) $product->is_container;
+        }
 
         if (($this->rows[$index]['unit_cost'] ?? null) === null || $this->rows[$index]['unit_cost'] === '') {
             $cost = $product->effectiveCost();
@@ -196,8 +250,30 @@ class AddPalletLines extends Page
         return ['lines' => count($lines), 'units' => $units, 'cost' => $cost];
     }
 
+    public function updatedLocationId(): void
+    {
+        // Lines linked to an item outside the new location's list would be
+        // received into a business they do not belong to: unlink them.
+        $allowed = $this->allowedProducts(Product::query()->whereIn('id', collect($this->rows)->pluck('inventory_item_id')->filter()->map(fn ($id) => (int) $id)->all()))
+            ->pluck('id')->map(fn ($id) => (string) $id)->all();
+        foreach ($this->rows as $i => $row) {
+            if (filled($row['inventory_item_id'] ?? null) && ! in_array((string) $row['inventory_item_id'], $allowed, true)) {
+                $this->rows[$i]['inventory_item_id'] = '';
+            }
+        }
+    }
+
     public function save(): void
     {
+        if (! $this->locationId || ! array_key_exists((int) $this->locationId, InventoryLocation::activeOptions())) {
+            Notification::make()
+                ->title('Choose a location first')
+                ->body('Pick which location this pallet is for at the top of the page.')
+                ->warning()
+                ->send();
+            return;
+        }
+
         $rows = $this->filledRows();
 
         if ($rows === [] && $this->deletedIds === []) {
@@ -247,7 +323,7 @@ class AddPalletLines extends Page
                 }
 
                 $line = $this->record->lines()->create($attributes + [
-                    'inventory_location_id' => $this->locationId ?: null,
+                    'inventory_location_id' => $this->locationId,
                 ]);
                 $created++;
                 $this->stubCases($line);

@@ -227,6 +227,8 @@ class PayoutService
                 'amount' => round((float) $payouts->sum('calculated_payout'), 2),
                 'state' => $state,
                 'notes' => $payouts->pluck('calculation_notes')->filter()->implode(' · '),
+                // A draft line can wait on no pay run until one for its dates is made.
+                'on_run' => $payouts->every(fn (Payout $p) => $p->weekly_payout_batch_id !== null),
             ];
         }
 
@@ -785,6 +787,20 @@ class PayoutService
             ? ['pwe' => $pwe, 'labels' => $labels] : null;
     }
 
+    /** A Whatnot shipping service as an envelope ('pwe'), a package ('labels'), or null when unknown. */
+    public static function classifyShippingService($service): ?string
+    {
+        $service = strtolower(trim((string) $service));
+        return match ($service) {
+            'pwe', 'plain white envelope', 'first class letter', 'first-class letter',
+            'usps_first_class_mail_letter' => 'pwe',
+            'ground advantage', 'priority mail', 'priority mail express', 'ups ground',
+            'usps_ground_advantage', 'usps_priority_mail', 'usps_priority_mail_express',
+            'ups_ground', 'usps_first_class_package_international_service' => 'labels',
+            default => null,
+        };
+    }
+
     /** Imported counts for reconciliation, independent of report totals. */
     public function importedShipmentSplit(Show $show): ?array
     {
@@ -796,17 +812,7 @@ class PayoutService
             ->whereNotNull('whatnot_shipment_id')
             ->get(['whatnot_shipment_id', 'shipping_service'])
             ->groupBy(fn ($order) => (string) $order->whatnot_shipment_id);
-        $classify = static function ($service): ?string {
-            $service = strtolower(trim((string) $service));
-            return match ($service) {
-                'pwe', 'plain white envelope', 'first class letter', 'first-class letter',
-                'usps_first_class_mail_letter' => 'pwe',
-                'ground advantage', 'priority mail', 'priority mail express', 'ups ground',
-                'usps_ground_advantage', 'usps_priority_mail', 'usps_priority_mail_express',
-                'ups_ground', 'usps_first_class_package_international_service' => 'labels',
-                default => null,
-            };
-        };
+        $classify = static fn ($service): ?string => self::classifyShippingService($service);
         $seen = [];
         foreach ($rows as $row) {
             $id = (string) (data_get($row->raw_payload, 'shipment_id')

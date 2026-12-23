@@ -76,7 +76,7 @@ class PalletItems extends Page
         // Use the stock-change permission, not the general inventory display
         // selector. Admins who also have a streamer profile retain admin
         // destination choices, including other streamers' shelves.
-        return StockGate::filter(InventoryLocation::selectableLocations());
+        return StockGate::filter(InventoryLocation::activeOptions());
     }
 
     /** @return array{units: float, cost: float, lines: int, outstanding: int} */

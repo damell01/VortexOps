@@ -3,9 +3,11 @@
 namespace App\Filament\Resources\PalletResource\Pages;
 
 use App\Filament\Resources\PalletResource;
-use App\Models\PalletAttachment;
+use App\Services\PalletCorrectionService;
 use Filament\Actions\DeleteAction;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Support\Facades\DB;
 
 class EditPallet extends EditRecord
 {
@@ -33,10 +35,11 @@ class EditPallet extends EditRecord
         $destinationId = $this->data['receive_location_id'] ?? null;
 
         if ($destinationId) {
-            $destination = \\App\\Models\\InventoryLocation::visibleTo()->find($destinationId);
+            $destination = \App\Models\InventoryLocation::visibleTo()->find($destinationId);
 
             if (! $destination) {
                 Notification::make()->title('That inventory location is not available to your account')->danger()->send();
+
                 return;
             }
 
@@ -45,18 +48,18 @@ class EditPallet extends EditRecord
                     $service = app(PalletCorrectionService::class);
 
                     foreach ($this->record->lines()->with(['inventoryItem', 'location'])->get() as $line) {
-                        if ($line->inventory_item_id && $line->inventory_location_id && $line->inventory_location_id !== $destination->id) {
+                        if ($line->inventory_item_id && $line->inventory_location_id && (int) $line->inventory_location_id !== (int) $destination->id) {
                             $service->moveToLocation($line, $destination, 'Moved from pallet ' . $this->record->displayName());
                         }
                     }
                 });
-            } catch (\\Throwable $e) {
+            } catch (\Throwable $e) {
                 report($e);
                 Notification::make()->title('Could not transfer pallet inventory')->body($e->getMessage())->danger()->persistent()->send();
+
                 return;
             }
         }
-
 
         // Persisting lives in PalletAttachmentService so the pallet's own page
         // can take uploads without duplicating this.

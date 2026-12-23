@@ -111,6 +111,17 @@ class PalletResource extends Resource
                         ->helperText('Item search on the manifest shows only inventory from this location\'s list.'),
                 ]],
 
+            // Existing pallets can be redirected to another inventory location.
+            // This is a bulk transfer of the mapped lines, not a metadata-only change.
+            ['key' => 'location', 'label' => 'Location', 'icon' => 'heroicon-o-map-pin', 'step' => 'Where the inventory should go',
+                'visible' => fn (?Pallet $record): bool => (bool) $record?->exists,
+                'schema' => [
+                    Select::make('receive_location_id')->label('Move mapped items to')
+                        ->options(fn () => \\App\\Support\\StockGate::filter(InventoryLocation::selectableLocations()))
+                        ->searchable()->required()->dehydrated(false)
+                        ->helperText('Saving transfers the received stock for every mapped line on this pallet to the selected location. Unmapped lines are left unchanged.'),
+                ]],
+
             ['key' => 'pallet', 'label' => 'Pallet', 'icon' => 'heroicon-o-cube', 'step' => 'Who it is from',
                 'schema' => [
                     Grid::make(['default' => 1, 'sm' => 2, 'lg' => 3])->schema([

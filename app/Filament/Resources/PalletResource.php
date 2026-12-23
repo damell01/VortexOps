@@ -118,7 +118,7 @@ class PalletResource extends Resource
                 'schema' => [
                     Select::make('receive_location_id')->label('Move mapped items to')
                         ->options(fn () => \\App\\Support\\StockGate::filter(InventoryLocation::selectableLocations()))
-                        ->searchable()->required()->dehydrated(false)
+                        ->searchable()->required()
                         ->helperText('Saving transfers the received stock for every mapped line on this pallet to the selected location. Unmapped lines are left unchanged.'),
                 ]],
 

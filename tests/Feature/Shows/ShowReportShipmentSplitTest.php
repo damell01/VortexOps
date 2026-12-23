@@ -115,6 +115,29 @@ class ShowReportShipmentSplitTest extends TestCase
         $this->assertSame(1, $entry->fresh()->label_count);
     }
 
+    public function test_whatnot_service_names_are_told_apart_as_envelopes_or_packages(): void
+    {
+        foreach (['USPS Ground Advantage' => 'labels', 'usps_ground_advantage' => 'labels', 'First Class Package' => 'labels',
+            'Priority Mail Flat Rate Envelope' => 'labels', 'UPS Ground' => 'labels', 'Standard' => 'labels',
+            'First Class Mail Letter' => 'pwe', 'usps_first_class_mail_letter' => 'pwe', 'Plain White Envelope' => 'pwe',
+            'PWE' => 'pwe', 'Stamped envelope' => 'pwe', '' => null, 'unknown' => null] as $service => $type) {
+            $this->assertSame($type, \App\Services\PayoutService::classifyShippingService($service), "service: {$service}");
+        }
+    }
+
+    public function test_shipments_are_counted_even_when_one_service_is_unknown_and_the_report_has_no_split(): void
+    {
+        [, $show] = $this->reportFor('shift_share');
+        $entry = StreamerLogEntry::firstOrCreate(['show_id' => $show->id], ['streamer_id' => $show->streamers()->first()->id, 'status' => 'draft']);
+        foreach (['s1' => 'USPS Ground Advantage', 's2' => 'First Class Mail Letter', 's3' => null] as $id => $service) {
+            $show->shipments()->create(['status' => 'label_created', 'raw_payload' => array_filter(['shipment_id' => $id, 'shipping_service' => $service])]);
+        }
+
+        $service = app(\App\Services\PayoutService::class);
+        $this->assertNull($service->importedShipmentSplit($show->fresh()), 'strict import still needs every service');
+        $this->assertSame(['pwe' => 1, 'labels' => 2, 'assumed' => 1], $service->confirmedShipmentSplit($show->fresh(), $entry->fresh()));
+    }
+
     public function test_a_profit_share_streamer_has_no_envelope_or_package_split(): void
     {
         [$page] = $this->reportFor('profit_share');

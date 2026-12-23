@@ -115,7 +115,7 @@ body:has(.vx-item-shell) .fi-header .fi-ac{display:none!important}
   <div class="vx-card ivx-details">
    <h3 class="font-bold">Item Details</h3>
    <dl>
-    @foreach(['SKU'=>$record->sku,'Barcode'=>$record->barcode,'Category'=>$record->category,'Type'=>$record->product_type ?: ($record->is_container?'Case':'Item'),'Brand'=>$record->brand,'Sold as'=>$record->sold_as,'Preferred Vendor'=>$record->preferredVendor?->name,'Locations'=>$locationsList] as $label=>$value)
+    @foreach(['SKU'=>$record->sku,'Barcode'=>$record->barcode,'Category'=>$record->category,'Packaging'=>$record->is_container?'Case / container':'Single item','Type'=>$record->product_type,'Brand'=>$record->brand,'Sold as'=>$record->sold_as,'Preferred Vendor'=>$record->preferredVendor?->name,'Locations'=>$locationsList] as $label=>$value)
      <div><dt>{{$label}}</dt><dd>{{ filled($value) ? $value : 'N/A' }}</dd></div>
     @endforeach
    </dl>

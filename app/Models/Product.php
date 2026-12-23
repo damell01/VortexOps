@@ -35,6 +35,20 @@ class Product extends Model
         // "not a container", which is the safe reading: treating an unanswered
         // question as a case would put contents on something that holds none.
         static::saving(function (self $product) {
+            // Two fields can say case-or-single: the Case/Single choice
+            // (is_container) and a Type of "Case" or "Single" (sheet import,
+            // spreadsheet). Kept in step so a choice in one is never shown as
+            // the other. Other types (Box, Pack, Tin…) are left alone.
+            $type = strtolower(trim((string) $product->product_type));
+            if (in_array($type, ['case', 'single'], true)) {
+                if ($product->isDirty('product_type') && ! $product->isDirty('is_container')) {
+                    $product->is_container = $type === 'case';
+                } elseif ($product->isDirty('is_container') && $product->is_container !== null && (bool) $product->is_container !== ($type === 'case')) {
+                    $word = $product->is_container ? 'case' : 'single';
+                    $product->product_type = ctype_upper(substr(trim((string) $product->product_type), 0, 1)) ? ucfirst($word) : $word;
+                }
+            }
+
             if ($product->is_container === null) {
                 $product->is_container = false;
             }

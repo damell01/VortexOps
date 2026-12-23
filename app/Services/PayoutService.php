@@ -219,6 +219,14 @@ class PayoutService
     public function payForShow(Show $show, Streamer $streamer, ?\Illuminate\Support\Collection $payouts = null): ?array
     {
         $payouts ??= Payout::where('show_id', $show->id)->where('streamer_id', $streamer->id)->get();
+        // A draft line that is not on a pay run (worked out when the show was
+        // first calculated, or left behind by a deleted draft run) is only a
+        // stale estimate: work the pay out fresh rather than report it as
+        // "saved in a draft pay run".
+        $batchIds = $payouts->pluck('weekly_payout_batch_id')->filter()->unique();
+        $liveBatchIds = $batchIds->isEmpty() ? collect() : WeeklyPayoutBatch::whereKey($batchIds->all())->pluck('id');
+        $payouts = $payouts->reject(fn (Payout $p) => $p->status === 'draft'
+            && ! $liveBatchIds->contains($p->weekly_payout_batch_id))->values();
         if ($payouts->isNotEmpty()) {
             $state = $payouts->every(fn (Payout $p) => $p->status === 'paid') ? 'paid'
                 : ($payouts->every(fn (Payout $p) => $p->status === 'draft') ? 'draft' : 'final');
@@ -413,6 +421,8 @@ class PayoutService
                 $calculationNotes = "\${$streamer->pwe_rate}/PWE × {$pweCount} + \${$streamer->label_rate}/label × {$labelCount}";
                 if (! $countsAreActual) {
                     $calculationNotes .= ' (incomplete fulfillment counts — missing categories excluded pending review)';
+                } elseif (! empty($counts['assumed'])) {
+                    $calculationNotes .= " ({$counts['assumed']} with no known shipping service counted as packages)";
                 }
                 if ($hourlyEarned > 0) {
                     $calculationNotes .= " + \${$streamer->hourly_rate}/hr × {$hours}hrs";
@@ -739,7 +749,7 @@ class PayoutService
         $money = fn (float $v) => '$' . number_format($v, 2);
         $note = "Hourly {$money($rate)}/hr × {$hours}hrs = {$money($hourly)}"
             . " + shipments {$pwe} envelopes × {$money($pweRate)} + {$packages} packages × {$money($packageRate)} = {$money($shipping)}"
-            . ($split ? '' : ' (PROVISIONAL: shipment split unknown; shipment compensation excluded pending confirmation)')
+            . ($split ? (! empty($counts['assumed']) ? " ({$counts['assumed']} with no known shipping service counted as packages)" : '') : ' (PROVISIONAL: shipment split unknown; shipment compensation excluded pending confirmation)')
             . ". Share: ({$money($netSales)} net − {$money($productCost)} product"
             . ($burden > 0 ? " − {$money($burden)} burden" : '')
             . " − {$money($hourly)} hourly − {$money($shipping)} shipments) = {$money($left)} × {$pct}% = {$money($share)}"
@@ -773,57 +783,94 @@ class PayoutService
     public function confirmedShipmentSplit(Show $show, ?StreamerLogEntry $report): ?array
     {
         // Fully classified, deduplicated Whatnot shipments take precedence
-        // over manually entered totals. Incomplete imports cannot override reports.
+        // over manually entered totals.
         $imported = $this->importedShipmentSplit($show);
         if ($imported !== null) return $imported;
 
         $total = $report?->number_of_shipments;
-        if ($report?->pwe_count === null || $report?->label_count === null) return null;
-        $pwe = (int) $report->pwe_count;
-        $labels = (int) $report->label_count;
-        return $pwe >= 0 && $labels >= 0 && ($total === null || $pwe + $labels === (int) $total)
-            ? ['pwe' => $pwe, 'labels' => $labels] : null;
+        if ($report?->pwe_count !== null && $report?->label_count !== null) {
+            $pwe = (int) $report->pwe_count;
+            $labels = (int) $report->label_count;
+            if ($pwe >= 0 && $labels >= 0 && ($total === null || $pwe + $labels === (int) $total)) {
+                return ['pwe' => $pwe, 'labels' => $labels];
+            }
+        }
+
+        // No usable split on the report, but the show has shipments: count
+        // them rather than paying for none. Ones whose service can't be told
+        // apart count as packages, and the pay note says how many.
+        return $this->shipmentCounts($show, false);
     }
 
-    /** Imported counts for reconciliation, independent of report totals. */
+    /** Imported counts for reconciliation, independent of report totals; null unless every shipment's service is known. */
     public function importedShipmentSplit(Show $show): ?array
+    {
+        return $this->shipmentCounts($show, true);
+    }
+
+    /** Envelope (PWE) or package (label) for a Whatnot shipping service, null when it can't be told. */
+    public static function classifyShippingService(?string $service): ?string
+    {
+        $s = ' ' . trim((string) preg_replace('/[^a-z0-9]+/', ' ', strtolower((string) $service))) . ' ';
+        if (trim($s) === '' || trim($s) === 'unknown') return null;
+        if (preg_match('/ (priority|ground|express|parcel|package|packages|media|ups|fedex|dhl) /', $s)) return 'labels';
+        if (preg_match('/ (letter|letters|envelope|envelopes|pwe|flat|flats|stamp|stamped) /', $s)) return 'pwe';
+        if (preg_match('/ (label|box|standard|mail|usps) /', $s)) return 'labels';
+
+        return null;
+    }
+
+    /**
+     * One count per distinct shipment on the show. Strict: null unless every
+     * shipment's service is recognised. Otherwise unrecognised ones count as
+     * packages and 'assumed' says how many; null only with no shipments.
+     *
+     * @return array{pwe:int,labels:int,assumed?:int}|null
+     */
+    private function shipmentCounts(Show $show, bool $strict): ?array
     {
         if (! $show->id) return null;
         $rows = $show->shipments()->get();
-        if ($rows->isEmpty()) return null;
 
         $orders = \App\Models\WhatnotShowOrder::where('show_id', $show->id)
             ->whereNotNull('whatnot_shipment_id')
             ->get(['whatnot_shipment_id', 'shipping_service'])
             ->groupBy(fn ($order) => (string) $order->whatnot_shipment_id);
-        $classify = static function ($service): ?string {
-            $service = strtolower(trim((string) $service));
-            return match ($service) {
-                'pwe', 'plain white envelope', 'first class letter', 'first-class letter',
-                'usps_first_class_mail_letter' => 'pwe',
-                'ground advantage', 'priority mail', 'priority mail express', 'ups ground',
-                'usps_ground_advantage', 'usps_priority_mail', 'usps_priority_mail_express',
-                'ups_ground', 'usps_first_class_package_international_service' => 'labels',
-                default => null,
-            };
-        };
-        $seen = [];
+        if ($rows->isEmpty() && ($strict || $orders->isEmpty())) return null;
+
+        $services = [];
         foreach ($rows as $row) {
             $id = (string) (data_get($row->raw_payload, 'shipment_id')
                 ?? data_get($row->raw_payload, 'whatnot_shipment_id') ?? '');
-            if ($id === '') return null;
-            $services = collect([data_get($row->raw_payload, 'shipping_service')])
-                ->merge($orders->get($id, collect())->pluck('shipping_service'))
-                ->filter(fn ($value) => trim((string) $value) !== '')
-                ->map($classify)->unique()->values();
-            if ($services->count() !== 1 || $services->first() === null) return null;
-            $type = $services->first();
-            if (isset($seen[$id]) && $seen[$id] !== $type) return null;
-            $seen[$id] = $type;
+            if ($id === '') {
+                if ($strict) return null;
+                $id = 'row:' . $row->id;
+            }
+            $services[$id] = array_merge($services[$id] ?? [], [data_get($row->raw_payload, 'shipping_service')]);
         }
-        if ($orders->keys()->diff(array_keys($seen))->isNotEmpty()) return null;
-        $pwe = count(array_filter($seen, fn ($type) => $type === 'pwe'));
-        return ['pwe' => $pwe, 'labels' => count($seen) - $pwe];
+        foreach ($orders as $id => $group) {
+            if ($strict && ! isset($services[$id])) return null;
+            $services[$id] = array_merge($services[$id] ?? [], $group->pluck('shipping_service')->all());
+        }
+
+        $pwe = $labels = $assumed = 0;
+        foreach ($services as $list) {
+            $types = collect($list)->map(fn ($v) => self::classifyShippingService($v))->filter()->unique()->values();
+            if ($types->count() > 1) {
+                if ($strict) return null;
+                $labels++; // conflicting services: the package rate
+            } elseif ($types->isEmpty()) {
+                if ($strict) return null;
+                $labels++;
+                $assumed++;
+            } elseif ($types->first() === 'pwe') {
+                $pwe++;
+            } else {
+                $labels++;
+            }
+        }
+
+        return $assumed > 0 ? ['pwe' => $pwe, 'labels' => $labels, 'assumed' => $assumed] : ['pwe' => $pwe, 'labels' => $labels];
     }
 
     public function workedHours(Streamer $streamer, Show $show, ?StreamerLogEntry $logEntry): ?float

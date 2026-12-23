@@ -1,14 +1,14 @@
 <?php
 
-namespace App\\Filament\\Resources\\PalletResource\\Pages;
+namespace App\Filament\Resources\PalletResource\Pages;
 
-use App\\Filament\\Resources\\PalletResource;
-use App\\Models\\InventoryLocation;
-use App\\Services\\PalletCorrectionService;
-use App\\Support\\StockGate;
-use Filament\\Notifications\\Notification;
-use Filament\\Resources\\Pages\\Concerns\\InteractsWithRecord;
-use Filament\\Resources\\Pages\\Page;
+use App\Filament\Resources\PalletResource;
+use App\Models\InventoryLocation;
+use App\Services\PalletCorrectionService;
+use App\Support\StockGate;
+use Filament\Notifications\Notification;
+use Filament\Resources\Pages\Concerns\InteractsWithRecord;
+use Filament\Resources\Pages\Page;
 
 /**
  * Everything this pallet brought into inventory, in one editable table.
@@ -76,7 +76,7 @@ class PalletItems extends Page
         // Use the stock-change permission, not the general inventory display
         // selector. Admins who also have a streamer profile retain admin
         // destination choices, including other streamers' shelves.
-        return StockGate::filter(InventoryLocation::selectableLocations());
+        return StockGate::filter(InventoryLocation::activeOptions());
     }
 
     /** @return array{units: float, cost: float, lines: int, outstanding: int} */
@@ -165,7 +165,7 @@ class PalletItems extends Page
                 );
                 $happened[] = 'moved';
             }
-        } catch (\\RuntimeException $e) {
+        } catch (\RuntimeException $e) {
             Notification::make()->title($e->getMessage())->danger()->send();
 
             return;
@@ -186,7 +186,7 @@ class PalletItems extends Page
     protected function getHeaderActions(): array
     {
         return [
-            \\Filament\\Actions\\Action::make('back_to_pallet')
+            \Filament\Actions\Action::make('back_to_pallet')
                 ->label('Back to pallet')
                 ->icon('heroicon-o-arrow-left')
                 ->color('gray')

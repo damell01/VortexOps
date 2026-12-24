@@ -59,7 +59,7 @@ class ShowSupervisorRoleTest extends TestCase
         ]);
         $this->otherShow->streamers()->attach($this->other->id);
         $this->otherReport = StreamerLogEntry::create(['show_id' => $this->otherShow->id, 'streamer_id' => $this->other->id, 'status' => 'streamer_reviewed', 'product_cost' => 1234.56]);
-        Payout::create(['show_id' => $this->otherShow->id, 'streamer_id' => $this->other->id, 'whatnot_channel_id' => $channel->id, 'payout_type' => 'profit_share', 'calculated_payout' => 777.77, 'status' => 'draft']);
+        Payout::create(['show_id' => $this->otherShow->id, 'streamer_id' => $this->other->id, 'whatnot_channel_id' => $channel->id, 'payout_type' => 'profit_share', 'calculated_payout' => 777.77, 'status' => 'draft', 'weekly_payout_batch_id' => \App\Models\WeeklyPayoutBatch::create(['week_start' => now()->startOfWeek(), 'week_end' => now()->endOfWeek(), 'status' => 'draft'])->id]);
 
         $this->supervisor = $this->supervisor->fresh();
         $this->actingAs($this->supervisor);

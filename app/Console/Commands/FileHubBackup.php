@@ -39,8 +39,10 @@ class FileHubBackup extends Command
 
         $copied = $skipped = 0;
         $missing = [];
-        FileHubVersion::query()->select(['id', 'path', 'checksum'])->orderBy('id')->chunkById(500, function ($versions) use ($source, $root, &$copied, &$skipped, &$missing) {
+        $unverified = 0;
+        FileHubVersion::query()->select(['id', 'path', 'checksum'])->orderBy('id')->chunkById(500, function ($versions) use ($source, $root, &$copied, &$skipped, &$missing, &$unverified) {
             foreach ($versions as $v) {
+                if (! $v->checksum) $unverified++;
                 $target = FileHubBackupLocation::fileFor($v->path);
                 if (! $source->exists($v->path)) {
                     $missing[] = $v->id;
@@ -77,6 +79,9 @@ class FileHubBackup extends Command
             }
         });
 
+        if ($unverified) {
+            $this->warn("{$unverified} file version(s) lack a recorded checksum; their backup copies cannot be hash-verified.");
+        }
         if ($missing) {
             $this->error(count($missing).' stored file(s) were missing or could not be verified/copied (version ids: '.implode(', ', array_slice($missing, 0, 20)).'). No metadata snapshot published or pruned. Run file-hub:verify.');
 

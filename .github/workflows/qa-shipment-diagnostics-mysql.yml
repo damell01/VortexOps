@@ -1,0 +1,15 @@
+# QA-only workflow for the shipment diagnostic draft. Do not merge.
+name: Shipment diagnostics isolated database QA
+
+on:
+  pull_request:
+    branches:
+      - dot/shipment-pay-review-notes
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/shipment-diagnostics-mysql'
+    uses: ./.github/workflows/ci.yml

@@ -130,6 +130,19 @@ class FileHubBackupTest extends TestCase
         $this->artisan('file-hub:verify --backup')->assertSuccessful();
     }
 
+    public function test_legacy_version_without_checksum_is_copied_but_not_declared_verified(): void
+    {
+        $doc = $this->file($this->folder('Legacy fixture'), 'legacy.txt', 'legacy contents');
+        $version = $doc->currentVersion;
+        $version->forceFill(['checksum' => null])->save();
+        $target = FileHubBackupLocation::fileFor($version->path);
+        $this->artisan('file-hub:backup')->expectsOutput('1 file version(s) lack a recorded checksum; their backup copies cannot be hash-verified.')->assertSuccessful();
+        $this->assertSame('legacy contents', file_get_contents($target));
+        $this->artisan('file-hub:verify --backup')->assertFailed();
+        $this->assertNull($version->fresh()->checksum);
+        $this->assertSame('legacy contents', file_get_contents($target));
+    }
+
     public function test_backup_paths_cannot_escape_the_backup_folder(): void
     {
         $this->assertSame($this->backupDir.'/files/etc/passwd', FileHubBackupLocation::fileFor('../../etc/passwd'));

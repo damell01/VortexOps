@@ -100,6 +100,66 @@ class EstillPayrollTest extends TestCase
         $this->assertSame('wages', PayRunSchedules::kindOf($wages));
     }
 
+    public function test_wage_only_line_discloses_shipment_uncertainty_without_changing_pay_or_duplicating_combined_note(): void
+    {
+        $streamer = $this->hourlyStreamer();
+        $show = $this->show($streamer);
+        StreamerLogEntry::create(['show_id' => $show->id, 'streamer_id' => $streamer->id, 'status' => 'admin_approved',
+            'hours_streamed' => 4, 'product_cost' => 300, 'pwe_count' => null, 'label_count' => null, 'number_of_shipments' => 7]);
+        foreach ([
+            ['s1', 'Plain White Envelope'],
+            ['s1', 'USPS Ground Advantage'],
+            ['s2', 'Plain White Envelope'],
+            ['s3', null],
+        ] as [$id, $shippingService]) {
+            $show->shipments()->create(['status' => 'label_created', 'raw_payload' => array_filter(['shipment_id' => $id, 'shipping_service' => $shippingService])]);
+        }
+
+        $service = app(PayoutService::class);
+        $show = $show->fresh('streamers');
+        $warnings = [
+            '1 with no known shipping service counted as packages',
+            '1 with conflicting shipping services counted as packages',
+            'shipment count used 3 differs from report total 7',
+        ];
+
+        // Real calculation and saved show_hours line, which a wage-only pay
+        // run displays independently of the shift_share line.
+        $lines = collect($service->calculateForShow($show))->keyBy('payout_type');
+        $wages = $lines['show_hours']->fresh();
+        $share = $lines['shift_share']->fresh();
+        $this->assertSame('wages', PayRunSchedules::kindOf($wages));
+        $this->assertSame(1, $wages->pwe_count);
+        $this->assertSame(2, $wages->label_count);
+        $this->assertEqualsWithDelta(85.00, (float) $wages->calculated_payout, 0.001);
+        $this->assertEqualsWithDelta(56.50, (float) $share->calculated_payout, 0.001);
+        foreach ($warnings as $warning) {
+            $this->assertStringContainsString($warning, $wages->calculation_notes);
+            $this->assertStringContainsString($warning, $share->calculation_notes);
+        }
+
+        // The estimate uses the same calculation engine and displays both
+        // lines. Each warning is present once, not twice.
+        $estimate = $service->payForShow($show, $streamer, collect());
+        $this->assertSame(141.50, $estimate['amount']);
+        foreach ($warnings as $warning) {
+            $this->assertSame(1, substr_count($estimate['notes'], $warning));
+        }
+
+        // In-memory paid records exercise the read-back path without
+        // changing any saved status or run.
+        $wages->status = 'paid';
+        $share->status = 'paid';
+        $wageOnly = $service->payForShow($show, $streamer, collect([$wages]));
+        $combined = $service->payForShow($show, $streamer, collect([$wages, $share]));
+        $this->assertSame(85.00, $wageOnly['amount']);
+        $this->assertSame(141.50, $combined['amount']);
+        foreach ($warnings as $warning) {
+            $this->assertStringContainsString($warning, $wageOnly['notes']);
+            $this->assertSame(1, substr_count($combined['notes'], $warning));
+        }
+    }
+
     public function test_a_burden_can_be_a_percentage_of_net_sales(): void
     {
         $streamer = $this->hourlyStreamer(['burden_rate_type' => 'percentage', 'burden_rate_value' => 5]);

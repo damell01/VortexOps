@@ -163,7 +163,7 @@
     <section class="vxf-card" aria-labelledby="vxfr-packers">
         <div class="vxf-card__head">
             <div><h2 id="vxfr-packers">{{ $manager ? 'Packer summary' : 'My summary' }}</h2>
-                <span class="vxf-sub">Replaces the per-show tracking sheets: counted from who marked each package, time from each show's start to finish.</span></div>
+                <span class="vxf-sub">Active time excludes pauses and time in the pool. Shared shows split time by packing session. Unscanned packages count at completion.</span></div>
             <button type="button" class="vxf-btn vxf-btn--sm" wire:click="exportPackers"><x-heroicon-o-arrow-down-tray /> Export CSV</button>
         </div>
         @if ($this->packers->isEmpty())

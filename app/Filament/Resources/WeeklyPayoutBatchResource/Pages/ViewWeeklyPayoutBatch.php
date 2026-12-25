@@ -188,6 +188,22 @@ class ViewWeeklyPayoutBatch extends ViewRecord
     }
 
     /**
+     * VCX's Vortex Breaks + Vortex Cards Whatnot net for this run's dates,
+     * shown on VCX pay runs. Only the two pair channels are listed.
+     */
+    public function vcxPairNet(): ?array
+    {
+        $vcxId = \App\Services\BusinessChannelNet::vcxId();
+        if (! $vcxId) return null;
+        $net = app(\App\Services\BusinessChannelNet::class)->between($vcxId,
+            $this->record->week_start->toDateString(), $this->record->week_end->toDateString());
+        $net['channels'] = array_values(array_filter($net['channels'],
+            fn ($c) => \App\Services\BusinessChannelNet::isPairChannel($c['channel'])));
+
+        return $net;
+    }
+
+    /**
      * Every ledger charge behind the business card's channel chargebacks, in
      * a popup with a channel filter. Opened with { channel: 'Vortex Cards' }
      * to start on one channel.

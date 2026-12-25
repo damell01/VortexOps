@@ -4,11 +4,9 @@ namespace App\Filament\Resources\FulfillmentResource\Pages;
 
 use App\Filament\Resources\FulfillmentResource;
 use App\Models\Show;
-use App\Models\StreamerLogItem;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Schema;
 
 class ListFulfillmentShows extends ListRecords
 {
@@ -57,37 +55,21 @@ class ListFulfillmentShows extends ListRecords
                 $items = $show->streamerLogEntry?->items ?? collect();
                 $totalLines = $items->count();
                 $totalUnits = (int) $items->sum('quantity');
-                $packedUnits = min($totalUnits, (int) $items->sum('packed_quantity'));
-                $remainingUnits = max(0, $totalUnits - $packedUnits);
-                $issues = $items->filter(fn (StreamerLogItem $item) => $item->fulfillmentStatus() === StreamerLogItem::FULFILLMENT_NOT_FULFILLED)->count();
-                $completed = $this->isCompleted($show, $remainingUnits, $issues);
+                $run = $show->fulfillmentRuns()->latest('id')->first();
+                $completed = in_array($run?->status, ['completed', 'approved'], true);
+                $packedUnits = $completed ? $totalUnits : 0;
+                $remainingUnits = $completed ? 0 : $totalUnits;
+                $issues = $run ? $run->flags()->where('status', 'open')->count() : 0;
                 $assigned = $show->fulfillmentUsers->isNotEmpty();
-
-                if ($completed) {
-                    $stage = 'Completed';
-                    $tone = 'success';
-                    $action = 'View Completed';
-                } elseif (! $assigned) {
-                    $stage = 'Needs Assignment';
-                    $tone = 'warning';
-                    $action = 'Review Show';
-                } elseif ($issues > 0) {
-                    $stage = 'Issues';
-                    $tone = 'danger';
-                    $action = 'Resolve Issues';
-                } elseif ($remainingUnits > 0 && $packedUnits > 0) {
-                    $stage = 'Packing';
-                    $tone = 'primary';
-                    $action = 'Continue Packing';
-                } elseif ($remainingUnits > 0) {
-                    $stage = 'Ready to Pack';
-                    $tone = 'info';
-                    $action = 'Start Packing';
-                } else {
-                    $stage = 'Ready to Complete';
-                    $tone = 'success';
-                    $action = 'Complete Fulfillment';
-                }
+                [$stage, $tone, $action] = match (true) {
+                    $run?->status === 'approved' => ['Completed', 'success', 'View Completed'],
+                    $run?->status === 'completed' => ['Awaiting Sign-off', 'success', 'Review Show'],
+                    $issues > 0 => ['Issues', 'danger', 'Resolve Issues'],
+                    $run?->status === 'paused' => ['Paused', 'warning', 'Continue Packing'],
+                    $run?->status === 'packing' => ['Packing', 'primary', 'Continue Packing'],
+                    ! $assigned => ['Needs Assignment', 'warning', 'Review Show'],
+                    default => ['Ready to Pack', 'info', 'Start Packing'],
+                };
 
                 return [
                     'show' => $show,
@@ -123,30 +105,8 @@ class ListFulfillmentShows extends ListRecords
     {
         $user = auth()->user();
         $isFulfillmentOnly = $user?->isFulfillment() && ! $user?->isAdmin() && ! $user?->isFulfillmentAdmin();
-        $hasSignoff = $this->hasSignoffColumn();
-
-        $activeScope = function (Builder $query) use ($hasSignoff): Builder {
-            if ($hasSignoff) {
-                return $query->whereHas('streamerLogEntry', fn (Builder $log) => $log->whereNull('fulfillment_reviewed_at'));
-            }
-
-            // Legacy fallback: unfinished means at least one logged line still
-            // has quantity remaining or is explicitly marked as an issue.
-            return $query->where(function (Builder $work) {
-                $work->whereHas('streamerLogEntry.items', fn (Builder $items) => $items->whereColumn('packed_quantity', '<', 'quantity'))
-                    ->orWhereHas('streamerLogEntry.items', fn (Builder $items) => $items->where('fulfillment_status', StreamerLogItem::FULFILLMENT_NOT_FULFILLED));
-            });
-        };
-
-        $completedScope = function (Builder $query) use ($hasSignoff): Builder {
-            if ($hasSignoff) {
-                return $query->whereHas('streamerLogEntry', fn (Builder $log) => $log->whereNotNull('fulfillment_reviewed_at'));
-            }
-
-            return $query
-                ->whereDoesntHave('streamerLogEntry.items', fn (Builder $items) => $items->whereColumn('packed_quantity', '<', 'quantity'))
-                ->whereDoesntHave('streamerLogEntry.items', fn (Builder $items) => $items->where('fulfillment_status', StreamerLogItem::FULFILLMENT_NOT_FULFILLED));
-        };
+        $activeScope = fn (Builder $query): Builder => $query->whereDoesntHave('fulfillmentRuns', fn (Builder $run) => $run->whereIn('status', ['completed', 'approved']));
+        $completedScope = fn (Builder $query): Builder => $query->whereHas('fulfillmentRuns', fn (Builder $run) => $run->whereIn('status', ['completed', 'approved']));
 
         if ($isFulfillmentOnly) {
             return [
@@ -159,7 +119,7 @@ class ListFulfillmentShows extends ListRecords
                 'issues' => Tab::make('Issues')
                     ->icon('heroicon-m-exclamation-triangle')
                     ->modifyQueryUsing(fn (Builder $query) => $query
-                        ->whereHas('streamerLogEntry.items', fn (Builder $items) => $items->where('fulfillment_status', StreamerLogItem::FULFILLMENT_NOT_FULFILLED))),
+                        ->whereHas('fulfillmentRuns.flags', fn (Builder $flags) => $flags->where('status', 'open'))),
                 'completed' => Tab::make('Completed')
                     ->icon('heroicon-m-check-circle')
                     ->modifyQueryUsing($completedScope),
@@ -185,7 +145,7 @@ class ListFulfillmentShows extends ListRecords
             'issues' => Tab::make('Issues')
                 ->icon('heroicon-m-exclamation-triangle')
                 ->modifyQueryUsing(fn (Builder $query) => $query
-                    ->whereHas('streamerLogEntry.items', fn (Builder $items) => $items->where('fulfillment_status', StreamerLogItem::FULFILLMENT_NOT_FULFILLED))),
+                    ->whereHas('fulfillmentRuns.flags', fn (Builder $flags) => $flags->where('status', 'open'))),
             'completed' => Tab::make('Completed')
                 ->icon('heroicon-m-check-circle')
                 ->modifyQueryUsing($completedScope),
@@ -202,19 +162,4 @@ class ListFulfillmentShows extends ListRecords
         return [];
     }
 
-    private function hasSignoffColumn(): bool
-    {
-        return Schema::hasColumn('streamer_log_entries', 'fulfillment_reviewed_at');
-    }
-
-    private function isCompleted(Show $show, int $remainingUnits, int $issues): bool
-    {
-        if ($this->hasSignoffColumn()) {
-            return $show->streamerLogEntry?->fulfillment_reviewed_at !== null;
-        }
-
-        return ($show->streamerLogEntry?->items->isNotEmpty() ?? false)
-            && $remainingUnits === 0
-            && $issues === 0;
-    }
 }

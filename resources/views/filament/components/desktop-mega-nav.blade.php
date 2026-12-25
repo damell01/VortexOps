@@ -5,7 +5,7 @@
 // worked out on each page, below.
 $user=auth()->user();
 [$groups,$homeUrl,$homeLabel,$navLogo,$assistantOnly,$streamerOnly,$directGroups,$ownerLinks,$fulfillmentOnly] = \Illuminate\Support\Facades\Cache::remember(
- 'nav:mega:v7:'.($user?->id ?? 0).':'.(\App\Support\ChannelContext::currentId() ?? 'all').':'.md5((string) \App\Models\Setting::get('enabled_admin_modules') . '|' . \App\Models\Setting::get('role_visible_nav') . '|' . \App\Models\Setting::get('role_hidden_nav') . '|' . \App\Models\Setting::get('role_readonly_nav')).':'.md5(json_encode($user?->getRoleNames()?->all() ?? [])).':'.(int) $user?->updated_at?->timestamp,
+ 'nav:mega:v8:'.($user?->id ?? 0).':'.(\App\Support\ChannelContext::currentId() ?? 'all').':'.md5((string) \App\Models\Setting::get('enabled_admin_modules') . '|' . \App\Models\Setting::get('role_visible_nav') . '|' . \App\Models\Setting::get('role_hidden_nav') . '|' . \App\Models\Setting::get('role_readonly_nav')).':'.md5(json_encode($user?->getRoleNames()?->all() ?? [])).':'.(int) $user?->updated_at?->timestamp,
  120,
  function () use ($user) {
  $groups=[]; $directGroups=[]; $fulfillmentOnly=false;
@@ -67,6 +67,7 @@ if(\App\Support\AdminModules::isEnabled('inventory') && \App\Filament\Resources\
  \App\Filament\Pages\ImportInventorySheet::canAccess() ? ['Import a Sheet',\App\Filament\Pages\ImportInventorySheet::getUrl(panel:'admin'),'Receiving'] : null,
  \App\Filament\Pages\InventoryReport::canAccess() ? ['Inventory Report',\App\Filament\Pages\InventoryReport::getUrl(panel:'admin'),'Reports'] : null,
  \App\Filament\Pages\ProductInsights::canAccess() ? ['Product Insights',\App\Filament\Pages\ProductInsights::getUrl(panel:'admin'),'Reports'] : null,
+ \App\Filament\Pages\InventoryVelocityAnalytics::canAccess() ? ['Velocity Analytics',\App\Filament\Pages\InventoryVelocityAnalytics::getUrl(panel:'admin'),'Reports'] : null,
  \App\Filament\Pages\InventoryActivity::canAccess() ? ['Inventory History',\App\Filament\Pages\InventoryActivity::getUrl(panel:'admin'),'History & setup'] : null,
  \App\Filament\Pages\RecentlyDeleted::canAccess() ? ['Recently Deleted',\App\Filament\Pages\RecentlyDeleted::getUrl(panel:'admin'),'History & setup'] : null,
  \App\Filament\Resources\InventoryLocationResource::canAccess() ? ['Locations',\App\Filament\Resources\InventoryLocationResource::getUrl('index'),'History & setup'] : null,
@@ -104,13 +105,16 @@ if(\App\Support\AdminModules::isEnabled('reporting') && \App\Filament\Pages\Repo
  ['Whatnot Performance',\App\Filament\Pages\Reports::getUrl(panel:'admin'),'Financial','heroicon-o-arrow-trending-up'],
  ['Whatnot Losses',\App\Filament\Pages\WhatnotLosses::getUrl(panel:'admin'),'Financial','heroicon-o-arrow-trending-down'],
  ...($user?->canSeeBusinessFinancials() ? [['Business Profitability',\App\Filament\Pages\ProfitLoss::getUrl(panel:'admin'),'Financial','heroicon-o-currency-dollar']] : []),
- ...($user?->isOwner() && !$user?->isAccounting() ? [['Monthly Operating Expenses',route('accounting.expenses.manage'),'Financial','heroicon-o-document-text']] : []),
- ...($user?->isAdmin() && $user?->canSeeBusinessFinancials() && !$user?->isAccounting() ? [['Accounting Reports',route('filament.admin.pages.accounting-reports',['report'=>'profit']),'Financial','heroicon-o-chart-bar']] : []),
+ ...(\App\Filament\Pages\AccountingReports::canAccess() && !$user?->isAccounting() ? [
+ ['Accounting Reports',\App\Filament\Pages\AccountingReports::getUrl(['report'=>'profit'],panel:'admin'),'Financial','heroicon-o-chart-bar'],
+ ['Monthly Operating Expenses',\App\Filament\Pages\AccountingExpenses::canAccess() ? \App\Filament\Pages\AccountingExpenses::getUrl(panel:'admin') : \App\Filament\Pages\AccountingReports::getUrl(['report'=>'profit','worksheet'=>'expenses'],panel:'admin'),'Financial','heroicon-o-receipt-percent'],
+ ] : []),
  ...(\App\Filament\Pages\ShowPerformance::canAccess() ? [['Show Performance',\App\Filament\Pages\ShowPerformance::getUrl(panel:'admin'),'Financial','heroicon-o-fire']] : []),
                 ...(\App\Filament\Pages\Goals::canAccess() ? [['Goals',\App\Filament\Pages\Goals::getUrl(panel:'admin'),'Financial','heroicon-o-flag']] : []),
  ...\App\Support\LedgerNav::links(),
  ['Streamer Analytics',\App\Filament\Pages\StreamerAnalytics::getUrl(panel:'admin'),'Operations','heroicon-o-user-group'],
  ['Inventory Reports',\App\Filament\Pages\InventoryReport::getUrl(panel:'admin'),'Operations','heroicon-o-cube'],
+ ...(\App\Filament\Pages\AiOperations::canAccess() ? [['AI Operations',\App\Filament\Pages\AiOperations::getUrl(panel:'admin'),'Operations','heroicon-o-sparkles']] : []),
 ];
 // Fulfillment admins don't get the Payroll menu, so Businesses sits under Admin for them.
 if(! $user?->isAdmin() && ! $user?->isOwner() && $user?->isFulfillmentAdmin()) $groups['Admin']=[
@@ -127,9 +131,11 @@ if($user?->isAdmin() || $user?->isOwner()) $groups['Admin']=[
    ['Show Data Audit',\App\Filament\Pages\ShowDataAudit::getUrl(panel:'admin')],
    ['Show Ingestion Logs',\App\Filament\Resources\ShowIngestionLogResource::getUrl('index')],
    ['Whatnot Scraper',\App\Filament\Pages\WhatnotSyncPage::getUrl(panel:'admin')],
+   ...(\App\Filament\Pages\WhatnotSyncMonitor::canAccess() ? [['Whatnot Sync Monitor',\App\Filament\Pages\WhatnotSyncMonitor::getUrl(panel:'admin')]] : []),
    ... (\App\Filament\Pages\InventoryPopupSettings::canAccess() ? [['Streamer Login Notifications',\App\Filament\Pages\InventoryPopupSettings::getUrl(panel:'admin')]] : []),
    ... (\App\Filament\Pages\WhatnotApiDashboard::canAccess() ? [['Whatnot API Control Center',\App\Filament\Pages\WhatnotApiDashboard::getUrl(panel:'admin')]] : []), ...(\App\Filament\Pages\WhatnotApiChanges::canAccess() ? [['Whatnot API Changes',\App\Filament\Pages\WhatnotApiChanges::getUrl(panel:'admin')]] : []),
  ] : []),
+ ...(\App\Filament\Pages\NoShowCleanup::canAccess() ? [['No-Show Cleanup',\App\Filament\Pages\NoShowCleanup::getUrl(panel:'admin')]] : []),
  ['Activity Logs',\App\Filament\Resources\ActivityLogResource::getUrl('index')],
  ['Notifications',\App\Filament\Pages\NotificationSettings::getUrl(panel:'admin')],
  ['Email Log',\App\Filament\Pages\EmailLog::getUrl(panel:'admin')],
@@ -165,16 +171,9 @@ if ($fulfillmentOnly) {
         $groups = isset($groups['Inventory']) ? ['Inventory' => $groups['Inventory']] : [];
     }
     if (\App\Support\AdminModules::isEnabled('fulfillment') && \App\Filament\Resources\FulfillmentResource::canAccess()) {
+        // "Fulfillment Center" (the resource's list) only redirects to Ready to
+        // Pack, so it is not listed a second time here.
         $groups['Fulfillment'] = \App\Support\FulfillmentNav::links();
-        // Make the full Fulfillment Center queue directly accessible to managers.
-        if ($user?->isFulfillmentAdmin() && \App\Filament\Resources\FulfillmentResource::canAccess()) {
-            array_unshift($groups['Fulfillment'], [
-                'Fulfillment Center',
-                \App\Filament\Resources\FulfillmentResource::getUrl('index'),
-                'Fulfillment',
-                'heroicon-o-truck',
-            ]);
-        }
     }
     if (\App\Filament\Pages\Timekeeping::canAccess()) {
         $groups['Timekeeping'] = [['My Timekeeping', \App\Filament\Pages\Timekeeping::getUrl(panel:'admin')]];
@@ -219,9 +218,15 @@ if ($streamerOnly && \App\Filament\Pages\StreamerDirectory::canAccess()) {
     $groups = $at === false ? $dirLink + $groups : array_slice($groups, 0, $at + 1, true) + $dirLink + array_slice($groups, $at + 1, null, true);
     $directGroups[] = 'Streamer Directory';
 }
-$ownerLabels = ['Import Status','Show Data Audit','Show Ingestion Logs','Whatnot Scraper','Streamer Login Notifications','Whatnot API Control Center','Whatnot API Changes','Email Log'];
+$ownerLabels = ['Import Status','Show Data Audit','Show Ingestion Logs','Whatnot Scraper','Whatnot Sync Monitor','Streamer Login Notifications','Whatnot API Control Center','Whatnot API Changes','Email Log'];
 $ownerLinks = $user?->isOwner() ? array_values(array_filter($groups['Admin'] ?? [], fn ($link) => in_array($link[0], $ownerLabels, true))) : [];
 if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($groups['Admin'], fn ($link) => ! in_array($link[0], $ownerLabels, true)));
+ if ($user?->isAccounting()) {
+    $homeUrl=\App\Filament\Pages\AccountingReports::getUrl(panel:'admin');
+    $homeLabel='Accounting';
+    $groups=['Reports'=>[['Accounting Reports',$homeUrl,'Financial','heroicon-o-chart-bar']]];
+    $directGroups=['Reports']; $ownerLinks=[]; $assistantOnly=false; $streamerOnly=false; $fulfillmentOnly=false;
+ }
  return [$groups,$homeUrl,$homeLabel,$navLogo,$assistantOnly,$streamerOnly,$directGroups,$ownerLinks,$fulfillmentOnly];
  });
 @endphp
@@ -236,6 +241,14 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
 </a>
 @php $onHome = '/'.trim(request()->path(), '/') === '/'.trim((string) parse_url((string) $homeUrl, PHP_URL_PATH), '/'); @endphp
 <a @class(['vx-mega-home', 'is-here' => $onHome]) href="{{ $homeUrl }}" wire:navigate.hover @if($onHome) aria-current="page" @endif><x-filament::icon icon="heroicon-o-home"/><span>{{ $homeLabel }}</span></a>
+@if(!$user?->isAccounting() && config('chatify-preview.available',false) && ((config('chatify-preview.enabled',false) && \App\Services\TeamCommunications::canAccess($user)) || (config('chatify-preview.team_enabled',false) && $user) || \App\Services\TeamCommunications::canAccess($user)))
+    @php $messageUrl = config('chatify-preview.enabled',false) || config('chatify-preview.team_enabled',false) ? \App\Filament\Pages\Messages::getUrl(panel:'admin') : \App\Filament\Pages\Communications::getUrl(['tab'=>'messages'],panel:'admin'); @endphp
+    <a class="vx-mega-trigger" href="{{ $messageUrl }}"><x-filament::icon icon="heroicon-o-chat-bubble-left-right" class="vx-mega-group-icon"/><span>Messages</span><span class="vx-nav-message-unread" data-vx-unread-messages hidden></span></a>
+@endif
+@if(\App\Filament\Pages\FileHub::canAccess())
+    @php $fileHubUrl = \App\Filament\Pages\FileHub::getUrl(panel:'admin'); @endphp
+    <a @class(['vx-mega-trigger', 'is-here' => str_starts_with('/'.trim(request()->path(), '/'), '/'.trim((string) parse_url($fileHubUrl, PHP_URL_PATH), '/'))]) href="{{ $fileHubUrl }}" wire:navigate.hover><x-filament::icon icon="heroicon-o-folder" class="vx-mega-group-icon"/><span>Files</span></a>
+@endif
 @foreach($groups as $label=>$links)
 @if(in_array($label, $directGroups ?? [], true) && count($links) === 1)
 @php $here = $label === 'Streamer Directory' ? request()->routeIs('filament.admin.pages.streamer-directory') : request()->routeIs('filament.admin.pages.timekeeping', 'filament.admin.pages.time-attendance'); @endphp
@@ -265,7 +278,7 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
 @foreach($links as $link)
 @php [$text,$url] = $link; $section = $link[2] ?? null; $icon = \App\Support\NavIcons::for($link); @endphp
 @if($sectioned && $section !== $lastSection)@if($columns && $colOpen)</div>@endif @if($columns)<div class="vx-mega-col">@php $colOpen = true; @endphp @endif<div @class(['vx-mega-menu-title', 'vx-mega-section' => $lastSection !== null && ! $columns])>{{ $section }}</div>@php $lastSection = $section; @endphp@endif
-<a href="{{ $url }}" wire:navigate.hover @click="open=false" @class(['has-icon' => $icon, 'is-current' => $url !== '#' && $isCurrent($url)]) @if($url !== '#' && $isCurrent($url)) aria-current="page" @endif>@if($icon)<x-filament::icon :icon="$icon" class="vx-mega-link-icon"/>@endif<span>{{ $text }}</span>@unless($icon)<x-filament::icon icon="heroicon-m-chevron-right"/>@endunless</a>
+<a href="{{ $url }}" @if(! empty($link[4])) target="_blank" rel="noopener" @else wire:navigate.hover @endif @click="open=false" @class(['has-icon' => $icon, 'is-current' => $url !== '#' && $isCurrent($url)]) @if($url !== '#' && $isCurrent($url)) aria-current="page" @endif>@if($icon)<x-filament::icon :icon="$icon" class="vx-mega-link-icon"/>@endif<span>{{ $text }}</span>@unless($icon)<x-filament::icon icon="heroicon-m-chevron-right"/>@endunless</a>
 @endforeach
 @if($columns && $colOpen)</div>@endif
 @if($label==='Admin' && $ownerLinks)

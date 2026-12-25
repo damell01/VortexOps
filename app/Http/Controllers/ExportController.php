@@ -25,7 +25,7 @@ class ExportController extends Controller
 
     public function inventoryItems(): StreamedResponse
     {
-        abort_unless(auth()->user()?->isAdmin(), 403);
+        abort_unless(\App\Support\InventoryExportAccess::canExport(auth()->user()), 403);
 
         return $this->streamCsv('inventory-items', function () {
             $this->row(['SKU', 'Name', 'Category', 'Current Avg Cost', 'Units Received', 'Reorder Level', 'Total Qty', 'Active', 'Notes']);
@@ -52,7 +52,7 @@ class ExportController extends Controller
 
     public function inventoryPdf(Request $request)
     {
-        abort_unless(auth()->user()?->isAdmin(), 403);
+        abort_unless(\App\Support\InventoryExportAccess::canExport(auth()->user()), 403);
 
         $items = InventoryItem::with('stock.location')
             ->where('is_active', true)
@@ -315,7 +315,7 @@ class ExportController extends Controller
 
     public function showPlPdf(Show $show): mixed
     {
-        abort_unless(auth()->user()?->isAdmin(), 403);
+        abort_unless(auth()->user()?->isAdmin() && auth()->user()->canSeeBusinessFinancials(), 403);
 
         $show->loadMissing([
             'streamers',

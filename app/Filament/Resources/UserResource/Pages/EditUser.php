@@ -26,6 +26,17 @@ class EditUser extends EditRecord
 
     protected function beforeSave(): void
     {
+        abort_unless(UserResource::mayManageAccount(auth()->user(),$this->record),403);
+        if (UserResource::fulfillmentOnlyManager(auth()->user())) {
+            $allowed = \Spatie\Permission\Models\Role::where('name','fulfillment')->where('guard_name','web')->value('id');
+            $roles = array_map('intval',(array)($this->data['roles'] ?? []));
+            if (!$allowed || $roles !== [(int)$allowed]) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['data.roles'=>'Only the Fulfillment role may be assigned.']);
+            }
+            $ownerEmail = config('app.owner_email') ?: 'dbellcreations@gmail.com';
+            abort_if(strcasecmp((string)($this->data['email'] ?? ''), $ownerEmail) === 0,403);
+            abort_if(!empty($this->data['accountingBusinesses']) || !empty($this->data['assistedStreamers']),403);
+        }
         $this->privilegedBefore = $this->record->getRoleNames()
             ->intersect(UserResource::PRIVILEGED_ROLES)
             ->values()
@@ -57,7 +68,7 @@ class EditUser extends EditRecord
         );
 
         // The Pay section: blank boxes follow the team default.
-        if ($profile) {
+        if ($profile && !UserResource::fulfillmentOnlyManager(auth()->user())) {
             \App\Support\UserPayFields::apply($profile, $this->data);
             if ($this->record->isStreamer()) {
                 \App\Support\InventoryVisibility::saveOverride($profile->id, $this->data);

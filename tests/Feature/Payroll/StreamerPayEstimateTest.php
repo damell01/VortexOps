@@ -45,12 +45,17 @@ class StreamerPayEstimateTest extends TestCase
         return $show;
     }
 
+    private function draftRun(): \App\Models\WeeklyPayoutBatch
+    {
+        return \App\Models\WeeklyPayoutBatch::create(['week_start' => now()->startOfWeek(), 'week_end' => now()->endOfWeek(), 'status' => 'draft']);
+    }
+
     public function test_the_period_lists_each_aired_show_with_its_pay(): void
     {
         [$start, $end] = \App\Support\PaySchedule::periodFor(now());
         $this->show('Estimated', $start->copy()->toDateString());
         $onRun = $this->show('On a run', $start->copy()->addDay()->toDateString());
-        Payout::create(['show_id' => $onRun->id, 'streamer_id' => $this->streamer->id, 'payout_type' => 'flat_rate', 'calculated_payout' => 75, 'status' => 'draft']);
+        Payout::create(['show_id' => $onRun->id, 'streamer_id' => $this->streamer->id, 'payout_type' => 'flat_rate', 'calculated_payout' => 75, 'status' => 'draft', 'weekly_payout_batch_id' => $this->draftRun()->id]);
         $paid = $this->show('Paid already', now()->toDateString());
         Payout::create(['show_id' => $paid->id, 'streamer_id' => $this->streamer->id, 'payout_type' => 'flat_rate', 'calculated_payout' => 60, 'status' => 'paid']);
         $this->show('Cancelled', now()->toDateString(), 'cancelled');
@@ -79,7 +84,7 @@ class StreamerPayEstimateTest extends TestCase
         $this->assertSame('waiting_report', $e['rows'][0]['state']);
 
         Payout::create(['show_id' => $show->id, 'streamer_id' => $this->streamer->id,
-            'payout_type' => 'profit_share', 'calculated_payout' => 75, 'status' => 'draft']);
+            'payout_type' => 'profit_share', 'calculated_payout' => 75, 'status' => 'draft', 'weekly_payout_batch_id' => $this->draftRun()->id]);
         $e = app(StreamerPayEstimate::class)->forPeriod($this->streamer->fresh());
         $this->assertSame(75.0, $e['total']);
         $this->assertSame('draft', $e['rows'][0]['state']);

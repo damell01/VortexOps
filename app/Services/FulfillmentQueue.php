@@ -46,7 +46,8 @@ final class FulfillmentQueue
                 }))
                     // ...or the streamer's report is approved, which only happens once a show is over
                     // (this is what the old Fulfillment Center list showed).
-                    ->orWhereHas('streamerLogEntry', $approvedReport);
+                    ->orWhereHas('streamerLogEntry', $approvedReport)
+                    ->orWhereNotNull('fulfillment_ended_at');
             });
 
         if (ChannelContext::isScoped()) {
@@ -167,7 +168,9 @@ final class FulfillmentQueue
 
     public function announceReady(FulfillmentRun $run, Show $show): void
     {
-        if ($run->ready_notified_at) return;
+        // Atomically reserve the event so the scheduler and manual completion cannot send it twice.
+        if (!FulfillmentRun::query()->whereKey($run->id)->whereNull('ready_notified_at')
+            ->where('status', FulfillmentRun::READY)->update(['ready_notified_at'=>now()])) return;
         // The sync queue already eager-loads assignments; reuse them instead
         // of issuing another query for every newly ready show.
         $assigned = $show->relationLoaded('fulfillmentUsers')
@@ -180,10 +183,11 @@ final class FulfillmentQueue
             body: ($show->channel?->name ? $show->channel->name . ' · ' : '') . $packages
                 . ($assigned->isEmpty() ? ' · nobody assigned yet' : ''),
             tone: 'info',
-            links: ['Open' => \App\Filament\Pages\FulfillmentHome::getUrl()],
+            // Assigned workers land on My Shows; an unassigned show is in Ready to Pack.
+            links: ['Open' => \App\Filament\Pages\FulfillmentHome::getUrl(['packing' => $assigned->isEmpty() ? 'ready' : 'mine'])],
             icon: 'heroicon-o-archive-box',
         ), $assigned);
-        $run->forceFill(['ready_notified_at' => now()])->save();
+
     }
 
     /**

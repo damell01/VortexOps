@@ -1,8 +1,42 @@
 <x-filament-panels::page>
-    <div class="vx-settings-layout grid gap-6 xl:grid-cols-[220px_minmax(0,760px)]"><aside class="vx-card h-fit p-3"><nav class="space-y-1 text-sm font-medium"><a href="#branding" class="block rounded-[10px] px-3 py-2">Branding</a><a href="#payroll" class="block rounded-[10px] px-3 py-2">Payroll defaults</a><a href="#operations" class="block rounded-[10px] px-3 py-2">Operations</a>@if($this->canSeeModuleToggles)<a href="#modules" class="block rounded-[10px] px-3 py-2">Modules</a>@endif</nav></aside><div class="space-y-6">
+    @php
+        // Every section on the page, in page order, shown to whoever sees that section.
+        $isOwner = (bool) auth()->user()?->isOwner();
+        $toggles = (bool) $this->canSeeModuleToggles;
+        $settingsSections = array_filter([
+            'streamer-log-requirements' => 'Streamer log requirements',
+            'inventory-repurchase' => $isOwner ? 'Inventory repurchase' : null,
+            'branding' => 'Branding',
+            'demo-mode' => $toggles ? 'Demo mode' : null,
+            'team-messaging' => $toggles && $isOwner ? 'Team messaging' : null,
+            'modules' => $toggles ? 'Modules' : null,
+            'show-import' => $toggles ? 'Show import' : null,
+            'notifications' => 'Notifications',
+            'whatnot-import' => $toggles ? 'Whatnot show import' : null,
+            'database-backup' => $toggles ? 'Database backup' : null,
+            'system' => $toggles ? 'System & maintenance' : null,
+            'ai' => $toggles ? 'AI / Ollama' : null,
+            'operations' => 'Receiving',
+            'streamer-inventory-access' => 'Streamer inventory access',
+            'show-workflow' => 'Post-show workflow',
+            'shipping' => 'Shipping surcharge',
+            'payroll' => 'Streamer profit share',
+            'vortex-fee' => 'Vortex fee',
+        ]);
+    @endphp
+    <div class="vx-settings-layout grid gap-6 xl:grid-cols-[220px_minmax(0,760px)]"><aside class="vx-card h-fit p-3 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto">
+        {{-- A link opens its section as well as scrolling to it; most start folded. --}}
+        <nav aria-label="Settings sections" class="flex flex-wrap gap-1 text-sm font-medium xl:block xl:space-y-1"
+            x-data="{ reveal(id) { const s = document.getElementById(id); if (s && s.hasAttribute('x-data') && window.Alpine && 'open' in Alpine.$data(s)) Alpine.$data(s).open = true } }"
+            x-init="if (location.hash) $nextTick(() => reveal(decodeURIComponent(location.hash.slice(1))))">
+            @foreach($settingsSections as $sectionId => $sectionLabel)
+                <a href="#{{ $sectionId }}" @click="reveal(@js($sectionId))" class="block rounded-[10px] px-3 py-2">{{ $sectionLabel }}</a>
+            @endforeach
+        </nav>
+    </aside><div class="space-y-6">
 
         {{-- Per-profile streamer report requirements --}}
-        <section class="vx-card rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
+        <section id="streamer-log-requirements" class="vx-card rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
             <h2 class="text-sm font-bold text-gray-900 dark:text-white">Streamer Log Requirements</h2>
             <p class="mt-1 text-xs text-gray-500">Select only the team profiles that must submit an End of Stream log. Everyone else can use imported Whatnot show analytics for draft payroll. Missing earnings or pay inputs can still block finalization.</p>
             <div class="mt-4 grid max-h-52 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
@@ -16,13 +50,13 @@
                 @endforelse
             </div>
             @error('streamer_log_required_ids.*')<p class="mt-2 text-xs text-red-600">{{ $message }}</p>@enderror
-            <p class="mt-3 text-xs text-gray-500">Select Ty and Luna's exact profile(s), then click Save Changes at the top. Leaving everyone unchecked means no profiles require a log.</p>
+            <p class="mt-3 text-xs text-gray-500">Select the exact profiles that must file a log, then click Save changes at the bottom of the page. Leaving everyone unchecked means no profiles require a log.</p>
         </section>
 
         @if(auth()->user()?->isOwner())
         <section id="inventory-repurchase" class="vx-card rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
             <h2 class="text-sm font-bold">Inventory repurchase account</h2>
-            <p class="mt-1 text-xs text-gray-500">Select the exact Ty and Luna profiles (or their shared team profile). Their qualifying pay runs will show a separate inventory account transfer, without changing streamer pay.</p>
+            <p class="mt-1 text-xs text-gray-500">Select the exact profiles (or a shared team profile) to include. Their qualifying pay runs will show a separate inventory account transfer, without changing streamer pay.</p>
             <label class="block mt-3 text-sm">Account label <input type="text" wire:model="inventory_repurchase_account_label" maxlength="100" class="block w-full rounded-lg border-gray-300 dark:bg-gray-800"></label>
             @error('inventory_repurchase_account_label')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
             <div class="mt-3 grid max-h-52 gap-2 overflow-y-auto sm:grid-cols-2">
@@ -33,7 +67,7 @@
                 @endforeach
             </div>
             @error('inventory_repurchase_streamer_ids.*')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
-            <p class="mt-2 text-xs text-gray-500">Save Changes to activate. No profiles are selected automatically. This is a separate breakdown, not an additional payment.</p>
+            <p class="mt-2 text-xs text-gray-500">Click Save changes at the bottom of the page to activate. No profiles are selected automatically. This is a separate breakdown, not an additional payment.</p>
         </section>
         @endif
 
@@ -136,7 +170,7 @@
 
         @if ($this->canSeeModuleToggles)
         {{-- Demo / Showcase Mode --}}
-        <div wire:key="section-demo-mode" x-data="{ open: true }" class="rounded-[10px] border {{ $demo_mode ? 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30' : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900' }} overflow-hidden">
+        <div id="demo-mode" wire:key="section-demo-mode" x-data="{ open: true }" class="rounded-[10px] border {{ $demo_mode ? 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30' : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900' }} overflow-hidden">
 
             <div role="button" tabindex="0" @click="open = !open"
                 class="w-full px-6 py-4 flex items-center gap-3 text-left hover:bg-amber-50/50 dark:hover:bg-amber-950/20 transition-colors" @keydown.enter.self.prevent="$el.click()" @keydown.space.self.prevent="$el.click()">
@@ -286,7 +320,7 @@
 
         {{-- ── Show Import Settings ──────────────────────────────────────── --}}
         @if ($this->canSeeModuleToggles)
-        <div wire:key="section-show-import" x-data="{ open: true }" class="vx-card overflow-hidden">
+        <div id="show-import" wire:key="section-show-import" x-data="{ open: true }" class="vx-card overflow-hidden">
 
             <button type="button" @click="open = !open"
                 class="w-full px-6 py-4 flex items-center gap-3 text-left hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
@@ -316,7 +350,7 @@
         @endif
 
         {{-- Notifications moved to their own page: who gets what, email on/off, previews and tests. --}}
-        <div wire:key="section-notifications" class="vx-card overflow-hidden">
+        <div id="notifications" wire:key="section-notifications" class="vx-card overflow-hidden">
             <a href="{{ \App\Filament\Pages\NotificationSettings::getUrl() }}" class="flex items-center justify-between gap-4 px-6 py-4">
                 <span>
                     <span class="block text-sm font-semibold text-gray-900 dark:text-gray-100">Notifications</span>
@@ -328,7 +362,7 @@
 
         {{-- ── Whatnot Import (owner only) ────────────────────────────────── --}}
         @if ($this->canSeeModuleToggles)
-        <div wire:key="section-whatnot-import" x-data="{ open: true }" class="vx-card overflow-hidden">
+        <div id="whatnot-import" wire:key="section-whatnot-import" x-data="{ open: true }" class="vx-card overflow-hidden">
 
             <button type="button" @click="open = !open"
                 class="w-full px-6 py-4 flex items-center gap-3 text-left hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
@@ -437,7 +471,7 @@
 
         {{-- ── Database Backup (owner only) ──────────────────────────────────── --}}
         @if ($this->canSeeModuleToggles)
-        <div wire:key="section-db-backup" x-data="{ open: false }" class="vx-card overflow-hidden">
+        <div id="database-backup" wire:key="section-db-backup" x-data="{ open: false }" class="vx-card overflow-hidden">
 
             <button type="button" @click="open = !open"
                 class="w-full px-6 py-4 flex items-center gap-3 text-left hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
@@ -492,7 +526,7 @@
 
         {{-- ── System & Maintenance (owner / super admin only) ─────────────── --}}
         @if ($this->canSeeModuleToggles)
-        <div wire:key="section-system" x-data="{ open: false }" class="vx-card overflow-hidden">
+        <div id="system" wire:key="section-system" x-data="{ open: false }" class="vx-card overflow-hidden">
 
             <button type="button" @click="open = !open"
                 class="w-full px-6 py-4 flex items-center gap-3 text-left hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
@@ -612,7 +646,7 @@
 
         {{-- ── AI / Ollama (owner / super admin only) ───────────────────────── --}}
         @if ($this->canSeeModuleToggles)
-        <div wire:key="section-ai-ollama" x-data="{ open: false }" class="rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden">
+        <div id="ai" wire:key="section-ai-ollama" x-data="{ open: false }" class="rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden">
 
             <button type="button" @click="open = !open"
                 class="w-full px-6 py-4 flex items-center gap-3 text-left hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
@@ -817,7 +851,7 @@
         </div>
 
         {{-- ── What streamers can see ──────────────────────────────────────── --}}
-        <div wire:key="section-streamer-visibility" x-data="{ open: false }" class="rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden">
+        <div id="streamer-inventory-access" wire:key="section-streamer-visibility" x-data="{ open: false }" class="rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden">
 
             <button type="button" @click="open = !open"
                 class="w-full flex items-center gap-3 px-6 py-4 text-left hover:bg-gray-50 dark:hover:bg-gray-700/40 transition-colors">
@@ -947,7 +981,7 @@
         </div>
 
         {{-- ── Shipping Surcharge ──────────────────────────────────────────── --}}
-        <div wire:key="section-shipping" x-data="{ open: false }" class="rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden">
+        <div id="shipping" wire:key="section-shipping" x-data="{ open: false }" class="rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden">
 
             <button type="button" @click="open = !open"
                 class="w-full px-6 py-4 flex items-center gap-3 text-left hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
@@ -1053,7 +1087,7 @@
         </div>
 
         {{-- ── Vortex Fee (default) ────────────────────────────────────────── --}}
-        <div wire:key="section-owner-fee" x-data="{ open: false }" class="rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden">
+        <div id="vortex-fee" wire:key="section-owner-fee" x-data="{ open: false }" class="rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden">
 
             <button type="button" @click="open = !open"
                 class="w-full px-6 py-4 flex items-center gap-3 text-left hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">

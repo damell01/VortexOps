@@ -59,6 +59,30 @@ class ReportInboxPayTest extends TestCase
         $this->assertEqualsWithDelta(75.5, $pay['amount'], 0.001);
     }
 
+    public function test_a_draft_line_on_no_pay_run_is_worked_out_fresh_not_read_back(): void
+    {
+        $this->owner();
+        $entry = $this->report();
+        // Saved before the show's numbers came in, and never put on a run.
+        Payout::create(['show_id' => $entry->show_id, 'streamer_id' => $entry->streamer_id, 'payout_type' => 'profit_share', 'calculated_payout' => 0, 'status' => 'draft']);
+
+        $pay = app(PayoutService::class)->payForReport($entry->load(['show.streamers', 'show.channel', 'streamer']));
+        $this->assertSame('estimate', $pay['state']);
+        $this->assertEqualsWithDelta(80.0, $pay['amount'], 0.001);
+    }
+
+    public function test_a_draft_line_on_a_draft_pay_run_is_read_back(): void
+    {
+        $this->owner();
+        $entry = $this->report();
+        $run = \App\Models\WeeklyPayoutBatch::create(['week_start' => now()->startOfWeek(), 'week_end' => now()->endOfWeek(), 'status' => 'draft']);
+        Payout::create(['show_id' => $entry->show_id, 'streamer_id' => $entry->streamer_id, 'payout_type' => 'profit_share', 'calculated_payout' => 64, 'status' => 'draft', 'weekly_payout_batch_id' => $run->id]);
+
+        $pay = app(PayoutService::class)->payForReport($entry->load(['show.streamers', 'show.channel', 'streamer']));
+        $this->assertSame('draft', $pay['state']);
+        $this->assertEqualsWithDelta(64.0, $pay['amount'], 0.001);
+    }
+
     public function test_the_inbox_lists_the_report_with_its_pay_and_a_way_to_the_next_review(): void
     {
         $this->owner();

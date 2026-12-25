@@ -67,6 +67,9 @@ Schedule::call(function () {
     if (\App\Support\AdminModules::isEnabled('fulfillment')) app(\App\Services\FulfillmentQueue::class)->sync();
 })->everyTenMinutes()->name('fulfillment-ready-sync')->withoutOverlapping();
 Schedule::command('db:backup --prune=7 --keep=4')->dailyAt('02:00')->name('daily-db-backup')->withoutOverlapping();
+// File Hub files and their metadata; the weekly check compares every file and its backup to the stored checksum.
+Schedule::command('file-hub:backup --prune=30')->dailyAt('02:20')->name('file-hub-backup')->withoutOverlapping(120);
+Schedule::command('file-hub:verify --backup')->weeklyOn(6, '04:30')->name('file-hub-verify')->withoutOverlapping(120);
 // Keep the database small: saved API responses, old raw copies, logs and no-op history (App\Console\Commands\StorageTrim).
 // Sundays it also rebuilds the trimmed tables so MySQL hands the freed space back to the disk.
 Schedule::command('storage:trim --apply')->dailyAt('03:40')->name('storage-trim')->withoutOverlapping(60)->when(fn () => now()->dayOfWeek !== 0);

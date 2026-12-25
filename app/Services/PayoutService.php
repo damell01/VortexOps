@@ -69,6 +69,7 @@ class PayoutService
                 ]));
 
             if (! $protectedMain) {
+                $this->retainCorrectionDeductions($payout);
                 $payout->save();
             }
             $payouts[] = $payout;
@@ -85,7 +86,20 @@ class PayoutService
                             'tips_included' => 0,
                             'routing_bank_label' => $result['routing_bank_label'] ?? null,
                             'status' => 'draft',
-                        ])->save();
+                        ]);
+                        // Only align an unassigned wage line with a combined run
+                        // when the show's canonical payroll date belongs to it.
+                        $payrollDate = $show->payrollDate();
+                        if ($type === 'show_hours' && ! $splitPayout->weekly_payout_batch_id
+                            && $payout->batch && $payout->batch->kind === null
+                            && $payout->batch->status === 'draft'
+                            && $payrollDate !== null
+                            && $payrollDate >= $payout->batch->week_start->toDateString()
+                            && $payrollDate <= $payout->batch->week_end->toDateString()) {
+                            $splitPayout->weekly_payout_batch_id = $payout->weekly_payout_batch_id;
+                        }
+                        $this->retainCorrectionDeductions($splitPayout);
+                        $splitPayout->save();
                     }
                     $payouts[] = $splitPayout;
                 } elseif ($editable($splitPayout)) {
@@ -205,6 +219,14 @@ class PayoutService
     public function payForShow(Show $show, Streamer $streamer, ?\Illuminate\Support\Collection $payouts = null): ?array
     {
         $payouts ??= Payout::where('show_id', $show->id)->where('streamer_id', $streamer->id)->get();
+        // A draft line that is not on a pay run (worked out when the show was
+        // first calculated, or left behind by a deleted draft run) is only a
+        // stale estimate: work the pay out fresh rather than report it as
+        // "saved in a draft pay run".
+        $batchIds = $payouts->pluck('weekly_payout_batch_id')->filter()->unique();
+        $liveBatchIds = $batchIds->isEmpty() ? collect() : WeeklyPayoutBatch::whereKey($batchIds->all())->pluck('id');
+        $payouts = $payouts->reject(fn (Payout $p) => $p->status === 'draft'
+            && ! $liveBatchIds->contains($p->weekly_payout_batch_id))->values();
         if ($payouts->isNotEmpty()) {
             $state = $payouts->every(fn (Payout $p) => $p->status === 'paid') ? 'paid'
                 : ($payouts->every(fn (Payout $p) => $p->status === 'draft') ? 'draft' : 'final');
@@ -340,8 +362,8 @@ class PayoutService
                 $shiftWages = $shift['columns']['hourly_pay'] + $shift['columns']['shipment_pay'] > 0 ? [
                     'calculated_payout' => round($shift['columns']['hourly_pay'] + $shift['columns']['shipment_pay'], 2),
                     'hours_worked' => $hours,
-                    'pwe_count' => $shift['pwe'] ?: null,
-                    'label_count' => $shift['packages'] ?: null,
+                    'pwe_count' => $shift['pwe'],
+                    'label_count' => $shift['packages'],
                     'calculation_notes' => 'Hourly and shipments for this show: $' . number_format($shift['columns']['hourly_pay'], 2) . ' hourly + $'
                         . number_format($shift['columns']['shipment_pay'], 2) . ' shipments. The profit share is its own line.',
                 ] : null;
@@ -386,19 +408,21 @@ class PayoutService
 
             case 'pwe_labels':
                 // Per-package (PWE) + per-label model, with optional hourly component.
-                // Prefer the real counts fulfillment/the streamer entered on the log
-                // entry; fall back to units_sold as a rough estimate only when those
-                // haven't been entered yet.
-                $countsAreActual = $logEntry && ($logEntry->pwe_count !== null || $logEntry->label_count !== null);
-                $pweCount   = $logEntry?->pwe_count   ?? (int) ($show->units_sold ?? 0);
-                $labelCount = $logEntry?->label_count ?? (int) ($show->units_sold ?? 0);
+                // Never treat units sold as either shipment category. Missing counts
+                // remain incomplete until fulfillment records the actual split.
+                $counts = $this->confirmedShipmentSplit($show, $logEntry);
+                $countsAreActual = $counts !== null;
+                $pweCount = $counts['pwe'] ?? (int) ($logEntry?->pwe_count ?? 0);
+                $labelCount = $counts['labels'] ?? (int) ($logEntry?->label_count ?? 0);
                 $pweEarned    = round((float) ($streamer->pwe_rate ?? 0) * $pweCount, 2);
                 $labelEarned  = round((float) ($streamer->label_rate ?? 0) * $labelCount, 2);
                 $hourlyEarned = $hours > 0 ? round((float) ($streamer->hourly_rate ?? 0) * $hours, 2) : 0;
                 $calculatedPayout = $pweEarned + $labelEarned + $hourlyEarned;
                 $calculationNotes = "\${$streamer->pwe_rate}/PWE × {$pweCount} + \${$streamer->label_rate}/label × {$labelCount}";
                 if (! $countsAreActual) {
-                    $calculationNotes .= ' (estimated from units sold — no fulfillment counts entered yet)';
+                    $calculationNotes .= ' (incomplete fulfillment counts — missing categories excluded pending review)';
+                } elseif (! empty($counts['assumed'])) {
+                    $calculationNotes .= " ({$counts['assumed']} with no known shipping service counted as packages)";
                 }
                 if ($hourlyEarned > 0) {
                     $calculationNotes .= " + \${$streamer->hourly_rate}/hr × {$hours}hrs";
@@ -550,8 +574,8 @@ class PayoutService
             'net_revenue_basis'    => $share['columns']['net_revenue_basis'] ?? null,
             'owner_fee_deducted'   => $ownerFeeDeducted,
             'tips_included'        => $tipsIncluded,
-            'pwe_count'            => $pweCount > 0 ? $pweCount : null,
-            'label_count'          => $labelCount > 0 ? $labelCount : null,
+            'pwe_count'            => $pweCount > 0 || $logEntry?->pwe_count !== null ? $pweCount : null,
+            'label_count'          => $labelCount > 0 || $logEntry?->label_count !== null ? $labelCount : null,
             'burden_rate_applied'  => $burdenRateApplied,
             'calculated_payout'    => $calculatedPayout,
             'calculation_notes'    => $calculationNotes,
@@ -698,15 +722,22 @@ class PayoutService
         $packageRate = (float) ($streamer->label_rate ?? 0);
         $pct = (float) ($streamer->payout_percentage ?? 0);
 
-        $split = $logEntry && ($logEntry->pwe_count !== null || $logEntry->label_count !== null);
-        $shipments = $logEntry?->number_of_shipments !== null ? (int) $logEntry->number_of_shipments : (int) $show->shipments()->count();
-        $pwe = $split ? (int) ($logEntry->pwe_count ?? 0) : 0;
-        $packages = $split ? (int) ($logEntry->label_count ?? 0) : $shipments;
+        $counts = $this->confirmedShipmentSplit($show, $logEntry);
+        $split = $counts !== null;
+        $pwe = $counts['pwe'] ?? 0;
+        $packages = $counts['labels'] ?? 0;
 
         $hourly = round($rate * $hours, 2);
         $shipping = round($pwe * $pweRate + $packages * $packageRate, 2);
         $netSales = round((float) $show->whatnot_net, 2);
-        $productCost = round((float) ($logEntry?->product_cost ?? 0), 2);
+        $recordedCost = $logEntry?->product_cost;
+        if ($recordedCost === null && $countsTowardShare) {
+            $inventory = $show->profitAndLoss();
+            if ($inventory['cogs_recorded'] ?? false) {
+                $recordedCost = $inventory['cogs'];
+            }
+        }
+        $productCost = round((float) ($recordedCost ?? 0), 2);
         $burdenValue = (float) ($streamer->burden_rate_value ?? 0);
         $burden = $burdenValue > 0
             ? round($streamer->burden_rate_type === 'percentage' ? $netSales * $burdenValue / 100 : $burdenValue, 2)
@@ -718,19 +749,19 @@ class PayoutService
         $money = fn (float $v) => '$' . number_format($v, 2);
         $note = "Hourly {$money($rate)}/hr × {$hours}hrs = {$money($hourly)}"
             . " + shipments {$pwe} envelopes × {$money($pweRate)} + {$packages} packages × {$money($packageRate)} = {$money($shipping)}"
-            . ($split ? '' : ' (no envelope/package split entered — all counted as packages)')
+            . ($split ? (! empty($counts['assumed']) ? " ({$counts['assumed']} with no known shipping service counted as packages)" : '') : ' (PROVISIONAL: shipment split unknown; shipment compensation excluded pending confirmation)')
             . ". Share: ({$money($netSales)} net − {$money($productCost)} product"
             . ($burden > 0 ? " − {$money($burden)} burden" : '')
             . " − {$money($hourly)} hourly − {$money($shipping)} shipments) = {$money($left)} × {$pct}% = {$money($share)}"
             . (! $countsTowardShare ? ' (non-primary on a collab show — the share goes to the primary)' : '')
             . ($countsTowardShare && $left < 0 ? ' (show did not cover its costs, so no share)' : '')
-            . ($logEntry ? '' : '. No show report filed, so product cost counted as $0.00');
+            . ($recordedCost !== null ? '' : '. PROVISIONAL: product cost missing; $0.00 placeholder is not confirmed cost');
 
         return [
             'earnings' => round($hourly + $shipping + $share, 2), // the whole show; paid as a wage line + a share line
             'note' => $note,
-            'pwe' => $pwe,
-            'packages' => $packages,
+            'pwe' => $split ? $pwe : null,
+            'packages' => $split ? $packages : null,
             'columns' => [
                 'product_cost' => $productCost,
                 'hours_worked' => $hours,
@@ -749,6 +780,99 @@ class PayoutService
      * there are none: the report's figure (as an admin settled it, if they
      * did), else the time this person clocked against the show.
      */
+    public function confirmedShipmentSplit(Show $show, ?StreamerLogEntry $report): ?array
+    {
+        // Fully classified, deduplicated Whatnot shipments take precedence
+        // over manually entered totals.
+        $imported = $this->importedShipmentSplit($show);
+        if ($imported !== null) return $imported;
+
+        $total = $report?->number_of_shipments;
+        if ($report?->pwe_count !== null && $report?->label_count !== null) {
+            $pwe = (int) $report->pwe_count;
+            $labels = (int) $report->label_count;
+            if ($pwe >= 0 && $labels >= 0 && ($total === null || $pwe + $labels === (int) $total)) {
+                return ['pwe' => $pwe, 'labels' => $labels];
+            }
+        }
+
+        // No usable split on the report, but the show has shipments: count
+        // them rather than paying for none. Ones whose service can't be told
+        // apart count as packages, and the pay note says how many.
+        return $this->shipmentCounts($show, false);
+    }
+
+    /** Imported counts for reconciliation, independent of report totals; null unless every shipment's service is known. */
+    public function importedShipmentSplit(Show $show): ?array
+    {
+        return $this->shipmentCounts($show, true);
+    }
+
+    /** Envelope (PWE) or package (label) for a Whatnot shipping service, null when it can't be told. */
+    public static function classifyShippingService(?string $service): ?string
+    {
+        $s = ' ' . trim((string) preg_replace('/[^a-z0-9]+/', ' ', strtolower((string) $service))) . ' ';
+        if (trim($s) === '' || trim($s) === 'unknown') return null;
+        if (preg_match('/ (priority|ground|express|parcel|package|packages|media|ups|fedex|dhl) /', $s)) return 'labels';
+        if (preg_match('/ (letter|letters|envelope|envelopes|pwe|flat|flats|stamp|stamped) /', $s)) return 'pwe';
+        if (preg_match('/ (label|box|standard|mail|usps) /', $s)) return 'labels';
+
+        return null;
+    }
+
+    /**
+     * One count per distinct shipment on the show. Strict: null unless every
+     * shipment's service is recognised. Otherwise unrecognised ones count as
+     * packages and 'assumed' says how many; null only with no shipments.
+     *
+     * @return array{pwe:int,labels:int,assumed?:int}|null
+     */
+    private function shipmentCounts(Show $show, bool $strict): ?array
+    {
+        if (! $show->id) return null;
+        $rows = $show->shipments()->get();
+
+        $orders = \App\Models\WhatnotShowOrder::where('show_id', $show->id)
+            ->whereNotNull('whatnot_shipment_id')
+            ->get(['whatnot_shipment_id', 'shipping_service'])
+            ->groupBy(fn ($order) => (string) $order->whatnot_shipment_id);
+        if ($rows->isEmpty() && ($strict || $orders->isEmpty())) return null;
+
+        $services = [];
+        foreach ($rows as $row) {
+            $id = (string) (data_get($row->raw_payload, 'shipment_id')
+                ?? data_get($row->raw_payload, 'whatnot_shipment_id') ?? '');
+            if ($id === '') {
+                if ($strict) return null;
+                $id = 'row:' . $row->id;
+            }
+            $services[$id] = array_merge($services[$id] ?? [], [data_get($row->raw_payload, 'shipping_service')]);
+        }
+        foreach ($orders as $id => $group) {
+            if ($strict && ! isset($services[$id])) return null;
+            $services[$id] = array_merge($services[$id] ?? [], $group->pluck('shipping_service')->all());
+        }
+
+        $pwe = $labels = $assumed = 0;
+        foreach ($services as $list) {
+            $types = collect($list)->map(fn ($v) => self::classifyShippingService($v))->filter()->unique()->values();
+            if ($types->count() > 1) {
+                if ($strict) return null;
+                $labels++; // conflicting services: the package rate
+            } elseif ($types->isEmpty()) {
+                if ($strict) return null;
+                $labels++;
+                $assumed++;
+            } elseif ($types->first() === 'pwe') {
+                $pwe++;
+            } else {
+                $labels++;
+            }
+        }
+
+        return $assumed > 0 ? ['pwe' => $pwe, 'labels' => $labels, 'assumed' => $assumed] : ['pwe' => $pwe, 'labels' => $labels];
+    }
+
     public function workedHours(Streamer $streamer, Show $show, ?StreamerLogEntry $logEntry): ?float
     {
         if ($logEntry?->hours_streamed !== null) {
@@ -897,6 +1021,19 @@ class PayoutService
     {
         $payouts = $batch->payouts()->with('streamer.loans')->orderBy('id')->get();
 
+        if ($this->preservedPostingDraft($batch)) {
+            $rows = $payouts->groupBy('streamer_id')->map(function ($lines, $sid) {
+                $loan = (float) $lines->sum('loan_repayment_deducted');
+                $ledger = (float) $lines->sum('ledger_charges_deducted');
+                $net = (float) $lines->sum('calculated_payout');
+                return ['streamer_id' => $sid, 'streamer' => $lines->first()->streamer?->name ?? 'Unknown streamer',
+                    'gross' => round($net + $loan + $ledger, 2), 'loan' => $loan, 'ledger' => $ledger, 'net' => $net];
+            })->values();
+            return ['rows' => $rows->all(), 'gross' => round($rows->sum('gross'), 2),
+                'loan' => round($rows->sum('loan'), 2), 'ledger' => round($rows->sum('ledger'), 2),
+                'net' => round($rows->sum('net'), 2), 'ledger_plan' => []];
+        }
+
         $byStreamer = [];   // streamer_id => [streamer, gross, loan]
         $loanApplied = [];  // streamer_id => already computed loan deduction
 
@@ -993,13 +1130,13 @@ class PayoutService
      */
     public function signOffProblemsByShow(WeeklyPayoutBatch $batch): array
     {
+        $showIds = $batch->payouts()->whereNotNull('show_id')->where(fn ($q) => $q->whereNull('payout_type')->orWhere('payout_type', '!=', FulfillmentShipmentPayroll::TYPE))->pluck('show_id')->unique();
         $entries = StreamerLogEntry::query()
-            ->whereIn('show_id', $batch->payouts()->whereNotNull('show_id')->pluck('show_id')->unique())
+            ->whereIn('show_id', $showIds)
             ->with(['show', 'streamer'])
             ->get();
 
-        $showIds = $batch->payouts()->whereNotNull('show_id')->pluck('show_id')->unique();
-        $problems = [];
+        $problems = array_map(fn ($warning) => [null, $warning], app(FulfillmentShipmentPayroll::class)->sync($batch, true));
 
         foreach ($showIds->diff($entries->pluck('show_id')) as $showId) {
             $show = Show::with('streamers')->find($showId);
@@ -1037,6 +1174,16 @@ class PayoutService
             }
         }
 
+        // Shipment categories are independent; an explicit zero is valid.
+        foreach ($batch->payouts()->whereIn('payout_type', ['pwe_labels', 'shift_share'])->whereNotNull('show_id')->get() as $line) {
+            $entry = $entries->first(fn ($entry) => (int) $entry->show_id === (int) $line->show_id
+                && (int) $entry->streamer_id === (int) $line->streamer_id);
+            $show = $entry?->show ?? Show::find($line->show_id);
+            if ($show && $this->confirmedShipmentSplit($show, $entry) !== null) continue;
+            $title = $entry?->show?->title ?? "Show #{$line->show_id}";
+            $problems[] = [(int) $line->show_id, "{$title} — PWE and label counts must both be confirmed (zero is valid). Review fulfillment and recalculate payroll."];
+        }
+
         // Hours Worked an admin has not settled: missing, clock and report disagree, or unusual report hours.
         $time = app(TimeTrackingService::class);
         foreach ($time->showHoursIssues(null, $showIds->all()) as $issue) {
@@ -1071,6 +1218,24 @@ class PayoutService
             if ($locked->status !== 'draft') {
                 throw new \RuntimeException('Only draft batches can be finalized.');
             }
+
+            // Fulfillment compensation integrity is not a report sign-off override.
+            $fulfillmentWarnings = app(FulfillmentShipmentPayroll::class)->sync($locked, true);
+            if ($fulfillmentWarnings !== []) throw new \RuntimeException(implode(' ', $fulfillmentWarnings));
+
+            // Date integrity is not a report sign-off override.
+            $shows = Show::whereIn('id', $locked->payouts()->whereNotNull('show_id')->pluck('show_id'))->get();
+            foreach ($shows as $show) {
+                if ($show->hasPayrollDateConflict()) {
+                    throw new \RuntimeException('Resolve Whatnot show date conflict for show #'.$show->id.' before finalizing payroll.');
+                }
+                if ($locked->kind === null && ($show->payrollDate() < $locked->week_start->toDateString()
+                    || $show->payrollDate() > $locked->week_end->toDateString())) {
+                    throw new \RuntimeException('Show #'.$show->id.' belongs to a different payroll period.');
+                }
+            }
+
+            $preserved = $this->preservedPostingDraft($locked);
 
             // Refresh linked marketplace amounts under the same run lock before closing.
             $marketplaceWarnings = app(MarketplacePayroll::class)->sync($locked);
@@ -1120,8 +1285,47 @@ class PayoutService
                 }
             }
 
-            $this->applyLoanRepayments($locked);
-            app(PayRunLedgerChargeService::class)->apply($locked);
+            if ($preserved) {
+                $current = $locked->payouts()->lockForUpdate()->get();
+                $baseline = collect(data_get($preserved->properties, 'lines', []))->keyBy('id');
+                if ($baseline->isEmpty() || $baseline->keys()->diff($current->pluck('id'))->isNotEmpty()) {
+                    throw new \RuntimeException('Correction draft payout lines changed; restore the original lines before finalizing.');
+                }
+                foreach ($current as $line) {
+                    $prior = $baseline->get($line->id);
+                    if (! $prior) {
+                        if ((float) $line->loan_repayment_deducted !== 0.0
+                            || (float) $line->ledger_charges_deducted !== 0.0
+                            || (float) $line->calculated_payout < 0
+                            || ! $line->show_id
+                            || ! $this->eligibleCorrectionAddition($line, $locked)
+                            || ! $baseline->contains(fn ($original) => (int) $original['streamer_id'] === (int) $line->streamer_id)) {
+                            throw new \RuntimeException('New correction draft lines must be verified show payouts without deductions.');
+                        }
+                        Streamer::query()->whereKey($line->streamer_id)->increment('total_earnings_due', round((float) $line->calculated_payout, 2));
+                        continue;
+                    }
+                    if ((int) $prior['streamer_id'] !== (int) $line->streamer_id
+                        || abs((float) $prior['loan_repayment_deducted'] - (float) $line->loan_repayment_deducted) > 0.001
+                        || abs((float) $prior['ledger_charges_deducted'] - (float) $line->ledger_charges_deducted) > 0.001
+                        || (float) $line->calculated_payout < 0) {
+                        throw new \RuntimeException('Previously posted deductions must remain unchanged in a correction draft.');
+                    }
+                    $deductions = (float) $prior['loan_repayment_deducted'] + (float) $prior['ledger_charges_deducted'];
+                    if ($line->show_id && $deductions > 0 && ! str_contains((string) $line->calculation_notes, '[Preserved deductions applied:')
+                        && abs((float) $line->calculated_payout - (float) $prior['calculated_payout']) > 0.001) {
+                        throw new \RuntimeException('Recalculate the correction draft before finalizing: preserved deductions must be applied to gross pay.');
+                    }
+                    Streamer::query()->whereKey($line->streamer_id)->increment('total_earnings_due',
+                        round((float) $line->calculated_payout - (float) $prior['calculated_payout'], 2));
+                }
+                activity('pay_run')->causedBy(Auth::user())->performedOn($locked)
+                    ->withProperties(['pay_run_id' => $locked->id])
+                    ->log('Pay run correction draft finalized with preserved postings');
+            } else {
+                $this->applyLoanRepayments($locked);
+                app(PayRunLedgerChargeService::class)->apply($locked);
+            }
 
             $batch->recalculateTotal();
             $batch->update([
@@ -1132,7 +1336,7 @@ class PayoutService
 
             $batch->payouts()->update(['status' => 'approved']);
 
-            $this->updateStreamerBalances($batch);
+            if (! $preserved) $this->updateStreamerBalances($batch);
             app(PayRunReport::class)->snapshot($batch, 'finalized');
         });
     }
@@ -1156,22 +1360,157 @@ class PayoutService
                 throw new \RuntimeException('This run has payment activity or inconsistent payout statuses.');
             }
 
-            $hasLoanPayments = \App\Models\StreamerLoanPayment::query()->where('source', 'payroll')
-                ->where('note', 'like', 'Pay Run #'.$run->id.' · payout #%')->exists();
-            $hasLedgerActivity = \App\Models\PayRunLedgerCharge::query()->where('weekly_payout_batch_id', $run->id)
-                ->whereIn('status', ['deducted', 'carried'])->exists();
-            if ($hasLoanPayments || $hasLedgerActivity || $lines->contains(fn (Payout $line) =>
-                (float) $line->loan_repayment_deducted !== 0.0 || (float) $line->ledger_charges_deducted !== 0.0)) {
-                throw new \RuntimeException('This run has loan or ledger activity that needs to be reconciled before it can be reopened.');
+            $loanPayments = \App\Models\StreamerLoanPayment::query()->where('source', 'payroll')
+                ->where('note', 'like', 'Pay Run #'.$run->id.' · payout #%')->orderBy('id')->lockForUpdate()->get();
+            $loanRestorations = [];
+            $loanTotals = [];
+            foreach ($loanPayments as $payment) {
+                $loan = \App\Models\StreamerLoan::query()->lockForUpdate()->findOrFail($payment->streamer_loan_id);
+                $audit = \Spatie\Activitylog\Models\Activity::query()
+                    ->where('log_name', 'pay_run')->where('description', 'Payroll loan repayment posted')
+                    ->where('subject_type', $loan->getMorphClass())->where('subject_id', $loan->id)
+                    ->where('properties->payment_id', $payment->id)->latest('id')->first();
+                $prior = data_get($audit?->properties, 'prior_loan_state');
+                $postedState = data_get($audit?->properties, 'posted_loan_state');
+                $line = $lines->firstWhere('id', data_get($audit?->properties, 'payout_id'));
+                // Legacy payroll payments predate the posting audit. Reconstruct only
+                // when the complete payment ledger and prior payroll periods agree.
+                if (! $audit && preg_match('/^Pay Run #(\d+) · payout #(\d+)$/u', $payment->note, $match)
+                    && (int) $match[1] === (int) $run->id) {
+                    $line = $lines->firstWhere('id', (int) $match[2]);
+                    $history = $loan->payments()->reorder('id')->lockForUpdate()->get();
+                    $balance = round((float) $loan->original_amount - (float) $history->sum('amount'), 2);
+                    $period = fn ($date) => $loan->repayment_frequency === 'monthly'
+                        ? \Illuminate\Support\Carbon::parse($date)->startOfMonth()->toDateString()
+                        : \Illuminate\Support\Carbon::parse($date)->startOfWeek(\Illuminate\Support\Carbon::MONDAY)->toDateString();
+                    $previousPeriod = null;
+                    $valid = $line && (int) $line->streamer_id === (int) $loan->streamer_id
+                        && in_array($loan->repayment_frequency, ['weekly', 'monthly'], true)
+                        && (float) $payment->amount > 0 && $balance >= 0
+                        && abs($balance - (float) $loan->remaining_balance) < 0.001
+                        && $loan->status === ($balance <= 0 ? 'paid_off' : 'active')
+                        && $loan->last_repayment_period?->toDateString() === $period($run->week_end)
+                        && (int) $history->last()?->id === (int) $payment->id
+                        && ! isset($loanRestorations[$loan->id]);
+                    foreach ($history->where('id', '<', $payment->id)->where('source', 'payroll') as $earlier) {
+                        if (! preg_match('/^Pay Run #(\d+) · payout #(\d+)$/u', $earlier->note, $earlierMatch)) {
+                            $valid = false;
+                            break;
+                        }
+                        $earlierRun = WeeklyPayoutBatch::find((int) $earlierMatch[1]);
+                        if (! $earlierRun || $earlierRun->status === 'draft' || $period($earlierRun->week_end) >= $period($run->week_end)) {
+                            $valid = false;
+                            break;
+                        }
+                        $earlierPeriod = $period($earlierRun->week_end);
+                        $previousPeriod = max($previousPeriod ?? $earlierPeriod, $earlierPeriod);
+                    }
+                    if ($valid) {
+                        $loanRestorations[$loan->id] = [$loan, $payment, [
+                            'balance' => round($balance + (float) $payment->amount, 2),
+                            'period' => $previousPeriod,
+                            'status' => 'active',
+                        ]];
+                        $loanTotals[$line->id] = ($loanTotals[$line->id] ?? 0) + (float) $payment->amount;
+                        continue;
+                    }
+                }
+                if (! $prior || ! $postedState || ! $line
+                    || (int) data_get($audit->properties, 'pay_run_id') !== (int) $run->id
+                    || (int) $line->streamer_id !== (int) $loan->streamer_id
+                    || abs((float) data_get($audit->properties, 'repayment') - (float) $payment->amount) > 0.001
+                    || abs((float) $loan->remaining_balance - (float) $postedState['balance']) > 0.001
+                    || $loan->last_repayment_period?->toDateString() !== $postedState['period']
+                    || $loan->status !== $postedState['status']
+                    || $loan->payments()->where('id', '>', $payment->id)->exists()
+                    || isset($loanRestorations[$loan->id])) {
+                    // A legacy posting may be irreversible without historical evidence.
+                    // Preserve all financial postings and open a correction draft.
+                    $this->openPreservedPostingDraft($run, $lines, $reason);
+                    return;
+                }
+                $loanRestorations[$loan->id] = [$loan, $payment, $prior];
+                $loanTotals[$line->id] = ($loanTotals[$line->id] ?? 0) + (float) $payment->amount;
+            }
+            foreach ($lines as $line) {
+                if (abs((float) $line->loan_repayment_deducted - ($loanTotals[$line->id] ?? 0)) > 0.001) {
+                    throw new \RuntimeException('Loan deductions do not reconcile for payout #'.$line->id.'.');
+                }
+            }
+
+            $charges = \App\Models\PayRunLedgerCharge::query()
+                ->where('weekly_payout_batch_id', $run->id)
+                ->whereIn('status', ['deducted', 'carried'])->lockForUpdate()->get();
+            if ($charges->isNotEmpty() && \App\Models\PayRunLedgerCharge::query()
+                ->where('weekly_payout_batch_id', '!=', $run->id)
+                ->whereIn('whatnot_ledger_entry_id', $charges->pluck('whatnot_ledger_entry_id'))
+                ->whereIn('status', ['pending', 'deducted', 'removed', 'carried'])->exists()) {
+                throw new \RuntimeException('A charge from this run is also recorded on another pay run. Reconcile that dependency first.');
+            }
+            // Match posted deductions to their charge records per person,
+            // not merely the existence of any charge on the run.
+            $posted = $charges->where('status', 'deducted')->groupBy('streamer_id');
+            foreach ($lines->groupBy('streamer_id') as $streamerId => $streamerLines) {
+                $expected = max(0, round((float) ($posted->get($streamerId)?->sum('deducted_amount') ?? 0), 2));
+                $actual = round((float) $streamerLines->sum('ledger_charges_deducted'), 2);
+                if (abs($expected - $actual) > 0.001) {
+                    throw new \RuntimeException('Ledger deductions do not reconcile for streamer #'.$streamerId.'.');
+                }
+            }
+            if ($posted->keys()->diff($lines->pluck('streamer_id'))->isNotEmpty()) {
+                throw new \RuntimeException('Posted ledger charges have no matching payout recipient.');
             }
 
             foreach ($lines->groupBy('streamer_id')->sortKeys() as $streamerId => $streamerLines) {
                 Streamer::query()->whereKey($streamerId)->decrement('total_earnings_due', $streamerLines->sum('calculated_payout'));
             }
 
-            $run->payouts()->update(['status' => 'draft']);
+            // The authorized reopening has passed all reconciliation checks.
+            // Restore draft status atomically before adjusting financial fields.
             $previous = $run->only(['finalized_at', 'finalized_by', 'total_payout']);
             $run->update(['status' => 'draft', 'finalized_at' => null, 'finalized_by' => null]);
+            $run->payouts()->update(['status' => 'draft']);
+            $lines = $run->payouts()->lockForUpdate()->get();
+
+            // Preserve the selected charge amounts, edits and waiver reasons.
+            // Restore gross pay before the next finalization applies them again.
+            foreach ($lines as $line) {
+                $deducted = (float) $line->ledger_charges_deducted;
+                if ($deducted === 0.0) continue;
+                $suffix = ' − $'.number_format($deducted, 2).' ledger chargebacks';
+                $notes = (string) $line->calculation_notes;
+                $run->payouts()->whereKey($line->id)->update([
+                    'calculated_payout' => round((float) $line->calculated_payout + $deducted, 2),
+                    'ledger_charges_deducted' => 0,
+                    'calculation_notes' => str_ends_with($notes, $suffix) ? substr($notes, 0, -strlen($suffix)) : $notes,
+                ]);
+            }
+            foreach ($charges as $charge) {
+                $charge->update(['status' => 'pending', 'deducted_amount' => 0]);
+            }
+
+            $lines = $run->payouts()->lockForUpdate()->get();
+            foreach ($loanRestorations as [$loan, $payment, $prior]) {
+                activity('pay_run')->causedBy(Auth::user())->performedOn($loan)
+                    ->withProperties(['pay_run_id' => $run->id, 'payment' => $payment->toArray(), 'restored_state' => $prior])
+                    ->log('Payroll loan repayment reversed');
+                $loan->update(['remaining_balance' => $prior['balance'], 'last_repayment_period' => $prior['period'], 'status' => $prior['status']]);
+                $payment->delete();
+            }
+            foreach ($lines as $line) {
+                $deducted = (float) $line->loan_repayment_deducted;
+                if ($deducted === 0.0) continue;
+                $notes = (string) $line->calculation_notes;
+                $prefix = ' − $'.number_format($deducted, 2).' loan (';
+                $position = strrpos($notes, $prefix);
+                $run->payouts()->whereKey($line->id)->update([
+                    'calculated_payout' => round((float) $line->calculated_payout + $deducted, 2),
+                    'loan_repayment_deducted' => 0,
+                    'calculation_notes' => $position !== false && str_ends_with($notes, ')') ? substr($notes, 0, $position) : $notes,
+                ]);
+            }
+
+            $run->recalculateTotal();
             $snapshots->where('stage', 'finalized')->delete();
 
             activity('pay_run')->causedBy(Auth::user())->performedOn($run)
@@ -1180,22 +1519,213 @@ class PayoutService
         });
     }
 
+    // Called only after a fresh gross calculation, never on an already-net amount.
+    /** Targeted repair of the December 2026 correction draft; no historical backfill. */
+    public function repairDecemberShowPeriods(): void
+    {
+        DB::transaction(function () {
+            $runs = WeeklyPayoutBatch::whereIn('id', [73, 81, 84])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $source = $runs->get(84);
+            $event = $source ? $this->preservedPostingDraft($source) : null;
+            if ($runs->count() !== 3 || ! $event || $runs->contains(fn ($run) => $run->status !== 'draft' || $run->kind !== null || (int) $run->business_id !== 2)
+                || $this->preservedPostingDraft($runs->get(73)) || $this->preservedPostingDraft($runs->get(81))) {
+                throw new \RuntimeException('Expected three compatible draft runs and original posting evidence.');
+            }
+            $baseline = collect(data_get($event->properties, 'lines', []))->keyBy('id');
+            $prior = $baseline->get(1766);
+            if (! $prior || (int) $prior['streamer_id'] !== 8 || (float) $prior['calculated_payout'] !== 152.51
+                || (float) $prior['loan_repayment_deducted'] !== 0.0 || (float) $prior['ledger_charges_deducted'] !== 0.0
+                || $baseline->has(1758) || $baseline->has(1815)) {
+                throw new \RuntimeException('Unexpected original posting baseline.');
+            }
+            $show = \App\Models\Show::lockForUpdate()->findOrFail(3337);
+            $meta = $show->raw_import_payload;
+            if ($show->payrollDate() !== '2026-12-09' || ($meta['_whatnot_api_state'] ?? null) !== 'ended'
+                || ($meta['_whatnot_ended_at'] ?? null) !== '2026-11-11T13:08:52-06:00') {
+                throw new \RuntimeException('Unexpected Whatnot event evidence.');
+            }
+            $show->show_date = '2026-11-11';
+            $show->save();
+            foreach ([1758 => [25055, 81, 'shift_share', 1011.89], 1815 => [25055, 81, 'show_hours', 93.50], 1766 => [3337, 73, 'shift_share', 152.51]] as $id => [$showId, $destination, $type, $amount]) {
+                $line = Payout::lockForUpdate()->findOrFail($id);
+                $target = $runs->get($destination);
+                $date = $line->show?->payrollDate();
+                if ((int) $line->weekly_payout_batch_id !== 84 || $line->status !== 'draft' || (int) $line->streamer_id !== 8
+                    || (int) $line->show_id !== $showId || $line->payout_type !== $type || (float) $line->calculated_payout !== $amount
+                    || (float) $line->loan_repayment_deducted !== 0.0 || (float) $line->ledger_charges_deducted !== 0.0
+                    || ! $date || $date < $target->week_start->toDateString() || $date > $target->week_end->toDateString()
+                    || Payout::where('show_id', $showId)->where('streamer_id', 8)->where('payout_type', $type)->where('id', '!=', $id)->exists()) {
+                    throw new \RuntimeException('Unexpected payout state: '.$id);
+                }
+                $line->weekly_payout_batch_id = $destination;
+                $line->save();
+                activity('pay_run')->performedOn($line)->withProperties(['source_run_id' => 84, 'destination_run_id' => $destination, 'payroll_date' => $date])->log('Draft payout reassigned to canonical payroll period');
+            }
+            $streamer = Streamer::lockForUpdate()->findOrFail(8);
+            if ((int) $streamer->business_id !== 2 || (float) $streamer->total_earnings_due - (float) $streamer->total_earnings_paid < 152.51) {
+                throw new \RuntimeException('Insufficient outstanding earnings for posting reversal.');
+            }
+            $streamer->decrement('total_earnings_due', 152.51);
+            activity('pay_run')->performedOn($source)->withProperties([
+                'pay_run_id' => 84, 'reason' => 'Correct verified show periods; reverse posting 1766 before destination finalization',
+                'previous_baseline_id' => $event->id, 'reversed_earnings' => 152.51,
+                'lines' => $baseline->forget(1766)->values()->all(),
+            ])->log('Pay run correction draft opened with preserved postings');
+            foreach ($runs as $run) $run->recalculateTotal();
+        });
+    }
+
+    public function reassignDraftShiftShare(int $payoutId, int $sourceId, int $destinationId): void
+    {
+        DB::transaction(function () use ($payoutId, $sourceId, $destinationId) {
+            $runs = WeeklyPayoutBatch::whereIn('id', [$sourceId, $destinationId])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $source = $runs->get($sourceId);
+            $destination = $runs->get($destinationId);
+            $line = Payout::lockForUpdate()->findOrFail($payoutId);
+            $date = $line->show?->payrollDate();
+            if (! $source || ! $destination || $sourceId === $destinationId
+                || $source->status !== 'draft' || $destination->status !== 'draft'
+                || $source->kind !== null || $destination->kind !== null
+                || ! $source->business_id || $source->business_id !== $destination->business_id
+                || (int) $line->streamer?->business_id !== (int) $source->business_id
+                || (int) $line->weekly_payout_batch_id !== $sourceId || $line->status !== 'draft'
+                || $line->payout_type !== 'shift_share' || ! $date
+                || ($date >= $source->week_start->toDateString() && $date <= $source->week_end->toDateString())
+                || $date < $destination->week_start->toDateString() || $date > $destination->week_end->toDateString()
+                || (float) $line->loan_repayment_deducted !== 0.0 || (float) $line->ledger_charges_deducted !== 0.0
+                || (float) $line->calculated_payout < 0 || $this->preservedPostingDraft($source)
+                || Payout::where('show_id', $line->show_id)->where('streamer_id', $line->streamer_id)
+                    ->where('payout_type', 'shift_share')->where('id', '!=', $line->id)->exists()) {
+                throw new \RuntimeException('Draft payout reassignment failed safety checks.');
+            }
+            // Never move a line with evidence of a prior preserved posting.
+            if (\Spatie\Activitylog\Models\Activity::query()->where('log_name', 'pay_run')
+                ->where('description', 'Pay run correction draft opened with preserved postings')
+                ->get()->contains(fn ($event) => collect(data_get($event->properties, 'lines', []))->contains('id', $line->id))) {
+                throw new \RuntimeException('Payout has prior posting evidence.');
+            }
+            $baseline = collect(data_get($this->preservedPostingDraft($destination)?->properties, 'lines', []));
+            if ($this->preservedPostingDraft($destination) && ! $baseline->contains(fn ($prior) => (int) $prior['streamer_id'] === (int) $line->streamer_id)) {
+                throw new \RuntimeException('Streamer is absent from destination posting baseline.');
+            }
+            $line->weekly_payout_batch_id = $destinationId;
+            $line->save();
+            activity('pay_run')->performedOn($line)->withProperties([
+                'source_run_id' => $sourceId, 'destination_run_id' => $destinationId, 'payroll_date' => $date,
+            ])->log('Draft payout reassigned to canonical payroll period');
+            $source->recalculateTotal();
+            $destination->recalculateTotal();
+        });
+    }
+
+    private function eligibleCorrectionAddition(Payout $line, WeeklyPayoutBatch $batch): bool
+    {
+        if (! $line->show_id || (float) $line->loan_repayment_deducted !== 0.0
+            || (float) $line->ledger_charges_deducted !== 0.0
+            || (float) $line->calculated_payout < 0) return false;
+
+        if (in_array($line->payout_type, array_keys(self::SPLIT_LINES), true)) return true;
+
+        // Newly discovered sales-split shows may join a correction only when
+        // no previous posting evidence exists and their ownership is unambiguous.
+        if ($line->payout_type === 'sales_split') {
+            $show = $line->show;
+            $date = $show?->payrollDate();
+            if (! $line->exists || $line->status !== 'draft' || $batch->kind !== null
+                || $batch->status !== 'draft' || ! $batch->business_id
+                || (int) $line->weekly_payout_batch_id !== (int) $batch->id
+                || (int) $line->streamer?->business_id !== (int) $batch->business_id
+                || ! $date || $show->hasPayrollDateConflict()
+                || $date < $batch->week_start->toDateString() || $date > $batch->week_end->toDateString()
+                || ! $show->streamers()->whereKey($line->streamer_id)->exists()
+                || Payout::where('show_id', $line->show_id)->where('streamer_id', $line->streamer_id)
+                    ->whereNotIn('payout_type', array_keys(self::SPLIT_LINES))->where('id', '!=', $line->id)->exists()) return false;
+            $events = \Spatie\Activitylog\Models\Activity::query()->where('log_name', 'pay_run')
+                ->where('description', 'Pay run correction draft opened with preserved postings')->cursor();
+            foreach ($events as $event) {
+                if (collect(data_get($event->properties, 'lines', []))->contains(fn ($prior) => (int) $prior['id'] === (int) $line->id)) return false;
+            }
+            return true;
+        }
+
+        // A transferred main line must be explicitly audited by the repair workflow.
+        if ($line->payout_type !== 'shift_share' || $batch->kind !== null
+            || $batch->status !== 'draft' || ! $batch->business_id
+            || (int) $line->streamer?->business_id !== (int) $batch->business_id) return false;
+        $date = $line->show?->payrollDate();
+        if (! $date || $date < $batch->week_start->toDateString()
+            || $date > $batch->week_end->toDateString()) return false;
+        return ! Payout::where('show_id', $line->show_id)->where('streamer_id', $line->streamer_id)
+            ->where('payout_type', 'shift_share')->where('id', '!=', $line->id)->exists()
+            && \Spatie\Activitylog\Models\Activity::query()
+                ->where('log_name', 'pay_run')->where('description', 'Draft payout reassigned to canonical payroll period')
+                ->where('subject_type', $line->getMorphClass())->where('subject_id', $line->id)
+                ->where('properties->destination_run_id', $batch->id)->exists();
+    }
+
+    private function retainCorrectionDeductions(Payout $line): void
+    {
+        if (! $line->exists || ! $line->weekly_payout_batch_id) return;
+        $batch = $line->batch;
+        if (! $batch || $batch->status !== 'draft' || ! $this->preservedPostingDraft($batch)) return;
+        $baseline = collect(data_get($this->preservedPostingDraft($batch)->properties, 'lines', []))->firstWhere('id', $line->id);
+        if (! $baseline) {
+            if ($this->eligibleCorrectionAddition($line, $batch)) return;
+            throw new \RuntimeException('Correction draft line has no posting baseline.');
+        }
+        $line->loan_repayment_deducted = $baseline['loan_repayment_deducted'];
+        $line->ledger_charges_deducted = $baseline['ledger_charges_deducted'];
+        $deductions = round((float) $line->loan_repayment_deducted + (float) $line->ledger_charges_deducted, 2);
+        if ($deductions <= 0) return;
+        $line->calculated_payout = round((float) $line->calculated_payout - $deductions, 2);
+        $line->calculation_notes .= ' [Preserved deductions applied: $'.number_format($deductions, 2).']';
+    }
+
+    private function openPreservedPostingDraft(WeeklyPayoutBatch $run, $lines, string $reason): void
+    {
+        // Keep the finalized snapshot as the immutable posting baseline.
+        // Do not change loan balances, ledger records or earnings due here.
+        activity('pay_run')->causedBy(Auth::user())->performedOn($run)
+            ->withProperties(['reason' => trim($reason), 'pay_run_id' => $run->id,
+                'lines' => $lines->map(fn ($line) => $line->only(['id', 'streamer_id', 'calculated_payout', 'loan_repayment_deducted', 'ledger_charges_deducted']))->values()->all()])
+            ->log('Pay run correction draft opened with preserved postings');
+        $run->update(['status' => 'draft', 'finalized_at' => null, 'finalized_by' => null]);
+        $run->payouts()->update(['status' => 'draft']);
+    }
+
+    private function preservedPostingDraft(WeeklyPayoutBatch $run): ?\Spatie\Activitylog\Models\Activity
+    {
+        $event = \Spatie\Activitylog\Models\Activity::query()
+            ->where('log_name', 'pay_run')
+            ->whereIn('description', ['Pay run correction draft opened with preserved postings', 'Pay run correction draft finalized with preserved postings'])
+            ->where('subject_type', $run->getMorphClass())->where('subject_id', $run->id)->latest('id')->first();
+        return $event?->description === 'Pay run correction draft opened with preserved postings' ? $event : null;
+    }
+
     public function markBatchPaid(WeeklyPayoutBatch $batch): void
     {
         DB::transaction(function () use ($batch) {
             $locked = WeeklyPayoutBatch::lockForUpdate()->findOrFail($batch->id);
+            if ($locked->status === 'draft' && $this->preservedPostingDraft($locked)) {
+                throw new \RuntimeException('Finalize the correction draft before marking it paid.');
+            }
             if ($locked->status === 'paid') {
                 return;
             }
 
-            $batch->update(['status' => 'paid']);
-            $batch->payouts()->where('status', '!=', 'paid')->with('streamer')->get()
+            if (! in_array($locked->status, ['finalized', 'submitted_to_adp'], true)) {
+                throw new \RuntimeException('Only finalized or submitted pay runs can be marked paid.');
+            }
+
+            $locked->update(['status' => 'paid']);
+            $locked->payouts()->where('status', '!=', 'paid')->lockForUpdate()->get()
                 ->each(function (Payout $payout) {
                     $payout->update(['status' => 'paid']);
                     Streamer::where('id', $payout->streamer_id)
                         ->increment('total_earnings_paid', (float) $payout->calculated_payout);
                 });
-            app(PayRunReport::class)->snapshot($batch, 'paid');
+            app(PayRunReport::class)->snapshot($locked, 'paid');
+            $batch->refresh();
         });
     }
 
@@ -1336,17 +1866,34 @@ class PayoutService
 
                 $newBalance = max(0, round((float) $loan->remaining_balance - $repayment, 2));
 
+                $priorLoanState = [
+                    'balance' => (string) $loan->remaining_balance,
+                    'period' => $loan->last_repayment_period?->toDateString(),
+                    'status' => $loan->status,
+                ];
+
                 $loan->update([
                     'remaining_balance' => $newBalance,
                     'last_repayment_period' => $this->loanPeriodDue($loan, $batch) ? $periodStart->toDateString() : $loan->last_repayment_period,
                     'status'            => $newBalance <= 0 ? 'paid_off' : 'active',
                 ]);
 
-                $loan->payments()->create([
+                $payment = $loan->payments()->create([
                     'amount'=>$repayment,'payment_date'=>now()->toDateString(),
                     'source'=>'payroll','note'=>'Pay Run #'.$batch->id.' · payout #'.$payout->id.($entry['manual'] ? ' · Manual deduction: '.$entry['reason'] : ''),
                     'recorded_by'=>Auth::id(),
                 ]);
+                activity('pay_run')->causedBy(Auth::user())->performedOn($loan)
+                    ->withProperties(['pay_run_id' => $batch->id, 'payout_id' => $payout->id,
+                        'payment_id' => $payment->id,
+                        'prior_loan_state' => $priorLoanState,
+                        'posted_loan_state' => [
+                            'balance' => (string) $loan->remaining_balance,
+                            'period' => $loan->last_repayment_period?->toDateString(),
+                            'status' => $loan->status,
+                        ],
+                        'repayment' => $repayment])
+                    ->log('Payroll loan repayment posted');
 
                 $available     -= $repayment;
                 $totalDeducted += $repayment;

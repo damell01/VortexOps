@@ -29,6 +29,7 @@ final class InventoryRepurchaseTransfer
         $lines = Payout::whereIn('show_id',$showIds)->with('batch')
             ->whereNotIn('payout_type',[...PayRunSchedules::TIP_TYPES,'other_payment','run_adjustment'])->get()->groupBy('show_id');
         $problems = [];
+        $problemShows = [];
         $net = $cost = $wages = $share = $other = 0.0;
         $included = 0;
         $knownNet = $knownCost = $knownPay = $estimatedNet = 0;
@@ -37,17 +38,20 @@ final class InventoryRepurchaseTransfer
             // Never attribute another team's entire show to this bank account.
             if (!$primary || !in_array((int)$primary->id,$ids,true) || $show->streamers->contains(fn($s)=>!in_array((int)$s->id,$ids,true))) {
                 $problems[] = $show->title.' — mixed or unverified team ownership.';
+                $problemShows[] = ['id' => $show->id, 'title' => $show->title, 'message' => substr(end($problems), strlen($show->title.' — '))];
                 continue;
             }
             $pay = $lines->get($show->id,collect());
             if ($pay->contains(fn($p)=>!in_array((int)$p->streamer_id,$ids,true) || ($p->batch && (int)$p->batch->business_id !== (int)$run->business_id))) {
                 $problems[] = $show->title.' — compensation attribution needs review.';
+                $problemShows[] = ['id' => $show->id, 'title' => $show->title, 'message' => substr(end($problems), strlen($show->title.' — '))];
                 continue;
             }
             // Only one wages/all-pay run may claim this show's transfer.
             $wageRuns = $pay->filter(fn($p)=>$p->batch && in_array($p->batch->kind,[null,'wages'],true))->pluck('weekly_payout_batch_id')->unique();
             if ($wageRuns->count() !== 1 || (int)$wageRuns->first() !== (int)$run->id) {
                 $problems[] = $show->title.' — transfer run ownership is ambiguous.';
+                $problemShows[] = ['id' => $show->id, 'title' => $show->title, 'message' => substr(end($problems), strlen($show->title.' — '))];
                 continue;
             }
             $earnings = ProfitShareFormula::earningsForShow($show);
@@ -64,7 +68,10 @@ final class InventoryRepurchaseTransfer
             $closedZeroConflicts = $savedCost !== null && (float) $savedCost === 0.0
                 && in_array($snapshot?->batch?->status, $closed, true)
                 && $approvedCost !== null && $approvedCost !== 0.0;
-            $showCost = $closedZeroConflicts ? null : ($hasNonzeroSnapshot ? (float) $savedCost : $approvedCost);
+            $costConflict = $savedCost !== null && $approvedCost !== null
+                && abs((float) $savedCost - $approvedCost) >= 0.01;
+            $showCost = $closedZeroConflicts || ($hasNonzeroSnapshot && $costConflict)
+                ? null : ($hasNonzeroSnapshot ? (float) $savedCost : $approvedCost);
             $issues = [];
             if ($earnings === null) {
                 $issues[] = 'Whatnot net earnings not recorded';
@@ -80,7 +87,9 @@ final class InventoryRepurchaseTransfer
             if ($showCost === null) {
                 $issues[] = $closedZeroConflicts
                     ? 'closed payroll cost of zero conflicts with approved inventory cost'
-                    : 'product cost not recorded in payroll or approved inventory';
+                    : ($costConflict
+                        ? 'payroll product cost differs from approved inventory cost; reconcile before transfer'
+                        : 'product cost not recorded in payroll or approved inventory');
             } else {
                 $cost += $showCost;
                 $knownCost++;
@@ -108,9 +117,14 @@ final class InventoryRepurchaseTransfer
             }
             if ($issues) {
                 $problems[] = $show->title.' — '.implode('; ',$issues).'.';
+                $problemShows[] = ['id' => $show->id, 'title' => $show->title, 'message' => substr(end($problems), strlen($show->title.' — '))];
                 continue;
             }
             $included++;
+        }
+        foreach ($showIds->diff($shows->pluck('id')) as $missingId) {
+            $problems[] = "Show #{$missingId} — show record unavailable.";
+            $problemShows[] = ['id' => null, 'title' => "Show #{$missingId}", 'message' => 'Show record unavailable.'];
         }
         $pay = round($wages+$share+$other,2);
         // Customer's stated formula: net sales less product and all show compensation.
@@ -120,7 +134,7 @@ final class InventoryRepurchaseTransfer
         );
         return [
             'label'=>trim((string)Setting::get(self::LABEL,'Inventory repurchase')) ?: 'Inventory repurchase',
-            'shows'=>$included,'expected_shows'=>$showIds->count(),'problems'=>$problems,
+            'shows'=>$included,'expected_shows'=>$showIds->count(),'problems'=>$problems,'problem_shows'=>$problemShows,
             'known_net'=>$knownNet,'known_cost'=>$knownCost,'known_pay'=>$knownPay,'estimated_net'=>$estimatedNet,
             'net'=>$knownNet ? round($net,2) : null,'product_cost'=>$knownCost ? round($cost,2) : null,'wages'=>round($wages,2),
             'share'=>round($share,2),'other'=>round($other,2),'pay'=>$pay,

@@ -29,6 +29,26 @@ class UnchargedLedgers extends Page
     public string $status = '';
     public string $streamer = '';
 
+    public string $channel = '';
+    public string $search = '';
+    public string $sort = 'created_date';
+    public bool $ascending = false;
+
+    public const COLUMNS = [
+        'created_date'=>'Date (UTC)', 'streamer'=>'Streamer', 'channel'=>'Channel', 'show_title'=>'Show',
+        'report_status'=>'Status', 'amount'=>'Ledger amount', 'deducted_amount'=>'Payroll deduction',
+        'remaining_amount'=>'Undeducted',
+    ];
+
+    public function getHeading(): string { return ''; }
+
+    public function sortBy(string $field): void
+    {
+        abort_unless(array_key_exists($field, self::COLUMNS), 422);
+        $this->ascending = $this->sort !== $field || !$this->ascending;
+        $this->sort = $field;
+    }
+
     public static function canAccess(): bool
     {
         $user = auth()->user();
@@ -53,6 +73,9 @@ class UnchargedLedgers extends Page
     protected function rules(): array
     {
         return [
+            'search' => ['nullable', 'string', 'max:200'],
+            'channel' => ['nullable', 'string', 'max:255'],
+            'sort' => [Rule::in(array_keys(self::COLUMNS))],
             'from' => ['required', 'date_format:Y-m-d'],
             'until' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
             'streamer' => ['nullable', 'integer', 'min:1', 'exists:streamers,id'],
@@ -62,7 +85,7 @@ class UnchargedLedgers extends Page
 
     public function updated(string $property): void
     {
-        $this->validateOnly($property);
+        $this->validate();
     }
 
     #[Computed]
@@ -74,16 +97,35 @@ class UnchargedLedgers extends Page
     }
 
     #[Computed]
-    public function rows(): Collection
+    public function entries(): Collection
     {
         abort_unless(static::canAccess(), 403);
-        if (Validator::make($this->only(['from', 'until', 'streamer', 'status']), $this->rules())->fails()) {
+        if (Validator::make($this->only(array_keys($this->rules())), $this->rules())->fails()) {
             return collect();
         }
 
         return app(LedgerChargeReport::class)
-            ->uncharged($this->from, $this->until, $this->streamer !== '' ? (int) $this->streamer : null)
-            ->filter(fn ($row) => $this->status === '' || $row->report_status === $this->status);
+            ->uncharged($this->from, $this->until, $this->streamer !== '' ? (int) $this->streamer : null);
+    }
+
+    #[Computed]
+    public function matches(): Collection
+    {
+        $term = mb_strtolower(trim($this->search));
+        return $this->entries->filter(fn ($row) =>
+            ($this->channel === '' || $row->channel === $this->channel)
+            && ($term === '' || str_contains(mb_strtolower(implode(' ', [
+                $row->id, $row->streamer, $row->channel, $row->show_title, $row->report_status, $row->amount,
+            ])), $term))
+        );
+    }
+
+    #[Computed]
+    public function rows(): Collection
+    {
+        return $this->matches
+            ->filter(fn ($row) => $this->status === '' || $row->report_status === $this->status)
+            ->sortBy($this->sort, SORT_REGULAR, !$this->ascending);
     }
 
     public function export(): StreamedResponse

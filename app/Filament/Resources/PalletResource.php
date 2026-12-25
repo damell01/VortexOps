@@ -100,6 +100,28 @@ class PalletResource extends Resource
     public static function formParts(): array
     {
         return [
+            // A new pallet starts here: the location decides whose inventory
+            // the manifest lists, so one business never sees another's items.
+            ['key' => 'location', 'label' => 'Location', 'icon' => 'heroicon-o-map-pin', 'step' => 'Where it is going',
+                'visible' => fn (?Pallet $record): bool => ! $record?->exists,
+                'schema' => [
+                    Select::make('receive_location_id')->label('Which location is this pallet for?')
+                        ->options(fn () => \App\Models\InventoryLocation::activeOptions())
+                        ->searchable()->required()->dehydrated(false)
+                        ->helperText('Item search on the manifest shows only inventory from this location\'s list.'),
+                ]],
+
+            // Existing pallets can be redirected to another inventory location.
+            // This is a bulk transfer of the mapped lines, not a metadata-only change.
+            ['key' => 'location', 'label' => 'Location', 'icon' => 'heroicon-o-map-pin', 'step' => 'Where the inventory should go',
+                'visible' => fn (?Pallet $record): bool => (bool) $record?->exists,
+                'schema' => [
+                    Select::make('receive_location_id')->label('Move mapped items to')
+                        ->options(fn () => \App\Support\StockGate::filter(InventoryLocation::activeOptions()))
+                        ->searchable()->required()
+                        ->helperText('Saving transfers the received stock for every mapped line on this pallet to the selected location. Unmapped lines are left unchanged.'),
+                ]],
+
             ['key' => 'pallet', 'label' => 'Pallet', 'icon' => 'heroicon-o-cube', 'step' => 'Who it is from',
                 'schema' => [
                     Grid::make(['default' => 1, 'sm' => 2, 'lg' => 3])->schema([

@@ -129,6 +129,8 @@ function openPicker(select, trigger) {
     // Wider, with columns, as the list grows, so it fits without scrolling.
     const count = [...select.options].filter(o => !o.hidden).length;
     panel.classList.add(count > 24 ? 'is-xl' : count > 8 ? 'is-wide' : 'is-narrow');
+    // Long show titles and similar descriptive choices need a full-width row.
+    if ([...select.options].some(o => !o.hidden && o.text.length > 55)) panel.classList.add('is-long-labels');
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'true');
     panel.setAttribute('aria-label', labelFor(select));
@@ -342,12 +344,22 @@ function schedule() {
     scheduled = true;
     requestAnimationFrame(() => { scheduled = false; decorateControls(); paginate(); });
 }
+// Livewire navigation can replace the observed panel root. Rebind its
+// observer on navigation so subsequent morphs also regenerate injected controls.
+const controlsObserver = new MutationObserver(schedule);
+let observedRoot = null;
+function observeControls() {
+    const root = document.querySelector('.fi-body') || document.body;
+    if (root === observedRoot) return;
+    controlsObserver.disconnect();
+    controlsObserver.observe(root, {childList:true,subtree:true});
+    observedRoot = root;
+}
 function boot() {
-    decorateControls(); paginate();
-    new MutationObserver(schedule).observe(document.querySelector('.fi-body') || document.body, {childList:true,subtree:true});
+    decorateControls(); paginate(); observeControls();
 }
 phone.addEventListener('change', () => { dismiss?.(); for(const state of collections.values()) draw(state); });
 document.addEventListener('livewire:navigating', () => dismiss?.());
-document.addEventListener('livewire:navigated', schedule);
+document.addEventListener('livewire:navigated', () => { observeControls(); schedule(); });
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded',boot,{once:true}); else boot();
 

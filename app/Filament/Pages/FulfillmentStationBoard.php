@@ -63,6 +63,43 @@ class FulfillmentStationBoard extends Page
 
     public string $exceptionNote = '';
     public string $pauseReason = '';
+    public ?int $reportedShipments = null;
+    public ?int $reportedPwes = null;
+    public bool $hardCopyVerified = false;
+    public string $splitMethod = 'single';
+    public string $splitNotes = '';
+    public array $splitAllocations = [];
+
+    public function canManageHandoff(): bool
+    {
+        $user = auth()->user();
+        return (bool) ($user && ($user->isAdmin() || $user->isFulfillmentAdmin()));
+    }
+
+    public function verifyWorksheet(): void
+    {
+        abort_unless($this->canManageHandoff() && $this->run, 403);
+        $counts = app(\App\Services\PayoutService::class)->importedShipmentSplit($this->run->show);
+        if ($counts !== null) {
+            $this->reportedPwes = $counts['pwe'];
+            $this->reportedShipments = $counts['pwe'] + $counts['labels'];
+        }
+        $this->validate(['reportedShipments' => 'required|integer|min:0', 'reportedPwes' => 'required|integer|min:0']);
+        $this->act(function () {
+            app(\App\Services\FulfillmentPayrollHandoffService::class)->verify(auth()->user(), $this->runId, $this->reportedShipments, $this->reportedPwes, $this->hardCopyVerified);
+            $this->say('Packing worksheet verified', true);
+        });
+    }
+
+    public function handoffToPayroll(): void
+    {
+        abort_unless($this->canManageHandoff() && $this->run, 403);
+        $this->validate(['splitMethod' => 'required|in:single,even,custom', 'splitNotes' => 'nullable|string|max:2000']);
+        $this->act(function () {
+            app(\App\Services\FulfillmentPayrollHandoffService::class)->handoff(auth()->user(), $this->runId, $this->splitMethod, $this->splitNotes, $this->splitAllocations);
+            $this->say('Ready for payroll review', true);
+        });
+    }
 
     public static function canAccess(): bool
     {
@@ -76,7 +113,7 @@ class FulfillmentStationBoard extends Page
 
     public function getTitle(): string
     {
-        return 'Station Board';
+        return 'Packing Details';
     }
 
     public function mount(): void
@@ -113,10 +150,12 @@ class FulfillmentStationBoard extends Page
     {
         if (! $this->runId) return null;
 
-        return FulfillmentRun::query()->with([
+        $run = FulfillmentRun::query()->with([
             'show:id,title,show_date,start_time,whatnot_channel_id,status,cover_image_url', 'show.channel:id,name', 'show.streamers:id,name',
             'show.fulfillmentUsers:id,name', 'station:id,name,camera_label', 'packers:id,name', 'acknowledger:id,name', 'approver:id,name',
         ])->find($this->runId);
+        if ($run) $this->authorizeView($run);
+        return $run;
     }
 
     #[Computed]
@@ -222,9 +261,12 @@ class FulfillmentStationBoard extends Page
 
     public function chooseStation(int $stationId): void
     {
+        abort_unless(static::canAccess(), 403);
+        $occupied = FulfillmentRun::query()->where('station_occupied_id', $stationId)->first();
+        if ($occupied) $this->authorizeView($occupied);
         $this->stationId = $stationId;
-        $occupied = FulfillmentRun::query()->where('station_occupied_id', $stationId)->value('id');
-        if ($occupied) $this->runId = $occupied;
+        if ($occupied) $this->runId = $occupied->id;
+        $this->clearComputed();
     }
 
     public function openRun(int $runId): void
@@ -240,11 +282,32 @@ class FulfillmentStationBoard extends Page
         $run = $this->run;
         abort_unless($run, 404);
         $this->authorizeView($run);
-        $this->validate(['stationId' => ['required', 'integer', 'exists:fulfillment_stations,id']], ['stationId.required' => 'Choose the station you are packing at.']);
         $this->act(function () use ($run) {
-            app(FulfillmentRunService::class)->start($run->show, (int) $this->stationId, auth()->user());
-            $this->say('Packing started at ' . FulfillmentStation::query()->whereKey($this->stationId)->value('name'), true);
+            app(FulfillmentRunService::class)->start($run->show, null, auth()->user());
+            $this->stationId = null;
+            $this->say('Packing started', true);
         });
+    }
+
+
+    /**
+     * Give the show back to the shared pool. Packing time and packed buyers
+     * stay recorded; the next worker carries on from where this one stopped.
+     */
+    public function returnToPool(): void
+    {
+        $run = $this->run;
+        abort_unless($run, 404);
+        abort_unless($this->canWork(), 403);
+        try {
+            app(FulfillmentRunService::class)->returnToPool($run->id, auth()->user());
+        } catch (ValidationException $e) {
+            $this->say(collect($e->errors())->flatten()->first() ?: 'That did not work.', false);
+            $this->clearComputed();
+            return;
+        }
+        Notification::make()->title('Show returned to the pool')->body('Your packing time so far is kept.')->success()->send();
+        $this->redirect(FulfillmentHome::getUrl());
     }
 
     public function selectBuyer(int $buyerId): void
@@ -508,3 +571,4 @@ class FulfillmentStationBoard extends Page
         unset($this->run, $this->buyers, $this->current, $this->currentPackages, $this->coverage, $this->labels, $this->stations, $this->startable);
     }
 }
+

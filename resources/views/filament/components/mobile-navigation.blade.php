@@ -25,13 +25,13 @@
         && ! collect($groups['Shows'] ?? [])->contains(fn ($link) => $link[0] === 'Stream Review')) {
         $groups['Shows'][] = ['Stream Review', \App\Filament\Resources\ShowResource::getUrl('stream-review')];
     }
-    // Hide the Fulfillment navigation section for now without changing route permissions.
-    if (! ($fulfillmentOnly ?? false)) {
-        unset($groups['Fulfillment']);
-    }
-    if ($user?->isAdmin() && $user?->canSeeBusinessFinancials() && !$user?->isAccounting()) {
-        $financialLinks = ['Totals / Profit Report'=>route('accounting.reports',['report'=>'profit'])];
-        if ($user->isOwner()) $financialLinks['Monthly Operating Expenses'] = route('accounting.expenses.manage');
+    if (\App\Filament\Pages\AccountingReports::canAccess() && !$user?->isAccounting()) {
+        $financialLinks = [
+            'Accounting Reports'=>\App\Filament\Pages\AccountingReports::getUrl(['report'=>'profit'],panel:'admin'),
+            'Monthly Operating Expenses'=>\App\Filament\Pages\AccountingExpenses::canAccess()
+                ? \App\Filament\Pages\AccountingExpenses::getUrl(panel:'admin')
+                : \App\Filament\Pages\AccountingReports::getUrl(['report'=>'profit','worksheet'=>'expenses'],panel:'admin'),
+        ];
         foreach ($financialLinks as $label=>$url) {
             if (!collect($groups)->flatten(1)->contains(fn ($link) => is_array($link) && ($link[0] ?? null) === $label)) {
                 $groups['Reports'][] = [$label,$url];
@@ -41,6 +41,11 @@
     $navLogo = $navLogo ?? null;
     $homeUrl = $homeUrl ?? \App\Filament\Pages\DashboardImproved::getUrl(panel: 'admin');
     $homeLabel = $homeLabel ?? 'Dashboard';
+    if ($user?->isAccounting()) {
+        $homeUrl=\App\Filament\Pages\AccountingReports::getUrl(panel:'admin');
+        $homeLabel='Accounting';
+        $groups=['Reports'=>[['Accounting Reports',$homeUrl]]];
+    }
     $icons = ['Shows' => 'heroicon-o-tv', 'Streamer Directory' => 'heroicon-o-identification', 'Inventory' => 'heroicon-o-cube', 'Fulfillment' => 'heroicon-o-truck', 'Finance' => 'heroicon-o-wallet', 'Payroll' => 'heroicon-o-wallet', 'Reports' => 'heroicon-o-chart-bar', 'Admin' => 'heroicon-o-cog-6-tooth', 'Settings' => 'heroicon-o-cog-6-tooth'];
     // The section holding the page you are on opens by itself, with that page marked.
     $here = rtrim(url()->current(), '/');
@@ -61,10 +66,19 @@
 <div class="vx-mm-user"><span class="vx-mm-avatar">{{ $initial }}</span><span class="min-w-0"><span class="vx-mm-name">{{ $user->name }}</span><span class="vx-mm-role">{{ $role }}</span></span></div>
 @endif
 <a class="vx-mobile-menu-home @if($isHere($homeUrl)) is-here @endif" href="{{ $homeUrl }}" wire:navigate @click="open=false"><x-filament::icon icon="heroicon-o-home"/><span>{{ $homeLabel }}</span></a>
+@if(!$user?->isAccounting() && config('chatify-preview.available',false) && (\App\Services\TeamCommunications::canAccess($user) || (config('chatify-preview.team_enabled',false) && $user)))
+    @php $nativeMessages = config('chatify-preview.enabled',false) || config('chatify-preview.team_enabled',false); @endphp
+    <a class="vx-mobile-menu-home" href="{{ $nativeMessages ? \App\Filament\Pages\Messages::getUrl(panel:'admin') : \App\Filament\Pages\Communications::getUrl(['tab'=>'messages'],panel:'admin') }}" @click="open=false">
+        <x-filament::icon icon="heroicon-o-chat-bubble-left-right"/><span>Messages</span><span class="vx-nav-message-unread" data-vx-unread-messages hidden></span>
+    </a>
+@endif
+@if(\App\Filament\Pages\FileHub::canAccess())
+    <a class="vx-mobile-menu-home" href="{{ \App\Filament\Pages\FileHub::getUrl(panel:'admin') }}" wire:navigate @click="open=false"><x-filament::icon icon="heroicon-o-folder"/><span>Files</span></a>
+@endif
 <div class="vx-mm-search"><label for="vx-mm-search-input" class="sr-only">Find a page</label><input id="vx-mm-search-input" type="search" x-model="query" placeholder="Find a page…" autocomplete="off" /></div>
 @foreach($groups as $label=>$links)
 <div class="vx-mobile-menu-group" x-show="!query.trim() || matches(@js($label)) || @js(array_column($links, 0)).some(text => matches(text))"><button type="button" :aria-expanded="section==={{ $loop->index }}" @click="section=section==={{ $loop->index }}?null:{{ $loop->index }}" :class="section==={{ $loop->index }} && 'is-open'"><span class="vx-mm-gl"><x-filament::icon :icon="$icons[$label] ?? 'heroicon-o-squares-2x2'"/>{{ $label }}</span><x-filament::icon icon="heroicon-m-chevron-down" x-bind:class="section==={{ $loop->index }}&&'rotate-180'"/></button>
-<div class="vx-mobile-submenu" x-show="query.trim() || section==={{ $loop->index }}" x-collapse>@foreach($links as $link)@php [$text, $url] = $link; $linkIcon = \App\Support\NavIcons::for($link); @endphp<a href="{{ $url }}" x-show="!query.trim() || matches(@js($label)) || matches(@js($text))" wire:navigate @click="open=false" @class(['is-here' => $isHere($url)]) @if($isHere($url)) aria-current="page" @endif><span class="vx-mm-link">@if($linkIcon)<x-filament::icon :icon="$linkIcon" class="vx-mm-link-icon"/>@endif<span>{{ $text }}</span></span><x-filament::icon icon="heroicon-m-chevron-right"/></a>@endforeach
+<div class="vx-mobile-submenu" x-show="query.trim() || section==={{ $loop->index }}" x-collapse>@foreach($links as $link)@php [$text, $url] = $link; $linkIcon = \App\Support\NavIcons::for($link); @endphp<a href="{{ $url }}" x-show="!query.trim() || matches(@js($label)) || matches(@js($text))" @if(! empty($link[4])) target="_blank" rel="noopener" @else wire:navigate @endif @click="open=false" @class(['is-here' => $isHere($url)]) @if($isHere($url)) aria-current="page" @endif><span class="vx-mm-link">@if($linkIcon)<x-filament::icon :icon="$linkIcon" class="vx-mm-link-icon"/>@endif<span>{{ $text }}</span></span><x-filament::icon icon="heroicon-m-chevron-right"/></a>@endforeach
 @if($label==='Admin' && !empty($ownerLinks))<details class="vx-owner-tools"><summary>Owner tools</summary><div>@foreach($ownerLinks as $link)<a href="{{ $link[1] }}" wire:navigate @click="open=false"><span class="vx-mm-link">@if($linkIcon = \App\Support\NavIcons::for($link))<x-filament::icon :icon="$linkIcon" class="vx-mm-link-icon"/>@endif<span>{{ $link[0] }}</span></span></a>@endforeach</div></details>@endif
 </div></div>
 @endforeach

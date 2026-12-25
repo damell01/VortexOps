@@ -26,6 +26,36 @@ class AccountingBusinessProfitTest extends TestCase
         $this->assertNull($service->monthly($foreign->id,'2026-11-01','2026-11-30',$rows)->first()->profit);
     }
 
+    public function test_fulfillment_and_clock_wages_are_classified_once(): void
+    {
+        $business = Business::create(['name'=>'Fulfillment accounting fixture']);
+        $user = User::factory()->create();
+        $user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('fulfillment','web'));
+        $worker = $user->streamer()->firstOrFail();
+        $worker->update(['business_id'=>$business->id]);
+        $batch = \App\Models\WeeklyPayoutBatch::create(['business_id'=>$business->id,'week_start'=>'2026-11-09','week_end'=>'2026-11-15','status'=>'draft']);
+        foreach (['fulfillment_shipments'=>40,'clocked_time'=>60] as $type=>$amount) {
+            \App\Models\Payout::create(['streamer_id'=>$worker->id,'weekly_payout_batch_id'=>$batch->id,'payout_type'=>$type,'calculated_payout'=>$amount,'status'=>'draft']);
+        }
+        $batch->update(['status'=>'finalized']);
+        $key = ['business_id'=>$business->id,'month'=>'2026-11-01'];
+        DB::table('accounting_monthly_expenses')->insert($key+['covered_salaries'=>100,'covered_expenses'=>50,'other_salaries'=>200,'other_expenses'=>25,'notes'=>'Fixture','updated_by'=>$user->id]);
+        $rows = collect([(object)['month'=>'2026-11 subtotal','business'=>1000,'burden'=>300]]);
+        $service = app(AccountingBusinessProfit::class);
+        $read = fn () => $service->monthly($business->id,'2026-11-01','2026-11-30',$rows)->first();
+        $this->assertEquals(100,$read()->recorded_compensation);
+        $this->assertNull($read()->profit);
+        DB::table('accounting_monthly_expenses')->where($key)->update(['payroll_selection'=>json_encode(['fulfillment_shipments'=>'other_salaries','clocked_time'=>'covered_salaries'])]);
+        $result = $read();
+        $this->assertEquals(160,$result->covered_salaries);
+        $this->assertEquals(240,$result->other_salaries);
+        $this->assertEquals(825,$result->profit);
+        $this->assertEquals(100,$result->recorded_compensation);
+        DB::table('accounting_monthly_expenses')->where($key)->update(['payroll_selection'=>json_encode(['fulfillment_shipments'=>'external','clocked_time'=>'external'])]);
+        $this->assertEquals(925,$read()->profit);
+        $this->assertEquals(100,$read()->recorded_compensation);
+    }
+
     public function test_missing_expenses_do_not_hide_complete_revenue_totals(): void
     {
         $business = Business::create(['name'=>'VCX']);

@@ -48,7 +48,11 @@ class NotificationRouter
      */
     public function recipientsFor(string $type, iterable $involved = []): Collection
     {
-        return $this->recipientsForRule($this->rule($type), $involved);
+        $recipients = $this->recipientsForRule($this->rule($type), $involved);
+        if (str_starts_with($type, 'fulfillment_')) {
+            return $recipients->filter(fn (User $user) => \App\Support\FulfillmentAccess::isMember($user))->values();
+        }
+        return $recipients;
     }
 
     /** Resolve a rule (saved or still being edited) to people. */
@@ -129,6 +133,7 @@ class NotificationRouter
     {
         $rule = $this->rule($type);
         $event = NotificationCatalog::get($type) ?? [];
+        if (!$rule['enabled'] || ($notifiable instanceof User && $notifiable->isInactiveFulfillmentWorker())) return [];
         $channels = [];
 
         $isUser = $notifiable instanceof User;

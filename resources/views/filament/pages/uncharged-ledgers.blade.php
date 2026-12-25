@@ -1,80 +1,135 @@
 <x-filament-panels::page>
-    <x-filament::section>
-        <p>Review approved ledger amounts that were not fully applied to payroll. Negative ledger amounts are charges and positive amounts are credits. Payroll deductions are shown as positive amounts.</p>
-        <p class="mt-2 text-sm">Track-only and waived amounts are for reference. A partial deduction can reflect an intentional split and does not schedule another deduction.</p>
-        <div class="mt-4 flex flex-wrap items-end gap-4">
-            <label class="grid gap-1">
-                <span>From (UTC)</span>
-                <x-filament::input.wrapper>
-                    <x-filament::input type="date" wire:model.live="from" />
-                </x-filament::input.wrapper>
-            </label>
-            <label class="grid gap-1">
-                <span>Through (UTC)</span>
-                <x-filament::input.wrapper>
-                    <x-filament::input type="date" wire:model.live="until" />
-                </x-filament::input.wrapper>
-            </label>
-            <label class="grid gap-1">
-                <span>Streamer</span>
-                <x-filament::input.wrapper>
-                    <x-filament::input.select wire:model.live="streamer">
-                        <option value="">All streamers</option>
-                        @foreach ($this->streamers as $id => $name)
-                            <option value="{{ $id }}">{{ $name }}</option>
-                        @endforeach
-                    </x-filament::input.select>
-                </x-filament::input.wrapper>
-            </label>
-            <label class="grid gap-1">
-                <span>Status</span>
-                <x-filament::input.wrapper>
-                    <x-filament::input.select wire:model.live="status">
-                        <option value="">All statuses</option>
-                        @foreach (\App\Services\LedgerChargeReport::UNCHARGED_STATUSES as $label)
-                            <option>{{ $label }}</option>
-                        @endforeach
-                    </x-filament::input.select>
-                </x-filament::input.wrapper>
-            </label>
-            <x-filament::button wire:click="export" wire:loading.attr="disabled">Export CSV</x-filament::button>
+@php
+    $dateLabel = fn ($date) => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date) && strtotime($date) !== false
+        ? date('M j, Y', strtotime($date)) : $date;
+    $rows = $this->rows;
+    $all = $this->matches;
+    $groups = $all->groupBy('report_status');
+    $money = fn ($n) => (round($n, 2) < 0 ? '−' : '').'$'.number_format(abs($n), 2);
+    $cards = [
+        '' => ['calculator','base'], 'Carried forward'=>['calendar-days','amber'],
+        'Pending draft'=>['document-text','violet'], 'Track only'=>['square-3-stack-3d','gray'],
+        'Waived'=>['tag','gray'], 'Outstanding'=>['clock','amber'], 'Partially deducted'=>['adjustments-horizontal','violet'],
+    ];
+    foreach (['Outstanding','Partially deducted'] as $extra) {
+        if (!$groups->has($extra) && $status !== $extra) unset($cards[$extra]);
+    }
+    $channels = $this->entries->pluck('channel')->push($channel)->filter(fn ($v)=>filled($v))->unique()->sort();
+@endphp
+<style>
+.vx-ledger{--edge:#dcd8eb;--paper:white;--ink:#211c32;--muted:#605a73;--soft:#f4f3fa;--brand:#6b18bd;--lav:#f0e9ff;color:var(--ink);min-width:0;font-size:14px}
+.dark .vx-ledger{--edge:#49415c;--paper:#201d2b;--ink:#faf8ff;--muted:#c9c2da;--soft:#2c283a;--brand:#d8baff;--lav:#402c5e}
+body:has(.vx-ledger):not(.dark *){background:linear-gradient(145deg,#f0ebff,#faf9ff)}
+.vx-ledger :is(header,button,.info,.badge,.card){display:flex;align-items:center;gap:9px}
+.vx-ledger header{justify-content:space-between;flex-wrap:wrap;margin-bottom:24px}
+.vx-ledger h1{font-size:clamp(25px,2.4vw,36px);font-weight:800;letter-spacing:-.03em}
+.vx-ledger header p{color:var(--muted);font-size:16px}
+.vx-ledger svg{width:18px;height:18px;flex:none}
+.vx-ledger button{cursor:pointer;font-weight:650}
+.vx-ledger .export{padding:11px 18px;background:#6919b7;color:white;border-radius:8px}
+.vx-ledger .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:14px;margin-bottom:24px}
+.vx-ledger :is(.panel,.card){border:1px solid var(--edge);background:var(--paper);border-radius:12px;box-shadow:0 2px 5px #33205c08}
+.vx-ledger .card{align-items:flex-start;padding:18px;gap:14px;text-align:left;font-weight:500}
+.vx-ledger .card strong{display:block;font-weight:800;font-size:clamp(21px,2vw,32px);line-height:1.5;overflow-wrap:anywhere}
+.vx-ledger .card svg{padding:11px;width:46px;height:46px;background:var(--lav);color:var(--brand);border-radius:10px}
+.vx-ledger .gray,.vx-ledger .badge{background:var(--soft)}
+.vx-ledger .gray svg{background:var(--edge);color:var(--muted)}
+.vx-ledger .violet{color:var(--brand);background:var(--lav);border-color:#b792ef}
+.vx-ledger .amber{color:#803d00;background:#fff5e4;border-color:#efbb69}
+.vx-ledger .amber svg{color:#a65500;background:#ffeaca}
+.vx-ledger .violet svg{background:color-mix(in srgb,var(--brand) 12%,var(--lav))}
+.dark .vx-ledger .amber{background:#432e1a;color:#ffda9b}
+.vx-ledger .panel{padding:0 14px 14px}
+.vx-ledger nav{display:flex;gap:18px;overflow:auto;border-bottom:1px solid var(--edge)}
+.vx-ledger nav button{white-space:nowrap;padding:16px 12px;border-bottom:3px solid transparent;color:var(--muted)}
+.vx-ledger nav [aria-pressed=true]{color:var(--brand);border-color:currentColor}
+.vx-ledger .filters{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:16px;align-items:end;margin:16px 6px 20px}
+.vx-ledger :is(input,select,summary,.info,.scroll){border:1px solid var(--edge);border-radius:8px}
+.vx-ledger :is(input,select,summary){width:100%;padding:9px 12px;background:var(--paper);color:inherit;min-height:42px}
+.vx-ledger .with-icon{position:relative;min-width:0}
+.vx-ledger .with-icon svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);pointer-events:none}
+.vx-ledger .with-icon :is(input,select){padding-left:38px}
+.vx-ledger details{position:relative}
+.vx-ledger summary{cursor:pointer;display:flex;gap:8px;align-items:center}.vx-ledger summary:after{content:"⌄";margin-left:auto}
+.vx-ledger .dates{position:absolute;z-index:5;background:var(--paper);padding:14px;box-shadow:0 8px 24px #24153d26;border-radius:8px;width:100%;min-width:210px}
+.vx-ledger .scroll{overflow:auto;max-height:65vh}
+.vx-ledger table{width:100%;border-spacing:0;border-collapse:separate;white-space:nowrap;font-variant-numeric:tabular-nums}
+.vx-ledger :is(td,th){padding:10px 13px;text-align:left;border-bottom:1px solid var(--edge)}
+.vx-ledger thead th{position:sticky;top:0;background:var(--soft);color:var(--muted)}
+.vx-ledger .num{text-align:right}
+.vx-ledger .num button{margin-left:auto}
+.vx-ledger tfoot>* >*{position:sticky;bottom:0;background:var(--lav);font-weight:750;font-size:16px}
+.vx-ledger .badge{width:fit-content;border-radius:10px;font-weight:600;padding:4px 10px;font-size:13px}
+.vx-ledger .info{margin-top:20px;background:var(--soft);padding:13px;color:var(--muted)}
+.vx-ledger button:hover{color:var(--brand);background:var(--lav)}
+.vx-ledger :focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+@media(max-width:1000px){.vx-ledger .filters,.vx-ledger .cards{grid-template-columns:repeat(2,minmax(0,1fr))}.vx-ledger .card:first-child{grid-column:1/-1}}
+@media(max-width:600px){.vx-ledger .filters{grid-template-columns:1fr;gap:8px}.vx-ledger .card{padding:10px;font-size:12px}.vx-ledger .card:not(:first-child) svg{display:none}.vx-ledger .card strong{font-size:19px}.vx-ledger .panel{padding-inline:8px}}
+</style>
+<div class="vx-ledger" data-vx-no-pagination>
+    <header>
+        <div><h1>Uncharged Ledgers</h1><p>Approved ledger amounts not fully applied to payroll.</p></div>
+        <button type="button" class="export" wire:click="export" wire:loading.attr="disabled"><x-heroicon-o-arrow-down-tray /> Export CSV</button>
+    </header>
+    <div class="cards">
+        @foreach($cards as $label=>[$icon,$tone])
+            @php $items = $label === '' ? $all : $groups->get($label, collect()); @endphp
+            <button type="button" class="card {{ $tone }}" wire:click="$set('status', '{{ $label }}')">
+                {!! svg('heroicon-o-'.$icon)->toHtml() !!}
+                <span><b>{{ $label ?: 'Total undeducted' }}</b><strong>{{ $money($items->sum('remaining_amount')) }}</strong>
+                {{ $items->count() }} {{ Str::plural('entry', $items->count()) }}</span>
+            </button>
+        @endforeach
+    </div>
+    <div class="panel">
+        <nav aria-label="Ledger status">
+            @foreach(array_keys($cards) as $label)
+                <button type="button" wire:click="$set('status', '{{ $label }}')" aria-pressed="{{ $status === $label ? 'true':'false' }}">{{ $label ?: 'All entries ('.$all->count().')' }}</button>
+            @endforeach
+        </nav>
+        <div class="filters">
+            <div>Date range
+                <details wire:key="ledger-dates" x-on:click.outside="$el.open=false" x-on:keydown.escape="$el.open=false">
+                    <summary><x-heroicon-o-calendar-days /> {{ $dateLabel($from) }} – {{ $dateLabel($until) }} UTC</summary>
+                    <div class="dates"><label>From (UTC)<input type="date" wire:model.live="from"></label><label>Through (UTC)<input type="date" wire:model.live="until"></label></div>
+                </details>
+            </div>
+            <div class="with-icon"><x-heroicon-o-user /><select wire:model.live="streamer" aria-label="Streamer"><option value="">All streamers</option>
+                @foreach($this->streamers as $id=>$name)<option value="{{ $id }}">{{ $name }}</option>@endforeach
+            </select></div>
+            <div class="with-icon"><x-heroicon-o-signal /><select wire:model.live="channel" aria-label="Channel"><option value="">All channels</option>
+                @foreach($channels as $name)<option value="{{ $name }}">{{ $name }}</option>@endforeach
+            </select></div>
+            <div class="with-icon"><x-heroicon-o-magnifying-glass /><input type="search" wire:model.live.debounce.300ms="search" maxlength="200" placeholder="Search entries…" aria-label="Search entries"></div>
         </div>
-        @foreach (['from', 'until', 'streamer', 'status'] as $field)
-            @error($field)
-                <p role="alert" class="mt-2 text-sm text-danger-600">{{ $message }}</p>
-            @enderror
-        @endforeach
-    </x-filament::section>
-    <x-filament::section>
-        @foreach ($this->rows->groupBy('report_status') as $label => $rows)
-            <p class="font-semibold">{{ $label }} · {{ $rows->count() }} entries · ${{ number_format($rows->sum('remaining_amount'), 2) }} undeducted</p>
-        @endforeach
-        <div class="overflow-x-auto" role="region" aria-label="Uncharged ledger entries" tabindex="0">
-            <table class="w-full text-sm">
-                <thead>
-                    <tr>
-                        @foreach (['Date (UTC)', 'Streamer', 'Channel', 'Show', 'Status', 'Ledger amount', 'Payroll deduction', 'Undeducted'] as $heading)
-                            <th scope="col" class="p-3 text-left">{{ $heading }}</th>
-                        @endforeach
-                    </tr>
-                </thead>
+        @foreach($errors->all() as $message)<p role="alert">{{ $message }}</p>@endforeach
+        <div class="scroll" tabindex="0" role="region" aria-label="Ledger entries">
+            <table>
+                <thead><tr>
+                    @foreach(\App\Filament\Pages\UnchargedLedgers::COLUMNS as $field=>$title)
+                        <th scope="col" class="{{ $loop->index>=5?'num':'' }}" aria-sort="{{ $sort===$field ? ($ascending?'ascending':'descending'):'none' }}">
+                            <button type="button" wire:click="sortBy('{{ $field }}')">{{ $title }} <span aria-hidden="true">{{ $sort===$field && $ascending?'▴':'▾' }}</span></button>
+                        </th>
+                    @endforeach
+                </tr></thead>
                 <tbody>
-                    @forelse ($this->rows as $row)
-                        <tr class="border-t" wire:key="uncharged-ledger-{{ $row->id }}-{{ $row->streamer_id }}">
-                            <td class="p-3">{{ $row->created_date }}</td>
-                            <td class="p-3">{{ $row->streamer }}</td>
-                            <td class="p-3">{{ $row->channel }}</td>
-                            <td class="p-3">{{ $row->show_title }}</td>
-                            <td class="p-3">{{ $row->report_status }}</td>
-                            <td class="p-3">${{ number_format($row->amount, 2) }}</td>
-                            <td class="p-3">${{ number_format($row->deducted_amount, 2) }}</td>
-                            <td class="p-3">${{ number_format($row->remaining_amount, 2) }}</td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="8" class="p-4">No matching entries.</td></tr>
-                    @endforelse
+                @forelse($rows as $row)
+                    <tr wire:key="uncharged-ledger-{{ $row->id }}-{{ $row->streamer_id }}">
+                        <td title="{{ $row->created_date }}">{{ $dateLabel(substr($row->created_date,0,10)) }}</td>
+                        <td>{{ $row->streamer }}</td><td>{{ $row->channel ?: '—' }}</td><td>{{ $row->show_title ?: '—' }}</td>
+                        <td><span class="badge {{ $cards[$row->report_status][1] }}">{!! svg('heroicon-o-'.$cards[$row->report_status][0])->toHtml() !!}{{ $row->report_status }}</span></td>
+                        @foreach(['amount','deducted_amount','remaining_amount'] as $field)<td class="num">{{ $money($row->$field) }}</td>@endforeach
+                    </tr>
+                @empty
+                    <tr><td colspan="8">No matching entries.</td></tr>
+                @endforelse
                 </tbody>
+                <tfoot><tr><th colspan="5" scope="row">Totals</th>
+                    @foreach(['amount','deducted_amount','remaining_amount'] as $field)<td class="num">{{ $money($rows->sum($field)) }}</td>@endforeach
+                </tr></tfoot>
             </table>
         </div>
-    </x-filament::section>
+        <p class="info"><x-heroicon-o-information-circle /> Negative amounts are charges. Positive amounts are credits. Track-only and waived entries are for reference only. Partial deductions may be intentional.</p>
+    </div>
+</div>
 </x-filament-panels::page>

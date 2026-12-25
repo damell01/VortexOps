@@ -18,7 +18,8 @@
      wire:key="vx-cal-{{ md5(json_encode($payload)) }}"
      x-data="{
         d: @js($payload),
-        by: {}, sel: null, openId: null, full: false, filters: false, slide: '',
+        by: {}, sel: null, openId: null, full: false, filters: false, slide: '', packingDrag: null, packingTarget: null,
+        async dropPacking(id) { const worker = this.packingDrag; this.packingDrag = null; this.packingTarget = null; if (worker === null || !this.d.shows[id]?.canReservePacking) return; await $wire.dropPackingAssignment(id, worker === 0 ? null : worker) },
         mview: window.__vxShowsMview || 'cards', tx: 0, ty: 0, sy: 0,
         init() {
             const by = {};
@@ -71,6 +72,7 @@
 
 <style>
 /* Shows Overview: compact operational gallery, preserving the light app theme. */
+.vx-packing-tray{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--vx-line);font-size:.75rem}.vx-packing-chip{cursor:grab;border:1px solid var(--vx-line);border-radius:8px;padding:5px 9px;background:var(--vx-soft);color:var(--vx-text);font-weight:650}.vx-packing-chip:active{cursor:grabbing}.vx-packing-target{outline:2px solid var(--vx-p)!important;outline-offset:-2px}.vx-packing-name{font-size:.67rem;font-weight:650;color:var(--vx-muted)}
 .vx-ops-sync-panel{margin:10px 16px 0;border:1px solid #e9e2f4;border-radius:12px;background:#faf7ff}
 .vx-ops-sync-toggle{display:flex;align-items:center;gap:8px;width:100%;padding:10px 12px;text-align:left;color:#5b21b6;font-size:.75rem;font-weight:750}
 .vx-ops-sync-toggle>svg:last-child{margin-left:auto}
@@ -448,6 +450,15 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
     </div>
     @include('filament.pages.partials.shows-filters')
     @include('filament.pages.partials.shows-channel-toggles')
+    @if(in_array($viewMode,['week','channels'],true) && count($this->packingAssignmentOptions))
+        <section class="vx-packing-tray" aria-label="Fulfillment assignment shortcuts">
+            <strong>Assign fulfillment</strong><span style="color:var(--vx-muted)">Drag a worker onto an upcoming show, or open the show to assign.</span>
+            @foreach($this->packingAssignmentOptions as $workerId=>$name)
+                <span class="vx-packing-chip" draggable="true" @dragstart="packingDrag={{ (int)$workerId }}; $event.dataTransfer.setData('text/plain','fulfillment:{{ (int)$workerId }}'); $event.dataTransfer.effectAllowed='copy'" @dragend="packingDrag=null; packingTarget=null">{{ $name }}</span>
+            @endforeach
+            <span class="vx-packing-chip" draggable="true" @dragstart="packingDrag=0; $event.dataTransfer.setData('text/plain','fulfillment:0'); $event.dataTransfer.effectAllowed='copy'" @dragend="packingDrag=null; packingTarget=null">Shared pool</span>
+        </section>
+    @endif
 
     @if($viewMode === 'cards')
         @php
@@ -593,8 +604,9 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
                     @php $iso = $col['date']->toDateString(); @endphp
                     <div @class(['vx-wcol', 'add' => $isAdmin, 'is-today' => $iso === $todayIso]) @if($isAdmin) @click.self="addAt('{{ $iso }}', $event, {{ $wk['first'] }})" @endif>
                         @foreach($col['timed'] as $p)
-                            <button type="button" class="vx-ev" style="--c:{{ $p['color'] }};top:{{ $p['top'] / 60 * $hourPx + 1 }}px;height:{{ max(26, $p['height'] / 60 * $hourPx - 2) }}px;left:calc({{ $p['lane'] }} * 100% / {{ $p['lanes'] }} + 2px);width:calc(100% / {{ $p['lanes'] }} - 4px)" @click="open({{ $p['id'] }})" title="{{ $p['title'] }} · {{ $p['timeRange'] }}">
+                            <button type="button" class="vx-ev" style="--c:{{ $p['color'] }};top:{{ $p['top'] / 60 * $hourPx + 1 }}px;height:{{ max(26, $p['height'] / 60 * $hourPx - 2) }}px;left:calc({{ $p['lane'] }} * 100% / {{ $p['lanes'] }} + 2px);width:calc(100% / {{ $p['lanes'] }} - 4px)" @click="open({{ $p['id'] }})" title="{{ $p['title'] }} · {{ $p['timeRange'] }}" @if($p['canReservePacking'] ?? false) @dragover="if(packingDrag!==null){$event.preventDefault(); packingTarget={{ $p['id'] }}}" @dragleave="if(!$el.contains($event.relatedTarget)) packingTarget=null" @drop.prevent.stop="dropPacking({{ $p['id'] }})" :class="packingTarget==={{ $p['id'] }} && 'vx-packing-target'" @endif>
                                 <span>{{ $p['time'] }}</span><b>{{ $p['title'] }}</b>@if(auth()->user()?->isOwner())<span>{{ $p['analytics'] }}</span>@endif @if($p['streamers'])<span>{{ $p['streamers'] }}</span>@endif
+                                @if($p['packingWorker'] ?? null)<span class="vx-packing-name">Pack: {{ $p['packingWorker'] }}</span>@endif
                             </button>
                         @endforeach
                     </div>
@@ -617,10 +629,11 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
                             @php $iso = $board['days'][$i]->toDateString(); @endphp
                             <div @class(['vx-board-cell', 'is-today' => $iso === $todayIso])>
                                 @forelse($shows as $p)
-                                    <button type="button" class="vx-bcard" style="--c:{{ $p['color'] }}" @click="open({{ $p['id'] }})" title="{{ $p['title'] }}">
+                                    <button type="button" class="vx-bcard" style="--c:{{ $p['color'] }}" @click="open({{ $p['id'] }})" title="{{ $p['title'] }}" @if($p['canReservePacking'] ?? false) @dragover="if(packingDrag!==null){$event.preventDefault(); packingTarget={{ $p['id'] }}}" @dragleave="if(!$el.contains($event.relatedTarget)) packingTarget=null" @drop.prevent.stop="dropPacking({{ $p['id'] }})" :class="packingTarget==={{ $p['id'] }} && 'vx-packing-target'" @endif>
                                         <span class="tm">{{ $p['timeRange'] }}</span>
                                         <span class="tt">{{ $p['title'] }}</span>
                                         <span class="who">{{ $p['streamers'] ?? 'Unassigned' }}</span>
+                                        @if($p['packingWorker'] ?? null)<span class="vx-packing-name">Pack: {{ $p['packingWorker'] }}</span>@endif
                                     </button>
                                 @empty
                                     <span class="vx-board-empty">—</span>
@@ -809,6 +822,22 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
                     <div class="mt-4 grid grid-cols-2 gap-2">
                         <template x-if="show.whatnotUrl"><a :href="show.whatnotUrl" target="_blank" rel="noopener" class="vx-btn on"><x-filament::icon icon="heroicon-o-arrow-top-right-on-square" class="h-4 w-4" />View on Whatnot</a></template>
                         <template x-if="show.editUrl"><a :href="show.editUrl" wire:navigate class="vx-btn" :class="!show.whatnotUrl && 'col-span-2'"><x-filament::icon icon="heroicon-o-pencil-square" class="h-4 w-4" />Edit Show</a></template>
+                    </div>
+                    <template x-if="show.canAssignScheduledStreamers">
+                        <button type="button" class="vx-btn mt-2 w-full" @click="const id=show.id; close(); $wire.mountAction('assignScheduledStreamers',{id})"><x-filament::icon icon="heroicon-o-user-group" class="h-4 w-4" />Assign Streamers</button>
+                    </template>
+                    <template x-if="show.canReservePacking || show.packingWorker">
+                        <div class="mt-4 rounded-lg border p-3" style="border-color:var(--vx-line)">
+                            <p class="text-xs font-semibold" style="color:var(--vx-muted)">Fulfillment assignment</p>
+                            <p class="mt-1 text-sm font-semibold" x-text="show.packingWorker || 'Shared packing pool'"></p>
+                            <button type="button" class="vx-btn mt-2 w-full" x-show="show.canReservePacking" @click="const id=show.id; close(); $wire.mountAction('reservePacking',{id})"><x-filament::icon icon="heroicon-o-user-plus" class="h-4 w-4" />Assign Fulfillment</button>
+                        </div>
+                    </template>
+                    <div class="mt-4" x-show="show.canEndForFulfillment || show.fulfillmentEnded">
+                        <button type="button" class="vx-btn primary w-full" x-show="show.canEndForFulfillment" style="min-height:44px"
+                            @click="const id=show.id; close(); $wire.mountAction('endShow',{id})"
+                            wire:loading.attr="disabled" wire:target="endShowForFulfillment">End Show</button>
+                        <p x-show="show.fulfillmentEnded" class="mt-2 text-sm font-semibold">Show finished · released to fulfillment</p>
                     </div>
                     <div class="vx-stats mt-5">
                         @if($this->showsMoney())

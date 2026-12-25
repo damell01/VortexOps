@@ -16,6 +16,12 @@ class AccountingLoanAccessTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+    }
+
     public function test_guests_and_other_roles_cannot_open_the_report_or_download(): void
     {
         $this->get(route('accounting.loans'))->assertRedirect(route('filament.admin.auth.login'));
@@ -30,8 +36,15 @@ class AccountingLoanAccessTest extends TestCase
         $user = $this->accountant();
         $user->assignRole(Role::findOrCreate('admin', 'web'));
 
-        $this->get('/admin')->assertRedirect(route('accounting.loans'));
+        $this->get('/admin')->assertRedirect(route('filament.admin.pages.accounting-reports', ['report'=>'profit']));
+        $this->get(route('filament.admin.pages.accounting-reports', ['report'=>'loans']))->assertOk();
+        $this->get(route('app-version'))->assertOk();
+        $this->get(route('pwa.unread-count'))->assertOk()->assertJson(['count' => 0]);
+        $runtime = collect(app('router')->getRoutes()->getRoutes())->first(fn ($route) => in_array('GET', $route->methods(), true) && preg_match('~(?:^|/)livewire(?:\.min)?\.js$~', $route->uri()));
+        $this->assertNotNull($runtime);
+        $this->get('/'.$runtime->uri())->assertOk();
         $this->get('/admin/users')->assertForbidden();
+        $this->get(route('inline-asset', ['file' => str_repeat('a', 32).'.js']))->assertForbidden();
         $this->post(route('admin.timezone.update'), ['timezone' => 'America/Chicago'])->assertForbidden();
         $this->post(app(HandleRequests::class)->getUpdateUri(), ['components' => []])->assertForbidden();
         $this->post(route('filament.admin.auth.logout'))->assertRedirect();
@@ -50,9 +63,10 @@ class AccountingLoanAccessTest extends TestCase
         $this->accountant()->accountingBusinesses()->attach([$actual->id, $second->id]);
 
         $filters = ['business' => $actual->id, 'from' => '2026-11-24', 'until' => '2026-11-30'];
-        $this->get(route('accounting.loans', $filters))
-            ->assertOk()
-            ->assertHeader('Cache-Control', 'no-store, private')
+        $response = $this->followingRedirects()->get(route('accounting.loans', $filters));
+        $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        $this->assertTrue($response->headers->hasCacheControlDirective('private'));
+        $response->assertOk()
             ->assertSee('Allowed streamer')
             ->assertSee('12.34')
             ->assertDontSee('22.22')
@@ -71,7 +85,8 @@ class AccountingLoanAccessTest extends TestCase
             $this->assertStringNotContainsString($excluded, $csv);
         }
 
-        foreach (['accounting.loans', 'accounting.loans.download'] as $route) {
+        $this->get(route('filament.admin.pages.accounting-reports', ['report'=>'loans','business'=>$foreign->id] + $filters))->assertStatus(422);
+        foreach (['accounting.loans.download'] as $route) {
             $this->get(route($route, ['business' => $foreign->id] + $filters))
                 ->assertRedirect(route('accounting.loans'))
                 ->assertSessionHasErrors('business');
@@ -88,10 +103,10 @@ class AccountingLoanAccessTest extends TestCase
         $this->loan($business, 'Scoped streamer', 'Advance');
         $accountant = $this->accountant();
         $accountant->accountingBusinesses()->attach($business);
-        $this->get(route('accounting.loans'))->assertOk()->assertSee('Scoped streamer');
+        $this->followingRedirects()->get(route('accounting.loans'))->assertOk()->assertSee('Scoped streamer');
 
         $accountant->accountingBusinesses()->detach();
-        $this->get(route('accounting.loans'))->assertOk()->assertSee('No businesses are assigned')->assertDontSee('Scoped streamer');
+        $this->followingRedirects()->get(route('accounting.loans'))->assertOk()->assertSee('No businesses are assigned')->assertDontSee('Scoped streamer');
         $this->get(route('accounting.loans.download'))->assertForbidden();
     }
 

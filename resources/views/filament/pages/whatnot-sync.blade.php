@@ -295,7 +295,7 @@
                         Sync All (Incremental)
                     </button>
                     <button wire:click="syncLast30Days()" wire:loading.attr="disabled"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-50 transition-colors">
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-700 text-white hover:bg-amber-800 disabled:opacity-50 transition-colors">
                         <x-heroicon-o-calendar-days class="h-3.5 w-3.5" />
                         Last 30 Days
                     </button>

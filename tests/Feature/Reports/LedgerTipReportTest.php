@@ -79,13 +79,13 @@ class LedgerTipReportTest extends TestCase
 
     public function test_imported_signed_tips_include_last_day_and_exclude_other_types_and_dates(): void
     {
-        $this->tip(20.01, ['transaction_type' => ' TIP ', 'created_date' => '2026-10-01 00:00:00']);
-        $this->tip(-5.02, ['created_date' => '2026-10-31 23:59:59']);
+        $this->tip(20.01, ['transaction_type' => ' TIP ', 'created_date' => '2026-10-01 05:00:00']);
+        $this->tip(-5.02, ['created_date' => '2026-11-01 04:59:59']);
         $this->tip(3, ['status' => 'Processing']);
         $this->tip(null);
         $this->tip(999, ['transaction_type' => 'Sales Earnings']);
-        $this->tip(999, ['created_date' => '2026-11-01 00:00:00']);
-        $this->tip(999, ['created_date' => '2026-09-30 23:59:59']);
+        $this->tip(999, ['created_date' => '2026-11-01 05:00:00']);
+        $this->tip(999, ['created_date' => '2026-10-01 04:59:59']);
         $report = $this->report();
         $this->assertSame(['credits' => 2301, 'debits' => 502, 'net' => 1799, 'entries' => 4, 'pending' => 1, 'missing_amounts' => 1], $report['total']);
         $this->assertSame('Shared channel', $report['rows'][0]['channel']);
@@ -230,8 +230,8 @@ class LedgerTipReportTest extends TestCase
     public function test_month_and_previous_month_presets_keep_calendar_boundaries(): void
     {
         $this->travelTo(Carbon::parse('2026-11-15 12:00:00', 'America/Chicago'));
-        $this->tip(10, ['created_date' => '2026-10-31 23:59:59']);
-        $this->tip(20, ['created_date' => '2026-11-01 00:00:00']);
+        $this->tip(10, ['created_date' => '2026-11-01 04:59:59']);
+        $this->tip(20, ['created_date' => '2026-11-01 05:00:00']);
         $page = Livewire::test(LedgerTips::class)->set('period', 'last_month');
         $this->assertSame(1000, $page->instance()->report()['total']['net']);
         $page->set('period', 'month');

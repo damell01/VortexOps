@@ -1236,14 +1236,6 @@ class ShowResource extends Resource
                             ->send();
                     }),
 
-                TableAction::make('open_log')
-                    ->label('Log')
-                    ->icon('heroicon-o-document-text')
-                    ->color('info')
-                    ->visible(fn () => auth()->check())
-                    ->action(fn (Show $record) => null)
-                    ->iconButton(),
-
                 EditAction::make(),
                 DeleteAction::make()
                     ->visible(fn (Show $record) => static::canDelete($record))

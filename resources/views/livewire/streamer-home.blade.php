@@ -76,6 +76,27 @@
         <div class="pt-3"><livewire:app.filament.widgets.streamer-pay-period-widget wire:key="streamer-pay-period" lazy /></div>
     @endif
 
+    {{-- Shows that have aired but not been released to packing yet. --}}
+    @php $finishable = $this->finishableShows(); @endphp
+    @if ($finishable->isNotEmpty())
+        <section class="vsh-reports" aria-labelledby="vsh-finish-title" data-vx-finish-shows>
+            <div class="vsh-reports-head">
+                <h2 id="vsh-finish-title">Finish a show</h2>
+            </div>
+            <p class="text-sm text-gray-500 dark:text-gray-400">End a show to notify fulfillment, or submit its report to release it automatically.</p>
+            @foreach ($finishable as $show)
+                <div class="flex flex-wrap items-center justify-between gap-3 py-2" wire:key="finish-show-{{ $show->id }}">
+                    <div class="min-w-0">
+                        <p class="font-semibold">{{ $show->title }}</p>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">{{ $show->show_date?->isToday() ? 'Today' : $show->show_date?->format('D, M j') }}@if ($show->start_time) · {{ $show->start_time->format('g:i A') }}@endif @if ($show->isLive(\App\Support\BusinessTime::local())) · Live @endif</p>
+                    </div>
+                    <button type="button" class="vsh-next-link" wire:click="endShow({{ $show->id }})" wire:loading.attr="disabled" wire:target="endShow"
+                            wire:confirm="End this show and notify fulfillment? Packing can begin now; you can finish your report separately.">End Show</button>
+                </div>
+            @endforeach
+        </section>
+    @endif
+
     {{-- Every report, as cards. --}}
     <section class="vsh-reports" aria-labelledby="vsh-reports-title">
         <div class="vsh-reports-head">

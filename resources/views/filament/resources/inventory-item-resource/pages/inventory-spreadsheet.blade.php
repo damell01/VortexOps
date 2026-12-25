@@ -158,8 +158,10 @@
             @endif
             @if(\App\Filament\Pages\InventoryReport::canAccess())
                 <a class="vx-sheet-button" href="{{ \App\Filament\Pages\InventoryReport::getUrl() }}">View Report</a>
+                @if(\App\Support\InventoryExportAccess::canExport())
                 <a class="vx-sheet-button" href="{{ route('export.inventory-pdf') }}?download=1" target="_blank" rel="noopener">Report PDF</a>
-                <a class="vx-sheet-button" href="{{ route('export.inventory-items') }}" target="_blank" rel="noopener">Export Excel</a>
+                <a class="vx-sheet-button" href="{{ route('export.inventory-items') }}" target="_blank" rel="noopener">Export CSV</a>
+                @endif
             @endif
             @if(auth()->user()?->isAdmin())
                 <a class="vx-sheet-button" href="{{ route('export.inventory-prices') }}">Inventory &amp; Prices</a>

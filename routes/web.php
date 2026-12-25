@@ -26,14 +26,17 @@ Route::get('/', function () {
 
 Route::middleware(['auth', 'auth.session'])->prefix('accounting')->name('accounting.')->group(function () {
     Route::get('workbook/{sheet}', \App\Http\Controllers\AccountingWorkbookController::class)
-        ->whereIn('sheet', ['profit','sales','payroll','loans','expenses','xlsx'])->name('workbook');
+        ->whereIn('sheet', ['profit','sales','payroll','loans','expenses','refunds','fulfillment','streamer','xlsx'])->name('workbook');
+    Route::post('history', [\App\Http\Controllers\AccountingWorkbookHistoryController::class, 'store'])->name('history.store');
     Route::get('manage-expenses', [\App\Http\Controllers\AccountingExpenseController::class, 'show'])->name('expenses.manage');
     Route::post('recurring-expenses', [\App\Http\Controllers\AccountingExpenseController::class, 'recurring'])->name('expenses.recurring');
     Route::post('manage-expenses', [\App\Http\Controllers\AccountingExpenseController::class, 'store'])->name('expenses.store');
+    Route::post('expenses/add', [\App\Http\Controllers\AccountingExpenseController::class, 'add'])->name('expenses.add');
     Route::get('reports/{report}', [\App\Http\Controllers\AccountingReportController::class, 'show'])->whereIn('report', ['sales', 'payroll', 'profit'])->name('reports');
     Route::get('exports/{report}', [\App\Http\Controllers\AccountingReportController::class, 'download'])->whereIn('report', ['sales', 'payroll', 'profit'])->name('reports.download');
     Route::get('loans', [\App\Http\Controllers\AccountingLoanReportController::class, 'show'])->name('loans');
     Route::get('loans.csv', [\App\Http\Controllers\AccountingLoanReportController::class, 'download'])->name('loans.download');
+    Route::get('streamers/{streamer}.csv', [\App\Http\Controllers\AccountingStreamerController::class, 'download'])->whereNumber('streamer')->name('streamers.download');
 });
 
 Route::get('/offline', function () {
@@ -269,3 +272,16 @@ Route::middleware(['web', 'auth'])->get('/admin/inline-assets/{file}', function 
     return $response;
 })->where('file', '[a-f0-9]{32}\.(js|css)')->name('inline-asset');
 
+
+// File Hub: every file goes through FileHubController, which checks access to
+// that exact document on each request (see App\FileHub\FileHubAccess).
+Route::middleware(['web', 'auth', 'auth.session', \App\Http\Middleware\RestrictAccountingAccess::class, \App\Http\Middleware\RequirePasswordChange::class])
+    ->prefix('admin/file-hub')->name('file-hub.')->group(function () {
+        Route::get('documents/{document}/download', [\App\Http\Controllers\FileHubController::class, 'download'])->whereNumber('document')->middleware('throttle:120,1')->name('download');
+        Route::get('documents/{document}/inline', [\App\Http\Controllers\FileHubController::class, 'inline'])->whereNumber('document')->middleware('throttle:240,1')->name('inline');
+        // A grid page asks for up to 36 of these at once, mostly answered with an empty 304.
+        Route::get('documents/{document}/thumb', [\App\Http\Controllers\FileHubController::class, 'thumb'])->whereNumber('document')->middleware('throttle:900,1')->name('thumb');
+        Route::post('upload', [\App\Http\Controllers\FileHubController::class, 'upload'])->middleware('throttle:120,1')->name('upload');
+        Route::post('documents/{document}/versions', [\App\Http\Controllers\FileHubController::class, 'replace'])->whereNumber('document')->middleware('throttle:60,1')->name('replace');
+        Route::post('download-zip', [\App\Http\Controllers\FileHubController::class, 'zip'])->middleware('throttle:20,1')->name('zip');
+    });

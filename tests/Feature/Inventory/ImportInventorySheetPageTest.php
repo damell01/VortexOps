@@ -72,6 +72,21 @@ class ImportInventorySheetPageTest extends TestCase
         return Livewire::actingAs($this->admin())->test(ImportInventorySheet::class);
     }
 
+    public function test_upload_starts_with_a_template_and_defers_import_options(): void
+    {
+        $this->page()->assertSee('Choose file')->assertDontSee('Import mode')
+            ->call('downloadTemplate')
+            ->assertFileDownloaded('inventory-template.csv', "\"PRODUCT NAME\",SKU,Type,\"Auction or BIN?\",Cost,\"Sale price / Target\"\n");
+    }
+
+    public function test_changing_files_clears_the_preview_search(): void
+    {
+        $file = $this->workbook([['2026 Topps Chrome Hobby Box', 'TCH-2026', 'box', 'BIN', 189.99, 249.99]]);
+
+        $this->page()->set('upload', $file)->assertSee('Review changes')->assertSee('Import 1 row')
+            ->set('search', 'other')->call('startOver')->assertSet('search', '')->assertSee('Choose file');
+    }
+
     public function test_a_csv_upload_previews_the_same_way_a_workbook_does(): void
     {
         // The screen has always offered ".xlsx, .xls or .csv" and the upload

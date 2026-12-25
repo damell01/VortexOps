@@ -6,6 +6,8 @@
 @import '../../communications.css';
 @import '../../fulfillment.css';
 @import '../../motion.css';
+@import '../../file-hub.css';
+@import '../../inventory-import.css';
 
 @source '../../../../app/Filament/**/*.php';
 @source '../../../views/**/*.blade.php';
@@ -61,6 +63,29 @@ body,.fi-layout,.fi-main{background:var(--vx-page);color:var(--vx-text)}
 .fi-tabs-item.fi-active{border-bottom-color:var(--primary-600);background:transparent}
 .dark{--vx-page:#16161d;--vx-surface:#141a33;--vx-border:#46465a;--vx-divider:#46465a;--vx-text:#ffffff;--vx-muted:#aab1c8;--vx-faint:#8a8a98}
 .dark .fi-ta-header-cell{background:var(--vx-sidebar)}
+/* Keep responsive table cards on the dark Vortex surface instead of
+   Filament's default white row background. */
+.fi-ta-row,
+.fi-ta-row > .fi-ta-cell {
+  background-color:var(--vx-surface) !important;
+  color:var(--vx-text);
+}
+.fi-ta-row { border-color:var(--vx-border) !important; }
+.fi-ta-row > .fi-ta-cell { border-color:var(--vx-divider) !important; }
+
+/* Form-flow tabs should remain usable on narrow phones without widening the
+   page or cutting off the final tab label. */
+.fi-tabs {
+  max-width:100%;
+  overflow-x:auto;
+  overflow-y:hidden;
+  flex-wrap:nowrap;
+  scrollbar-width:none;
+  -webkit-overflow-scrolling:touch;
+}
+.fi-tabs::-webkit-scrollbar { display:none; }
+.fi-tabs-item { flex:0 0 auto; white-space:nowrap; }
+
 @media(min-width:1024px){.fi-page-content{padding:32px}}
 @media(max-width:1023px){
  .fi-sidebar{width:288px}
@@ -1751,10 +1776,23 @@ html body .fi-modal.fi-no-database .fi-modal-window .fi-no-notification{margin:0
 .dark .vx-qtab{background:#18151f;border-color:#2c2839;color:#c5bfd4}
 @media(max-width:767px){.vx-qtabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-2px;padding:2px 2px 4px;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent);padding-right:24px}.vx-qtabs::-webkit-scrollbar{display:none}}
 
-/* Tabbed and step-by-step forms (App\Filament\Support\FormFlow) */
-.fi-main .vx-form-tabs .fi-tabs { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; }
-.vx-form-tabs .fi-tabs::-webkit-scrollbar { display: none; }
-.vx-form-tabs .fi-tabs-item { flex: 0 0 auto; white-space: nowrap; }
+/* Tabbed and step-by-step forms (App\\Filament\\Support\\FormFlow).
+   Keep the tab strip inside the form width and scroll it on narrow screens. */
+.fi-main .vx-form-tabs { min-width: 0 !important; max-width: 100% !important; width: 100%; }
+.fi-main .vx-form-tabs .fi-tabs {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  width: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.fi-main .vx-form-tabs .fi-tabs::-webkit-scrollbar { display: none; }
+.fi-main .vx-form-tabs .fi-tabs-item { flex: 0 0 auto !important; white-space: nowrap !important; }
 .vx-form-intro { margin-bottom: .25rem; }
 @media (max-width: 767px) {
     /* Phones see every step as a numbered dot, with the current step's name beside it. */

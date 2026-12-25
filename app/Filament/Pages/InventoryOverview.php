@@ -341,6 +341,12 @@ class InventoryOverview extends Page
     public function updatedReportCategory(): void { $this->reportLimit = 25; }
     public function moreReportRows(): void { $this->reportLimit += 25; }
 
+    /** The CSV download refuses anyone this says no to, so the button hides for them. */
+    public function canExport(): bool
+    {
+        return \App\Support\InventoryExportAccess::canExport(auth()->user());
+    }
+
     public function exportUrl(): string
     {
         return route('export.inventory-items');

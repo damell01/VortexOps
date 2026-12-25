@@ -82,3 +82,11 @@
 :is(.vx-accounting,.accounting-portal) .workbook-month-title{padding:10px 12px;margin-bottom:12px}
 @media(max-width:1100px){:is(.vx-accounting,.accounting-portal) .workbook-month-financials{grid-template-columns:minmax(0,1fr)}}
 @media print{:is(.vx-accounting,.accounting-portal) .table{overflow:visible!important;contain:none!important}:is(.vx-accounting,.accounting-portal) .workbook-month-financials{display:block}}
+
+.vx-accounting .accounting-profit-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;align-items:start}
+.vx-accounting .accounting-profit-layout .accounting-breakdown-row{padding:7px 4px;margin:0;border-bottom:1px solid var(--report-border)}
+.vx-accounting .accounting-profit-layout .accounting-profit-total{background:var(--report-tint);font-weight:750;border-radius:5px;padding:10px}
+.vx-accounting .accounting-profit-layout .subtotal>*{background:var(--report-tint);font-weight:750}
+.vx-accounting .accounting-profit-layout strong{font-variant-numeric:tabular-nums}
+@media(max-width:1050px){.vx-accounting .accounting-profit-layout{grid-template-columns:minmax(0,1fr)}}
+@media print{.vx-accounting .accounting-profit-layout{display:block}}

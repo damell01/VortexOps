@@ -38,6 +38,25 @@ return [
             'report' => false,
         ],
 
+        // File Hub documents: private, outside the web root, never served directly.
+        'file_hub' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/file-hub'),
+            'serve' => false,
+            'visibility' => 'private',
+            'throw' => true,
+            'report' => false,
+        ],
+
+        'accounting_history' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/accounting-history'),
+            'serve' => false,
+            'visibility' => 'private',
+            'throw' => true,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

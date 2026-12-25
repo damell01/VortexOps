@@ -98,6 +98,7 @@ class Show extends Model
         'show_date'                   => 'date',
         'start_time'                  => 'datetime',
         'end_time'                    => 'datetime',
+        'fulfillment_ended_at'        => 'datetime',
         'status_changed_at'           => 'datetime',
         'channel_attribution_suspect' => 'boolean',
         'title_tags'                  => 'array',
@@ -149,7 +150,7 @@ class Show extends Model
      * present (and explicit queries otherwise) so it stays cheap on list views
      * and safe with lazy loading disabled.
      *
-     * @return array{gross: float, net: float, tips: float, cogs: float, cogs_recorded: bool, payouts: float, payout_cost: float, margin: float, margin_pct: float}
+     * @return array{gross: float, net: float, tips: float, cogs: float, cogs_recorded: bool, cogs_source: ?string, cogs_record_id: ?int, payouts: float, payout_cost: float, margin: float, margin_pct: float}
      */
     public function profitAndLoss(): array
     {
@@ -177,11 +178,15 @@ class Show extends Model
             : $this->latestDeductionRequest()->with('lines')->first();
 
         $cogs = 0.0;
+        $cogsSource = null;
+        $cogsRecordId = null;
         $cogsRecorded = $dr && in_array($dr->status, ['approved', 'processed'], true);
         if ($cogsRecorded) {
             $cogs = (float) ($dr->relationLoaded('lines')
                 ? $dr->lines->sum('line_total')
                 : $dr->lines()->sum('line_total'));
+            $cogsSource = 'deduction_request';
+            $cogsRecordId = $dr->id;
         } else {
             $entry = $this->relationLoaded('streamerLogEntry')
                 ? $this->getRelation('streamerLogEntry')
@@ -190,6 +195,8 @@ class Show extends Model
             if ($entry?->status === 'admin_approved' && $entry->product_cost !== null) {
                 $cogs = (float) $entry->product_cost;
                 $cogsRecorded = true;
+                $cogsSource = 'streamer_log';
+                $cogsRecordId = $entry->id;
             }
         }
 
@@ -213,6 +220,9 @@ class Show extends Model
             'tips'       => round($tips, 2),
             'cogs'       => round($cogs, 2),
             'cogs_recorded' => $cogsRecorded,
+            // Which record supplied the cost, for breakdowns; never used in the figures.
+            'cogs_source' => $cogsSource,
+            'cogs_record_id' => $cogsRecordId,
             'payouts'    => round($payouts, 2),
             'payout_cost' => $payoutCost,
             'margin'     => $margin,
@@ -290,30 +300,31 @@ class Show extends Model
 
     /** Limit to the admin's currently active channel (App\Support\ChannelContext), if any. */
     /** Payroll uses the UTC start date; the calendar retains the local show date. */
-    public function payrollDate(): ?string
+    /** A scheduled date later than a verified end date cannot be the actual show date. */
+    public function hasPayrollDateConflict(): bool
     {
-        if (! $this->show_date) return null;
-        $date = $this->show_date->toDateString();
-        $raw = $this->getRawOriginal('start_time');
-        if (! $this->whatnot_show_id || ! is_string($raw) || ! preg_match('/(?:^| )([0-2]\d:[0-5]\d:[0-5]\d)$/', $raw, $matches)) return $date;
-        return \Illuminate\Support\Carbon::parse($date.' '.$matches[1], config('vortex.whatnot.timezone', 'America/Chicago'))->utc()->toDateString();
+        $meta = $this->raw_import_payload ?? [];
+        $end = $meta['_whatnot_ended_at'] ?? null;
+        if (! $this->show_date || ($meta['_whatnot_api_state'] ?? null) !== 'ended' || ! is_string($end)
+            || ! preg_match('/(?:Z|[+-]\d{2}:\d{2})$/i', $end)) return false;
+        try {
+            return $this->show_date->toDateString() > \Illuminate\Support\Carbon::parse($end)
+                ->setTimezone(config('vortex.whatnot.timezone', 'America/Chicago'))->toDateString();
+        } catch (\Throwable $e) {
+            return true;
+        }
     }
 
-    /** Only boundary days need conversion for Central-to-UTC dates. */
+    public function payrollDate(): ?string
+    {
+        return $this->show_date?->toDateString();
+    }
+
+    /** Payroll follows the recorded local show date, not the UTC start date. */
     public function scopeInPayrollPeriod(\Illuminate\Database\Eloquent\Builder $query, $start, $end): \Illuminate\Database\Eloquent\Builder
     {
-        $from = \Illuminate\Support\Carbon::parse($start)->startOfDay();
-        $through = \Illuminate\Support\Carbon::parse($end)->startOfDay();
-        $first = $from->toDateString();
-        $last = $through->toDateString();
-        $boundaryIds = static::query()
-            ->whereIn(\Illuminate\Support\Facades\DB::raw('DATE(show_date)'), [$from->copy()->subDay()->toDateString(), $last])
-            ->get(['id', 'show_date', 'start_time', 'whatnot_show_id'])
-            ->filter(fn ($show) => $show->payrollDate() >= $first && $show->payrollDate() <= $last)
-            ->modelKeys();
-        return $query->where(fn ($q) => $q
-            ->where(fn ($inside) => $inside->where('shows.show_date', '>=', $first)->where('shows.show_date', '<', $last))
-            ->orWhereIn('shows.id', $boundaryIds));
+        return $query->whereDate('shows.show_date', '>=', \Illuminate\Support\Carbon::parse($start)->toDateString())
+            ->whereDate('shows.show_date', '<=', \Illuminate\Support\Carbon::parse($end)->toDateString());
     }
 
     public function scopeInChannelContext(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder

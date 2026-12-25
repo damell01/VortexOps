@@ -80,11 +80,51 @@
     flex: 0 0 auto !important;
     max-width: 100% !important;
 }
+
+.vxw[data-vx-page="pay-run"] .vxw-card-head { padding:12px 16px; }
+.vxw[data-vx-page="pay-run"] .vxw-card-body { padding:12px 16px; gap:12px; }
+.vxw[data-vx-page="pay-run"] .vxw-stats { gap:8px; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); padding:10px; }
+.vxw[data-vx-page="pay-run"] .vxw-stat { padding:10px 12px; border:1px solid var(--vx-border,#d1d5db); border-radius:9px; }
+.vxw[data-vx-page="pay-run"] .vxw-stat-value { font-size:1.15rem; font-variant-numeric:tabular-nums; }
+.vxw[data-vx-page="pay-run"] .vx-payroll-person-card > summary { padding:9px 12px; min-height:48px; }
+.vxw[data-vx-page="pay-run"] .vx-payroll-person-card[open] > summary { background:rgb(124 58 237 / .09); border-radius:8px; }
+.vxw[data-vx-page="pay-run"] .vx-payroll-person-card { margin:4px 8px; }
+.vxw[data-vx-page="pay-run"] .vxw-aside { min-width:0; align-self:start; }
+@media(min-width:1200px) {
+ .vxw[data-vx-page="pay-run"] .vxw-split { display:grid; grid-template-columns:minmax(0,2.5fr) minmax(300px,1fr); gap:14px; align-items:start; }
+ .fi-page:has(.vxw[data-vx-page="pay-run"]) .fi-header-actions,
+ .fi-page:has(.vxw[data-vx-page="pay-run"]) .fi-header-actions-ctn { flex:0 1 auto !important; width:auto !important; justify-content:flex-end !important; }
+}
+
+.vxw[data-vx-page="pay-run"] .vx-person-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); gap:8px; margin-bottom:12px; }
+.vxw[data-vx-page="pay-run"] .vx-person-kpi { border:1px solid var(--vx-border,#d1d5db); border-radius:8px; padding:9px 11px; min-width:0; }
+.vxw[data-vx-page="pay-run"] .vx-person-kpi strong { display:block; font-size:16px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.vxw[data-vx-page="pay-run"] .vx-pay-table { width:100%; border-collapse:collapse; font-size:12px; }
+.vxw[data-vx-page="pay-run"] .vx-pay-table th,.vxw[data-vx-page="pay-run"] .vx-pay-table td { padding:7px 9px; border-bottom:1px solid var(--vx-border,#d1d5db); text-align:left; }
+.vxw[data-vx-page="pay-run"] .vx-pay-table th { background:rgb(124 58 237 / .07); font-weight:600; }
+.vxw[data-vx-page="pay-run"] .vx-pay-table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.vxw[data-vx-page="pay-run"] .vx-person-avatar { display:inline-grid; place-items:center; width:30px; height:30px; border-radius:50%; background:rgb(124 58 237 / .13); font-weight:700; font-size:12px; flex:none; }
+
+.vxw[data-vx-page="pay-run"] .vx-channel-tag { display:inline-block; padding:2px 8px; border-radius:999px; background:rgb(124 58 237 / .10); font-weight:600; white-space:nowrap; }
+.vxw[data-vx-page="pay-run"] .vxw-aside .vxw-card { border-radius:12px; }
+.vxw[data-vx-page="pay-run"] .vxw-aside .vxw-card-head { padding:12px; }
+.vxw[data-vx-page="pay-run"] .vxw-aside .vxw-h2 { font-size:14px; }
+.vxw[data-vx-page="pay-run"] .vxw-aside .vxw-dl > div { padding:5px 0; font-size:12px; }
+.vxw[data-vx-page="pay-run"] .vxw-stages { padding:8px 0; margin:0; }
+.vxw[data-vx-page="pay-run"] .vxw-stage-dot { width:26px; height:26px; }
+.vxw[data-vx-page="pay-run"] .vxw-stage-label { font-size:12px; }
+.vxw[data-vx-page="pay-run"] .vxw-stage.is-done .vxw-stage-dot { background:#15803d; color:white; border-color:#15803d; }
+.vxw[data-vx-page="pay-run"] .vxw-hero { gap:8px; }
+.vxw[data-vx-page="pay-run"] .vxw-hero .vxw-h1 { font-size:1.35rem; }
+
+.vxw[data-vx-page="pay-run"] .vxw-stat:first-child { background:rgb(124 58 237 / .09); }
+.vxw[data-vx-page="pay-run"] .vxw-stat:has([data-vx-net-pay]) { background:rgb(22 163 74 / .09); }
+.vxw[data-vx-page="pay-run"] .vxw-stat-label { font-size:12px; }
 </style>
 
 @php
     $run = $this->record;
-    $run->loadMissing(['payouts.streamer','payouts.show.streamerLogEntry','createdBy','finalizedBy']);
+    $run->loadMissing(['payouts.streamer','payouts.show.streamerLogEntry','payouts.show.channel','payouts.channel','createdBy','finalizedBy']);
     $payouts = $run->payouts;
     $marketplaceRows = $payouts->whereNotNull('marketplace_order_id');
     $marketplaceCount = $marketplaceRows->pluck('marketplace_order_id')->unique()->count();
@@ -182,24 +222,6 @@
                 </div>
             </div>
 
-            <?php if (count($reconciliationFlags) > 0): ?>
-                <details class="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/20">
-                    <summary class="cursor-pointer text-sm font-semibold text-amber-900 dark:text-amber-200">
-                        {{ count($reconciliationFlags) }} financial reconciliation {{ \Illuminate\Support\Str::plural('notice', count($reconciliationFlags)) }} — informational
-                    </summary>
-                    <p class="mt-2 text-xs text-amber-800 dark:text-amber-300">These notices do not change pay amounts, payroll readiness, or finalization. Existing pay lines remain authoritative.</p>
-                    <ul class="mt-3 space-y-3">
-                        @foreach($reconciliationFlags as $flag)
-                            <li class="text-sm">
-                                <a class="font-semibold underline text-amber-900 dark:text-amber-200" href="{{ \App\Filament\Resources\ShowResource::getUrl('view', ['record' => $flag['show_id']]) }}">{{ $flag['label'] }}</a>
-                                <span class="font-semibold"> — {{ $flag['title'] }}</span>
-                                <p class="mt-1 text-xs text-amber-800 dark:text-amber-300">{{ $flag['detail'] }}</p>
-                            </li>
-                        @endforeach
-                    </ul>
-                </details>
-            <?php endif; ?>
-
             <ol class="vxw-stages" aria-label="Pay run progress">
                 @foreach($statusSteps as $key => $label)
                     @php
@@ -245,13 +267,32 @@
             @if($ledgerTotal > 0 || $ledgerRowsByPerson->isNotEmpty())
                 <button type="button" class="vxw-stat" style="text-align:left;cursor:pointer" wire:click="mountAction('runChargebacks')" title="See every chargeback by streamer"><div class="vxw-stat-label">{{ $run->status === 'draft' ? 'Expected chargebacks' : 'Chargebacks withheld' }}</div><div class="vxw-stat-value">{{ $money($ledgerTotal) }}</div><div class="vxw-meta" style="font-size:.6875rem;text-decoration:underline;text-underline-offset:2px">View by streamer →</div></button>
             @endif
-            <div class="vxw-stat"><div class="vxw-stat-label">{{ $run->status === 'draft' ? 'Expected net pay' : 'Net pay' }}</div><div class="vxw-stat-value">{{ $money($netTotal) }}</div></div>
+            <div class="vxw-stat"><div class="vxw-stat-label" data-vx-net-pay>{{ $run->status === 'draft' ? 'Expected net pay' : 'Net pay' }}</div><div class="vxw-stat-value">{{ $money($netTotal) }}</div></div>
             @foreach(\App\Support\PayrollRoles::ORDER as $role)
                 <?php if (($roleTotals[$role]['people'] ?? 0) > 0 || $role === 'streamer'): ?>
                     <div class="vxw-stat"><div class="vxw-stat-label">{{ \App\Support\PayrollRoles::plural($role) }}</div><div class="vxw-stat-value">{{ $money($roleTotals[$role]['total'] ?? 0) }}</div></div>
                 <?php endif; ?>
             @endforeach
             <div class="vxw-stat"><div class="vxw-stat-label">Blockers</div><div class="vxw-stat-value {{ count($problems) ? 'vxw-tone-warn' : 'vxw-tone-ok' }}">{{ count($problems) }}</div></div>
+        </div>
+        <div class="px-3">            <?php if (count($reconciliationFlags) > 0): ?>
+                <details class="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/20">
+                    <summary class="cursor-pointer text-sm font-semibold text-amber-900 dark:text-amber-200">
+                        {{ count($reconciliationFlags) }} financial reconciliation {{ \Illuminate\Support\Str::plural('notice', count($reconciliationFlags)) }} — informational
+                    </summary>
+                    <p class="mt-2 text-xs text-amber-800 dark:text-amber-300">These notices do not change pay amounts, payroll readiness, or finalization. Existing pay lines remain authoritative.</p>
+                    <ul class="mt-3 space-y-3">
+                        @foreach($reconciliationFlags as $flag)
+                            <li class="text-sm">
+                                <a class="font-semibold underline text-amber-900 dark:text-amber-200" href="{{ \App\Filament\Resources\ShowResource::getUrl('view', ['record' => $flag['show_id']]) }}">{{ $flag['label'] }}</a>
+                                <span class="font-semibold"> — {{ $flag['title'] }}</span>
+                                <p class="mt-1 text-xs text-amber-800 dark:text-amber-300">{{ $flag['detail'] }}</p>
+                            </li>
+                        @endforeach
+                    </ul>
+                </details>
+            <?php endif; ?>
+
         </div>
         @if($run->status === 'draft')
             <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-5 py-3 dark:border-gray-700">
@@ -296,7 +337,7 @@
         </section>
     <?php endif; ?>
 
-    <div class="vxw-split">
+    <div class="vxw-split" x-data="{ allExpanded: false }">
         <section class="vxw-card">
             <div class="vxw-card-head">
                 <div>
@@ -306,6 +347,7 @@
                 <?php if ($run->status === 'draft' && $payouts->isNotEmpty()): ?>
                     <button type="button" wire:click="mountAction('other_payment')" wire:loading.attr="disabled" wire:target="mountAction" class="vxw-btn vxw-btn--primary vxw-btn--sm"><x-filament::icon icon="heroicon-m-plus-circle" /> Add Payment</button>
                 <?php endif; ?>
+                <button type="button" class="vxw-btn vxw-btn--sm" @click="allExpanded = !allExpanded; $root.querySelectorAll('details.vx-payroll-person-card').forEach(el => el.open = allExpanded)" x-text="allExpanded ? 'Collapse all' : 'Expand all'">Expand all</button>
                 <div class="vxw-search w-full sm:w-56">
                     <x-filament::icon icon="heroicon-m-magnifying-glass" />
                     <input type="search" wire:model.live.debounce.300ms="peopleSearch" placeholder="Search people" class="vxw-input" aria-label="Search people in this pay run">
@@ -322,17 +364,22 @@
                         $role = \App\Support\PayrollRoles::of($person);
                         $assistantHours = $role === 'assistant' ? $assistantHoursByUser->get($person?->user_id) : null;
                         $personTotal = (float) $rows->sum('calculated_payout');
+                        $previewRow = collect($loanPreview['rows'] ?? [])->firstWhere('streamer_id', $streamerId);
                         $personLoan = $loanPreview !== null ? (float)(collect($loanPreview['rows'])->firstWhere('streamer_id',$streamerId)['loan'] ?? 0) : (float)$rows->sum('loan_repayment_deducted');
                         $personCharges = $ledgerRowsByPerson->get($streamerId, collect());
-                        $personLedger = $loanPreview !== null ? (float) ($ledgerPlan[$streamerId]['total'] ?? 0) : (float) $rows->sum('ledger_charges_deducted');
+                        $personLedger = $loanPreview !== null ? (float) ($previewRow['ledger'] ?? $ledgerPlan[$streamerId]['total'] ?? 0) : (float) $rows->sum('ledger_charges_deducted');
                         $personCarried = $loanPreview !== null ? ($ledgerPlan[$streamerId]['carried'] ?? []) : $personCharges->where('status', 'carried')->pluck('id')->all();
-                        $personGross = $loanPreview !== null ? $personTotal : $personTotal + $personLoan + $personLedger;
-                        $personNet = $loanPreview !== null ? max(0,round($personTotal-$personLoan-$personLedger,2)) : $personTotal;
+                        $personGross = $loanPreview !== null ? (float) ($previewRow['gross'] ?? $personTotal) : $personTotal + $personLoan + $personLedger;
+                        $personNet = $loanPreview !== null ? (float) ($previewRow['net'] ?? max(0,round($personTotal-$personLoan-$personLedger,2))) : $personTotal;
                         $personDeducts = $personLoan > 0 || $personLedger > 0;
                         $personTips = (float)$rows->sum('tips_included');
-                        $hours = (float) $rows->sum('hours_worked');
-                        $labels = (int) $rows->sum('label_count');
-                        $pwe = (int) $rows->sum('pwe_count');
+                        // Shift-share and its wage line describe the same physical show.
+                        // Count each recorded shipment split once per person and show.
+                        $showGroups = $rows->whereNotNull('show_id')->groupBy('show_id');
+                        $standalone = $rows->whereNull('show_id');
+                        $hours = (float) $showGroups->sum(fn ($group) => $group->max('hours_worked')) + (float) $standalone->sum('hours_worked');
+                        $labels = (int) $showGroups->sum(fn ($group) => $group->max('label_count')) + (int) $standalone->sum('label_count');
+                        $pwe = (int) $showGroups->sum(fn ($group) => $group->max('pwe_count')) + (int) $standalone->sum('pwe_count');
                         $personShows = $rows->pluck('show_id')->filter()->unique()->count();
                         $personMarketplace = $rows->whereNotNull('marketplace_order_id')->pluck('marketplace_order_id')->unique()->count();
                     @endphp
@@ -349,6 +396,7 @@
                         <summary class="vxw-row" style="border-top:0">
                             <div class="vxw-row-main">
                                 <div class="flex flex-wrap items-center gap-2">
+                                    <span class="vx-person-avatar" aria-hidden="true">{{ collect(explode(' ', trim($person?->name ?? '?')))->filter()->take(2)->map(fn($part) => mb_strtoupper(mb_substr($part,0,1)))->implode('') }}</span>
                                     <span class="vxw-row-title" style="white-space:normal">{{ $person?->name ?? 'Unassigned team member' }}</span>
                                     <span class="vxw-pill {{ $role === 'streamer' ? 'vxw-pill--accent' : 'vxw-pill--info' }}" style="height:20px;font-size:11px">{{ \App\Support\PayrollRoles::labels()[$role] }}</span>
                                 </div>
@@ -370,6 +418,33 @@
                             </div>
                         </summary>
                         <div class="vxw-disclose-body vx-payroll-line-cards">
+                            <div class="vx-person-kpis col-span-full">
+                                @foreach(['Gross compensation'=>$personGross,'Tips included'=>$personTips,'Loan deduction'=>$personLoan,'Chargebacks'=>$personLedger,'Net payout'=>$personNet] as $label=>$value)
+                                    <div class="vx-person-kpi"><div class="vxw-fig-label">{{ $label }}</div><strong>{{ $money($value) }}</strong></div>
+                                @endforeach
+                                <div class="vx-person-kpi"><div class="vxw-fig-label">Paid hours</div><strong>{{ number_format($hours,2) }}</strong></div>
+                            </div>
+                            <div class="col-span-full overflow-x-auto">
+                                <h4 class="font-semibold mb-2">Payout breakdown · {{ $rows->count() }} lines</h4>
+                                <table class="vx-pay-table">
+                                    <thead><tr>@foreach(['Date','Show / order','Channel','Pay category','Revenue basis','Product cost','Hours','Tips','Payout'] as $heading)<th scope="col">{{ $heading }}</th>@endforeach</tr></thead>
+                                    <tbody>
+                                    @foreach($rows as $line)
+                                        <tr>
+                                            <td>{{ $line->show?->show_date?->format('M j') ?? ($line->marketplace_order_id ? substr((string)$marketplaceOrders->get($line->marketplace_order_id)?->ordered_at,0,10) : '—') }}</td>
+                                            <td>{{ $line->show?->title ?? ($line->marketplace_order_id ? 'Marketplace #'.$line->marketplace_order_id : 'General payroll') }}</td>
+                                            <td><span class="vx-channel-tag">{{ $line->channel?->name ?? $line->show?->channel?->name ?? '—' }}</span></td>
+                                            <td>{{ \App\Models\Streamer::payoutTypeLabels()[$line->payout_type] ?? $line->payout_type }}</td>
+                                            <td class="num">{{ $line->net_revenue_basis === null ? '—' : $money($line->net_revenue_basis) }}</td>
+                                            <td class="num">{{ $line->product_cost === null ? '—' : $money($line->product_cost) }}</td>
+                                            <td class="num">{{ number_format((float)$line->hours_worked,2) }}</td>
+                                            <td class="num">{{ $money($line->tips_included) }}</td>
+                                            <td class="num"><strong>{{ $money($line->calculated_payout) }}</strong></td>
+                                        </tr>
+                                    @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
                             @if($personDeducts)
                                 <div class="flex flex-wrap gap-x-6 gap-y-2 rounded-lg border border-gray-200 px-3 py-2 text-sm dark:border-gray-700">
                                     <span>Gross <strong>{{ $money($personGross) }}</strong></span>
@@ -396,6 +471,8 @@
                                     <button type="button" wire:click="mountAction('other_payment', { payout_id: {{ (int) $rows->first()->id }} })" class="vxw-btn vxw-btn--sm"><x-filament::icon icon="heroicon-m-plus-circle" /> Add Payment for {{ $person?->name ?? 'this person' }}</button>
                                 </div>
                             <?php endif; ?>
+                            <details class="col-span-full rounded-lg border border-gray-200 p-2 dark:border-gray-700">
+                            <summary class="cursor-pointer font-semibold text-sm">Detailed payout lines &amp; controls</summary>
                             @foreach($rows as $payout)
                                 <details class="vxw-disclose vx-compact-pay-line" wire:key="pay-line-{{ $payout->id }}">
                                     <summary class="vxw-row">
@@ -458,9 +535,9 @@
                                         </div>
                                     <?php endif; ?>
                                     <div><div class="vxw-fig-label">Hours</div><div class="vxw-num">{{ number_format((float)$payout->hours_worked, 2) }}</div></div>
-                                    <div><div class="vxw-fig-label">Shipments</div><div class="vxw-num">{{ number_format((int)$payout->shipments_count) }}</div></div>
-                                    <div><div class="vxw-fig-label">Labels</div><div class="vxw-num">{{ number_format((int)$payout->label_count) }}</div></div>
-                                    <div><div class="vxw-fig-label">PWE</div><div class="vxw-num">{{ number_format((int)$payout->pwe_count) }}</div></div>
+                                    <div><div class="vxw-fig-label">Shipments</div><div class="vxw-num">{{ $payout->shipments_count === null ? 'Not recorded' : number_format((int)$payout->shipments_count) }}</div></div>
+                                    <div><div class="vxw-fig-label">Labels</div><div class="vxw-num">{{ $payout->label_count === null ? 'Not recorded' : number_format((int)$payout->label_count) }}</div></div>
+                                    <div><div class="vxw-fig-label">PWE</div><div class="vxw-num">{{ $payout->pwe_count === null ? 'Not recorded' : number_format((int)$payout->pwe_count) }}</div></div>
                                     @if((float)$payout->loan_repayment_deducted > 0)
                                         <div><div class="vxw-fig-label">Loan withheld</div><div class="vxw-num">{{ $money($payout->loan_repayment_deducted) }}</div></div>
                                     @endif
@@ -468,6 +545,7 @@
                                     </article>
                                 </details>
                             @endforeach
+                            </details>
                         </div>
                     </details>
                 @empty
@@ -543,11 +621,15 @@
                     </div>
                 </section>
             @endif
-            @php $bizNet = $this->businessNet(); @endphp
-            <?php if ($bizNet['business']): ?>
+            @php
+                $bizNet = $this->businessNet();
+                $isVcx = in_array(strtolower(trim($run->business?->short_name ?? '')), ['vcx'], true)
+                    || strtolower(trim($run->business?->name ?? '')) === 'vortex collects';
+            @endphp
+            <?php if ($bizNet['business'] && auth()->user()?->canSeeBusinessFinancials()): ?>
                 <section class="vxw-card" data-vx-business-net>
                     <div class="vxw-card-head">
-                        <h3 class="vxw-h2">{{ $bizNet['business'] }} streams · Whatnot net</h3>
+                        <h3 class="vxw-h2">{{ $isVcx ? 'VCX Transfer Amount' : $bizNet['business'] . ' streams · Whatnot net' }}</h3>
                         <span class="vxw-pill vxw-pill--accent">{{ $money($bizNet['total']) }}</span>
                     </div>
                     <div class="vxw-card-body">
@@ -586,6 +668,32 @@
                     </div>
                 </section>
             <?php endif; ?>
+            @php
+                $vcxPair = (auth()->user()?->canSeeBusinessFinancials() && $vcxId && ($isVcx || (int) $run->business_id === $vcxId)) ? $this->vcxPairNet() : null;
+            @endphp
+            @if($vcxPair)
+                <section class="vxw-card" data-vx-vcx-pair-net>
+                    <div class="vxw-card-head">
+                        <h3 class="vxw-h2">VCX net streams · Breaks + Cards</h3>
+                        <span class="vxw-pill vxw-pill--accent">{{ $money($vcxPair['pair']['net']) }}</span>
+                    </div>
+                    <div class="vxw-card-body">
+                        <dl class="vxw-dl">
+                            @forelse($vcxPair['channels'] as $c)
+                                <div><dt>{{ $c['channel'] }} <span class="vxw-meta">({{ $c['shows'] }} {{ \Illuminate\Support\Str::plural('show', $c['shows']) }})</span></dt><dd>{{ $money($c['net']) }}</dd></div>
+                            @empty
+                                <div><dt class="vxw-meta">No VCX shows on Breaks or Cards in this period.</dt><dd></dd></div>
+                            @endforelse
+                            <div><dt><strong>Breaks + Cards total</strong></dt><dd><strong>{{ $money($vcxPair['pair']['net']) }}</strong></dd></div>
+                            @if(($vcxPair['pair']['chargebacks'] ?? 0) != 0)
+                                <div><dt>− Ledger chargebacks (charged to the channel)</dt><dd style="white-space:nowrap">−{{ $money($vcxPair['pair']['chargebacks']) }}</dd></div>
+                                <div><dt><strong>Net after chargebacks</strong></dt><dd><strong>{{ $money($vcxPair['pair']['after_chargebacks']) }}</strong></dd></div>
+                            @endif
+                        </dl>
+                        <p class="vxw-meta mt-2">Whatnot net on Vortex Breaks and Vortex Cards shows hosted by VCX streamers, {{ $run->week_start?->format('M j') }} – {{ $run->week_end?->format('M j') }}. Other channels are left out.</p>
+                    </div>
+                </section>
+            @endif
             <section class="vxw-card" data-vx-tip-streamers>
                 <div class="vxw-card-head">
                     <h3 class="vxw-h2">Verified tips by streamer</h3>
@@ -620,31 +728,6 @@
                     </details>
                 </div>
             </section>
-            @if(auth()->user()?->canSeeBusinessFinancials())
-                @include('accounting.inventory-repurchase-transfer',['repurchase'=>\App\Support\InventoryRepurchaseTransfer::forRun($run)])
-            @endif
-            <?php if (auth()->user()?->canSeeBusinessFinancials() && ($transfer = \App\Support\BusinessTransfer::forRun($run))): ?>
-            @php
-                $signed = fn ($v) => ((float) $v < 0 ? '−' : '') . '$' . number_format(abs((float) $v), 2);
-            @endphp
-            <section class="vxw-card" data-vx-transfer>
-                <div class="vxw-card-head">
-                    <h3 class="vxw-h2">Business account transfer<x-vx-help topic="payrun.transfer" /></h3>
-                    <span class="vxw-pill vxw-pill--accent">{{ $signed($transfer['transfer']) }}</span>
-                </div>
-                <div class="vxw-card-body">
-                    <p class="vxw-meta">To the separate bank account, for the {{ $transfer['shows'] }} {{ \Illuminate\Support\Str::plural('show', $transfer['shows']) }} on this run. Pay counts everything for them except tips{{ $run->kind === 'wages' ? ', including profit share paid on a later run' : '' }}.</p>
-                    <dl class="vxw-dl mt-2">
-                        <div><dt>Product cost</dt><dd>{{ $signed($transfer['product_cost']) }}</dd></div>
-                        <div><dt>Whatnot net earnings</dt><dd>{{ $signed($transfer['net']) }}</dd></div>
-                        @if(($transfer['chargebacks'] ?? 0) != 0)<div><dt>− Ledger chargebacks</dt><dd>{{ $signed($transfer['chargebacks']) }}</dd></div>@endif
-                        <div><dt>− Pay for these shows</dt><dd>{{ $signed($transfer['payouts']) }}</dd></div>
-                        <div><dt>= Business revenue</dt><dd>{{ $signed($transfer['business_revenue']) }}</dd></div>
-                        <div><dt><strong>Transfer</strong></dt><dd><strong>{{ $signed($transfer['transfer']) }}</strong></dd></div>
-                    </dl>
-                </div>
-            </section>
-            <?php endif; ?>
             @php $history = $this->history(); @endphp
             <section class="vxw-card" aria-label="Pay run history">
                 <details class="vxw-disclose" open>

@@ -9,6 +9,12 @@ class RequirePasswordChange
 {
     public function handle(Request $request, Closure $next)
     {
+        $user = $request->user();
+        if ($user?->isInactiveFulfillmentWorker()
+            && !$request->routeIs('filament.admin.auth.logout','impersonation.stop')) {
+            abort(403, 'This fulfillment account is inactive. Contact your administrator.');
+        }
+
         if ($request->user()?->must_change_password
             && ! \App\Support\Impersonation::active()
             && ! $request->routeIs('account.password.*', 'filament.admin.auth.logout', 'impersonation.stop')) {

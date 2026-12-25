@@ -10,6 +10,30 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  fulfillment-payroll:
+    name: Fulfillment pool and payroll regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      MAIL_MAILER: array
+      CACHE_STORE: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath,exif,gd,intl,pcntl,pdo,pdo_sqlite,sqlite3,zip
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: cp .env.example .env
+      - name: Check shipment allocations and weekly payroll
+        run: php artisan test tests/Unit/FulfillmentShipmentAllocationTest.php tests/Feature/Payroll/FulfillmentShipmentPayrollTest.php tests/Feature/MessagesPageAccessTest.php tests/Feature/FulfillmentWorkerAccessTest.php
+      - name: Check shared packing pool transitions
+        run: php artisan test tests/Feature/Fulfillment/FulfillmentCenterWorkflowTest.php --filter='test_pool_claim_release_and_resume|test_second_pool_claim|test_scheduled_reservation'
   assistant:
     name: Assistant dashboard, access and hourly pay
     runs-on: ubuntu-24.04

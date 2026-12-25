@@ -34,25 +34,11 @@
 @if (! $run)
     {{-- Choose a station or a show --}}
     <div class="vxf-head">
-        <div><h1>Station Board</h1><p>Pick your station, then open the show you're packing.</p></div>
+        <div><h1>Packing Details</h1><p>Open the show you're packing and press Start Packing.</p></div>
         <a class="vxf-btn" href="{{ \App\Filament\Pages\FulfillmentHome::getUrl() }}"><x-heroicon-o-arrow-left /> Fulfillment Home</a>
     </div>
-    <section aria-labelledby="vxf-pick-station">
-        <h2 id="vxf-pick-station" class="vxf-step"><b>1</b> Your station</h2>
-        <div class="vxf-tiles">
-            @foreach ($this->stations as $station)
-                @php $active = $station->activeRun; @endphp
-                <button type="button" wire:click="chooseStation({{ $station->id }})" @class(['vxf-tile', 'vxf-tile--busy' => $active, 'is-selected' => $stationId === $station->id]) aria-pressed="{{ $stationId === $station->id ? 'true' : 'false' }}">
-                    <span class="vxf-tile__top"><strong>{{ $station->name }}</strong>
-                        <span class="vxf-pill vxf-pill--{{ $active ? 'packing' : 'ready' }}">{{ $active ? 'Packing' : 'Free' }}</span></span>
-                    <span class="vxf-tile__sub">{{ $active?->show?->title ?? 'Ready for a show' }}</span>
-                    @if ($stationId === $station->id)<span class="vxf-tile__check" aria-hidden="true"><x-heroicon-s-check-circle /></span>@endif
-                </button>
-            @endforeach
-        </div>
-    </section>
     <section aria-labelledby="vxf-pick-show">
-        <h2 id="vxf-pick-show" class="vxf-step"><b>2</b> Open a show</h2>
+        <h2 id="vxf-pick-show" class="vxf-step">Open a show</h2>
         @forelse ($this->startable as $ready)
             @if ($loop->first)<div class="vxf-showcards">@endif
             <article class="vxf-showcard">
@@ -98,29 +84,19 @@
             </div>
             <ul class="vxf-whatnext">
                 <li><x-heroicon-o-language /> Buyers load A–Z, each with a letter.</li>
-                <li><x-heroicon-o-tv /> The TV whiteboard shows your progress live.</li>
             </ul>
         </section>
         <section class="vxf-ready__go">
             @if ($needsReport)
                 <p class="vxf-alert" role="alert"><x-heroicon-o-lock-closed style="width:18px;height:18px;flex-shrink:0" /> The streamer report has to be approved before packing can start.</p>
             @endif
-            <h2 class="vxf-step"><b>1</b> Choose your station</h2>
-            <div class="vxf-tiles vxf-tiles--pick" role="radiogroup" aria-label="Station">
-                @foreach ($this->stations as $station)
-                    @php $busy = $station->activeRun; @endphp
-                    <button type="button" role="radio" aria-checked="{{ (int) $stationId === $station->id ? 'true' : 'false' }}" wire:click="$set('stationId', {{ $station->id }})" @disabled($busy)
-                        @class(['vxf-tile', 'vxf-tile--busy' => $busy, 'is-selected' => (int) $stationId === $station->id])>
-                        <span class="vxf-tile__top"><strong>{{ $station->name }}</strong>@if ((int) $stationId === $station->id)<span class="vxf-tile__check" aria-hidden="true"><x-heroicon-s-check-circle /></span>@endif</span>
-                        <span class="vxf-tile__sub">{{ $busy ? 'Busy · ' . $busy->show?->title : 'Free' }}</span>
-                    </button>
-                @endforeach
-            </div>
-            @error('stationId')<p class="vxf-flash vxf-flash--bad" role="alert">{{ $message }}</p>@enderror
-            <h2 class="vxf-step"><b>2</b> Start</h2>
-            <button type="button" class="vxf-big vxf-big--go vxf-big--hero" wire:click="startPacking" wire:loading.attr="disabled" @disabled($needsReport || ! $stationId)>
+            <button type="button" class="vxf-big vxf-big--go vxf-big--hero" wire:click="startPacking" wire:loading.attr="disabled" @disabled($needsReport)>
                 <x-heroicon-o-play /> Start Packing
             </button>
+            <p class="vxf-sub">Your packing time starts when you press Start Packing.</p>
+            @if ($this->canWork() && $show->fulfillmentUsers->isNotEmpty())
+                <button type="button" class="vxf-btn" wire:click="returnToPool" wire:confirm="Return this show to the shared pool so someone else can pack it?" wire:loading.attr="disabled"><x-heroicon-o-arrow-uturn-left /> Return to Pool</button>
+            @endif
             @if ($flash)<p class="vxf-flash vxf-flash--{{ $flash['ok'] ? 'ok' : 'bad' }}" role="status">{{ $flash['text'] }}</p>@endif
         </section>
     </div>
@@ -132,7 +108,7 @@
             beep(ok) { try { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; this.ac ??= new C(); const t = this.ac.currentTime; (ok ? [[880, 0]] : [[220, 0], [180, 0.18]]).forEach(([f, d]) => { const o = this.ac.createOscillator(), g = this.ac.createGain(); o.frequency.value = f; o.type = ok ? 'sine' : 'square'; g.gain.setValueAtTime(0.12, t + d); g.gain.exponentialRampToValueAtTime(0.001, t + d + 0.16); o.connect(g).connect(this.ac.destination); o.start(t + d); o.stop(t + d + 0.17); }); } catch (e) {} try { navigator.vibrate?.(ok ? 40 : [90, 60, 90]); } catch (e) {} } }"
          @vxf-scan-done.window="$nextTick(() => focusScan())" @vxf-scan-result.window="beep($event.detail.ok ?? $event.detail[0]?.ok)">
         <header class="vxf-sbar">
-            <span class="vxf-sbar__station {{ $paused ? 'is-paused' : '' }}"><i aria-hidden="true"></i>{{ $run->station?->name }} · {{ $paused ? 'Paused · ' . \App\Models\FulfillmentRun::pauseReasonLabel($run->pause_reason) : 'Packing' }}</span>
+            <span class="vxf-sbar__station {{ $paused ? 'is-paused' : '' }}"><i aria-hidden="true"></i>{{ $paused ? 'Paused · ' . \App\Models\FulfillmentRun::pauseReasonLabel($run->pause_reason) : 'Packing' }}</span>
             <x-show-cover :show="$show" :size="40" class="vxf-sbar__cover" />
             <div class="vxf-sbar__show">
                 <h1 title="{{ $show->title }}">{{ $show->title }}</h1>
@@ -149,7 +125,6 @@
                 <button type="button" class="vxf-iconbtn" @click="set(effective() === 'dark' ? 'light' : 'dark')" :aria-label="effective() === 'dark' ? 'Switch to light' : 'Switch to dark'" :title="effective() === 'dark' ? 'Light board' : 'Dark board'">
                     <span x-show="effective() !== 'dark'"><x-heroicon-o-moon /></span><span x-show="effective() === 'dark'" x-cloak><x-heroicon-o-sun /></span>
                 </button>
-                <a class="vxf-iconbtn" href="{{ route('fulfillment.whiteboard', ['station' => $run->station_occupied_id]) }}" target="_blank" rel="noopener" aria-label="Open this station on the TV" title="TV view"><x-heroicon-o-tv /></a>
             </div>
         </header>
 
@@ -273,7 +248,7 @@
                         </div>
                     @endif
                 @else
-                    <p class="vxf-empty">No buyers loaded.</p>
+                    <p class="vxf-empty">No imported buyers. Use the physical packing worksheet, flag any issues, then finish the show.</p>
                 @endif
             </section>
 
@@ -290,8 +265,9 @@
                         <button type="button" class="vxf-big" x-on:click="focusScan()"><x-heroicon-o-qr-code /> Scan Item</button>
                     @endif
                     <div class="vxf-acttiles">
+                        {{-- Report an issue works while paused too: a missing box is often why the show stopped. --}}
+                        <button type="button" class="vxf-acttile vxf-acttile--bad" wire:click="openFlag"><x-heroicon-o-flag /><span>Flag Issue</span></button>
                         @unless ($paused)
-                            <button type="button" class="vxf-acttile vxf-acttile--bad" wire:click="openFlag"><x-heroicon-o-flag /><span>Flag Issue</span></button>
                             <div x-data="{ open: false }" class="vxf-pausepick" @keydown.escape.window="open = false" style="position:relative;display:contents">
                                 <button type="button" class="vxf-acttile vxf-acttile--warn" @click="open = true" :aria-expanded="open"><x-heroicon-o-pause /><span>Pause</span></button>
                                 <div x-show="open" x-cloak x-transition.opacity class="vxf-pausepick__backdrop" @click.self="open = false" role="dialog" aria-modal="true" aria-labelledby="vxf-pause-title">
@@ -308,15 +284,16 @@
                                     </div>
                                 </div>
                             </div>
-                            <button type="button" class="vxf-acttile vxf-acttile--bad" wire:click="blockStation" wire:confirm="Mark this station blocked, pause packing, and alert the fulfillment managers?"><x-heroicon-o-no-symbol /><span>Station Blocked</span></button>
+
                         @endunless
+                        <button type="button" class="vxf-acttile" wire:click="returnToPool" wire:confirm="Return this show to the shared pool? Your packing time so far is kept and the next worker carries on." wire:loading.attr="disabled"><x-heroicon-o-arrow-uturn-left /><span>Return to Pool</span></button>
                         <button type="button" class="vxf-acttile vxf-acttile--brand vxf-finish-primary" wire:click="confirmDone" wire:confirm="Finish packing this show and record the completion time?" wire:loading.attr="disabled"><x-heroicon-o-check-badge /><span>Finish Packing</span></button>
                     </div>
                     @if ($this->isManager() && $current && $current->status === 'packed')
                         <button type="button" class="vxf-btn vxf-btn--sm" wire:click="reopenBuyer({{ $current->id }})" wire:confirm="Reopen {{ $current->letter }} so it can be packed again?">Reopen buyer</button>
                     @endif
                 @else
-                    <p class="vxf-sub">You are viewing this station. Only the assigned packers can pack.</p>
+                    <p class="vxf-sub">You are viewing this show. Only the assigned packers can pack.</p>
                 @endif
             </section>
         </div>
@@ -446,9 +423,13 @@
 @else
     {{-- Finished --}}
     <div class="vxf-head">
-        <div><h1>{{ $show->title }}</h1><p>{{ \App\Models\FulfillmentRun::statusLabel($run->status) }} · {{ $run->station?->name }}</p></div>
+        <div><h1>{{ $show->title }}</h1><p>{{ \App\Models\FulfillmentRun::statusLabel($run->status) }}</p></div>
         <div class="vxf-actions">
-            <a class="vxf-btn" href="{{ \App\Filament\Pages\FulfillmentActivity::getUrl(['run' => $run->id]) }}">Open show log</a>
+            @if ($this->isManager())
+                <a class="vxf-btn" href="{{ \App\Filament\Pages\FulfillmentActivity::getUrl(['run' => $run->id]) }}">Open show log</a>
+            @else
+                <a class="vxf-btn" href="{{ \App\Filament\Pages\FulfillmentMyReport::getUrl() }}">My packing report</a>
+            @endif
             <a class="vxf-btn" href="{{ \App\Filament\Pages\FulfillmentHome::getUrl() }}">Fulfillment Home</a>
         </div>
     </div>
@@ -465,6 +446,57 @@
         @if ($run->discrepancies)
             <div class="vxf-alert" role="note"><div><strong>For the sign-off</strong><ul style="margin:4px 0 0;padding-left:18px">@foreach ($run->discrepancies as $d)<li>{{ $d }}</li>@endforeach</ul></div></div>
         @endif
+        @if ($this->canManageHandoff() && in_array($run->status, ['completed', 'approved'], true))
+            <section style="display:grid;gap:10px">
+                <h2>Payroll handoff</h2>
+                @if ($run->packers->count() === 1)
+                    @php
+                        $singleCounts = app(\App\Services\PayoutService::class)->importedShipmentSplit($run->show);
+                    @endphp
+                    <p>Assigned worker: {{ $run->packers->first()->name }}</p>
+                    @if ($singleCounts !== null)
+                        <p>{{ $singleCounts['pwe'] }} PWEs · {{ $singleCounts['labels'] }} labels — imported from Whatnot. Shipment-based compensation is calculated in the weekly draft pay run.</p>
+                    @else
+                        <p class="vxf-sub">Waiting for complete Whatnot shipment counts. Payroll will flag missing counts for review.</p>
+                    @endif
+                @elseif ($run->payroll_handoff_at)
+                    <p>Sent for payroll review.</p>
+                @else
+                    <p class="vxf-sub">Multiple historical contributors — manager review is required only for this exception.</p>
+                    @php
+                        $importedCounts = app(\App\Services\PayoutService::class)->importedShipmentSplit($run->show);
+                    @endphp
+                    @if ($importedCounts !== null)
+                        <p>Whatnot: {{ $importedCounts['pwe'] }} PWEs · {{ $importedCounts['labels'] }} labels</p>
+                    @else
+                    <p class="vxf-sub">Whatnot counts are incomplete. Verify a physical worksheet for review.</p>
+                    <label class="vxf-field">Total shipments (PWEs + labels)<input type="number" min="0" class="vxf-input" wire:model="reportedShipments"></label>
+                    @error('reportedShipments')<p role="alert">{{ $message }}</p>@enderror
+                    <label class="vxf-field">PWEs<input type="number" min="0" class="vxf-input" wire:model="reportedPwes"></label>
+                    @error('reportedPwes')<p role="alert">{{ $message }}</p>@enderror
+                    <label><input type="checkbox" wire:model="hardCopyVerified"> Physical worksheet verified</label>
+                    @endif
+                    <button type="button" class="vxf-btn" wire:click="verifyWorksheet" wire:loading.attr="disabled">Verify counts</button>
+                    @if ($run->verified_at)
+                        <p>Verified counts: {{ $run->reported_shipments }} shipments · {{ $run->reported_pwes }} PWEs</p>
+                        <label class="vxf-field">Packer split<select class="vxf-input" wire:model.live="splitMethod"><option value="single">Single packer</option><option value="even">Even split</option><option value="custom">Custom split</option></select></label>
+                        @if ($splitMethod === 'custom')
+                            <p class="vxf-sub">Assign counts to every contributor. Totals must match verified counts.</p>
+                            @foreach ($run->packers as $packer)
+                                <div wire:key="split-{{ $packer->id }}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;align-items:center">
+                                    <strong>{{ $packer->name }}</strong>
+                                    <label class="vxf-field">PWEs<input type="number" min="0" step="1" class="vxf-input" wire:model="splitAllocations.{{ $packer->id }}.pwe"></label>
+                                    <label class="vxf-field">Labels<input type="number" min="0" step="1" class="vxf-input" wire:model="splitAllocations.{{ $packer->id }}.labels"></label>
+                                </div>
+                            @endforeach
+                        @endif
+                        <label class="vxf-field">Split notes<textarea class="vxf-textarea" wire:model="splitNotes"></textarea></label>
+                        @error('splitNotes')<p role="alert">{{ $message }}</p>@enderror
+                        <button type="button" class="vxf-btn vxf-btn--primary" wire:click="handoffToPayroll" wire:loading.attr="disabled">Send to payroll</button>
+                    @endif
+                @endif
+            </section>
+        @endif
         @if ($run->acknowledged_at)
             <p class="vxf-sub" style="margin:0">Confirmed done by {{ $run->acknowledger?->name }} · {{ $run->acknowledged_at->timezone($tz)->format('M j, g:i A') }}</p>
         @elseif ($run->packers->contains('id', auth()->id()))
@@ -474,3 +506,4 @@
 @endif
 </div>
 </x-filament-panels::page>
+

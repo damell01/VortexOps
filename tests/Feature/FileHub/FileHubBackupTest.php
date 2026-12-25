@@ -2,9 +2,14 @@
 
 namespace Tests\Feature\FileHub;
 
+use App\Console\Commands\FileHubBackup;
+use App\FileHub\FileHubAccess;
 use App\FileHub\FileHubBackupLocation;
+use App\Models\FileHubDocument;
 use App\Models\FileHubVersion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -51,6 +56,91 @@ class FileHubBackupTest extends TestCase
         Storage::disk('file_hub')->delete($path);
         $this->artisan('file-hub:verify')->assertFailed();
         $this->artisan('file-hub:backup')->assertFailed();
+    }
+
+    public function test_changed_source_cannot_publish_a_new_snapshot_or_prune_old_ones(): void
+    {
+        $company = $this->folder('Recovery fixture');
+        $first = $this->file($company, 'first.txt', 'intact');
+        $this->artisan('file-hub:backup')->assertSuccessful();
+        $snapshots = glob($this->backupDir.'/metadata/file-hub-*.json.gz');
+        $this->assertCount(1, $snapshots);
+        $old = $snapshots[0];
+        touch($old, now()->subDays(31)->getTimestamp());
+        $oldBytes = file_get_contents($old);
+
+        $doc = $this->file($company, 'second.txt', 'expected');
+        $path = $doc->currentVersion->path;
+        Storage::disk('file_hub')->put($path, 'tampered');
+        $this->travel(1)->seconds();
+        $this->artisan('file-hub:backup')->assertFailed();
+        $this->assertFileDoesNotExist(FileHubBackupLocation::fileFor($path));
+        $this->assertFileDoesNotExist(FileHubBackupLocation::fileFor($path).'.part');
+        $this->assertSame([$old], glob($this->backupDir.'/metadata/file-hub-*.json.gz'));
+        $this->assertSame($oldBytes, file_get_contents($old));
+        $this->assertSame('intact', file_get_contents(FileHubBackupLocation::fileFor($first->currentVersion->path)));
+    }
+
+    public function test_synthetic_metadata_and_bytes_recover_version_history_and_permissions(): void
+    {
+        // TestCase's database guard and RefreshDatabase require an isolated
+        // fixture. Never use this test as a production restore procedure.
+        foreach (FileHubBackup::TABLES as $table) $this->assertSame(0, DB::table($table)->count());
+        $company = $this->folder('Recovery fixture');
+        $this->grant($company, ['streamer' => ['view' => true]]);
+        $doc = $this->file($company, 'guide.txt', 'first version');
+        $this->hub->replaceVersion($this->owner, $doc->fresh(), UploadedFile::fake()->createWithContent('guide.txt', 'second version'));
+        $doc->refresh();
+        $this->hub->setPermissions($this->owner, $doc, false,
+            [$this->roleId('streamer') => ['view' => true]],
+            [$this->accounting->id => ['view' => true, 'download' => true]]);
+        FileHubAccess::flush();
+
+        $this->artisan('file-hub:backup')->assertSuccessful();
+        $snapshots = glob($this->backupDir.'/metadata/file-hub-*.json.gz');
+        $this->assertCount(1, $snapshots);
+        $data = json_decode(gzdecode(file_get_contents($snapshots[0])), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(FileHubBackup::TABLES, array_keys($data['tables']));
+        $this->assertCount(2, $data['tables']['file_hub_versions']);
+        $this->assertCount(1, $data['tables']['file_hub_document_permissions']);
+        $this->assertCount(1, $data['tables']['file_hub_document_user_permissions']);
+
+        // Erase only the just-created test fixture (all File Hub tables
+        // were empty above), then reinsert its snapshot with FK checks on.
+        foreach (array_reverse(FileHubBackup::TABLES) as $table) DB::table($table)->delete();
+        Storage::fake('file_hub');
+        foreach ($data['tables'] as $table => $rows) {
+            foreach ($rows as $row) DB::table($table)->insert($row);
+        }
+        foreach ($data['tables']['file_hub_versions'] as $version) {
+            $bytes = file_get_contents(FileHubBackupLocation::fileFor($version['path']));
+            $this->assertSame($version['checksum'], hash('sha256', $bytes));
+            Storage::disk('file_hub')->put($version['path'], $bytes);
+        }
+
+        FileHubAccess::flush();
+        $restored = FileHubDocument::findOrFail($doc->id);
+        $this->assertSame($doc->current_version_id, $restored->current_version_id);
+        $this->assertSame(['first version', 'second version'], $restored->versions()->reorder('version_number')->get()
+            ->map(fn ($version) => Storage::disk('file_hub')->get($version->path))->all());
+        $this->assertTrue(FileHubAccess::for($this->streamer)->document($restored)->view);
+        $this->assertFalse(FileHubAccess::for($this->streamer)->document($restored)->download);
+        $this->assertTrue(FileHubAccess::for($this->accounting)->document($restored)->download);
+        $this->assertFalse($this->sees($this->fulfillment, $restored));
+        $this->artisan('file-hub:verify --backup')->assertSuccessful();
+    }
+
+    public function test_legacy_version_without_checksum_is_copied_but_not_declared_verified(): void
+    {
+        $doc = $this->file($this->folder('Legacy fixture'), 'legacy.txt', 'legacy contents');
+        $version = $doc->currentVersion;
+        $version->forceFill(['checksum' => null])->save();
+        $target = FileHubBackupLocation::fileFor($version->path);
+        $this->artisan('file-hub:backup')->expectsOutput('1 file version(s) lack a recorded checksum; their backup copies cannot be hash-verified.')->assertSuccessful();
+        $this->assertSame('legacy contents', file_get_contents($target));
+        $this->artisan('file-hub:verify --backup')->assertFailed();
+        $this->assertNull($version->fresh()->checksum);
+        $this->assertSame('legacy contents', file_get_contents($target));
     }
 
     public function test_backup_paths_cannot_escape_the_backup_folder(): void

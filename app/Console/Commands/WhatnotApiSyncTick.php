@@ -7,6 +7,7 @@ use App\Models\WhatnotLedgerEntry;
 use App\Services\LedgerAutoMatcher;
 use App\Services\WhatnotApiOrderApplier;
 use App\Services\WhatnotApiSync;
+use App\Support\WhatnotApiChannelLock;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -53,7 +54,6 @@ final class WhatnotApiSyncTick extends Command
         }
         $failures = 0;
         foreach ($query->get() as $connection) {
-            $lock = Cache::lock('whatnot-api-sync:'.$connection->whatnot_channel_id, 1800);
             // Background reconciliation gets a bounded opportunity to acquire
             // the existing shared lock rather than losing an entire scheduled slot.
             // Fresh polling stays non-blocking by default.
@@ -61,9 +61,15 @@ final class WhatnotApiSyncTick extends Command
                 ? ($mode === 'fresh' ? 0 : 20)
                 : max(0, min(60, (int) $this->option('wait')));
             try {
+                $lock = WhatnotApiChannelLock::forChannel($connection->whatnot_channel_id);
                 $acquired = $wait > 0 ? $lock->block($wait) : $lock->get();
-            } catch (\Illuminate\Contracts\Cache\LockTimeoutException $e) {
+            } catch (\Illuminate\Contracts\Cache\LockTimeoutException) {
                 $acquired = false;
+            } catch (Throwable $e) {
+                report($e);
+                $failures++;
+                $this->warn('Channel '.$connection->whatnot_channel_id.': sync lock unavailable; no sync started.');
+                continue;
             }
             if (! $acquired) {
                 $this->warn('Channel '.$connection->whatnot_channel_id.': sync lock busy after '.$wait.' seconds; skipped.');

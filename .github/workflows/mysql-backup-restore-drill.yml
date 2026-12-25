@@ -7,6 +7,7 @@ on:
       - '.github/workflows/mysql-backup-restore-drill.yml'
       - 'scripts/ci/mysql-backup-restore-drill.php'
       - 'app/Console/Commands/BackupDatabase.php'
+      - 'app/Console/Commands/RestoreDatabase.php'
       - 'app/Console/Commands/VerifyDatabaseBackup.php'
       - 'database/migrations/**'
 

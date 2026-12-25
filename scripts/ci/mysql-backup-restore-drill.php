@@ -3,7 +3,6 @@
 use Illuminate\Support\Facades\Http;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\ConsoleOutput;
-use Symfony\Component\Process\Process;
 
 $root = dirname(__DIR__, 2);
 $expected = [
@@ -111,14 +110,49 @@ if ($probeExit === 0 || ! str_contains($probeOutput->fetch(), 'Mirror backup int
 }
 $output->writeln('Corrupted synthetic mirror rejected; target remains empty and clean mirror verified.');
 
-// Restore only the validated synthetic dump, using target-only credentials and port.
-$start = microtime(true);
-$restore = new Process([
-    '/bin/bash', '-c',
-    'set -euo pipefail; gzip -dc -- "$1" | mysql --protocol=TCP -h 127.0.0.1 -P 3307 -u restore_fixture --database=vortex_restore_target_ci',
-    'restore-fixture', $dump[0],
-], $root, ['MYSQL_PWD' => 'fixture-only'], null, 180);
-$restore->mustRun();
+// Exercise the real restore command, never the application's source connection.
+// The command reads the raw mysql config, not the PDO held above. Set only the
+// already-identified empty target, verify the exact raw settings before invoking
+// it, and restore the source settings even if the command throws.
+$sourceConfig = config('database.connections.mysql');
+$targetConfig = array_replace($sourceConfig, [
+    'host' => '127.0.0.1', 'port' => '3307', 'database' => 'vortex_restore_target_ci',
+    'username' => 'restore_fixture', 'password' => 'fixture-only',
+    'url' => null, 'unix_socket' => '',
+]);
+unset($targetConfig['read'], $targetConfig['write']);
+config(['database.connections.mysql' => $targetConfig]);
+try {
+    $resolved = config('database.connections.mysql');
+    $currentTarget = $target->query($identity)->fetch(PDO::FETCH_OBJ);
+    if (! $app->environment('testing') || config('database.default') !== 'mysql'
+        || $resolved !== $targetConfig
+        || $resolved['host'] !== '127.0.0.1' || (int) $resolved['port'] !== 3307
+        || $resolved['database'] !== 'vortex_restore_target_ci'
+        || $resolved['username'] !== 'restore_fixture' || $resolved['password'] !== 'fixture-only'
+        || ! empty($resolved['url']) || ! empty($resolved['unix_socket'])
+        || isset($resolved['read']) || isset($resolved['write'])
+        || $currentTarget->uuid !== $targetId->uuid || $currentTarget->uuid === $sourceId->uuid
+        || $currentTarget->db !== 'vortex_restore_target_ci'
+        || (int) $target->query($count)->fetchColumn() !== 0) {
+        throw new RuntimeException('Refusing db:restore unless the exact isolated CI target is empty.');
+    }
+
+    $rejected = new BufferedOutput();
+    $exit = $kernel->call('db:restore', ['file' => $corruptDump, '--force' => true], $rejected);
+    if ($exit === 0 || ! str_contains($rejected->fetch(), 'Restore refused: backup checksum mismatch.')
+        || (int) $target->query($count)->fetchColumn() !== 0) {
+        throw new RuntimeException('db:restore did not reject the corrupt mirror before writing to the target.');
+    }
+    $output->writeln('db:restore refused corrupt synthetic mirror; target remains empty.');
+
+    $start = microtime(true);
+    if ($kernel->call('db:restore', ['file' => $dump[0], '--force' => true], $output) !== 0) {
+        throw new RuntimeException('db:restore could not import the verified mirror into the isolated target.');
+    }
+} finally {
+    config(['database.connections.mysql' => $sourceConfig]);
+}
 
 $sourceMigrations = $source->getPdo()->query('SELECT migration FROM migrations ORDER BY migration')->fetchAll(PDO::FETCH_COLUMN);
 $targetMigrations = $target->query('SELECT migration FROM migrations ORDER BY migration')->fetchAll(PDO::FETCH_COLUMN);

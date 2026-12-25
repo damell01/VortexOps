@@ -1,0 +1,15 @@
+# QA-only workflow for the wage shipment review draft. Do not merge.
+name: Wage shipment review isolated database QA
+
+on:
+  pull_request:
+    branches:
+      - dot/wage-shipment-review-note
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/wage-shipment-review-mysql'
+    uses: ./.github/workflows/ci.yml

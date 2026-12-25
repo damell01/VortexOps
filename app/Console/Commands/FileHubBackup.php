@@ -51,25 +51,42 @@ class FileHubBackup extends Command
                     continue;
                 }
                 @mkdir(dirname($target), 0750, true);
-                $in = $source->readStream($v->path);
-                $out = fopen($target.'.part', 'wb');
-                stream_copy_to_stream($in, $out);
-                fclose($in);
-                fclose($out);
-                rename($target.'.part', $target);
-                $copied++;
+                $part = $target.'.part';
+                $in = $out = null;
+                try {
+                    $in = $source->readStream($v->path);
+                    $out = @fopen($part, 'wb');
+                    if (! is_resource($in) || ! is_resource($out)
+                        || stream_copy_to_stream($in, $out) === false) {
+                        $missing[] = $v->id;
+                        continue;
+                    }
+                    fclose($out);
+                    $out = null;
+                    if (($v->checksum && hash_file('sha256', $part) !== $v->checksum)
+                        || ! @rename($part, $target)) {
+                        $missing[] = $v->id;
+                        continue;
+                    }
+                    $copied++;
+                } finally {
+                    if (is_resource($in)) fclose($in);
+                    if (is_resource($out)) fclose($out);
+                    if (is_file($part)) @unlink($part);
+                }
             }
         });
+
+        if ($missing) {
+            $this->error(count($missing).' stored file(s) were missing or could not be verified/copied (version ids: '.implode(', ', array_slice($missing, 0, 20)).'). No metadata snapshot published or pruned. Run file-hub:verify.');
+
+            return self::FAILURE;
+        }
 
         $snapshot = $this->writeSnapshot($root);
         $pruned = $this->prune($root, (int) $this->option('prune'));
 
         $this->info("Copied {$copied} new file(s), {$skipped} already backed up. Metadata saved to ".basename($snapshot).($pruned ? ", {$pruned} old snapshot(s) removed." : '.'));
-        if ($missing) {
-            $this->error(count($missing).' stored file(s) were missing and could not be backed up (version ids: '.implode(', ', array_slice($missing, 0, 20)).'). Run file-hub:verify.');
-
-            return self::FAILURE;
-        }
 
         return self::SUCCESS;
     }
@@ -82,7 +99,16 @@ class FileHubBackup extends Command
             $data['tables'][$table] = DB::table($table)->orderBy('id')->get()->map(fn ($row) => (array) $row)->all();
         }
         $path = $root.'/metadata/file-hub-'.now()->format('Ymd-His').'.json.gz';
-        file_put_contents($path, gzencode(json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), 6));
+        $encoded = gzencode(json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), 6);
+        $part = $path.'.part';
+        try {
+            if ($encoded === false || @file_put_contents($part, $encoded) !== strlen($encoded)
+                || ! @rename($part, $path)) {
+                throw new \RuntimeException('Could not publish the File Hub metadata snapshot.');
+            }
+        } finally {
+            if (is_file($part)) @unlink($part);
+        }
 
         return $path;
     }

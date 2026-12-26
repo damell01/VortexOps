@@ -175,6 +175,53 @@ class FileHubBackupTest extends TestCase
         $this->assertFileExists($lockPath);
     }
 
+    public function test_replacement_during_copy_is_excluded_until_next_snapshot(): void
+    {
+        $doc = $this->file($this->folder('Snapshot fixture'), 'guide.txt', 'first');
+        $first = $doc->currentVersion;
+        $disk = Storage::disk('file_hub');
+        // Interleave a genuine upload at the first source existence check,
+        // after the command has captured metadata. The test-owned database
+        // transaction stays open, but the capture's savepoint must be closed.
+        $transactionLevel = DB::transactionLevel();
+        $late = null;
+        $proxy = \Mockery::mock($disk);
+        $proxy->shouldReceive('exists')->once()->with($first->path)->andReturnUsing(function () use ($disk, $doc, $first, $transactionLevel, &$late) {
+            $this->assertSame($transactionLevel, DB::transactionLevel());
+            // Upload through the real disk; restore the proxy before returning.
+            Storage::set('file_hub', $disk);
+            $late = $this->hub->replaceVersion($this->owner, $doc->fresh(), UploadedFile::fake()->createWithContent('guide.txt', 'late'));
+            return $disk->exists($first->path);
+        });
+        $proxy->shouldReceive('readStream')->once()->with($first->path)->andReturnUsing(fn () => $disk->readStream($first->path));
+        Storage::set('file_hub', $proxy);
+        try {
+            $this->artisan('file-hub:backup')->assertSuccessful();
+        } finally {
+            Storage::set('file_hub', $disk);
+        }
+        $this->assertNotNull($late);
+        $snapshots = glob($this->backupDir.'/metadata/file-hub-*.json.gz');
+        $this->assertCount(1, $snapshots);
+        $data = json_decode(gzdecode(file_get_contents($snapshots[0])), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame([$first->id], array_column($data['tables']['file_hub_versions'], 'id'));
+        $this->assertSame($first->id, $data['tables']['file_hub_documents'][0]['current_version_id']);
+        $this->assertSame('first', file_get_contents(FileHubBackupLocation::fileFor($first->path)));
+        $this->assertFileDoesNotExist(FileHubBackupLocation::fileFor($late->path));
+
+        $this->travel(1)->seconds();
+        $this->artisan('file-hub:backup')->assertSuccessful();
+        $snapshots = glob($this->backupDir.'/metadata/file-hub-*.json.gz');
+        sort($snapshots);
+        $this->assertCount(2, $snapshots);
+        $data = json_decode(gzdecode(file_get_contents($snapshots[1])), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame([$first->id, $late->id], array_column($data['tables']['file_hub_versions'], 'id'));
+        $this->assertSame($late->id, $data['tables']['file_hub_documents'][0]['current_version_id']);
+        foreach ($data['tables']['file_hub_versions'] as $version) {
+            $this->assertSame($version['checksum'], hash_file('sha256', FileHubBackupLocation::fileFor($version['path'])));
+        }
+    }
+
     public function test_backup_paths_cannot_escape_the_backup_folder(): void
     {
         $this->assertSame($this->backupDir.'/files/etc/passwd', FileHubBackupLocation::fileFor('../../etc/passwd'));

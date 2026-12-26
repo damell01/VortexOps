@@ -27,7 +27,6 @@ jobs:
       APP_OWNER_EMAIL: owner@example.test
       DEVELOPER_EMAIL: owner@example.test
       DB_CONNECTION: sqlite
-      DB_DATABASE: ${{ runner.temp }}/show-pay-browser.sqlite
       DB_URL: ''
       CACHE_STORE: array
       SESSION_DRIVER: file
@@ -48,6 +47,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - name: Select fresh runner-local SQLite database
+        run: echo "DB_DATABASE=$RUNNER_TEMP/show-pay-browser.sqlite" >> "$GITHUB_ENV"
       - name: Prepare isolated synthetic application
         shell: bash
         run: |

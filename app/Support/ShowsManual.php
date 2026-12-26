@@ -66,7 +66,7 @@ class ShowsManual
                         'screen' => \App\Filament\Pages\DashboardImproved::class,
                         'body' => [
                             'Streamers land on My Dashboard — it is their one page for shows. The banner counts down to their next show; under it are their numbers for the month, the time clock, and every show report as a card.',
-                            'To complete lists every show still waiting on a report, oldest included. Needs changes is what an admin sent back, Submitted is filed, Upcoming is what they are scheduled for, and All shows has everything, including previous shows from before reports started.',
+                            'To complete lists every show still waiting on a report, oldest included. Needs changes is what an admin sent back, Submitted is filed, Upcoming includes scheduled shows they can start reporting early or resume as drafts, and All shows has everything, including previous shows from before reports started.',
                         ],
                         'shot' => 'streamer-home.png',
                         'fields' => [

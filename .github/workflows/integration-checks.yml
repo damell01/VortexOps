@@ -16,6 +16,18 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      DB_URL: ''
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      MAIL_MAILER: array
+      QUEUE_CONNECTION: sync
+      WHATNOT_SELLER_LIVE_REQUESTS_ENABLED: 'false'
+      WHATNOT_SELLER_SYNC_SCHEDULER_ENABLED: 'false'
+      WHATNOT_SELLER_WEBHOOK_PROCESSING_ENABLED: 'false'
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -37,10 +49,10 @@ jobs:
           npm ci
           npm run build
           test -f public/build/manifest.json
+      # Match the fresh .env setup used by the primary database CI.
+      - name: Copy .env
+        run: cp .env.example .env
+      - name: Generate app key
+        run: php artisan key:generate
       - name: Run Laravel tests
-        env:
-          APP_ENV: testing
-          WHATNOT_SELLER_LIVE_REQUESTS_ENABLED: 'false'
-          WHATNOT_SELLER_SYNC_SCHEDULER_ENABLED: 'false'
-          WHATNOT_SELLER_WEBHOOK_PROCESSING_ENABLED: 'false'
         run: php artisan test

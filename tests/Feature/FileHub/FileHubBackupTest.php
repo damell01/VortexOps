@@ -143,6 +143,38 @@ class FileHubBackupTest extends TestCase
         $this->assertSame('legacy contents', file_get_contents($target));
     }
 
+    public function test_manual_backup_cannot_overlap_a_held_destination_lock(): void
+    {
+        $first = $this->file($this->folder('Lock fixture'), 'existing.txt', 'original');
+        $this->artisan('file-hub:backup')->assertSuccessful();
+        $snapshots = glob($this->backupDir.'/metadata/file-hub-*.json.gz');
+        $this->assertCount(1, $snapshots);
+        touch($snapshots[0], now()->subDays(31)->getTimestamp());
+        $metadata = file_get_contents($snapshots[0]);
+        $second = $this->file($this->folder('Pending fixture'), 'pending.txt', 'pending bytes');
+        $target = FileHubBackupLocation::fileFor($second->currentVersion->path);
+        $lockPath = $this->backupDir.'/.file-hub-backup.lock';
+        $lock = fopen($lockPath, 'c');
+        $this->assertTrue(flock($lock, LOCK_EX | LOCK_NB));
+        try {
+            $this->travel(1)->seconds();
+            $this->artisan('file-hub:backup')->expectsOutput('Another File Hub backup is running, or the backup lock is unavailable.')->assertFailed();
+            $this->assertSame($snapshots, glob($this->backupDir.'/metadata/file-hub-*.json.gz'));
+            $this->assertSame($metadata, file_get_contents($snapshots[0]));
+            $this->assertSame('original', file_get_contents(FileHubBackupLocation::fileFor($first->currentVersion->path)));
+            $this->assertFileDoesNotExist($target);
+            $this->assertFileDoesNotExist($target.'.part');
+            $this->assertFileExists($lockPath);
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+
+        $this->artisan('file-hub:backup')->assertSuccessful();
+        $this->assertSame('pending bytes', file_get_contents($target));
+        $this->assertFileExists($lockPath);
+    }
+
     public function test_backup_paths_cannot_escape_the_backup_folder(): void
     {
         $this->assertSame($this->backupDir.'/files/etc/passwd', FileHubBackupLocation::fileFor('../../etc/passwd'));

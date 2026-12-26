@@ -114,7 +114,7 @@ class HelpContent
                 'intro' => 'From Whatnot to payroll.',
                 'steps' => [
                     'Shows sync from Whatnot with their sales, earnings and shipments, and match to streamers by alias.',
-                    'After the show the streamer files a report: what they used (Sold, Giveaway, Promo, Other), hours and notes.',
+                    'The streamer can start logging items for an assigned show before it airs, save the draft and return to finish and submit the report with hours and notes.',
                     'The report is approved automatically or waits in the Show report inbox, depending on your review policy.',
                     'Approving posts the stock and makes the show ready for payroll.',
                     'The next pay run picks it up and pays everyone on it.',
@@ -140,7 +140,7 @@ class HelpContent
                 'steps' => [
                     'To complete: shows waiting for your report. "Log hours & items" starts one.',
                     'Needs changes: an admin sent it back. Fix it and submit again.',
-                    'Submitted and Upcoming show what\'s in review and what\'s next.',
+                    'Submitted shows what\'s in review; Upcoming lets you start or continue a report for a scheduled show before it airs.',
                     'Clock in and out from the time clock strip.',
                 ],
                 'tips' => ['Filed a report and need to fix it? "Need to change something?" asks an admin to reopen it.', 'Click your buddy to say hi; change it under Profile.'],
@@ -148,7 +148,7 @@ class HelpContent
                     ['heading' => 'Find your next action', 'items' => [
                         'To complete: open a show that still needs a report using Log hours & items.',
                         'Needs changes: open the returned report, read the requested corrections and submit it again.',
-                        'Submitted: check reports already filed. Upcoming: check your scheduled shows.',
+                        'Submitted: check reports already filed. Upcoming: open a scheduled show with Log hours & items, or Continue report if you already started its draft.',
                     ]],
                     ['heading' => 'Time clock', 'items' => [
                         'Use the time clock strip to clock in when starting work and clock out when finished. Check the recorded status before leaving the page.',

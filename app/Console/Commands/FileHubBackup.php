@@ -37,6 +37,31 @@ class FileHubBackup extends Command
             return self::FAILURE;
         }
 
+        // Every invocation, including a manual run, must own the destination
+        // lock before writing shared .part files or pruning metadata. Never
+        // unlink the lock file: another process may already have opened it.
+        $lock = @fopen($root.'/.file-hub-backup.lock', 'c');
+        if (! is_resource($lock)) {
+            $this->error('Could not open the File Hub backup lock.');
+
+            return self::FAILURE;
+        }
+        try {
+            if (! flock($lock, LOCK_EX | LOCK_NB)) {
+                $this->error('Another File Hub backup is running, or the backup lock is unavailable.');
+
+                return self::FAILURE;
+            }
+
+            return $this->backup($source, $root);
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    private function backup(\Illuminate\Contracts\Filesystem\Filesystem $source, string $root): int
+    {
         $copied = $skipped = 0;
         $missing = [];
         $unverified = 0;

@@ -114,7 +114,7 @@ class HelpContent
                 'intro' => 'From Whatnot to payroll.',
                 'steps' => [
                     'Shows sync from Whatnot with their sales, earnings and shipments, and match to streamers by alias.',
-                    'The streamer can start logging items for an assigned show before it airs, save the draft and return to finish and submit the report with hours and notes.',
+                    'The streamer can start logging items for an assigned show before it airs (Sold, Giveaway, Promo, Other), save the draft and return to finish and submit the report with hours and notes.',
                     'The report is approved automatically or waits in the Show report inbox, depending on your review policy.',
                     'Approving posts the stock and makes the show ready for payroll.',
                     'The next pay run picks it up and pays everyone on it.',

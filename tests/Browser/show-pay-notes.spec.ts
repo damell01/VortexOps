@@ -1,0 +1,38 @@
+import { test, expect } from '@playwright/test';
+
+const warnings = [
+    '1 with no known shipping service counted as packages',
+    '1 with conflicting shipping services counted as packages',
+    'shipment count used 3 differs from report total 7',
+];
+
+test('show pay warnings are readable once by keyboard and touch', async ({ page }, testInfo) => {
+    await page.goto('/admin/login');
+    await page.fill('input[type="email"]', 'streamer-pay@example.test');
+    await page.fill('input[type="password"]', 'password');
+    await page.click('button[type="submit"]');
+    await page.waitForURL(url => url.pathname.startsWith('/admin') && !url.pathname.startsWith('/admin/login'));
+    await page.goto('/admin');
+    for (const [title, amount] of [['Synthetic wages only', '$85.00'], ['Synthetic combined estimate', '$141.50']]) {
+        const row = page.locator('.vxpp-row').filter({ hasText: title });
+        await expect(row).toBeVisible({ timeout: 30_000 });
+        await expect(row.getByText(amount, { exact: true })).toBeVisible();
+        const summary = row.locator('summary');
+        const note = row.locator('.vxpp-notes p');
+        await expect(summary).toBeVisible();
+        await expect(note).not.toBeVisible();
+        if (testInfo.project.name === 'mobile') {
+            await summary.tap();
+        } else {
+            await summary.focus();
+            await expect(summary).toBeFocused();
+            await summary.press('Enter');
+        }
+        await expect(note).toBeVisible();
+        const text = await note.innerText();
+        for (const warning of warnings) expect(text.split(warning).length - 1).toBe(1);
+        expect(await note.evaluate(el => el.scrollWidth <= el.clientWidth + 2)).toBe(true);
+        await expect(row.getByText(amount, { exact: true })).toBeVisible();
+        expect(await row.evaluate(el => el.getBoundingClientRect().right <= innerWidth + 2)).toBe(true);
+    }
+});

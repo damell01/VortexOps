@@ -1,0 +1,80 @@
+name: Show pay note browser checks
+
+on:
+  pull_request:
+    branches:
+      - dot/wage-shipment-review-note
+      - Dev
+    paths:
+      - 'resources/views/filament/widgets/streamer-pay-period.blade.php'
+      - 'app/Services/PayoutService.php'
+      - 'tests/Browser/show-pay-notes.spec.ts'
+      - 'tests/Browser/fixtures/show-pay-notes.php'
+      - '.github/workflows/show-pay-notes-browser.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      APP_ENV: testing
+      APP_DEBUG: 'false'
+      DEBUGBAR_ENABLED: 'false'
+      APP_OWNER_EMAIL: owner@example.test
+      DEVELOPER_EMAIL: owner@example.test
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ${{ runner.temp }}/show-pay-browser.sqlite
+      DB_URL: ''
+      CACHE_STORE: array
+      SESSION_DRIVER: file
+      MAIL_MAILER: array
+      QUEUE_CONNECTION: sync
+      WHATNOT_SELLER_LIVE_REQUESTS_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath,exif,gd,intl,pcntl,pdo,pdo_sqlite,sqlite3,zip
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress --optimize-autoloader
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Prepare isolated synthetic application
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$DB_DATABASE" = "$RUNNER_TEMP/show-pay-browser.sqlite"
+          test ! -e "$DB_DATABASE"
+          touch "$DB_DATABASE"
+          cp .env.example .env
+          php artisan key:generate
+          php artisan migrate --force
+          php artisan db:seed --class='Database\Seeders\DefaultDataSeeder' --force
+          php artisan db:seed --class='Database\Seeders\StreamerPermissionsSeeder' --force
+          php tests/Browser/fixtures/show-pay-notes.php
+          npm run build
+      - name: Test actual show pay widget in desktop and mobile Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan serve --host=127.0.0.1 --port=8000 > /tmp/show-pay-browser.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:8000/admin/login >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8000/admin/login >/dev/null
+          if ! npx playwright test tests/Browser/show-pay-notes.spec.ts --project=desktop --project=mobile --workers=1 --reporter=line; then
+            tail -n 100 /tmp/show-pay-browser.log
+            exit 1
+          fi

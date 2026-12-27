@@ -42,7 +42,7 @@ $reviewWorker->assignRole('fulfillment');
 $reviewShow = Show::create(['title'=>'Synthetic completed show','show_date'=>today()->subDays(1)->toDateString(),'status'=>'reconciled','is_operational'=>true]);
 $reviewShow->forceFill(['fulfillment_ended_at'=>now()])->save();
 $reviewRun = app(FulfillmentQueue::class)->ensureRun($reviewShow->fresh(),$manager->id);
-$service=app(\\App\\Services\\FulfillmentRunService::class);
+$service=app(\App\Services\FulfillmentRunService::class);
 $service->claimReadyRun($reviewRun->id,$reviewWorker);
 $started=$service->start($reviewShow->fresh(),null,$reviewWorker);
 $service->confirmDone($started,$reviewWorker);

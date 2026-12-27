@@ -12,7 +12,15 @@ test('show pay warnings are readable once by keyboard and touch', async ({ page 
     await page.fill('input[type="password"]', 'password');
     await page.click('button[type="submit"]');
     await page.waitForURL(url => url.pathname.startsWith('/admin') && !url.pathname.startsWith('/admin/login'));
-    await page.goto('/admin');
+    // The login redirect is the actual dashboard entry point. Do not interrupt
+    // the first navigation with a second goto, and bring the Livewire lazy
+    // widget wrapper into the viewport before waiting on its rendered rows.
+    const dashboard = page.locator('[data-vx-page="streamer-home"]');
+    await expect(dashboard.getByRole('heading', { name: 'My Dashboard', exact: true })).toBeVisible({ timeout: 30_000 });
+    const payWrapper = dashboard.locator(':scope > .pt-3');
+    await expect(payWrapper).toHaveCount(1);
+    await payWrapper.scrollIntoViewIfNeeded();
+    await expect(payWrapper.locator('.vxpp')).toBeVisible({ timeout: 30_000 });
     for (const [title, amount] of [['Synthetic wages only', '$85.00'], ['Synthetic combined estimate', '$141.50']]) {
         const row = page.locator('.vxpp-row').filter({ hasText: title });
         await expect(row).toBeVisible({ timeout: 30_000 });

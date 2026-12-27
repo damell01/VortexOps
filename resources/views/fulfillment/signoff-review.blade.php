@@ -81,7 +81,8 @@
                                 'unlinked_shipments' => 'Imported shipments are not linked to packages on this packing run. Verify them manually.',
                                 'shipments_only' => 'No imported orders are available. Check the order source and physical worksheet.',
                                 'orders_only' => 'No imported shipments are available. Verify shipment counts against the physical worksheet.',
-                                default => null,
+                                'orders_and_shipments' => null,
+                                default => 'Import coverage could not be established. Verify the actual worksheet and shipment evidence.',
                             };
                             $importMatch = $rc && $rc['ok'] && $evidenceNote === null;
                         @endphp

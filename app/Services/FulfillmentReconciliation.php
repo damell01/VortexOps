@@ -17,7 +17,7 @@ final class FulfillmentReconciliation
 {
     private const DEAD = ['cancelled', 'canceled', 'refunded', 'voided', 'failed'];
 
-    /** @return array{orders:int, shipments:int, packed:int, buyers_packed:int, buyers:int, missing_orders:array, missing_shipments:array, ok:bool} */
+    /** @return array{orders:int, shipments:int, packed:int, buyers_packed:int, buyers:int, missing_orders:array, missing_shipments:array, ok:bool, evidence:string} */
     public function forRun(FulfillmentRun $run): array
     {
         $orders = DB::table('whatnot_show_orders')->where('show_id', $run->show_id)
@@ -45,8 +45,20 @@ final class FulfillmentReconciliation
             ])->values()->all();
 
         $packedShipments = $packages->where('status', 'packed')->pluck('shipment_id')->filter()->flip();
-        $missingShipments = $packages->whereNotNull('shipment_id')->isEmpty() ? [] : $shipments->reject(fn ($s) => $packedShipments->has($s->id))
+        $hasShipmentLinks = $packages->whereNotNull('shipment_id')->isNotEmpty();
+        $missingShipments = ! $hasShipmentLinks ? [] : $shipments->reject(fn ($s) => $packedShipments->has($s->id))
             ->map(fn ($s) => ['shipment' => $s->id, 'buyer' => $s->buyer_username, 'tracking' => $s->tracking_number])->values()->all();
+
+        // An empty missing list only means no unmatched rows were identified.
+        // The imported rows (or per-shipment package links) may not exist.
+        // Keep existing match counts and sign-off behavior unchanged.
+        $evidence = match (true) {
+            $orders->isEmpty() && $shipments->isEmpty() => 'no_imports',
+            $shipments->isNotEmpty() && ! $hasShipmentLinks => 'unlinked_shipments',
+            $orders->isEmpty() => 'shipments_only',
+            $shipments->isEmpty() => 'orders_only',
+            default => 'orders_and_shipments',
+        };
 
         return [
             'orders' => $orders->count(),
@@ -57,6 +69,7 @@ final class FulfillmentReconciliation
             'missing_orders' => $missingOrders,
             'missing_shipments' => $missingShipments,
             'ok' => $missingOrders === [] && $missingShipments === [],
+            'evidence' => $evidence,
         ];
     }
 }

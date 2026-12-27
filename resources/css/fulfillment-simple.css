@@ -32,8 +32,8 @@
 .vxs-card--paused .vxs-dot{background:var(--vxs-warn)}
 .vxs-card--ok .vxs-card__tag{color:var(--vxs-ok)}
 .vxs-card__meta{font-size:15px;color:var(--vxs-muted);overflow-wrap:anywhere}
-.vxs-card__facts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0}
-.vxs-card__facts div{padding:10px 12px;border-radius:12px;background:var(--vxs-soft)}
+.vxs-card__facts{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0}
+.vxs-card__facts div{flex:1 1 auto;min-width:0;padding:9px 14px;border-radius:12px;background:var(--vxs-soft)}
 .vxs-card__facts dt{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--vxs-muted)}
 .vxs-card__facts dd{margin-top:2px;font-size:17px;font-weight:700;overflow-wrap:anywhere}
 .vxs-card__warn{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:700;color:var(--vxs-warn)}
@@ -72,6 +72,41 @@
 .vxs-foot{font-size:15px;color:var(--vxs-muted)}
 .vxs-foot a{color:var(--vxs-brand);font-weight:700}
 
+/* Find a package, folded away until it's needed. */
+.vxs-find{display:flex;flex-direction:column;gap:10px;margin-top:-14px}
+.vxs-link{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;min-height:40px;font-size:16px;font-weight:700;color:var(--vxs-brand);background:none;border:0;cursor:pointer;padding:0}
+.vxs-link svg{width:20px;height:20px}
+
+/* Show date picker for the pool. */
+.vxs-days{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--vxs-line);border-radius:20px;background:var(--vxs-bg)}
+.vxs-days__title{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:800}
+.vxs-days__title svg{width:22px;height:22px;color:var(--vxs-muted)}
+.vxs-days__nav{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;gap:10px;max-width:560px}
+.vxs-days__pick{width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;text-align:center;text-align-last:center}
+.vxs-iconbtn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;border:1px solid var(--vxs-line);border-radius:14px;background:var(--vxs-bg);color:var(--vxs-ink);cursor:pointer}
+.vxs-iconbtn svg{width:22px;height:22px}
+.vxs-iconbtn[disabled]{opacity:.4;cursor:default}
+.vxs-days__quick{display:flex;flex-wrap:wrap;gap:8px}
+.vxs-chip{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:6px 16px;border:1px solid var(--vxs-line);border-radius:14px;background:var(--vxs-bg);color:var(--vxs-ink);font-size:16px;font-weight:600;cursor:pointer;line-height:1.2}
+.vxs-chip strong{font-weight:800}
+.vxs-chip[aria-pressed=true]{background:var(--vxs-brand);border-color:var(--vxs-brand);color:#fff}
+.vxs-subhead{font-size:18px;font-weight:800}
+
+/* Assign to worker: a button-looking picker. */
+.vxs-assign{position:relative;overflow:hidden}
+.vxs-assign select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+
+/* Dots under a swipe row (phones). */
+.vxs-dots{display:none;justify-content:center;margin-top:-2px}
+.vxs-dots__row{display:flex;gap:8px}
+.vxs-dots__dot{width:10px;height:10px;border-radius:999px;background:var(--vxs-line);border:0;padding:0}
+.vxs-dots__dot.is-on{background:var(--vxs-brand)}
+.vxs-dots__text{font-size:13px;font-weight:700;color:var(--vxs-muted)}
+
+/* Compact facts: value chips, labels for screen readers. */
+.vxs-card__facts dt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.vxs-card__facts dd{margin-top:0;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
 /* Phones: each row becomes a swipeable carousel of big cards. */
 @media (max-width:767px){
   .vxs{gap:24px}
@@ -80,6 +115,14 @@
   .vxs-head__tools .vxs-select{width:100%}
   .vxs-head__tools .vxs-btn{width:100%}
   .vxs-hint{display:inline-flex}
+  .vxs-head p{display:none}
+  .vxs-dots{display:flex}
+  .vxs-days{padding:14px}
+  .vxs-days__quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .vxs-chip{flex-direction:column;gap:0;padding:6px 2px;font-size:14px;white-space:nowrap}
+  .vxs-days__nav{grid-template-columns:48px minmax(0,1fr) 48px;gap:8px}
+  .vxs-card{padding:18px;gap:8px}
+  .vxs-card h3{font-size:19px}
   .vxs-rail{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-left:2px;padding:2px 2px 10px;margin:0 -2px;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scrollbar-width:none}
   .vxs-rail::-webkit-scrollbar{display:none}
   .vxs-rail>.vxs-card{flex:0 0 86%;scroll-snap-align:start}

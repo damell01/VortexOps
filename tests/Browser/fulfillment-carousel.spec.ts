@@ -37,6 +37,7 @@ test('packing carousel: worker claim, start, return and manager visibility', asy
     await expect(picker).toHaveValue('all');
     await expect(pool.getByRole('button',{name:'Take this show'})).toHaveCount(6);
     await expect(root.getByRole('combobox',{name:'Give to a worker'})).toHaveCount(0);
+    await page.screenshot({path:testInfo.outputPath('worker-all-dates.png'),fullPage:true,animations:'disabled'});
     const rail=pool.locator('[data-vxs-rail]');
     if(project==='mobile'){
         const geometry=await rail.evaluate(el=>({display:getComputedStyle(el).display,snap:getComputedStyle(el).scrollSnapType,w:el.clientWidth,sw:el.scrollWidth,pageW:document.documentElement.scrollWidth,viewport:innerWidth}));
@@ -58,6 +59,7 @@ test('packing carousel: worker claim, start, return and manager visibility', asy
         await trigger.tap();
         const mobilePicker=page.locator('.vx-compact-picker');
         await expect(mobilePicker).toBeVisible();
+        await page.screenshot({path:testInfo.outputPath('mobile-date-picker.png'),animations:'disabled'});
         await mobilePicker.getByRole('button',{name:label!,exact:true}).tap();
     }else await picker.selectOption(ownDay);
     await expect(picker).toHaveValue(ownDay);
@@ -71,6 +73,8 @@ test('packing carousel: worker claim, start, return and manager visibility', asy
     console.log(project+': emptied date advances, own assigned show remains');
     await claimed.getByRole('button',{name:'Start packing'}).click();
     await expect(claimed.getByRole('button',{name:'Done packing'})).toBeVisible();
+    await claimed.scrollIntoViewIfNeeded();
+    await page.screenshot({path:testInfo.outputPath('worker-active-packing.png'),fullPage:true,animations:'disabled'});
     await claimed.getByRole('button',{name:'Back to pool'}).click();
     const confirm=page.getByRole('dialog',{name:'Confirm action'});
     await expect(confirm).toBeVisible();
@@ -86,5 +90,6 @@ test('packing carousel: worker claim, start, return and manager visibility', asy
         await expect(p.locator('.vxs').getByRole('heading',{name:'Synthetic '+project+' assigned',exact:true})).toBeVisible();
         await expect(p.locator('.vxs').getByRole('combobox',{name:'Give to a worker'}).first()).toBeVisible();
         await expect(p.locator('.vxs').getByRole('link',{name:'Show schedule'})).toBeVisible();
+        await p.screenshot({path:testInfo.outputPath('manager-packing.png'),fullPage:true,animations:'disabled'});
     }finally{await manager.close();}
 });

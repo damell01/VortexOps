@@ -19,8 +19,12 @@ test('packing carousel: worker claim, start, return and manager visibility', asy
     const card=(section: ReturnType<Page['locator']>,label:string)=>section.locator('.vxs-card').filter({has:page.getByRole('heading',{name:'Synthetic '+project+' '+label,exact:true})});
     await expect(card(taken,'assigned')).toBeVisible();
     await expect(taken.getByRole('heading',{name:'Synthetic '+(project==='desktop'?'mobile':'desktop')+' assigned',exact:true})).toHaveCount(0);
-    const picker=pool.getByRole('combobox',{name:'Show date'});
-    await expect(picker).toBeVisible();
+    // Mobile controls intentionally replace the visible native select with an
+    // accessible trigger; the original select retains the Livewire binding.
+    const picker=pool.locator('#vxs-day');
+    const trigger=pool.getByRole('button',{name:/^Show date:/});
+    if(project==='mobile') await expect(trigger).toBeVisible();
+    else await expect(picker).toBeVisible();
     const days=await picker.locator('option').evaluateAll(options=>options.map(o=>(o as HTMLOptionElement).value));
     expect(days).toHaveLength(4);
     await expect(picker).toHaveValue(days[1]);
@@ -48,7 +52,14 @@ test('packing carousel: worker claim, start, return and manager visibility', asy
         await expect(rail).toHaveCSS('display','grid');
     }
     const ownDay=days[project==='desktop'?1:2];
-    await picker.selectOption(ownDay);
+    if(project==='mobile'){
+        const label=await picker.locator('option').evaluateAll((options,day)=>options.find(o=>(o as HTMLOptionElement).value===day)?.textContent?.trim(),ownDay);
+        expect(label).toBeTruthy();
+        await trigger.tap();
+        const mobilePicker=page.locator('.vx-compact-picker');
+        await expect(mobilePicker).toBeVisible();
+        await mobilePicker.getByRole('button',{name:label!,exact:true}).tap();
+    }else await picker.selectOption(ownDay);
     await expect(picker).toHaveValue(ownDay);
     await expect(card(taken,'assigned')).toBeVisible();
     const target=card(pool,'pool A');

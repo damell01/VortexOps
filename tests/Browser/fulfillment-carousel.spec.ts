@@ -1,12 +1,22 @@
 import { test, expect, type Page } from '@playwright/test';
 test.use({actionTimeout: 10_000,navigationTimeout: 30_000,video:'off',screenshot:'only-on-failure'});
 test.setTimeout(90_000);
+async function waitForCleanCapture(page: Page) {
+    // Wait for the real workspace entry and navigation animations to finish.
+    // Do not hide overlays or notifications in CSS: the screenshot must match
+    // what a signed-in worker actually sees once the page has settled.
+    await expect(page.locator('[data-vx-workspace-entry]:visible')).toHaveCount(0,{timeout:15_000});
+    await expect(page.locator('#vx-nav-loader.vx-show:visible')).toHaveCount(0,{timeout:15_000});
+    await expect(page.locator('.fi-no-notification:visible')).toHaveCount(0,{timeout:15_000});
+    await page.evaluate(async()=>{await document.fonts.ready;await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));});
+}
 async function login(page: Page, email: string) {
     await page.goto('/admin/login');
     await page.fill('input[type=email]',email);
     await page.fill('input[type=password]','password');
     await page.click('button[type=submit]');
     await page.waitForURL(url=>url.pathname.startsWith('/admin')&&!url.pathname.startsWith('/admin/login'));
+    await waitForCleanCapture(page);
     await page.goto('/admin/fulfillment');
     await expect(page.locator('.vxs')).toBeVisible({timeout:30_000});
 }
@@ -37,7 +47,9 @@ test('packing carousel: worker claim, start, return and manager visibility', asy
     await expect(picker).toHaveValue('all');
     await expect(pool.getByRole('button',{name:'Take this show'})).toHaveCount(6);
     await expect(root.getByRole('combobox',{name:'Give to a worker'})).toHaveCount(0);
-    await page.screenshot({path:testInfo.outputPath('worker-all-dates.png'),fullPage:true,animations:'disabled'});
+    await waitForCleanCapture(page);
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await page.screenshot({path:testInfo.outputPath('worker-all-dates.png'),fullPage:project==='desktop',animations:'disabled'});
     const rail=pool.locator('[data-vxs-rail]');
     if(project==='mobile'){
         const geometry=await rail.evaluate(el=>({display:getComputedStyle(el).display,snap:getComputedStyle(el).scrollSnapType,w:el.clientWidth,sw:el.scrollWidth,pageW:document.documentElement.scrollWidth,viewport:innerWidth}));
@@ -73,8 +85,10 @@ test('packing carousel: worker claim, start, return and manager visibility', asy
     console.log(project+': emptied date advances, own assigned show remains');
     await claimed.getByRole('button',{name:'Start packing'}).click();
     await expect(claimed.getByRole('button',{name:'Done packing'})).toBeVisible();
+    await waitForCleanCapture(page);
     await claimed.scrollIntoViewIfNeeded();
-    await page.screenshot({path:testInfo.outputPath('worker-active-packing.png'),fullPage:true,animations:'disabled'});
+    if(project==='desktop') await page.evaluate(()=>window.scrollTo(0,0));
+    await page.screenshot({path:testInfo.outputPath('worker-active-packing.png'),fullPage:project==='desktop',animations:'disabled'});
     await claimed.getByRole('button',{name:'Back to pool'}).click();
     const confirm=page.getByRole('dialog',{name:'Confirm action'});
     await expect(confirm).toBeVisible();
@@ -90,6 +104,8 @@ test('packing carousel: worker claim, start, return and manager visibility', asy
         await expect(p.locator('.vxs').getByRole('heading',{name:'Synthetic '+project+' assigned',exact:true})).toBeVisible();
         await expect(p.locator('.vxs').getByRole('combobox',{name:'Give to a worker'}).first()).toBeVisible();
         await expect(p.locator('.vxs').getByRole('link',{name:'Show schedule'})).toBeVisible();
+        await waitForCleanCapture(p);
+        await p.evaluate(()=>window.scrollTo(0,0));
         await p.screenshot({path:testInfo.outputPath('manager-packing.png'),fullPage:true,animations:'disabled'});
     }finally{await manager.close();}
 });

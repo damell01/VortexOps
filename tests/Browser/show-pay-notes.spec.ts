@@ -21,6 +21,14 @@ test('show pay warnings are readable once by keyboard and touch', async ({ page 
     await expect(payWrapper).toHaveCount(1);
     await payWrapper.scrollIntoViewIfNeeded();
     await expect(payWrapper.locator('.vxpp')).toBeVisible({ timeout: 30_000 });
+    // A loaded widget with absent rows is different from failing hydration.
+    // Record only this isolated fixture's widget text, period, and row count.
+    const widget = payWrapper.locator('.vxpp');
+    console.log('Synthetic rendered pay widget: ' + JSON.stringify({
+        text: await widget.innerText(),
+        rows: await widget.locator('.vxpp-row').count(),
+    }));
+    await expect(widget.locator('.vxpp-row')).toHaveCount(2, { timeout: 10_000 });
     for (const [title, amount] of [['Synthetic wages only', '$85.00'], ['Synthetic combined estimate', '$141.50']]) {
         const row = page.locator('.vxpp-row').filter({ hasText: title });
         await expect(row).toBeVisible({ timeout: 30_000 });

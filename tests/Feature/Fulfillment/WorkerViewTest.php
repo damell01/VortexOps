@@ -171,14 +171,18 @@ class WorkerViewTest extends TestCase
         $page->assertSee('Anyone Can Claim This')->assertSee('My packing report')
             ->assertDontSee('Upcoming Assignments')->assertDontSee('Needs you now')->assertDontSee('Live Activity')
             ->assertDontSee('Open Issues')->assertDontSee('Show Schedule')->assertDontSee('Today at a glance')->assertDontSee('Nothing needs you right now');
-        $page->call('selectPoolTab', 'mine')->assertSee('Assigned To Dennis')->assertSee('Coming up');
+        // One screen: their own shows and the pool together.
+        $page->assertSee('Assigned To Dennis')->assertSee('My shows')->assertSee('Ready to pack');
+        $page->call('selectPoolTab', 'mine')->assertSee('Assigned To Dennis');
 
         foreach (['upcoming', 'completed', 'issues'] as $tab) {
             Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->call('selectPoolTab', $tab)->assertForbidden();
         }
 
-        // Managers keep every tab and the floor panels.
-        $manager = Livewire::actingAs($this->manager)->test(FulfillmentHome::class)->assertOk()->assertSee('Today at a glance');
+        // Managers get the same screen with who is packing what, a way to give
+        // a show to someone, and the show schedule one link away.
+        $manager = Livewire::actingAs($this->manager)->test(FulfillmentHome::class)->assertOk()
+            ->assertSee('Being packed')->assertSee('Give to a worker')->assertSee('Show schedule');
         $this->assertSame(['ready', 'mine', 'upcoming', 'completed', 'issues'], array_keys($manager->instance()->poolTabs()));
     }
 
@@ -216,11 +220,12 @@ class WorkerViewTest extends TestCase
     public function test_the_worker_menu_lists_only_their_work_and_their_report(): void
     {
         $this->actingAs($this->packer);
-        $this->assertSame(['My Shows', 'Ready to Pack', 'My Packing Report'], array_column(FulfillmentNav::links(), 0));
+        // One page for the work (their shows and the pool), plus their report.
+        $this->assertSame(['Ready to Pack', 'My Packing Report'], array_column(FulfillmentNav::links(), 0));
 
         $this->actingAs($this->manager);
         $labels = array_column(FulfillmentNav::links(), 0);
-        foreach (['Ready to Pack', 'Packing Activity', 'Reports', 'Show Schedule'] as $label) {
+        foreach (['Ready to Pack', 'Reports', 'Show Schedule'] as $label) {
             $this->assertContains($label, $labels);
         }
         $this->assertNotContains('My Packing Report', $labels);

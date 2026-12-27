@@ -92,6 +92,9 @@ class EditUser extends EditRecord
                             ->warning()
                             ->send();
                         $action->cancel();
+                    } elseif ($busy = UserResource::workerStillBusy($this->record)) {
+                        \Filament\Notifications\Notification::make()->title($busy)->danger()->send();
+                        $action->cancel();
                     } elseif (! UserResource::canDelete($this->record)) {
                         \Filament\Notifications\Notification::make()
                             ->title('You do not have permission to delete this account.')

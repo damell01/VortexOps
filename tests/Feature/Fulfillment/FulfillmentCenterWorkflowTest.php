@@ -827,8 +827,8 @@ class FulfillmentCenterWorkflowTest extends TestCase
         $show->fulfillmentUsers()->sync([]);
         $run = app(FulfillmentQueue::class)->ensureRun($show);
         $page = Livewire::actingAs($this->packer)->test(FulfillmentHome::class)
-            ->assertSee('Assign to Me')->assertDontSee('Packing Stations')
-            ->call('claimPoolRun', $run->id)->assertSet('poolTab', 'mine')->assertSee('Start Packing');
+            ->assertSee('Take this show')->assertDontSee('Packing Stations')
+            ->call('claimPoolRun', $run->id)->assertSet('poolTab', 'mine')->assertSee('Start packing');
         $this->assertSame([$this->packer->id], $show->fulfillmentUsers()->pluck('users.id')->all());
         $this->assertNull($run->fresh()->started_at);
         $this->assertSame(FulfillmentRun::READY, $run->fresh()->status);
@@ -976,20 +976,21 @@ class FulfillmentCenterWorkflowTest extends TestCase
         $this->actingAs($outsider)->get(\App\Filament\Pages\FulfillmentReports::getUrl())->assertForbidden();
     }
 
-    public function test_a_packer_lands_on_their_station_with_one_button(): void
+    public function test_a_packer_finishes_their_show_from_the_same_screen(): void
     {
         $run = $this->started();
         $page = Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->assertOk()
-            ->assertSee('Continue packing')->assertSee('Big Giveys Top Hit Tuesday')->assertDontSee('Needs you now');
+            ->assertSee('Done packing')->assertSee('Big Giveys Top Hit Tuesday')->assertDontSee('Ready for sign-off');
         $this->assertSame($run->id, $page->instance()->myWork['current']->id);
-        $page->assertSee('station?run='.$run->id, false);
+        // No station screen in between: packing is started and finished right here.
+        $page->assertDontSee('station?run='.$run->id, false);
     }
 
     public function test_the_manager_sees_what_needs_them_now(): void
     {
         $run = $this->started();
         $run->forceFill(['status' => FulfillmentRun::PAUSED, 'paused_at' => now()->subMinutes(45)])->save();
-        $page = Livewire::actingAs($this->manager)->test(FulfillmentHome::class)->assertOk()->assertSee('Needs you now');
+        $page = Livewire::actingAs($this->manager)->test(FulfillmentHome::class)->assertOk()->assertSee('Being packed')->assertSee('Paused');
         $kinds = collect($page->instance()->needsYou)->pluck('title')->implode(' | ');
         $this->assertStringContainsString('paused 45 min', $kinds);
     }

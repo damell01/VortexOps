@@ -134,7 +134,12 @@ class UserResource extends Resource
     {
         $user = auth()->user();
 
-        if (! $user?->isAdmin() || static::fulfillmentOnlyManager($user)) {
+        // A fulfillment admin removes the fulfillment workers they manage, never anyone else.
+        if (static::fulfillmentOnlyManager($user)) {
+            return $record instanceof User && $record->id !== $user->id
+                && static::mayManageAccount($user, $record);
+        }
+        if (! $user?->isAdmin()) {
             return false;
         }
         if ($record->id === $user->id) {
@@ -519,9 +524,40 @@ class UserResource extends Resource
                 ViewAction::make()->iconButton()->tooltip('View user'),
                 EditAction::make()->iconButton()->tooltip('Edit user'),
                 DeleteAction::make()->iconButton()->tooltip('Delete user')
-                    ->visible(fn (User $record) => static::canDelete($record)),
+                    ->visible(fn (User $record) => static::canDelete($record))
+                    ->before(function (User $record, DeleteAction $action) {
+                        if (! static::canDelete($record) || ($message = static::workerStillBusy($record))) {
+                            \Filament\Notifications\Notification::make()->title($message ?? 'You do not have permission to delete this account.')->danger()->send();
+                            $action->cancel();
+                        }
+                    }),
             ])
             ->bulkActions([]);
+    }
+
+    /** Admins, and fulfillment admins for their own workers. */
+    public static function managesWorkers(?User $actor): bool
+    {
+        return (bool) ($actor?->isAdmin() || static::fulfillmentOnlyManager($actor));
+    }
+
+    /** Why a fulfillment worker can't be removed yet (unfinished or reserved shows), or null. */
+    public static function workerStillBusy(User $record): ?string
+    {
+        if (\App\Models\FulfillmentRun::query()->whereIn('status', \App\Models\FulfillmentRun::OPEN)
+            ->whereHas('show.fulfillmentUsers', fn ($q) => $q->where('users.id', $record->id))->exists()) {
+            return 'Return this worker’s unfinished shows to the pool first.';
+        }
+        if (\App\Models\Show::query()->where('is_operational', true)->where('status', '!=', 'cancelled')
+            ->whereDoesntHave('fulfillmentRuns')
+            ->whereHas('fulfillmentUsers', fn ($q) => $q->where('users.id', $record->id))->exists()) {
+            return 'Clear or reassign this worker’s reserved shows first.';
+        }
+        if (\Illuminate\Support\Facades\DB::table('fulfillment_run_packers')->where('user_id', $record->id)->exists()) {
+            return 'This worker has packing history, so their account stays. Use Deactivate instead: it keeps their history and stops them signing in to pack.';
+        }
+
+        return null;
     }
 
     public static function workerAccessAction(): Action
@@ -529,12 +565,12 @@ class UserResource extends Resource
         return Action::make('worker_access')
             ->label(fn (User $record) => $record->streamer?->status === 'inactive' ? 'Reactivate' : 'Deactivate')
             ->icon('heroicon-o-user-minus')
-            ->visible(fn (User $record) => auth()->user()?->isAdmin() && static::mayManageAccount(auth()->user(),$record)
+            ->visible(fn (User $record) => static::managesWorkers(auth()->user()) && static::mayManageAccount(auth()->user(),$record)
                 && $record->getRoleNames()->sort()->values()->all() === ['fulfillment'] && $record->id !== auth()->id())
             ->requiresConfirmation()
             ->modalDescription('Deactivation preserves the account, payroll identity and all packing history. Release any unfinished assignments first.')
             ->action(function (User $record) {
-                abort_unless(auth()->user()?->isAdmin() && static::mayManageAccount(auth()->user(),$record)
+                abort_unless(static::managesWorkers(auth()->user()) && static::mayManageAccount(auth()->user(),$record)
                     && $record->getRoleNames()->sort()->values()->all() === ['fulfillment'] && $record->id !== auth()->id(),403);
                 \Illuminate\Support\Facades\DB::transaction(function () use ($record) {
                     $profile = $record->streamer()->lockForUpdate()->firstOrFail();

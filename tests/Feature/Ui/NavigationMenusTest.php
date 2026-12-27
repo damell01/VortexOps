@@ -130,10 +130,10 @@ class NavigationMenusTest extends TestCase
         [$desktop, $phone] = $this->menus($this->fulfillmentMember());
         foreach (['desktop' => $desktop, 'phone' => $phone] as $where => $menu) {
             $labels = $this->labels($menu);
-            foreach (['My Shows', 'Ready to Pack', 'My Packing Report'] as $label) {
+            foreach (['Ready to Pack', 'My Packing Report'] as $label) {
                 $this->assertContains($label, $labels, "packer, {$where}: {$label}");
             }
-            foreach (['Show Schedule', 'Packing Activity', 'Reports'] as $label) {
+            foreach (['Show Schedule', 'Reports'] as $label) {
                 $this->assertNotContains($label, $labels, "packer, {$where}: {$label}");
             }
             $this->assertNotContains('TV Whiteboard', $labels, "packer, {$where}");

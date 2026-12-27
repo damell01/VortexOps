@@ -68,8 +68,18 @@ foreach (['Synthetic wages only' => true, 'Synthetic combined estimate' => false
     }
 }
 auth()->logout();
-auth()->login($streamerUser);
-$rows = collect(app(StreamerPayEstimate::class)->forPeriod($streamer)['rows'])->keyBy('title');
+auth()->login($streamerUser->fresh());
+$widget = new \App\Filament\Widgets\StreamerPayPeriodWidget;
+$resolvedStreamer = auth()->user()->streamer;
+if (! $resolvedStreamer || $resolvedStreamer->id !== $streamer->id || ! $widget::canView()) {
+    throw new RuntimeException('Synthetic login does not resolve to the expected streamer widget.');
+}
+$estimate = $widget->estimate();
+if (! $estimate) {
+    throw new RuntimeException('Synthetic authenticated widget returned no estimate.');
+}
+$rows = collect($estimate['rows'])->keyBy('title');
+echo 'Synthetic widget period: '.$estimate['label'].'; row titles: '.implode(', ', $rows->keys()->all())."\n";
 foreach (['Synthetic wages only' => 85.00, 'Synthetic combined estimate' => 141.50] as $title => $amount) {
     if (abs((float) ($rows[$title]['amount'] ?? 0) - $amount) > .001) {
         throw new RuntimeException("Missing fixture row or unexpected total: $title");

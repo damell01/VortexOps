@@ -32,11 +32,16 @@ async function reload(page:Page) {
     await settle(page);
     return page.reload();
 }
-async function scan(page:Page, code='012345678905') {
+async function scan(page:Page, code='012345678905', result:'known'|'unknown'|'receive'='known') {
     const input = field(page,'scanInput');
     await input.fill(code);
     await input.press('Enter');
-    await expect(input).toHaveValue('', {timeout:15000});
+    // Lookup advances to the item action sheet and intentionally hides the
+    // scanner input on compact screens. Wait for the actual lookup outcome,
+    // while receive mode still retains and clears its input.
+    if(result==='known') await expect(foundItem(page).getByRole('heading',{name:'Browser Audit Box',exact:true})).toBeVisible({timeout:15000});
+    else if(result==='unknown') await expect(page.getByRole('dialog',{name:'New barcode detected'})).toBeVisible({timeout:15000});
+    else await expect(input).toHaveValue('', {timeout:15000});
 }
 const foundItem = (page:Page) => page.locator('#vx-scanner-found-item');
 const onHand = (page:Page) => foundItem(page).getByText('on hand', {exact:true}).locator('..');
@@ -163,7 +168,7 @@ test('continuous lookups do not change stock and explicit add commits once',asyn
     await addScannedStock(page, f.source, 1);
     await expect.poll(total).toBe(before+1);
     await foundItem(page).getByRole('button',{name:'Look up item',exact:true}).click();
-    await scan(page,'AUDIT-UNKNOWN-CODE');
+    await scan(page,'AUDIT-UNKNOWN-CODE','unknown');
     const sheet=page.getByRole('dialog',{name:'New barcode detected'});
     await expect(sheet).toBeVisible();await sheet.getByRole('button',{name:'Close barcode dialog',exact:true}).click();
     await expect(sheet).toHaveCount(0);
@@ -212,7 +217,7 @@ test('receiving scan updates cases and survives reopening the delivery',async({p
         const root=document.querySelector('[data-vx-page="inventory-scanner"]')!.closest('[wire\\:id]')!;
         return (window as any).Livewire.find(root.getAttribute('wire:id')).get('rcvProgress').lines[0].received_cases;
     });
-    expect(Number(await received())).toBe(0);await scan(page);
+    expect(Number(await received())).toBe(0);await scan(page,'012345678905','receive');
     // The existing scanner receives a matched manifest line, not one case per product barcode.
     await expect.poll(received).toBe(20);
     await reload(page);

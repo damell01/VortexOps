@@ -22,6 +22,21 @@ test('show pay warnings are readable once by keyboard and touch', async ({ page 
     // widget wrapper into the viewport before waiting on its rendered rows.
     const dashboard = page.locator('[data-vx-page="streamer-home"]');
     await expect(dashboard.getByRole('heading', { name: 'My Dashboard', exact: true })).toBeVisible({ timeout: 30_000 });
+    // Fresh fixture users are prompted to choose a dashboard buddy. Dismiss
+    // that real onboarding dialog the same way a user does, then wait for
+    // Livewire to remove its backdrop before interacting with the pay widget.
+    const buddyDialog = page.getByRole('dialog', { name: 'Choose your dashboard buddy' });
+    await expect(buddyDialog).toBeVisible();
+    const skipBuddy = buddyDialog.getByRole('button', { name: 'Skip for now', exact: true });
+    if (testInfo.project.name === 'mobile') {
+        await skipBuddy.tap();
+    } else {
+        await skipBuddy.click();
+    }
+    await expect(buddyDialog).toBeHidden();
+    await expect(page.locator('.vsh-modal-backdrop')).toBeHidden();
+    console.log(`${testInfo.project.name}: dismissed dashboard buddy prompt using Skip for now`);
+
     const payWrapper = dashboard.locator(':scope > .pt-3');
     await expect(payWrapper).toHaveCount(1);
     await payWrapper.scrollIntoViewIfNeeded();

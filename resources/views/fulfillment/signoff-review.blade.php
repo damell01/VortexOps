@@ -74,17 +74,30 @@
                                 <li class="{{ $signed ? 'is-done' : 'is-next' }}"><strong>Final sign-off</strong><span>{{ $signed ? $run->approver?->name . ' · ' . $run->approved_at->timezone($tz)->format('M j · g:i A') : 'You' }}</span></li>
                             </ol>
                         </section>
-                        @php $rc = $d['reconciliation'] ?? null; @endphp
+                        @php
+                            $rc = $d['reconciliation'] ?? null;
+                            $evidenceNote = match ($rc['evidence'] ?? null) {
+                                'no_imports' => 'No imported orders or shipments are available for this show. Verify the actual worksheet and shipment counts.',
+                                'unlinked_shipments' => 'Imported shipments are not linked to packages on this packing run. Verify them manually.',
+                                'shipments_only' => 'No imported orders are available. Check the order source and physical worksheet.',
+                                'orders_only' => 'No imported shipments are available. Verify shipment counts against the physical worksheet.',
+                                default => null,
+                            };
+                            $importMatch = $rc && $rc['ok'] && $evidenceNote === null;
+                        @endphp
                         @if ($rc)
                             <section class="vxf-card vxf-card__body" aria-labelledby="vxf-so-rec">
                                 <h3 id="vxf-so-rec" style="margin:0;display:flex;align-items:center;gap:8px">Reconciliation
-                                    <span class="vxf-pill vxf-pill--{{ $rc['ok'] ? 'approved' : 'paused' }}">{{ $rc['ok'] ? 'All accounted for' : 'Check ' . (count($rc['missing_orders']) + count($rc['missing_shipments'])) }}</span></h3>
+                                    <span class="vxf-pill vxf-pill--{{ $importMatch ? 'approved' : 'paused' }}">{{ ! $rc['ok'] ? 'Check ' . (count($rc['missing_orders']) + count($rc['missing_shipments'])) : ($importMatch ? 'Imported records matched' : 'Verify source data') }}</span></h3>
                                 <dl class="vxf-so-rec">
-                                    <div><dt>Whatnot orders</dt><dd class="vxf-num">{{ $rc['orders'] }}</dd></div>
-                                    <div><dt>Shipments</dt><dd class="vxf-num">{{ $rc['shipments'] }}</dd></div>
+                                    <div><dt>Imported Whatnot orders</dt><dd class="vxf-num">{{ $rc['orders'] }}</dd></div>
+                                    <div><dt>Imported shipments</dt><dd class="vxf-num">{{ $rc['shipments'] }}</dd></div>
                                     <div><dt>Packages packed</dt><dd class="vxf-num">{{ $rc['packed'] }}</dd></div>
                                     <div><dt>Buyers packed</dt><dd class="vxf-num">{{ $rc['buyers_packed'] }}/{{ $rc['buyers'] }}</dd></div>
                                 </dl>
+                                @if ($evidenceNote)
+                                    <p class="vxf-sub" style="margin:8px 0 4px;font-weight:700;color:var(--vxf-warn,#b45309)" role="note">{{ $evidenceNote }}</p>
+                                @endif
                                 @if ($rc['missing_orders'])
                                     <p class="vxf-sub" style="margin:8px 0 4px;font-weight:700;color:var(--vxf-bad,#dc2626)">{{ count($rc['missing_orders']) }} {{ \Illuminate\Support\Str::plural('order', count($rc['missing_orders'])) }} with no package</p>
                                     <ul class="vxf-so-missing">

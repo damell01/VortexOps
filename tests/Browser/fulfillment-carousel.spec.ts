@@ -19,8 +19,20 @@ test('packing carousel: worker claim, start, return and manager visibility', asy
     const card=(section: ReturnType<Page['locator']>,label:string)=>section.locator('.vxs-card').filter({has:page.getByRole('heading',{name:'Synthetic '+project+' '+label,exact:true})});
     await expect(card(taken,'assigned')).toBeVisible();
     await expect(taken.getByRole('heading',{name:'Synthetic '+(project==='desktop'?'mobile':'desktop')+' assigned',exact:true})).toHaveCount(0);
+    const picker=pool.getByRole('combobox',{name:'Show date'});
+    await expect(picker).toBeVisible();
+    const days=await picker.locator('option').evaluateAll(options=>options.map(o=>(o as HTMLOptionElement).value));
+    expect(days).toHaveLength(4);
+    await expect(picker).toHaveValue(days[1]);
+    await expect(pool.getByRole('button',{name:'Take this show'})).toHaveCount(1);
+    await pool.getByRole('button',{name:'Next show date'}).click();
+    await expect(picker).toHaveValue(days[2]);
+    await pool.getByRole('button',{name:'Previous show date'}).click();
+    await expect(picker).toHaveValue(days[1]);
+    await pool.getByRole('button',{name:/All dates/}).click();
+    await expect(picker).toHaveValue('all');
     await expect(pool.getByRole('button',{name:'Take this show'})).toHaveCount(6);
-    await expect(root.getByRole('button',{name:'Give',exact:true})).toHaveCount(0);
+    await expect(root.getByRole('combobox',{name:'Give to a worker'})).toHaveCount(0);
     const rail=pool.locator('[data-vxs-rail]');
     if(project==='mobile'){
         const geometry=await rail.evaluate(el=>({display:getComputedStyle(el).display,snap:getComputedStyle(el).scrollSnapType,w:el.clientWidth,sw:el.scrollWidth,pageW:document.documentElement.scrollWidth,viewport:innerWidth}));
@@ -30,18 +42,29 @@ test('packing carousel: worker claim, start, return and manager visibility', asy
         expect(geometry.pageW).toBeLessThanOrEqual(geometry.viewport+2);
         await rail.evaluate(el=>el.scrollTo({left:el.scrollWidth,behavior:'instant'}));
         await expect.poll(()=>rail.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);
+        await expect(pool.locator('.vxs-dots__dot')).toHaveCount(6);
+        await expect(pool.locator('.vxs-dots__dot.is-on')).toHaveCount(1);
     }else{
         await expect(rail).toHaveCSS('display','grid');
     }
+    const ownDay=days[project==='desktop'?1:2];
+    await picker.selectOption(ownDay);
+    await expect(picker).toHaveValue(ownDay);
+    await expect(card(taken,'assigned')).toBeVisible();
     const target=card(pool,'pool A');
     await target.getByRole('button',{name:'Take this show'}).click();
     const claimed=card(taken,'pool A');
     await expect(claimed.getByRole('button',{name:'Start packing'})).toBeVisible();
     await expect(target).toHaveCount(0);
+    await expect(picker).not.toHaveValue(ownDay);
+    console.log(project+': emptied date advances, own assigned show remains');
     await claimed.getByRole('button',{name:'Start packing'}).click();
     await expect(claimed.getByRole('button',{name:'Done packing'})).toBeVisible();
-    page.once('dialog',dialog=>dialog.accept());
     await claimed.getByRole('button',{name:'Back to pool'}).click();
+    const confirm=page.getByRole('dialog',{name:'Confirm action'});
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole('button',{name:'Confirm',exact:true}).click();
+    await pool.getByRole('button',{name:/All dates/}).click();
     await expect(target).toBeVisible();
     await expect(claimed).toHaveCount(0);
     await expect(target.getByText('Started, back in the pool',{exact:true})).toBeVisible();
@@ -50,7 +73,7 @@ test('packing carousel: worker claim, start, return and manager visibility', asy
         const p=await manager.newPage();
         await login(p,'carousel-manager@example.test');
         await expect(p.locator('.vxs').getByRole('heading',{name:'Synthetic '+project+' assigned',exact:true})).toBeVisible();
-        await expect(p.locator('.vxs').getByRole('button',{name:'Give',exact:true}).first()).toBeVisible();
+        await expect(p.locator('.vxs').getByRole('combobox',{name:'Give to a worker'}).first()).toBeVisible();
         await expect(p.locator('.vxs').getByRole('link',{name:'Show schedule'})).toBeVisible();
     }finally{await manager.close();}
 });

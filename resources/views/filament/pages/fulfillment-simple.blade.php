@@ -35,7 +35,10 @@
     </header>
 
     @if ($manager)
-        @include('filament.pages.partials.fulfillment-package-search')
+        <div class="vxs-find" x-data="{ open: {{ trim($packageSearch) !== '' ? 'true' : 'false' }} }">
+            <button type="button" class="vxs-link" x-on:click="open = ! open" x-bind:aria-expanded="open"><x-heroicon-o-magnifying-glass aria-hidden="true" /> Find a package</button>
+            <div x-show="open" x-cloak>@include('filament.pages.partials.fulfillment-package-search')</div>
+        </div>
     @endif
 
     {{-- Waiting for the manager's sign-off. --}}
@@ -44,7 +47,7 @@
             <div class="vxs-section__head">
                 <h2 id="vxs-signoff">Ready for sign-off <span class="vxs-count">{{ $signoffs->count() }}</span></h2>
             </div>
-            <div class="vxs-rail" data-vxs-rail>
+            <div class="vxs-rail" data-vxs-rail x-data="vxsRail" x-on:scroll.passive.debounce.60ms="sync()">
                 @foreach ($signoffs as $run)
                     <article class="vxs-card vxs-card--ok" wire:key="signoff-{{ $run->id }}">
                         <p class="vxs-card__tag"><x-heroicon-m-check-badge /> Packed</p>
@@ -59,6 +62,7 @@
                     </article>
                 @endforeach
             </div>
+            @include('filament.pages.partials.fulfillment-simple-dots')
         </section>
     @endif
 
@@ -70,7 +74,7 @@
         @if ($taken->isEmpty())
             <p class="vxs-empty">{{ $manager ? 'Nobody has taken a show yet.' : 'You have no show right now. Take one from the pool below.' }}</p>
         @else
-            <div class="vxs-rail" data-vxs-rail>
+            <div class="vxs-rail" data-vxs-rail x-data="vxsRail" x-on:scroll.passive.debounce.60ms="sync()">
                 @foreach ($taken as $run)
                     @php
                         $workers = $run->show?->fulfillmentUsers ?? collect();
@@ -112,19 +116,61 @@
                     </article>
                 @endforeach
             </div>
+            @include('filament.pages.partials.fulfillment-simple-dots')
         @endif
     </section>
 
-    {{-- The pool. --}}
+    {{-- The pool, one show date at a time. --}}
+    @php
+        $days = $this->poolDays;
+        $day = $this->selectedPoolDay();
+        $total = $days->sum();
+        $keys = $days->keys()->values();
+        $at = $day === 'all' ? null : $keys->search($day);
+        $label = fn (string $d, string $f = 'M j') => \Illuminate\Support\Carbon::parse($d)->format($f);
+        // Quick buttons: the chosen day and the next two with shows (or the first three).
+        $quick = $keys->slice(max(0, min((int) $at, $keys->count() - 3)), 3);
+    @endphp
     <section class="vxs-section" aria-labelledby="vxs-pool">
         <div class="vxs-section__head">
-            <h2 id="vxs-pool">Ready to pack <span class="vxs-count">{{ $pool->count() }}</span></h2>
-            @if ($pool->count() > 1)<span class="vxs-hint" aria-hidden="true">Swipe for more <x-heroicon-m-arrow-right /></span>@endif
+            <h2 id="vxs-pool">Ready to pack <span class="vxs-count">{{ $total }}</span></h2>
         </div>
+        @if ($total > 0)
+            <div class="vxs-days" role="group" aria-label="Show date">
+                <p class="vxs-days__title"><x-heroicon-o-calendar-days aria-hidden="true" /> Show date</p>
+                <div class="vxs-days__nav">
+                    <button type="button" class="vxs-iconbtn" wire:click="stepPoolDay(-1)" @disabled($at === 0) aria-label="Previous show date"><x-heroicon-o-arrow-left /></button>
+                    <label class="sr-only" for="vxs-day">Show date</label>
+                    <select id="vxs-day" class="vxs-select vxs-days__pick" x-on:change="$wire.selectPoolDay($event.target.value)">
+                        <option value="all" @selected($day === 'all')>All dates · {{ $total }}</option>
+                        @foreach ($days as $d => $n)
+                            <option value="{{ $d }}" @selected($day === $d)>{{ $label($d, 'D, M j') }} · {{ $n }}</option>
+                        @endforeach
+                    </select>
+                    <button type="button" class="vxs-iconbtn" wire:click="stepPoolDay(1)" @disabled($at !== null && $at === $keys->count() - 1) aria-label="Next show date"><x-heroicon-o-arrow-right /></button>
+                </div>
+                <div class="vxs-days__quick">
+                    <button type="button" class="vxs-chip" wire:click="selectPoolDay('all')" aria-pressed="{{ $day === 'all' ? 'true' : 'false' }}"><span>All dates</span> <strong>{{ $total }}</strong></button>
+                    @foreach ($quick as $d)
+                        <button type="button" class="vxs-chip" wire:click="selectPoolDay('{{ $d }}')" aria-pressed="{{ $day === $d ? 'true' : 'false' }}"><span>{{ $label($d) }}</span> <strong>{{ $days[$d] }}</strong></button>
+                    @endforeach
+                </div>
+            </div>
+            <div class="vxs-section__head">
+                <h3 class="vxs-subhead">
+                    @if ($day === 'all')
+                        All {{ $total }} {{ \Illuminate\Support\Str::plural('show', $total) }} ready to pack
+                    @else
+                        {{ $pool->count() }} {{ \Illuminate\Support\Str::plural('show', $pool->count()) }} ready for {{ $label($day) }}
+                    @endif
+                </h3>
+                @if ($pool->count() > 1)<span class="vxs-hint" aria-hidden="true">Swipe for more <x-heroicon-m-arrow-right /></span>@endif
+            </div>
+        @endif
         @if ($pool->isEmpty())
             <p class="vxs-empty">No shows waiting. When a stream ends it shows up here{{ $manager ? '' : ' and you get a notification' }}.</p>
         @else
-            <div class="vxs-rail" data-vxs-rail>
+            <div class="vxs-rail" data-vxs-rail x-data="vxsRail" x-on:scroll.passive.debounce.60ms="sync()">
                 @foreach ($pool as $run)
                     <article class="vxs-card" wire:key="pool-{{ $run->id }}">
                         <p class="vxs-card__tag">
@@ -139,21 +185,21 @@
                         </dl>
                         <div class="vxs-card__actions">
                             <button type="button" class="vxs-btn vxs-btn--primary vxs-btn--big" wire:click="claimPoolRun({{ $run->id }})" wire:loading.attr="disabled"><x-heroicon-o-hand-raised /> Take this show</button>
+                            @if ($manager)
+                                <label class="vxs-btn vxs-btn--ghost vxs-assign" data-native-select>
+                                    <x-heroicon-o-user aria-hidden="true" /> <span>Assign to worker</span>
+                                    <select aria-label="Give to a worker" x-on:change="if ($event.target.value) { $wire.set('poolAssignees.{{ $run->id }}', $event.target.value, false); $wire.assignPoolRun({{ $run->id }}) }">
+                                        <option value="">Give to a worker…</option>
+                                        @foreach ($this->teamOptions as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach
+                                    </select>
+                                </label>
+                            @endif
                         </div>
-                        @if ($manager)
-                            <div class="vxs-give">
-                                <label class="sr-only" for="give-{{ $run->id }}">Give to a worker</label>
-                                <select id="give-{{ $run->id }}" wire:model="poolAssignees.{{ $run->id }}">
-                                    <option value="">Give to a worker…</option>
-                                    @foreach ($this->teamOptions as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach
-                                </select>
-                                <button type="button" class="vxs-btn vxs-btn--ghost" wire:click="assignPoolRun({{ $run->id }})" wire:loading.attr="disabled">Give</button>
-                            </div>
-                            @error('poolAssignees.' . $run->id)<small class="vxs-error">{{ $message }}</small>@enderror
-                        @endif
+                        @error('poolAssignees.' . $run->id)<small class="vxs-error">{{ $message }}</small>@enderror
                     </article>
                 @endforeach
             </div>
+            @include('filament.pages.partials.fulfillment-simple-dots')
         @endif
     </section>
 
@@ -201,4 +247,20 @@
         @endisland
     @endif
 </div>
+@script
+<script>
+    Alpine.data('vxsRail', () => ({
+        index: 0, count: 0,
+        init() { this.$nextTick(() => this.sync()); },
+        sync() {
+            const cards = [...this.$el.children];
+            this.count = cards.length;
+            const left = this.$el.scrollLeft;
+            this.index = cards.reduce((best, card, i) => Math.abs(card.offsetLeft - this.$el.offsetLeft - left) < Math.abs(cards[best].offsetLeft - this.$el.offsetLeft - left) ? i : best, 0);
+            this.$el.parentElement.querySelectorAll(':scope > .vxs-dots').forEach((dots) => dots.dispatchEvent(new CustomEvent('vxs-rail', { detail: { index: this.index, count: this.count } })));
+        },
+        go(i) { const card = this.$el.children[i]; if (card) this.$el.scrollTo({ left: card.offsetLeft - this.$el.offsetLeft, behavior: 'smooth' }); },
+    }));
+</script>
+@endscript
 </x-filament-panels::page>

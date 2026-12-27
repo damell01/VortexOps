@@ -76,3 +76,8 @@ jobs:
             tail -n 100 /tmp/fulfillment-carousel.log
             exit 1
           fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fulfillment-carousel-browser-results
+          path: tests/Browser/output

@@ -79,6 +79,36 @@ class WorkerViewTest extends TestCase
         return app(FulfillmentQueue::class)->ensureRun($show->fresh(), $this->manager->id);
     }
 
+    // ── Pool by show date ──────────────────────────────────────────────────
+
+    private function pooledOn(string $title, int $daysAgo): FulfillmentRun
+    {
+        $run = $this->released([], $title);
+        $run->show->forceFill(['show_date' => today()->subDays($daysAgo)->toDateString()])->save();
+
+        return $run;
+    }
+
+    public function test_the_pool_opens_on_the_oldest_day_and_moves_on_when_that_day_is_done(): void
+    {
+        $old = $this->pooledOn('Oldest Day Show', 3);
+        $this->pooledOn('Newer Day Show A', 1);
+        $this->pooledOn('Newer Day Show B', 1);
+
+        $page = Livewire::actingAs($this->packer)->test(FulfillmentHome::class)
+            ->assertSee('Show date')->assertSee('1 show ready for')
+            ->assertSee('Oldest Day Show')->assertDontSee('Newer Day Show A');
+        $this->assertSame([today()->subDays(3)->toDateString() => 1, today()->subDay()->toDateString() => 2], $page->instance()->poolDays->all());
+
+        // Taking the last show of the day moves the pool to the next day with shows.
+        $page->call('claimPoolRun', $old->id)->assertSee('2 shows ready for')->assertSee('Newer Day Show A')->assertSee('Newer Day Show B');
+
+        // Every day at once, and the arrows step between days that have shows.
+        $page->call('selectPoolDay', 'all')->assertSee('All 2 shows ready to pack');
+        $page->call('stepPoolDay', 1)->assertSet('poolDay', today()->subDay()->toDateString());
+        $page->call('selectPoolDay', 'not-a-date')->assertSet('poolDay', '');
+    }
+
     // ── Active packing screen ──────────────────────────────────────────────
 
     public function test_a_worker_returns_a_show_from_the_packing_screen_and_the_recorded_time_is_kept(): void

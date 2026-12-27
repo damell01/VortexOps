@@ -38,6 +38,9 @@ class FulfillmentHome extends Page
     #[\Livewire\Attributes\Url(as: 'length')]
     public string $jobs = 'all';
     public string $queueSearch = '';
+    /** Show date the pool is narrowed to: '' picks the oldest day with shows, 'all' shows every day. */
+    #[\Livewire\Attributes\Url(as: 'day', except: '')]
+    public string $poolDay = '';
 
     /** Which part of the manager's home opens first (?view=): the queue, the stations or today's summary. Tabs switch in the browser. */
     public string $section = 'queue';
@@ -365,10 +368,74 @@ class FulfillmentHome extends Page
     {
         abort_unless(static::canAccess(), 403);
 
+        $day = $this->selectedPoolDay();
+
+        return $this->poolQuery()
+            ->when($day !== 'all', fn ($q) => $q->whereHas('show', fn ($show) => $show->whereDate('show_date', $day)))
+            ->oldest('ready_at')->limit(60)->get();
+    }
+
+    /** Ready, nobody's, and inside the packing window (or already started once). */
+    private function poolQuery(): \Illuminate\Database\Eloquent\Builder
+    {
         return $this->simpleRunQuery()->where('status', FulfillmentRun::READY)->whereDoesntHave('show.fulfillmentUsers')
             ->where(fn ($ready) => $ready->whereNotNull('started_at')
-                ->orWhereHas('show', fn ($show) => $show->whereDate('show_date', '>=', FulfillmentQueue::earliestShowDate())))
-            ->oldest('ready_at')->limit(60)->get();
+                ->orWhereHas('show', fn ($show) => $show->whereDate('show_date', '>=', FulfillmentQueue::earliestShowDate())));
+    }
+
+    /** How many shows are waiting in the pool for each show date, oldest day first. */
+    #[Computed]
+    public function poolDays(): \Illuminate\Support\Collection
+    {
+        abort_unless(static::canAccess(), 403);
+        $runs = $this->poolQuery()->setEagerLoads([])->get(['id', 'show_id']);
+        $dates = \App\Models\Show::query()->whereKey($runs->pluck('show_id')->unique())->pluck('show_date', 'id');
+
+        return $runs->countBy(fn ($run) => optional($dates[$run->show_id] ?? null)->toDateString() ?? 'none')
+            ->forget('none')->sortKeys();
+    }
+
+    /**
+     * The day the pool shows. With no pick it is the oldest day that still has
+     * shows; when the picked day empties it moves on to the next day with shows.
+     */
+    public function selectedPoolDay(): string
+    {
+        $days = $this->poolDays->keys();
+        if ($this->poolDay === 'all' || $days->isEmpty()) {
+            return 'all';
+        }
+        if ($days->contains($this->poolDay)) {
+            return $this->poolDay;
+        }
+        if ($this->poolDay !== '') {
+            return $days->first(fn ($day) => $day > $this->poolDay) ?? $days->last();
+        }
+
+        return $days->first();
+    }
+
+    public function selectPoolDay(string $day): void
+    {
+        abort_unless(static::canAccess(), 403);
+        $this->poolDay = $day === 'all' || preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) ? $day : '';
+        unset($this->poolShows);
+    }
+
+    /** Arrow buttons: the previous or next day that has shows. */
+    public function stepPoolDay(int $direction): void
+    {
+        abort_unless(static::canAccess(), 403);
+        $days = $this->poolDays->keys()->values();
+        if ($days->isEmpty()) {
+            return;
+        }
+        $current = $this->selectedPoolDay();
+        $index = $current === 'all' ? ($direction > 0 ? -1 : $days->count()) : $days->search($current);
+        $next = $days->get($index + ($direction > 0 ? 1 : -1));
+        if ($next !== null) {
+            $this->selectPoolDay($next);
+        }
     }
 
     /** A worker's last few finished shows, so they can see it went through. */
@@ -531,7 +598,7 @@ class FulfillmentHome extends Page
         } catch (ValidationException $e) {
             Notification::make()->title(collect($e->errors())->flatten()->first() ?: 'Unable to update show')->danger()->send();
         }
-        unset($this->poolRows, $this->myWork, $this->stats, $this->needsYou, $this->takenShows, $this->poolShows, $this->recentlyPacked, $this->signoffQueue);
+        unset($this->poolRows, $this->myWork, $this->stats, $this->needsYou, $this->takenShows, $this->poolShows, $this->poolDays, $this->recentlyPacked, $this->signoffQueue);
     }
 
     public function getTitle(): string

@@ -27,7 +27,7 @@ foreach (['desktop','mobile'] as $project) {
     $worker->assignRole('fulfillment');
     if (! \App\Support\FulfillmentAccess::isMember($worker->fresh())) throw new RuntimeException('Worker role fixture not active.');
     foreach (['assigned','pool A','pool B','pool C'] as $label) {
-        $show=Show::create(['title'=>'Synthetic '.$project.' '.$label,'show_date'=>today()->subDay()->toDateString(),
+        $show=Show::create(['title'=>'Synthetic '.$project.' '.$label,'show_date'=>today()->subDays($label==='pool A' ? ($project==='desktop' ? 4 : 3) : 1)->toDateString(),
             'status'=>'reconciled','is_operational'=>true]);
         if ($label==='assigned') $show->fulfillmentUsers()->sync([$worker->id]);
         $show->forceFill(['fulfillment_ended_at'=>now()])->save();

@@ -83,55 +83,31 @@ Use **Reject & Return** only when something is actually wrong. Use **Reopen for 
 
 ### Handoff to Fulfillment
 
-Approval makes the streamer-logged item list eligible for fulfillment. The show is then assigned to one or more fulfillment team members.
-
-- Admins, owners, and fulfillment admins can see all active fulfillment work and change assignments.
-- A regular fulfillment team member sees only the approved shows assigned to them.
-- A show with an approved report but no fulfillment assignment appears to admins as **Needs Assignment**.
+Packing readiness is separate from approval of the streamer payroll report. When an operational show ends and is released for packing, it appears in the ready pool or in the assigned worker's My Shows. Managers can assign ready shows or reserve upcoming shows.
 
 ---
 
 ## Fulfillment
 
-### Fulfillment Center
+### Worker dashboard
 
-The Fulfillment Center is based on the **streamer report**, not Whatnot buyer or shipment grouping. The streamer has already recorded the products and quantities that physically need to be accounted for.
+- **Ready to Pack:** claim an available show with **Assign to Me**.
+- **My Shows:** assigned work, active packing and assigned upcoming shows.
+- **My Packing Report:** see your own packing history and statistics.
 
-The main stages are:
+Claiming is separate from starting the timer.
 
-- Needs Assignment
-- Ready to Pack
-- Packing
-- Issues
-- Ready to Complete
-- Completed
+### Active packing
 
-The primary cards show the information a fulfillment member can act on immediately:
+1. Open the assigned show and press **Start Packing** when physically ready.
+2. Pack the orders. Buyer and label details can help, but individual order confirmations are not required to finish.
+3. Use **Flag Issue** to describe an exception.
+4. Use **Return to Pool** if another worker needs to take over. Recorded work stays with the show.
+5. Select **Finish Packing** after physical packing is complete.
 
-- Streamer
-- Assigned fulfillment member
-- Item-line count
-- Total streamer-logged units
-- Units remaining
-- Packing progress
-- Issues
+### Manager scheduling and review
 
-Buyer names and Whatnot shipment counts are intentionally removed from the primary queue.
-
-### Packing Workstation
-
-Normal flow:
-
-1. Open the assigned show.
-2. Work from the **Streamer Packing List**.
-3. Scan a barcode/SKU or use **+1** / **Pack Remaining** for each streamer-logged item line.
-4. Use **Flag Issue** when a physical item cannot be accounted for.
-5. Optionally track physical boxes in VortexOps when box labels or verification are useful.
-6. Use **Complete Fulfillment** after every logged unit is accounted for and issues are resolved.
-
-A VortexOps box is **not required** to pack an item or complete a show. If someone deliberately creates a tracked box, that box must be sealed before fulfillment can be completed.
-
-Whatnot shipment references remain available in a collapsed optional section. They are reference data only; buyer grouping and Whatnot's item grouping do not change the streamer packing list.
+Open **Show Schedule** to drag a worker onto an existing scheduled show or use the assignment control. The original show date and time do not change. Assign or reassign ready work, remove future reservations, and use **Sign-offs** to select a finished show for review. Review outstanding blocking issues and verified worksheet counts before payroll handoff.
 
 ---
 
@@ -227,7 +203,7 @@ Receiving updates weighted average cost so downstream show COGS and profitabilit
 Open the show as an admin and use **More → Mark as Historical**. Historical shows keep their imported analytics and scraper data without participating in the live workflow.
 
 ### A show is missing from a fulfillment member's queue
-Confirm the streamer report is approved, it contains logged items, and that fulfillment member is assigned to the show. Admins can still see the complete active fulfillment queue.
+Check Ready to Pack and My Shows. Managers can verify readiness, channel scope, assignment and packing date cutoff. Approval of the streamer payroll report is not the packing gate.
 
 ### A show looks stuck
 Open the **Show Workspace** and read the **Next Action** / blocker. The workflow state tells you which module owns the next step.
@@ -236,7 +212,7 @@ Open the **Show Workspace** and read the **Next Action** / blocker. The workflow
 The edit window may be closed. Admins can use **Reopen for Editing** without rejecting a correct report.
 
 ### Fulfillment will not complete
-Check units remaining, open packing issues, and any optional tracked boxes that were created but not sealed. A box is not required when no box was created.
+Check that packing started and flag any problems. Managers review blocking issues and verified worksheet counts; workers do not have to mark individual order lines.
 
 ### Finalize Pay Run is unavailable
 Open **Readiness**. Draft runs cannot finalize until all blockers are cleared.

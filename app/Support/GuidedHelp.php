@@ -62,11 +62,11 @@ final class GuidedHelp
             ]];
         }
         if ($user->isAdmin() || $user->isFulfillment()) {
-            $definitions['fulfillment'] = [Resources\FulfillmentResource::class, 'Work your packing queue', 'Pack approved reports and resolve exceptions before completing a show.', [
-                ['[data-vx-page="fulfillment-card-workspace"] > section', 'Start with approved shows', 'The streamer report is the packing list. Fulfillment team members see their assigned shows; admins can assign and review across the queue.'],
-                ['[data-vx-page="fulfillment-card-workspace"] article', 'Follow the next action', 'Open Start Packing, Continue Packing or Resolve Issues on the correct show. Check its title, date, assigned person and remaining units.'],
-                [null, 'Pack the logged items', 'Inside the show, use the approved report item list. Record packed quantities and flag anything that cannot be fulfilled with a clear reason.'],
-                [null, 'Complete after resolving exceptions', 'Resolve outstanding issues and remaining quantities before completing fulfillment. Use the Operations handbook for the detailed workflow.'],
+            $definitions['fulfillment'] = [Pages\FulfillmentHome::class, 'Work your packing queue', 'Claim, start and finish packing shows without a station.', [
+                ['.vx-pool .vxf-head', 'Find your packing work', 'Ready to Pack shows available work. Select Assign to Me to claim a show or open your assigned work in My Shows.'],
+                ['.vx-pool-tabs', 'Choose the right view', 'Workers see their assigned and ready shows. Managers can assign ready work and schedule workers for existing streams.'],
+                ['.vx-pool-table', 'Start and track packing', 'Select Start Packing only when physically ready. Use Flag Issue if something is wrong, or Return to Pool to retain work and let another worker continue.'],
+                [null, 'Finish packing', 'Once the physical work is finished, select Finish Packing. Managers review issues and sign-offs; workers can check their own packing report.'],
             ]];
             $definitions['inventory'] = [Pages\InventoryReport::class, 'Read inventory reports', 'Find stock, low-stock items, values and recent activity.', [
                 ['.vx-report-head', 'Inventory at a glance', 'This report shows current stock and money tied up in inventory. Use All Inventory to open the operational stock workspace.'],

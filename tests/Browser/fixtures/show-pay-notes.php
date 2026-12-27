@@ -6,12 +6,10 @@ $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 
 use App\Models\Business;
 use App\Models\Show;
-use App\Models\Streamer;
 use App\Models\StreamerLogEntry;
 use App\Models\User;
 use App\Models\WhatnotChannel;
 use App\Services\PayoutService;
-use App\Services\StreamerPayEstimate;
 use App\Support\BusinessTime;
 use App\Support\PaymentStructure;
 
@@ -38,10 +36,16 @@ PaymentStructure::saveDefaults('streamer', [
     'payout_type' => 'sales_split', 'payout_cadence' => 'weekly', 'house_cut_percentage' => 20,
     'sales_split_basis' => 'net', 'include_tips' => true,
 ], $business->id);
-$streamer = Streamer::create([
+// assignRole() synchronizes the user's existing payroll identity. Configure
+// that profile, rather than creating another with the same user_id.
+$streamer = $streamerUser->streamer()->firstOrFail();
+$streamer->update([
     'name' => 'Synthetic shift share', 'member_type' => 'streamer', 'streamer_type' => 'in_house', 'status' => 'active',
-    'business_id' => $business->id, 'compensation_override_fields' => [], 'user_id' => $streamerUser->id,
+    'business_id' => $business->id, 'compensation_override_fields' => [],
 ]);
+if ($streamerUser->streamer()->count() !== 1) {
+    throw new RuntimeException('Synthetic login must have exactly one payroll identity.');
+}
 PaymentStructure::saveOverrides($streamer, [
     'payout_type' => 'shift_share', 'hourly_rate' => 20, 'pwe_rate' => 1, 'label_rate' => 2,
     'payout_percentage' => 10, 'burden_rate_type' => 'flat', 'burden_rate_value' => 50, 'include_tips' => false,

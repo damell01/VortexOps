@@ -1,5 +1,10 @@
 import { test, expect } from '@playwright/test';
 
+// Keep this two-row regression bounded independently of the longer guide captures.
+// Video recording is unnecessary here and can delay browser teardown.
+test.use({ actionTimeout: 10_000, navigationTimeout: 30_000, video: 'off', screenshot: 'only-on-failure' });
+test.setTimeout(90_000);
+
 const warnings = [
     '1 with no known shipping service counted as packages',
     '1 with conflicting shipping services counted as packages',
@@ -33,6 +38,7 @@ test('show pay warnings are readable once by keyboard and touch', async ({ page 
         const row = page.locator('.vxpp-row').filter({ hasText: title });
         await expect(row).toBeVisible({ timeout: 30_000 });
         await expect(row.getByText(amount, { exact: true })).toBeVisible();
+        console.log(`${testInfo.project.name}: ${title} amount verified; opening notes`);
         const summary = row.locator('summary');
         const note = row.locator('.vxpp-notes p');
         await expect(summary).toBeVisible();
@@ -45,10 +51,13 @@ test('show pay warnings are readable once by keyboard and touch', async ({ page 
             await summary.press('Enter');
         }
         await expect(note).toBeVisible();
+        console.log(`${testInfo.project.name}: ${title} notes opened`);
         const text = await note.innerText();
         for (const warning of warnings) expect(text.split(warning).length - 1).toBe(1);
         expect(await note.evaluate(el => el.scrollWidth <= el.clientWidth + 2)).toBe(true);
         await expect(row.getByText(amount, { exact: true })).toBeVisible();
         expect(await row.evaluate(el => el.getBoundingClientRect().right <= innerWidth + 2)).toBe(true);
+        console.log(`${testInfo.project.name}: ${title} verified three unique warnings, preserved amount, and no horizontal clipping`);
     }
+    console.log(`${testInfo.project.name}: show pay note assertions passed`);
 });

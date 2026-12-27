@@ -15,6 +15,13 @@ use App\Services\StreamerPayEstimate;
 use App\Support\BusinessTime;
 use App\Support\PaymentStructure;
 
+// Laravel's standalone exception handler renders exceptions but can exit 0.
+// Make every fixture precondition fail the CI preparation step instead.
+set_exception_handler(static function (\Throwable $failure): void {
+    fwrite(STDERR, 'Synthetic fixture failed: '.$failure->getMessage().PHP_EOL);
+    exit(1);
+});
+
 if (getenv('GITHUB_ACTIONS') !== 'true' || ! app()->environment('testing')
     || config('database.default') !== 'sqlite'
     || config('database.connections.sqlite.database') !== getenv('RUNNER_TEMP').'/show-pay-browser.sqlite') {
@@ -50,7 +57,7 @@ foreach (['Synthetic wages only' => true, 'Synthetic combined estimate' => false
     $show->streamers()->attach($streamer->id, ['is_primary' => true]);
     StreamerLogEntry::create([
         'show_id' => $show->id, 'streamer_id' => $streamer->id, 'status' => 'admin_approved',
-        'hours_streamed' => 4, 'product_cost' => 300, 'pwe_count' => null, 'label_count' => null, 'number_of_shipments' => 7,
+        'hours_streamed' => 4, 'submitted_at' => now(), 'product_cost' => 300, 'pwe_count' => null, 'label_count' => null, 'number_of_shipments' => 7,
     ]);
     foreach ([['s1', 'Plain White Envelope'], ['s1', 'USPS Ground Advantage'], ['s2', 'Plain White Envelope'], ['s3', null]] as [$id, $shippingService]) {
         $show->shipments()->create(['status' => 'label_created', 'raw_payload' => array_filter(['shipment_id' => $title.$id, 'shipping_service' => $shippingService])]);
@@ -79,7 +86,7 @@ if (! $estimate) {
     throw new RuntimeException('Synthetic authenticated widget returned no estimate.');
 }
 $rows = collect($estimate['rows'])->keyBy('title');
-echo 'Synthetic widget period: '.$estimate['label'].'; row titles: '.implode(', ', $rows->keys()->all())."\n";
+echo 'Synthetic widget period: '.$estimate['label'].'; rows: '.json_encode($rows->map(fn ($row) => ['amount' => $row['amount'], 'state' => $row['state']])->all(), JSON_THROW_ON_ERROR).PHP_EOL;
 foreach (['Synthetic wages only' => 85.00, 'Synthetic combined estimate' => 141.50] as $title => $amount) {
     if (abs((float) ($rows[$title]['amount'] ?? 0) - $amount) > .001) {
         throw new RuntimeException("Missing fixture row or unexpected total: $title");

@@ -562,27 +562,22 @@ class HelpContent
             ],
             'page.fulfillment' => [
                 'title' => 'Fulfillment center',
-                'intro' => 'Manage packing work and shipment tracking for approved shows.',
+                'intro' => 'Choose a packing day and work the shared pool without waiting for streamer payroll-report approval.',
                 'steps' => [
-                    'Open Fulfillment and choose the show you need to work on.',
-                    'Confirm the show, assigned team and outstanding packing work.',
-                    'Review the packing lines, record actual packed quantities and resolve any discrepancies.',
-                    'Review shipment tracking and outstanding issues before completing the show.',
+                    'Choose a show date or All dates. My shows and Being packed remain visible regardless of the date.',
+                    'Take an available show, then select Start packing when physically ready.',
+                    'Report a problem if packing cannot proceed correctly, or use Back to pool to hand work over without losing recorded time.',
+                    'Select Done packing only after physical packing is complete.',
                 ],
                 'sections' => [
-                    ['heading' => 'Assign packing work', 'items' => [
-                        'Open the show. Use Assign Fulfillment when no team is assigned, or Change Assignment to update the team.',
-                        'Select the Fulfillment Team and confirm the assignment. Open Station Board to review the work at packing stations.',
+                    ['heading' => 'Managers', 'items' => [
+                        'Use Assign to worker on ready cards, or Show schedule to reserve upcoming shows.',
+                        'Use Find a package for buyer, order or tracking lookups.',
+                        'Review the correct completed show under Ready for sign-off. Resolve open issues before final sign-off.',
                     ]],
-                    ['heading' => 'Shipping and package counts', 'items' => [
-                        'Open Shipping & Labels to work with shipment information and labels.',
-                        'Use Envelope / package counts to record the actual Envelopes (PWE) and Packages. Verify the counts before saving.',
-                        'Use All Shipment Tracking in the Go to menu when checking shipments across shows.',
-                    ]],
-                    ['heading' => 'Handling a packing issue', 'items' => [
-                        'Confirm the show and assigned packing work before changing quantities.',
-                        'If a logged item cannot be packed, record the actual quantity and flag the issue with a clear reason.',
-                        'Resolve outstanding exceptions before completing fulfillment. Use Fulfillment Home to return to the queue.',
+                    ['heading' => 'Packing counts', 'items' => [
+                        'Check the show date, title and package or buyer count where available. Count coming means the count is not known yet.',
+                        'Review physical worksheet and shipment evidence when counts are unclear. Do not enter a guessed count.',
                     ]],
                 ],
             ],
@@ -1016,6 +1011,7 @@ class HelpContent
             Pages\InventoryScanner::class => 'page.scanner',
             Resources\VendorResource::class => 'page.vendors',
             Pages\FulfillmentCenter::class => 'page.fulfillment',
+            Pages\FulfillmentHome::class => 'page.fulfillment',
             Pages\WhatnotLosses::class => 'page.whatnot-losses',
             Pages\NotificationSettings::class => 'page.notifications',
             Pages\AppSettings::class => 'page.settings',

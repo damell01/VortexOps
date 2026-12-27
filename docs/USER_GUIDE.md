@@ -83,55 +83,34 @@ Use **Reject & Return** only when something is actually wrong. Use **Reopen for 
 
 ### Handoff to Fulfillment
 
-Approval makes the streamer-logged item list eligible for fulfillment. The show is then assigned to one or more fulfillment team members.
+Packing readiness is separate from approval of the streamer payroll report. An ended operational show can become ready based on imported orders or shipments, approved report items, or a manual end marker. Managers may reserve upcoming shows without creating an active packing run.
 
-- Admins, owners, and fulfillment admins can see all active fulfillment work and change assignments.
-- A regular fulfillment team member sees only the approved shows assigned to them.
-- A show with an approved report but no fulfillment assignment appears to admins as **Needs Assignment**.
+- Workers see their own assigned shows and the shared unassigned pool.
+- Managers see the active floor and can assign ready or scheduled shows.
+- Historical and cancelled shows are not new packing work. The queue also observes the packing window and configured cutoff.
 
 ---
 
 ## Fulfillment
 
-### Fulfillment Center
+### Choose the packing day
 
-The Fulfillment Center is based on the **streamer report**, not Whatnot buyer or shipment grouping. The streamer has already recorded the products and quantities that physically need to be accounted for.
+Open **Fulfillment**. **Ready to pack** opens on the oldest show date with available work. Use the date picker, previous/next arrows, quick date buttons or **All dates**. The pool advances when the selected date has no remaining shows. **My shows** (or **Being packed** for managers) is not restricted to the picked date. On phones, swipe the card rail; on desktop, cards appear in a grid.
 
-The main stages are:
+Check the show title, date and package or buyer count where available. **Count coming** means the source data has not established the count; do not treat it as zero.
 
-- Needs Assignment
-- Ready to Pack
-- Packing
-- Issues
-- Ready to Complete
-- Completed
+### Worker workflow
 
-The primary cards show the information a fulfillment member can act on immediately:
+1. Select **Take this show** on an available card. This claims work without starting the timer.
+2. In **My shows**, select **Start packing** when physically ready.
+3. Pack the actual orders. Use **Report a problem** for missing or damaged items or other discrepancies; send a clear description.
+4. Select **Back to pool** and confirm if another worker needs to finish. Recorded packing time remains attached to the show.
+5. Select **Done packing** only when the physical work is complete. Confirm the completion. Per-order ticking is not required in this simple workflow.
+6. Check **Recently packed** or **My packing report** for the recorded status.
 
-- Streamer
-- Assigned fulfillment member
-- Item-line count
-- Total streamer-logged units
-- Units remaining
-- Packing progress
-- Issues
+### Manager workflow
 
-Buyer names and Whatnot shipment counts are intentionally removed from the primary queue.
-
-### Packing Workstation
-
-Normal flow:
-
-1. Open the assigned show.
-2. Work from the **Streamer Packing List**.
-3. Scan a barcode/SKU or use **+1** / **Pack Remaining** for each streamer-logged item line.
-4. Use **Flag Issue** when a physical item cannot be accounted for.
-5. Optionally track physical boxes in VortexOps when box labels or verification are useful.
-6. Use **Complete Fulfillment** after every logged unit is accounted for and issues are resolved.
-
-A VortexOps box is **not required** to pack an item or complete a show. If someone deliberately creates a tracked box, that box must be sealed before fulfillment can be completed.
-
-Whatnot shipment references remain available in a collapsed optional section. They are reference data only; buyer grouping and Whatnot's item grouping do not change the streamer packing list.
+Use **Assign to worker** on a ready card, or **Show schedule** to reserve upcoming shows. Use **Find a package** to look up a buyer, order or tracking number. When a completed card appears under **Ready for sign-off**, select **Review & sign off** on the correct show. Review its packages, packing history, worksheet counts and any outstanding issues. Resolve open issues before final sign-off. Sign-off is not the same as a payroll payment.
 
 ---
 

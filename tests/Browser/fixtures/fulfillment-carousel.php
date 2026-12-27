@@ -35,4 +35,16 @@ foreach (['desktop','mobile'] as $project) {
         if ($run->status!==FulfillmentRun::READY) throw new RuntimeException('Expected ready run.');
     }
 }
+// One separately assigned show genuinely goes through claim, start and
+// completion in the isolated fixture; neither project's open pool is changed.
+$reviewWorker = User::factory()->create(['name'=>'Synthetic review worker','email'=>'carousel-review@example.test']);
+$reviewWorker->assignRole('fulfillment');
+$reviewShow = Show::create(['title'=>'Synthetic completed show','show_date'=>today()->subDays(1)->toDateString(),'status'=>'reconciled','is_operational'=>true]);
+$reviewShow->forceFill(['fulfillment_ended_at'=>now()])->save();
+$reviewRun = app(FulfillmentQueue::class)->ensureRun($reviewShow->fresh(),$manager->id);
+$service=app(\\App\\Services\\FulfillmentRunService::class);
+$service->claimReadyRun($reviewRun->id,$reviewWorker);
+$started=$service->start($reviewShow->fresh(),null,$reviewWorker);
+$service->confirmDone($started,$reviewWorker);
+if ($reviewRun->fresh()->status!==FulfillmentRun::COMPLETED) throw new RuntimeException('Expected completed review fixture.');
 echo "Synthetic fulfillment carousel fixtures ready.\n";

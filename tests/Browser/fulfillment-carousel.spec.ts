@@ -47,6 +47,7 @@ test('packing carousel: worker claim, start, return and manager visibility', asy
     await expect(picker).toHaveValue('all');
     await expect(pool.getByRole('button',{name:'Take this show'})).toHaveCount(6);
     await expect(root.getByRole('combobox',{name:'Give to a worker'})).toHaveCount(0);
+    await expect(root.getByRole('button',{name:'Review & sign off'})).toHaveCount(0);
     await waitForCleanCapture(page);
     await page.evaluate(()=>window.scrollTo(0,0));
     await page.screenshot({path:testInfo.outputPath('worker-all-dates.png'),fullPage:project==='desktop',animations:'disabled'});
@@ -107,5 +108,18 @@ test('packing carousel: worker claim, start, return and manager visibility', asy
         await waitForCleanCapture(p);
         await p.evaluate(()=>window.scrollTo(0,0));
         await p.screenshot({path:testInfo.outputPath('manager-packing.png'),fullPage:true,animations:'disabled'});
+        const ready=p.locator('[aria-labelledby=vxs-signoff]').locator('.vxs-card').filter({has:p.getByRole('heading',{name:'Synthetic completed show',exact:true})});
+        await expect(ready).toBeVisible();
+        await ready.getByRole('button',{name:'Review & sign off'}).click();
+        const review=p.getByRole('dialog',{name:'Synthetic completed show'});
+        await expect(review).toBeVisible();
+        await expect(review.getByRole('heading',{name:'Buyers & packages'})).toBeVisible();
+        await expect(review.getByRole('heading',{name:'Timeline'})).toBeVisible();
+        await waitForCleanCapture(p);
+        await p.screenshot({path:testInfo.outputPath('manager-signoff-review.png'),animations:'disabled'});
+        await review.getByRole('button',{name:'Close',exact:true}).click();
+        await expect(review).toHaveCount(0);
+        // Review only: the completed show is still awaiting manager sign-off.
+        await expect(ready).toBeVisible();
     }finally{await manager.close();}
 });

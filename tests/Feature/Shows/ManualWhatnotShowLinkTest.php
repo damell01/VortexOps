@@ -8,6 +8,7 @@ use App\Models\StreamerLogEntry;
 use App\Models\User;
 use App\Models\WhatnotChannel;
 use App\Services\ManualWhatnotShowLink;
+use App\Services\WhatnotShowMergePreflight;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
@@ -58,5 +59,19 @@ class ManualWhatnotShowLinkTest extends TestCase
         $this->assertSame(1, \App\Models\ShowChangeLog::where('show_id', $show->id)->where('field_name', 'manual_whatnot_review')->count());
         $this->assertDatabaseCount('shows', 3);
         $this->assertSame($copy->whatnot_show_id, $copy->fresh()->whatnot_show_id);
+        $copy->streamers()->attach($streamer->id, ['is_primary' => true]);
+        $copy->update(['gross_revenue' => 125]);
+        $before = [$show->fresh()->getRawOriginal(), $copy->fresh()->getRawOriginal()];
+        $review = app(WhatnotShowMergePreflight::class)->inspect($show);
+        $this->assertSame('blocked', $review['status']);
+        $this->assertTrue($review['scan_complete']);
+        $references = collect($review['dependencies'])->keyBy('reference');
+        $this->assertSame(1, $references['streamer_log_entries.show_id']['manual']);
+        $this->assertSame(1, $references['show_streamer.show_id']['manual']);
+        $this->assertSame(1, $references['show_streamer.show_id']['imported']);
+        $this->assertContains('One or both shows have persisted sales, inventory or financial figures.', $review['reasons']);
+        $this->assertSame($before, [$show->fresh()->getRawOriginal(), $copy->fresh()->getRawOriginal()]);
+        $this->assertDatabaseCount('shows', 3);
+        $this->assertEquals($report->id, $show->fresh()->streamerLogEntry->id);
     }
 }

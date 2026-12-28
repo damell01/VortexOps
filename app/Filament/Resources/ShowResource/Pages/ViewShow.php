@@ -7,6 +7,7 @@ use App\Filament\Resources\ShipmentResource;
 use App\Filament\Resources\ShowResource;
 use App\Filament\Widgets\ShowActivityWidget;
 use App\Services\ManualWhatnotShowLink;
+use App\Services\WhatnotShowMergePreflight;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Select;
 use Filament\Actions\Action;
@@ -80,6 +81,15 @@ class ViewShow extends ViewRecord
                     $this->record->refresh();
                     Notification::make()->title('Whatnot match needs merge review')->body('Both records and all their history are unchanged.')->success()->send();
                 }),
+            Action::make('reviewWhatnotMerge')
+                ->label('Review Whatnot match')
+                ->icon('heroicon-o-shield-check')
+                ->visible(fn () => ManualWhatnotShowLink::canStage($this->record)
+                    && (bool) data_get($this->record->raw_import_payload, '_manual_whatnot_review.show_id'))
+                ->modalHeading('Whatnot match: reconciliation blocked')
+                ->modalDescription(fn () => app(WhatnotShowMergePreflight::class)->description($this->record))
+                ->modalSubmitAction(false)
+                ->modalCancelActionLabel('Close'),
             Action::make('show_report')
                 ->label(function (): string {
                     $log = $this->record->streamerLogEntry;

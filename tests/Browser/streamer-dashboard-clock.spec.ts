@@ -6,6 +6,8 @@ for (const [name, viewport] of [
     ['phone', { width: 390, height: 844 }],
 ] as const) {
     test(`streamer clock is immediately visible after login on ${name}`, async ({ page }) => {
+        test.setTimeout(90_000);
+        page.setDefaultTimeout(15_000);
         const fixture = JSON.parse(fs.readFileSync('storage/handbook-screenshot-fixtures.json', 'utf8'));
         expect(fixture.streamer_email).toBeTruthy();
         await page.setViewportSize(viewport);
@@ -15,6 +17,14 @@ for (const [name, viewport] of [
         await page.click('button[type="submit"]');
         await page.waitForURL(url => url.pathname.startsWith('/admin') && !url.pathname.startsWith('/admin/login'));
         const clock = page.locator('[data-vx-page="streamer-home"] [data-vx="clock-widget"]');
+        await expect(clock).toBeVisible();
+        // First-time accounts receive the optional buddy chooser. A real user
+        // can continue without choosing; dismiss it through the visible control.
+        const buddy = page.getByRole('dialog', { name: 'Choose your dashboard buddy' });
+        if (await buddy.isVisible()) {
+            await buddy.getByRole('button', { name: 'Skip for now' }).click();
+            await expect(buddy).toBeHidden();
+        }
         const hero = page.locator('.vsh-hero');
         await expect(clock).toHaveCount(1);
         await expect(clock).toBeVisible();

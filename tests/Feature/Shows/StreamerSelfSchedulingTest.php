@@ -5,7 +5,6 @@ namespace Tests\Feature\Shows;
 use App\Filament\Pages\Shows;
 use App\Filament\Resources\ShowResource;
 use App\Models\Show;
-use App\Models\Streamer;
 use App\Models\User;
 use App\Models\WhatnotChannel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -26,8 +25,12 @@ class StreamerSelfSchedulingTest extends TestCase
         $other = User::factory()->create()->assignRole('streamer');
         $channel = WhatnotChannel::create(['name' => 'Own channel', 'whatnot_username' => 'own', 'status' => 'active']);
         $foreign = WhatnotChannel::create(['name' => 'Other channel', 'whatnot_username' => 'other', 'status' => 'active']);
-        $profile = Streamer::create(['name' => 'Own', 'user_id' => $user->id, 'whatnot_channel_id' => $channel->id, 'status' => 'active']);
-        $otherProfile = Streamer::create(['name' => 'Other', 'user_id' => $other->id, 'whatnot_channel_id' => $foreign->id, 'status' => 'active']);
+        // Role assignment provisions the user's canonical streamer profile.
+        // Configure that profile rather than adding a second payroll identity.
+        $profile = $user->streamer()->firstOrFail();
+        $profile->update(['name' => 'Own', 'whatnot_channel_id' => $channel->id, 'status' => 'active']);
+        $otherProfile = $other->streamer()->firstOrFail();
+        $otherProfile->update(['name' => 'Other', 'whatnot_channel_id' => $foreign->id, 'status' => 'active']);
 
         // Sign in after the profile exists, as the real login would load it.
         $this->actingAs($user->fresh());

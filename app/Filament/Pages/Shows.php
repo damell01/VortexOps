@@ -127,7 +127,14 @@ class Shows extends Page
         $user = auth()->user();
         if (! $user?->isStreamer() || $user->isStreamerAssistant() || $user->canManageShows()) return null;
 
-        return Streamer::query()->streamers()->selectableForWork()->where('user_id', $user->id)
+        // Resolve the same canonical profile used by the existing report
+        // authorization. An extra legacy profile must never be picked merely
+        // because it happens to have a selectable channel.
+        $profile = $user->streamer()->first();
+        if (! $profile) return null;
+
+        return Streamer::query()->streamers()->selectableForWork()->whereKey($profile->id)
+            ->where('user_id', $user->id)
             ->whereHas('channel', fn ($q) => $q->where('status', 'active'))
             ->inChannelContext()->first();
     }

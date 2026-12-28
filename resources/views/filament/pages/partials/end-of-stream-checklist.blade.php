@@ -15,6 +15,6 @@
     <x-slot name="footerActions">
         <x-filament::button color="gray" x-on:click="$dispatch('close-modal', { id: 'end-of-stream-checklist' })">Cancel</x-filament::button>
         <x-filament::button wire:click="{{ $submitAction }}" wire:loading.attr="disabled" wire:target="{{ $submitAction }}"
-            x-bind:disabled="! @js(array_keys(\App\Support\EndOfStreamChecklist::ITEMS)).every(key => $wire.submissionChecklist?.[key] === true)">Submit report</x-filament::button>
+            x-bind:disabled="! ['restock', 'clean_desk', 'organize_inventory', 'cancellations', 'labels', 'scan_sheet', 'sanitize'].every(key => $wire.submissionChecklist?.[key] === true)">Submit report</x-filament::button>
     </x-slot>
 </x-filament::modal>

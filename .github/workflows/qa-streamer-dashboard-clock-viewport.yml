@@ -1,0 +1,116 @@
+name: Streamer dashboard clock viewport validation
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    branches:
+      - dot/streamer-clock-first-on-dashboard
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout test branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.sha }}
+          fetch-depth: 0
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath,exif,gd,intl,pcntl,pdo,pdo_sqlite,sqlite3,zip
+          coverage: none
+
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress --optimize-autoloader
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}-chromium
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Prepare application
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+          printf '\nAPP_ENV=testing\nAPP_DEBUG=false\nDEBUGBAR_ENABLED=false\nAPP_OWNER_EMAIL=owner@example.test\nDEVELOPER_EMAIL=owner@example.test\n' >> .env
+          touch database/database.sqlite
+          php artisan key:generate
+
+          set +e
+          SEED_OUTPUT="$(php artisan migrate:fresh --seed --force 2>&1)"
+          SEED_STATUS=$?
+          set -e
+          printf '%s\n' "$SEED_OUTPUT"
+
+          if [ "$SEED_STATUS" -ne 0 ]; then
+            if printf '%s\n' "$SEED_OUTPUT" | grep -q "This Pay Run overlaps Pay Run #1"; then
+              echo "Demo seeding reached the known historical Pay Run overlap after creating the base fixtures; continuing."
+            else
+              echo "Unexpected database seed failure."
+              exit "$SEED_STATUS"
+            fi
+          fi
+
+          php artisan db:seed --class='Database\Seeders\HandbookScreenshotSeeder' --force
+          npm run build
+
+      - name: Verify clock at sign-in
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan serve --host=127.0.0.1 --port=8000 > /tmp/vortexops-handbook-screenshots.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          READY=0
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:8000/admin/login >/dev/null; then
+              READY=1
+              break
+            fi
+            sleep 2
+          done
+
+          if [ "$READY" -ne 1 ]; then
+            echo "Laravel server never became ready"
+            cat /tmp/vortexops-handbook-screenshots.log
+            exit 1
+          fi
+
+          if ! npx playwright test tests/Browser/streamer-dashboard-clock.spec.ts --project=desktop; then
+            echo "--- Laravel server log ---"
+            cat /tmp/vortexops-handbook-screenshots.log
+            echo "--- Laravel application log ---"
+            tail -n 250 storage/logs/laravel.log 2>/dev/null || true
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: streamer-clock-browser-results
+          path: tests/Browser/output/**
+          if-no-files-found: ignore

@@ -594,3 +594,30 @@ body:has(.vxfh):not(.dark *) { background: linear-gradient(140deg,#f2edff,#fbfaf
   .vxfh-seg { justify-self:end; }
   .vxfh-seg button { width:42px; }
 }
+
+/* Keep the working area close to the navigation on data-heavy pages. */
+.fi-main:has(:is(.vxfh,.vx-ledger,.vx-center-nav)) { max-width:none; width:100%; padding-inline:clamp(10px,1.4vw,24px); }
+.fi-page:has(:is(.vxfh,.vx-ledger,.vx-center-nav)) .fi-page-header-main-ctn { padding-block-start:10px; gap:12px; }
+body:has(:is(.vxfh,.vx-ledger,.vx-center-nav)) .vx-page-back-row { display:none; }
+.vxfh .vxfh-search input { border:none!important; padding:0!important; background:transparent!important; }
+.vxfh .vxfh-search:focus-within { outline:2px solid var(--vxw-accent); }
+.vxfh .vxfh-titlebar { padding:0; gap:8px; }
+.vxfh .vxfh-titlebar h1 { font-size:24px; }
+.vxfh .vxfh-titlebar .vxfh-btn { height:36px; font-size:14px; }
+@media(min-width:821px) {
+  .vxfh { grid-template-columns:clamp(176px,16vw,220px) minmax(0,1fr); gap:10px; }
+  .vxfh .vxfh-side { position:static; max-height:none; padding:9px 7px; gap:2px; }
+  .vxfh .vxfh-nav { font-size:14px; padding:8px; gap:8px; }
+  .vxfh .vxfh-main { padding:12px; gap:12px; }
+  .vxfh .vxfh-toolbar { gap:9px; }
+  .vxfh .vxfh-toolbar :is(.vxfh-search,.vxfh-select) { height:36px; font-size:13px; padding-block:4px; }
+  .vxfh .vxfh-seg button { width:37px; height:34px; }
+  .vxfh .vxfh-table :is(td,th) { padding:5px 8px; font-size:13px; height:40px; }
+  .vxfh .vxfh-table th:first-child { width:36px; }
+  .vxfh .vxfh-table th:nth-child(3) { width:26%; }
+  .vxfh .vxfh-table th:nth-child(5) { width:80px; }
+  .vxfh .vxfh-table .vxfh-tag { padding:2px 5px; font-size:12px; }
+  .vxfh .vxfh-row-icon--folder svg { width:24px; height:24px; }
+  .vxfh .vxfh-row-icon { width:26px; height:26px; }
+  .vxfh .vxfh-list-title { font-size:17px; padding:8px 12px; }
+}

@@ -36,7 +36,7 @@
     <input type="file" multiple class="hidden" x-ref="fileInput" x-on:change="picked($event)" accept="{{ collect($allowedExtensions)->map(fn ($e) => '.'.$e)->join(',') }}">
 
     <header class="vxfh-titlebar">
-        <div><h1>File Hub</h1><p>{{ $access->isSuperUser() ? 'Manage company files and access in one place.' : 'Browse company files and folders shared with you.' }}</p></div>
+        <h1>File Hub</h1>
         <div class="vxfh-head-actions">
             @if($canAddFolderHere)
                 <button type="button" class="vxfh-btn vxfh-new-btn" wire:click="startNewFolder">{!! $icon('heroicon-o-folder-plus') !!} New folder</button>
@@ -105,7 +105,7 @@
         </header>
         @endif
 
-        <div class="vxfh-toolbar">
+        <div class="vxfh-toolbar" data-native-select>
             <label class="vxfh-search">
                 {!! $icon('heroicon-o-magnifying-glass') !!}
                 <input type="search" wire:model.live.debounce.300ms="q" placeholder="{{ $currentFolder && $section === 'all' ? 'Search in '.$currentFolder->name : 'Search files and folders' }}" aria-label="Search files">

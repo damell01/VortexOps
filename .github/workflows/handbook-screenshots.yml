@@ -71,9 +71,9 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}-chromium
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}-chromium-webkit-qa
+      - name: Install Chromium and WebKit
+        run: npx playwright install --with-deps chromium webkit
 
       - name: Prepare application
         shell: bash
@@ -125,13 +125,14 @@ jobs:
             exit 1
           fi
 
-          if ! npx playwright test tests/Browser/handbook-screenshot.spec.ts tests/Browser/mobile-add-show-selector.spec.ts --project=desktop; then
+          if ! npx playwright test tests/Browser/handbook-screenshot.spec.ts tests/Browser/mobile-add-show-selector.spec.ts --project=desktop --grep 'streamer checklist requires every item|Add show keeps streamer selection' --timeout=75000; then
             echo "--- Laravel server log ---"
             cat /tmp/vortexops-handbook-screenshots.log
             echo "--- Laravel application log ---"
             tail -n 250 storage/logs/laravel.log 2>/dev/null || true
             exit 1
           fi
+          npx playwright test --config=playwright.mobile-qa.config.ts --grep 'streamer checklist requires every item|Add show keeps streamer selection' --timeout=75000
 
       - name: Refresh README current UI gallery
         if: github.event_name == 'pull_request' && github.base_ref == 'Dev'

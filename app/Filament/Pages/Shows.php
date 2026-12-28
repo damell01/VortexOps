@@ -9,6 +9,7 @@ use App\Models\WhatnotChannel;
 use App\Support\AdminModules;
 use Carbon\Carbon;
 use Filament\Actions\Action;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -154,7 +155,7 @@ class Shows extends Page
             ->icon('heroicon-o-plus')
             ->color('primary')
             ->visible(fn () => $this->canAddShow())
-            ->modalWidth('5xl')
+            ->modalWidth('lg')
             ->modalHeading('Add show')
             ->modalSubmitActionLabel('Add show')
             ->fillForm(fn (array $arguments) => [
@@ -172,7 +173,11 @@ class Shows extends Page
                     TextInput::make('title')->label('Show title')->placeholder('e.g. Vortex Cards — Friday Night Breaks')->maxLength(255)->columnSpanFull(),
                     Select::make('whatnot_channel_id')->label('Channel')->options(fn () => WhatnotChannel::where('status', 'active')->orderBy('name')->pluck('name', 'id'))->searchable()->nullable()->columnSpanFull()
                         ->visible(fn () => auth()->user()?->canManageShows() ?? false),
-                    Select::make('streamers')->label('Streamers')->multiple()->options(fn () => Streamer::query()->inChannelContext()->streamers()->selectableForWork()->orderBy('name')->pluck('name', 'id'))->searchable()->columnSpanFull()
+                    CheckboxList::make('streamers')->label('Streamers')
+                        ->options(fn () => Streamer::query()->inChannelContext()->streamers()->selectableForWork()->orderBy('name')->pluck('name', 'id'))
+                        ->searchable()->columns(['default' => 1, 'sm' => 2])->columnSpanFull()
+                        ->extraAttributes(['class' => 'vx-add-show-streamers', 'style' => 'max-height: min(15rem, 35dvh); overflow-y: auto; overscroll-behavior: contain;'])
+                        ->helperText('Select one or more streamers, or leave blank for an unassigned show.')
                         ->visible(fn () => auth()->user()?->canManageShows() ?? false),
                     \Filament\Schemas\Components\View::make('filament.pages.partials.self-scheduled-show-note')
                         ->visible(fn () => $this->selfSchedulingStreamer() !== null)->columnSpanFull(),

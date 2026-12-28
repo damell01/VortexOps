@@ -177,9 +177,6 @@ final class WhatnotApiShowImporter
             $own = $byId->first(fn (Show $s) => $s->whatnot_channel_id === null || (int) $s->whatnot_channel_id === $channelId);
             return $own ?? false;
         }
-        if ($pending = ManualWhatnotShowLink::pendingMatch($channelId, $id)) {
-            return $pending;
-        }
         if (! $date) {
             return null;
         }
@@ -187,7 +184,6 @@ final class WhatnotApiShowImporter
             ->where(fn ($q) => $q->where('whatnot_channel_id', $channelId)->orWhereNull('whatnot_channel_id'))
             ->where('title', $title)->whereDate('show_date', $date)
             ->where(fn ($q) => $q->whereNull('whatnot_show_id')->orWhere('whatnot_show_id', ''))
-            ->whereNull('raw_import_payload->_manual_whatnot_link')
             ->limit(2)->get();
 
         return $candidates->count() === 1 ? $candidates->first() : null;

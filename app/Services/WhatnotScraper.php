@@ -443,7 +443,6 @@ class WhatnotScraper
     {
         $liveId=$liveId?strtolower($liveId):null;
         if($liveId){$byId=Show::query()->where('whatnot_show_id',$liveId)->orWhere('detail_url','like','%'.$liveId.'%')->orderBy('id')->first();if($byId)return$byId;}
-        if($liveId&&$channel&&($pending=ManualWhatnotShowLink::pendingMatch($channel->id,$liveId)))return$pending;
         $query=Show::query()->where('import_source','auto_whatnot')->when($channel,fn($q)=>$q->where(fn($q)=>$q->where('whatnot_channel_id',$channel->id)->orWhereNull('whatnot_channel_id')));
         if($title&&$date)$query->where('title',$title)->whereDate('show_date',$date);elseif($title)$query->where('title',$title);else$query->whereDate('show_date',$date);
         $candidates=$query->orderBy('id')->get()->filter(function(Show $show)use($liveId){$existingId=$show->whatnot_show_id?:$this->extractLiveIdFromUrl($show->detail_url);return!$liveId||!$existingId||strcasecmp($existingId,$liveId)===0;})->values();

@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Services;
+
+use App\Filament\Resources\ShowResource;
+use App\Models\Show;
+use App\Models\ShowChangeLog;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/** Record a manager's proposed match without collapsing two show records. */
+final class ManualWhatnotShowLink
+{
+    public static function canStage(Show $show): bool
+    {
+        $user = auth()->user();
+        return $user !== null && ($user->isOwner() || $user->hasAnyRole(['admin', 'super_admin']))
+            && ShowResource::canEdit($show)
+            && $show->import_source === 'manual' && blank($show->whatnot_show_id)
+            && $show->whatnot_channel_id !== null && $show->status !== 'cancelled'
+            && Show::query()->inChannelContext()->inBusinessContext()->whereKey($show->id)->exists();
+    }
+
+    private static function candidates(Show $show): Builder
+    {
+        return Show::query()->inChannelContext()->inBusinessContext()
+            ->where('whatnot_channel_id', $show->whatnot_channel_id)
+            ->where('id', '!=', $show->id)
+            ->where('import_source', 'auto_whatnot')
+            ->whereNotNull('whatnot_show_id')->where('whatnot_show_id', '!=', '')
+            ->where('status', '!=', 'cancelled');
+    }
+
+    public static function options(Show $show, string $search = ''): array
+    {
+        abort_unless(self::canStage($show), 403);
+        return self::candidates($show)->when(trim($search) !== '', fn ($q) =>
+            $q->where(fn ($query) => $query->where('title', 'like', '%'.trim($search).'%')
+                ->orWhere('show_date', 'like', '%'.trim($search).'%')))
+            ->orderByDesc('show_date')->orderByDesc('id')->limit(50)->get()
+            ->filter(fn ($candidate) => self::validUuid($candidate->whatnot_show_id))
+            ->mapWithKeys(fn ($candidate) => [$candidate->id => self::label($candidate)])->all();
+    }
+
+    public static function optionLabel(Show $show, int $id): ?string
+    {
+        abort_unless(self::canStage($show), 403);
+        $candidate = self::candidates($show)->whereKey($id)->first();
+        return $candidate && self::validUuid($candidate->whatnot_show_id) ? self::label($candidate) : null;
+    }
+
+    private static function label(Show $show): string
+    {
+        return $show->show_date?->format('M j, Y').' — '.$show->title.' — Show #'.$show->id;
+    }
+
+    private static function validUuid(?string $id): bool
+    {
+        return (bool) preg_match('/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i', (string) $id);
+    }
+
+    public function stage(Show $show, int $candidateId, bool $confirmed): void
+    {
+        abort_unless(self::canStage($show), 403);
+        if (! $confirmed) throw ValidationException::withMessages(['confirmed' => 'Confirm that this is the same stream and channel.']);
+
+        DB::transaction(function () use ($show, $candidateId) {
+            // Acquire both row locks in deterministic order.
+            $rows = Show::query()->whereKey([$show->id, $candidateId])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $locked = $rows->get($show->id);
+            abort_unless($locked && self::canStage($locked), 403);
+            $candidate = $rows->get($candidateId);
+            if (! $candidate || ! self::candidates($locked)->whereKey($candidateId)->exists()
+                || ! self::validUuid($candidate->whatnot_show_id)) {
+                throw ValidationException::withMessages(['candidate_id' => 'Select an imported Whatnot show from this show’s channel.']);
+            }
+            $raw = is_array($locked->raw_import_payload) ? $locked->raw_import_payload : [];
+            $old = $raw['_manual_whatnot_review'] ?? null;
+            $uuid = strtolower($candidate->whatnot_show_id);
+            if (is_array($old) && (int) ($old['show_id'] ?? 0) === $candidate->id && ($old['uuid'] ?? null) === $uuid) return;
+
+            // A proposed match is not a canonical linkage. Both rows remain
+            // fully intact because the existing merger can discard conflicts.
+            $raw['_manual_whatnot_review'] = [
+                'show_id' => $candidate->id, 'uuid' => $uuid,
+                'requested_by' => auth()->id(), 'requested_at' => now()->toIso8601String(),
+            ];
+            $locked->forceFill(['raw_import_payload' => $raw])->saveQuietly();
+            ShowChangeLog::create([
+                'show_id' => $locked->id, 'field_name' => 'manual_whatnot_review',
+                'old_value' => is_array($old) ? json_encode($old) : null,
+                'new_value' => json_encode($raw['_manual_whatnot_review']),
+                'changed_by' => auth()->user()->email, 'source' => 'manual',
+                'notes' => 'Manager confirmed a proposed Whatnot match. Both records retained for merge review.',
+            ]);
+        }, 3);
+    }
+}

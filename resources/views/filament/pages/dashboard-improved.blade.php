@@ -1,5 +1,9 @@
 <x-filament-panels::page>
     @if(($roleMode ?? null) === 'admin')
+        {{-- Supervisors and other admin streamers still need their own clock at sign-in. --}}
+        @if(auth()->user()?->hasRole('streamer'))
+            <livewire:clock-widget :compact="true" :key="'admin-streamer-dashboard-clock'" />
+        @endif
         @include('filament.components.dashboard-reference')
     @else
     @if(!in_array($roleMode ?? null, ['streamer', 'assistant'], true))<x-dashboard-shortcuts />@endif

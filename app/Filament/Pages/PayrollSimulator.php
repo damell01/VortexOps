@@ -53,7 +53,11 @@ class PayrollSimulator extends Page
     public ?int $editingStreamerId = null;
 
     public function getView(): string { return 'filament.pages.payroll-simulator'; }
-    public static function canAccess(): bool { return auth()->user()?->isAdmin() ?? false; }
+    public static function canAccess(): bool
+    {
+        $user = auth()->user();
+        return ($user?->isAdmin() ?? false) && ! \App\Support\NavVisibility::isHiddenForUser(static::class, $user);
+    }
     public static function shouldRegisterNavigation(): bool { return false; }
 
     public function getSubheading(): ?string

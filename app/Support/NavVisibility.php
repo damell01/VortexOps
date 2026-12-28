@@ -16,6 +16,27 @@ class NavVisibility
         \App\Filament\Pages\AccountingReports::class,
     ];
 
+    /** Financial screens are never inherited by a supervisor-only admin. */
+    private const SUPERVISOR_FINANCIAL_PAGES = [
+        \App\Filament\Pages\ReportsOverview::class,
+        \App\Filament\Pages\PayrollOverview::class,
+        \App\Filament\Pages\PayrollSimulator::class,
+        \App\Filament\Resources\WeeklyPayoutBatchResource::class,
+        \App\Filament\Resources\StreamerLoanResource::class,
+        \App\Filament\Pages\UnchargedLedgers::class,
+    ];
+
+    private static function restrictedSupervisorFinancialPage(string $class, $user): bool
+    {
+        if (! $user || ! method_exists($user, 'isShowSupervisor') || ! $user->isShowSupervisor()
+            || ! method_exists($user, 'canSeeShowMoney') || $user->canSeeShowMoney()) {
+            return false;
+        }
+        $resource = is_subclass_of($class, \Filament\Resources\Pages\Page::class)
+            ? $class::getResource() : $class;
+        return in_array($resource, array_merge(self::BUSINESS_FINANCIAL_PAGES, self::SUPERVISOR_FINANCIAL_PAGES), true);
+    }
+
     /** The Fulfillment Center: open to every admin (see isHiddenForUser). */
     public const FULFILLMENT_PAGES = [
         \App\Filament\Resources\FulfillmentResource::class,
@@ -130,6 +151,7 @@ class NavVisibility
         }
 
         if (method_exists($user, 'isStreamerAssistant') && $user->isStreamerAssistant()) return false;
+        if (self::restrictedSupervisorFinancialPage($class, $user)) return false;
 
         foreach ($user->getRoleNames() as $role) {
             if (self::hasExplicitVisibility($role) && in_array($class, self::visibleForRole($role), true)) {
@@ -177,6 +199,7 @@ class NavVisibility
                 \App\Filament\Pages\TwoFactorVerify::class,
             ], true);
         }
+        if (self::restrictedSupervisorFinancialPage($class, $user)) return true;
         // The fulfillment admin sees everything an admin does except the
         // summaries of how profitable the businesses are.
         if (in_array($class, self::BUSINESS_FINANCIAL_PAGES, true)

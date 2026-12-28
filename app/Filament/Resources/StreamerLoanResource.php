@@ -48,10 +48,10 @@ class StreamerLoanResource extends Resource
         return (auth()->user()?->isAdmin() ?? false) && static::moduleCanAccess();
     }
 
-    public static function canCreate(): bool         { return auth()->user()?->isAdmin() ?? false; }
-    public static function canEdit($r): bool         { return auth()->user()?->isAdmin() ?? false; }
-    public static function canDelete($r): bool       { return auth()->user()?->isAdmin() ?? false; }
-    public static function canDeleteAny(): bool      { return auth()->user()?->isAdmin() ?? false; }
+    public static function canCreate(): bool         { return static::canAccess(); }
+    public static function canEdit($r): bool         { return static::canAccess(); }
+    public static function canDelete($r): bool       { return static::canAccess(); }
+    public static function canDeleteAny(): bool      { return static::canAccess(); }
 
     /** Existing loans retain their historical employee even if that person leaves. */
     public static function eligibleEmployeeOptions(?StreamerLoan $record = null): array

@@ -61,9 +61,9 @@ class Timekeeping extends Page
     {
         $user = auth()->user();
 
-        return (($user?->isAdmin() || $user?->isOwner()) ?? false)
+        return $this->canSeeTeamEntries()
             ? 'Clock in/out, and see the whole team\'s hours below.'
-            : 'Clock in/out here — you only ever see your own entries.';
+            : ($this->supervisorReadsStreamers() ? 'Clock in/out and review streamer hours.' : 'Clock in/out here — you only ever see your own entries.');
     }
 
     /** The admin dashboard cards: what needs doing, who is on the clock, and this week's hours. */
@@ -168,7 +168,8 @@ class Timekeeping extends Page
     {
         $user = auth()->user();
 
-        return ($user?->isOwner() || $user?->isAdmin()) ?? false;
+        return (bool) ($user?->isOwner() || ($user?->isAdmin()
+            && (! $user->isShowSupervisor() || $user->canSeeShowMoney())));
     }
 
     /** A show supervisor (not an admin) reads every streamer's hours, read-only. */

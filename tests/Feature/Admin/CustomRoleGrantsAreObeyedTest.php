@@ -197,6 +197,7 @@ class CustomRoleGrantsAreObeyedTest extends TestCase
         $this->assertSame([
             'DashboardImproved',
             'EditProfile',
+            'FileHub', // Shared entry point, not a grant to any individual document.
             'HelpCenter',
             'MyNotifications',
             'MyPokedex',

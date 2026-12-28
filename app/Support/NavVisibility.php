@@ -52,6 +52,9 @@ class NavVisibility
     ];
 
     public const ALWAYS_AVAILABLE = [
+        // Files are a shared entry point for signed-in roles. The module switch
+        // and FileHubAccess still authorize each folder/document and operation.
+        \App\Filament\Pages\FileHub::class,
         // Owner-only payroll reporting enforces its own access policy.
         \App\Filament\Pages\CrossChannelPayouts::class,
         // Communications uses its own access checks for the owner and eligible admins.

@@ -55,6 +55,8 @@ class AllowListVisibilityTest extends TestCase
 
         $this->assertTrue($this->sees($user, self::GRANTED));
         $this->assertFalse($this->sees($user, self::DENIED));
+        $this->assertNotContains(\App\Filament\Pages\FileHub::class, RoleResource::roleControlledPages());
+        $this->assertTrue($this->sees($user, \App\Filament\Pages\FileHub::class), 'File Hub is independently controlled by its module and document permissions.');
 
         $visible = array_filter(
             RoleResource::roleControlledPages(),

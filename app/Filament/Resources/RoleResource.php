@@ -39,7 +39,7 @@ class RoleResource extends Resource
                 TextInput::make('guard_name')->default('web')->required()->maxLength(255),
             ]),
             Section::make('Page Access')
-                ->description('Choose one access level per page. Manage = view and edit. View only = can open the page but cannot edit where read-only enforcement is supported. Hidden = no access. Expand only the modules you need to change.')
+                ->description('Choose one access level per page. Manage = view and edit. View only = can open the page but cannot edit where read-only enforcement is supported. Hidden = no access. Expand only the modules you need to change. File Hub is available to signed-in roles when enabled; access to each file is controlled inside File Hub.')
                 ->columnSpanFull()->schema(static::pageAccessSchema()),
             Section::make('Advanced Permissions')
                 ->description('Optional Spatie permissions. Most day-to-day access should be managed with Page Access above.')

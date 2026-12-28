@@ -295,6 +295,30 @@ test.describe('Current operational handbook screenshots', () => {
         await shot(page, 'ops-streamer-unlisted-item');
     });
 
+    test('streamer checklist requires every item on desktop and mobile', async ({ page }) => {
+        const data = fixtures();
+        expect(data.streamer_email).toBeTruthy();
+        await login(page, data.streamer_email!, 'demopassword');
+        await visit(page, '/admin/end-of-stream?showId=' + data.streamer_show_id);
+
+        for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+            await page.setViewportSize(viewport);
+            await page.locator('button[wire\\:click="openSubmissionChecklist"]:visible').first().click();
+            const dialog = page.getByRole('dialog').filter({ hasText: 'End of Stream Checklist' });
+            await expect(dialog).toBeVisible();
+            const checkboxes = dialog.getByRole('checkbox');
+            await expect(checkboxes).toHaveCount(7);
+            const submit = dialog.getByRole('button', { name: 'Submit report', exact: true });
+            await expect(submit).toBeDisabled();
+            for (let i = 0; i < 7; i++) await checkboxes.nth(i).check();
+            await expect(submit).toBeEnabled();
+            await checkboxes.last().uncheck();
+            await expect(submit).toBeDisabled();
+            await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+            await expect(dialog).toBeHidden();
+        }
+    });
+
     test('inventory search renders the current cost and selling price', async ({ page }) => {
         await login(page);
         const response = await page.goto('/admin/inventory-search', { waitUntil: 'domcontentloaded' });

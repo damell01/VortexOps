@@ -13,7 +13,7 @@ trait HasAverageCostAdjustment
 {
     public function canAdjustAverageCost(): bool
     {
-        return \App\Services\InventoryAverageCostAdjustment::canAdjust($this->record);
+        return \App\Services\InventoryAverageCostAdjustment::canAdjustVisibleStock($this->record);
     }
 
     public function averageCostAdjustmentPreview(): array

@@ -168,7 +168,7 @@
                     </div>
 
                     <button
-                        wire:click="submitStreamerReview"
+                        wire:click="{{ \App\Support\EndOfStreamChecklist::requiredFor(auth()->user()) ? 'openSubmissionChecklist' : 'submitStreamerReview' }}"
                         wire:loading.attr="disabled"
                         {{ $canSubmit ? '' : 'disabled' }}
                         @class([
@@ -338,4 +338,5 @@
             </div>
         </div>
     </div>
+    @include('filament.pages.partials.end-of-stream-checklist', ['submitAction' => 'submitStreamerReview'])
 </div>

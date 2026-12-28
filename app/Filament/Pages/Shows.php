@@ -121,6 +121,24 @@ class Shows extends Page
         ];
     }
 
+    /** A streamer may schedule only themselves on their assigned active channel. */
+    private function selfSchedulingStreamer(): ?Streamer
+    {
+        $user = auth()->user();
+        if (! $user?->isStreamer() || $user->isStreamerAssistant() || $user->canManageShows()) return null;
+
+        return Streamer::query()->streamers()->selectableForWork()->where('user_id', $user->id)
+            ->whereHas('channel', fn ($q) => $q->where('status', 'active'))
+            ->inChannelContext()->first();
+    }
+
+    public function canAddShow(): bool
+    {
+        return static::canAccess() && ! (auth()->user()?->isStreamerAssistant() ?? false)
+            && ! \App\Support\NavVisibility::isReadOnlyForUser(static::class, auth()->user())
+            && ((auth()->user()?->canManageShows() ?? false) || $this->selfSchedulingStreamer() !== null);
+    }
+
     /** Opened from the header, or from an empty calendar cell with that day already chosen. */
     public function addShowAction(): Action
     {
@@ -128,14 +146,16 @@ class Shows extends Page
             ->label('Add Show')
             ->icon('heroicon-o-plus')
             ->color('primary')
-            ->visible(fn () => auth()->user()?->canManageShows() ?? false)
+            ->visible(fn () => $this->canAddShow())
             ->modalWidth('5xl')
             ->modalHeading('Add show')
             ->modalSubmitActionLabel('Add show')
             ->fillForm(fn (array $arguments) => [
-                'show_date' => $this->parseDate($arguments['date'] ?? null)?->toDateString() ?? $this->anchorDate()->toDateString(),
+                'show_date' => $this->parseDate($arguments['date'] ?? null)?->toDateString()
+                    ?? ($this->selfSchedulingStreamer() ? \App\Support\BusinessTime::local()->toDateString() : $this->anchorDate()->toDateString()),
                 // A click on the week grid passes the half-hour it landed on.
-                'start_time' => is_string($t = $arguments['time'] ?? null) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $t) ? $t : null,
+                'start_time' => is_string($t = $arguments['time'] ?? null) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $t)
+                    ? $t : ($this->selfSchedulingStreamer() && empty($arguments['date']) ? \App\Support\BusinessTime::local()->format('H:i') : null),
             ])
             ->schema([
                 Grid::make(2)->schema([
@@ -143,12 +163,40 @@ class Shows extends Page
                     TimePicker::make('start_time')->label('Start time')->seconds(false),
                     TimePicker::make('end_time')->label('End time')->seconds(false),
                     TextInput::make('title')->label('Show title')->placeholder('e.g. Vortex Cards — Friday Night Breaks')->maxLength(255)->columnSpanFull(),
-                    Select::make('whatnot_channel_id')->label('Channel')->options(fn () => WhatnotChannel::where('status', 'active')->orderBy('name')->pluck('name', 'id'))->searchable()->nullable()->columnSpanFull(),
-                    Select::make('streamers')->label('Streamers')->multiple()->options(fn () => Streamer::query()->inChannelContext()->streamers()->selectableForWork()->orderBy('name')->pluck('name', 'id'))->searchable()->columnSpanFull(),
+                    Select::make('whatnot_channel_id')->label('Channel')->options(fn () => WhatnotChannel::where('status', 'active')->orderBy('name')->pluck('name', 'id'))->searchable()->nullable()->columnSpanFull()
+                        ->visible(fn () => auth()->user()?->canManageShows() ?? false),
+                    Select::make('streamers')->label('Streamers')->multiple()->options(fn () => Streamer::query()->inChannelContext()->streamers()->selectableForWork()->orderBy('name')->pluck('name', 'id'))->searchable()->columnSpanFull()
+                        ->visible(fn () => auth()->user()?->canManageShows() ?? false),
+                    \Filament\Schemas\Components\View::make('filament.pages.partials.self-scheduled-show-note')
+                        ->visible(fn () => $this->selfSchedulingStreamer() !== null)->columnSpanFull(),
                 ]),
             ])
             ->action(function (array $data): void {
-                abort_unless(auth()->user()?->canManageShows(), 403);
+                abort_unless($this->canAddShow(), 403);
+                if (! auth()->user()?->canManageShows()) {
+                    $show = DB::transaction(function () use ($data) {
+                        // Re-resolve at submit, not from modifiable client state.
+                        $profile = $this->selfSchedulingStreamer();
+                        abort_unless($profile !== null, 403);
+                        $show = Show::create([
+                            'show_date' => $data['show_date'],
+                            'start_time' => $data['start_time'] ?? null,
+                            'end_time' => $data['end_time'] ?? null,
+                            'title' => filled($data['title'] ?? null) ? $data['title'] : 'Show on '.Carbon::parse($data['show_date'])->format('M d, Y'),
+                            'whatnot_channel_id' => $profile->whatnot_channel_id,
+                            'status' => 'draft',
+                            'import_source' => 'manual',
+                            'created_by' => auth()->id(),
+                        ]);
+                        $show->streamers()->attach($profile->id, ['is_primary' => true]);
+                        return $show;
+                    });
+                    $this->anchor = $show->show_date->toDateString();
+                    $this->resetData();
+                    Notification::make()->title('Show added')->body('You can log your inventory and hours now.')->success()->send();
+                    $this->redirect(EndOfStreamForm::getUrl(['showId' => $show->id], panel: 'admin'));
+                    return;
+                }
                 $ids = array_values(array_unique(array_map('intval', $data['streamers'] ?? [])));
                 abort_if(Streamer::query()->inChannelContext()->streamers()->selectableForWork()->whereKey($ids)->count() !== count($ids), 422, 'Select active streamers with user accounts.');
                 $show = Show::create([
@@ -601,7 +649,7 @@ class Shows extends Page
             'to' => $to->toDateString(),
             'today' => today()->toDateString(),
             'anchor' => $this->anchorDate()->toDateString(),
-            'canAdd' => (bool) auth()->user()?->canManageShows(),
+            'canAdd' => $this->canAddShow(),
             'shows' => $this->presented->keyBy('id'),
         ];
     }

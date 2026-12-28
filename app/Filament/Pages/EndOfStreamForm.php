@@ -30,6 +30,7 @@ class EndOfStreamForm extends Page implements HasForms
 
     public ?Show $show = null;
     public int $step = 1;
+    public array $submissionChecklist = [];
     public ?string $lastSavedAt = null;
 
     public string $hoursStreamed = '';
@@ -79,6 +80,7 @@ class EndOfStreamForm extends Page implements HasForms
     public function selectShow(string $showId): void
     {
         $this->show = $showId !== '' ? Show::with(['streamers', 'channel'])->findOrFail($showId) : null;
+        $this->submissionChecklist = [];
         $this->search = '';
         $this->stagedQuantities = []; $this->stagedGiveaways = [];
         $this->showInventoryPicker = false;
@@ -619,8 +621,18 @@ class EndOfStreamForm extends Page implements HasForms
         return $problems;
     }
 
+    public function openSubmissionChecklist(): void
+    {
+        $this->submissionChecklist = [];
+        $this->resetValidation();
+        $this->dispatch('open-modal', id: 'end-of-stream-checklist');
+    }
+
     public function submit(): void
     {
+        if (\App\Support\EndOfStreamChecklist::requiredFor(auth()->user())) {
+            \App\Support\EndOfStreamChecklist::assertComplete($this->submissionChecklist);
+        }
         if (! $this->show) { Notification::make()->title('No show selected')->body('Please select a show first.')->danger()->send(); return; }
         $entry = $this->logEntry(); if (! $entry) { Notification::make()->title('Could not open the report for this show')->danger()->send(); return; }
         if ($entry->isSubmitted() && $entry->status !== 'changes_requested') {

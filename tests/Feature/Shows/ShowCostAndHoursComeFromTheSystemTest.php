@@ -200,7 +200,7 @@ class ShowCostAndHoursComeFromTheSystemTest extends TestCase
         $item = $this->item(['unit_cost' => 89.50]);
         $page = $this->form();
         $page->call('addLineItem', $item->id, 2);
-        $page->call('submit');
+        $page->set('submissionChecklist', array_fill_keys(array_keys(\App\Support\EndOfStreamChecklist::ITEMS), true))->call('submit');
 
         $item->forceFill(['average_cost' => 500.00])->save();
 

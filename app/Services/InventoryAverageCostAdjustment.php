@@ -18,13 +18,25 @@ class InventoryAverageCostAdjustment
         return $user->hasAnyRole(['admin', 'super_admin']);
     }
 
-    private static function assertVisibleStock(Product $item): void
+    /** UI eligibility includes the same stock visibility restriction as preview and adjustment. */
+    public static function canAdjustVisibleStock(Product $item): bool
+    {
+        return self::canAdjust($item) && ! self::hasRestrictedStock($item);
+    }
+
+    private static function hasRestrictedStock(Product $item): bool
     {
         $visible = \App\Support\InventoryVisibility::locationIdsFor(auth()->user());
-        if ($visible === null) return;
-        abort_if(InventoryStock::withoutGlobalScope('streamerLocationOverride')
+        if ($visible === null) return false;
+
+        return InventoryStock::withoutGlobalScope('streamerLocationOverride')
             ->where('inventory_item_id', $item->id)->where('quantity', '!=', 0)
-            ->whereNotIn('inventory_location_id', $visible)->exists(), 403,
+            ->whereNotIn('inventory_location_id', $visible)->exists();
+    }
+
+    private static function assertVisibleStock(Product $item): void
+    {
+        abort_if(self::hasRestrictedStock($item), 403,
             'This item has stock in a restricted location. Ask the owner to adjust its average cost.');
     }
 

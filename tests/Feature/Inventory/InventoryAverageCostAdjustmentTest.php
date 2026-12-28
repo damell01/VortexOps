@@ -75,6 +75,50 @@ class InventoryAverageCostAdjustmentTest extends TestCase
         $service->adjust($item, 12, 'Restricted stock', 15, 10);
     }
 
+    public function test_admin_can_correct_catalog_target_without_revaluing_restricted_stock(): void
+    {
+        $this->enableAdminModules();
+        $owner = User::factory()->create(['email' => config('app.owner_email')]);
+        $admin = User::factory()->create();
+        $admin->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+        $this->actingAs($owner);
+        $item = InventoryItem::create(['name' => 'Imported SKU pricing', 'sku' => 'PRICE-CORRECTION', 'sale_price' => 30, 'is_active' => true]);
+        $main = InventoryLocation::create(['name' => 'Main Warehouse', 'type' => 'main_storage', 'status' => 'active']);
+        $hidden = InventoryLocation::create(['name' => 'Restricted Warehouse', 'type' => 'other', 'status' => 'active']);
+        app(InventoryService::class)->addStock($item, $main, 10, 'opening', 'Receipt one', 20);
+        app(InventoryService::class)->addStock($item->fresh(), $hidden, 5, 'opening', 'Receipt two', 25);
+        $average = $item->fresh()->average_cost;
+        $reference = $item->fresh()->unit_cost;
+        $lots = InventoryLot::where('product_id', $item->id)->orderBy('id')->get()->toArray();
+        $moves = InventoryMovement::where('inventory_item_id', $item->id)->orderBy('id')->get()->toArray();
+
+        \App\Models\Setting::set('inventory_hidden_admins:'.$hidden->id, json_encode([$admin->id]));
+        $this->actingAs($admin);
+        \App\Support\InventoryVisibility::flushMemo();
+        $this->assertTrue(InventoryAverageCostAdjustment::canAdjust($item));
+        $this->assertFalse(InventoryAverageCostAdjustment::canAdjustVisibleStock($item));
+        \Livewire\Livewire::test(\App\Filament\Resources\InventoryItemResource\Pages\EditInventoryItem::class, ['record' => $item->id])
+            ->assertActionHidden('adjust_average_cost')
+            ->fillForm(['sale_price' => 39])
+            ->call('save')->assertHasNoFormErrors();
+        $this->assertEquals(39, $item->fresh()->sale_price);
+        $sheet = \Livewire\Livewire::test(\App\Filament\Resources\InventoryItemResource\Pages\InventorySpreadsheet::class);
+        $index = collect($sheet->get('rows'))->search(fn ($row) => (int) $row['id'] === $item->id);
+        $this->assertNotFalse($index);
+        $sheet->assertSet('rows.'.$index.'.cost_allowed', false)
+            ->set('rows.'.$index.'.sale_price', '42.50')
+            ->call('saveRows')->assertHasNoErrors();
+        $this->assertEquals(42.50, $item->fresh()->sale_price);
+        $this->assertEquals($average, $item->fresh()->average_cost);
+        $this->assertEquals($reference, $item->fresh()->unit_cost);
+
+        $this->actingAs($owner);
+        \App\Support\InventoryVisibility::flushMemo();
+        $this->assertSame($lots, InventoryLot::where('product_id', $item->id)->orderBy('id')->get()->toArray());
+        $this->assertSame($moves, InventoryMovement::where('inventory_item_id', $item->id)->orderBy('id')->get()->toArray());
+        $this->assertEquals(15, $item->fresh()->totalQuantity());
+    }
+
     public function test_fulfillment_only_role_cannot_adjust_average_cost(): void
     {
         $user = User::factory()->create();

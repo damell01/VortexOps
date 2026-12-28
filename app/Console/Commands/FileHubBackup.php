@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\FileHub\FileHubBackupLocation;
-use App\Models\FileHubVersion;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -37,52 +36,148 @@ class FileHubBackup extends Command
             return self::FAILURE;
         }
 
+        // Every invocation, including a manual run, must own the destination
+        // lock before writing shared .part files or pruning metadata. Never
+        // unlink the lock file: another process may already have opened it.
+        $lock = @fopen($root.'/.file-hub-backup.lock', 'c');
+        if (! is_resource($lock)) {
+            $this->error('Could not open the File Hub backup lock.');
+
+            return self::FAILURE;
+        }
+        try {
+            if (! flock($lock, LOCK_EX | LOCK_NB)) {
+                $this->error('Another File Hub backup is running, or the backup lock is unavailable.');
+
+                return self::FAILURE;
+            }
+
+            return $this->backup($source, $root);
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    private function backup(\Illuminate\Contracts\Filesystem\Filesystem $source, string $root): int
+    {
+        // Capture one database point-in-time first. Copy the exact version
+        // list in it, then publish those same metadata bytes. No DB read
+        // transaction remains open during potentially slow filesystem I/O.
+        $data = $this->captureSnapshot();
         $copied = $skipped = 0;
         $missing = [];
-        FileHubVersion::query()->select(['id', 'path', 'checksum'])->orderBy('id')->chunkById(500, function ($versions) use ($source, $root, &$copied, &$skipped, &$missing) {
-            foreach ($versions as $v) {
-                $target = FileHubBackupLocation::fileFor($v->path);
-                if (! $source->exists($v->path)) {
+        $unverified = 0;
+        foreach ($data['tables']['file_hub_versions'] as $row) {
+            $v = (object) $row;
+            if (! $v->checksum) $unverified++;
+            $target = FileHubBackupLocation::fileFor($v->path);
+            if (! $source->exists($v->path)) {
+                $missing[] = $v->id;
+                continue;
+            }
+            if (is_file($target) && (! $v->checksum || hash_file('sha256', $target) === $v->checksum)) {
+                $skipped++;
+                continue;
+            }
+            @mkdir(dirname($target), 0750, true);
+            $part = $target.'.part';
+            $in = $out = null;
+            try {
+                $in = $source->readStream($v->path);
+                $out = @fopen($part, 'wb');
+                if (! is_resource($in) || ! is_resource($out)
+                    || stream_copy_to_stream($in, $out) === false) {
                     $missing[] = $v->id;
                     continue;
                 }
-                if (is_file($target) && (! $v->checksum || hash_file('sha256', $target) === $v->checksum)) {
-                    $skipped++;
+                fclose($out);
+                $out = null;
+                if (($v->checksum && hash_file('sha256', $part) !== $v->checksum)
+                    || ! @rename($part, $target)) {
+                    $missing[] = $v->id;
                     continue;
                 }
-                @mkdir(dirname($target), 0750, true);
-                $in = $source->readStream($v->path);
-                $out = fopen($target.'.part', 'wb');
-                stream_copy_to_stream($in, $out);
-                fclose($in);
-                fclose($out);
-                rename($target.'.part', $target);
                 $copied++;
+            } finally {
+                if (is_resource($in)) fclose($in);
+                if (is_resource($out)) fclose($out);
+                if (is_file($part)) @unlink($part);
             }
-        });
+        }
 
-        $snapshot = $this->writeSnapshot($root);
-        $pruned = $this->prune($root, (int) $this->option('prune'));
-
-        $this->info("Copied {$copied} new file(s), {$skipped} already backed up. Metadata saved to ".basename($snapshot).($pruned ? ", {$pruned} old snapshot(s) removed." : '.'));
+        if ($unverified) {
+            $this->warn("{$unverified} file version(s) lack a recorded checksum; their backup copies cannot be hash-verified.");
+        }
         if ($missing) {
-            $this->error(count($missing).' stored file(s) were missing and could not be backed up (version ids: '.implode(', ', array_slice($missing, 0, 20)).'). Run file-hub:verify.');
+            $this->error(count($missing).' stored file(s) were missing or could not be verified/copied (version ids: '.implode(', ', array_slice($missing, 0, 20)).'). No metadata snapshot published or pruned. Run file-hub:verify.');
 
             return self::FAILURE;
         }
 
+        $snapshot = $this->writeSnapshot($root, $data);
+        $pruned = $this->prune($root, (int) $this->option('prune'));
+
+        $this->info("Copied {$copied} new file(s), {$skipped} already backed up. Metadata saved to ".basename($snapshot).($pruned ? ", {$pruned} old snapshot(s) removed." : '.'));
+
         return self::SUCCESS;
     }
 
-    private function writeSnapshot(string $root): string
+    private function captureSnapshot(): array
+    {
+        $db = DB::connection();
+        if ($db->getDriverName() === 'mysql') {
+            if ($db->transactionLevel() === 0) {
+                // Apply only to the next transaction, not later users of
+                // this connection. Consistent reads require InnoDB.
+                $tables = $db->table('information_schema.tables')
+                    ->where('table_schema', $db->getDatabaseName())
+                    ->whereIn('table_name', self::TABLES)->where('engine', 'InnoDB')->count();
+                if ($tables !== count(self::TABLES)) {
+                    throw new \RuntimeException('File Hub snapshot requires InnoDB tables.');
+                }
+                $db->statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+            } else {
+                // RefreshDatabase tests own an outer transaction. In normal
+                // CLI execution there is no outer transaction; refuse an
+                // unsupported nested context rather than assume consistency.
+                $isolation = $db->selectOne('SELECT @@session.transaction_isolation AS isolation_level')->isolation_level;
+                if (! app()->environment('testing') || $isolation !== 'REPEATABLE-READ') {
+                    throw new \RuntimeException('Cannot capture File Hub metadata inside an existing MySQL transaction.');
+                }
+            }
+        } elseif ($db->getDriverName() === 'sqlite') {
+            if ((int) $db->selectOne('PRAGMA read_uncommitted')->read_uncommitted !== 0) {
+                throw new \RuntimeException('File Hub snapshot requires committed SQLite reads.');
+            }
+        } else {
+            throw new \RuntimeException('File Hub snapshot isolation is not supported on this database driver.');
+        }
+
+        return $db->transaction(function () use ($db) {
+            $data = ['created_at' => now()->toIso8601String(), 'tables' => []];
+            foreach (self::TABLES as $table) {
+                $data['tables'][$table] = $db->table($table)->orderBy('id')->get()->map(fn ($row) => (array) $row)->all();
+            }
+
+            return $data;
+        });
+    }
+
+    private function writeSnapshot(string $root, array $data): string
     {
         @mkdir($root.'/metadata', 0750, true);
-        $data = ['created_at' => now()->toIso8601String(), 'tables' => []];
-        foreach (self::TABLES as $table) {
-            $data['tables'][$table] = DB::table($table)->orderBy('id')->get()->map(fn ($row) => (array) $row)->all();
-        }
         $path = $root.'/metadata/file-hub-'.now()->format('Ymd-His').'.json.gz';
-        file_put_contents($path, gzencode(json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), 6));
+        $encoded = gzencode(json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), 6);
+        $part = $path.'.part';
+        try {
+            if ($encoded === false || @file_put_contents($part, $encoded) !== strlen($encoded)
+                || ! @rename($part, $path)) {
+                throw new \RuntimeException('Could not publish the File Hub metadata snapshot.');
+            }
+        } finally {
+            if (is_file($part)) @unlink($part);
+        }
 
         return $path;
     }

@@ -138,6 +138,52 @@ class ShowReportShipmentSplitTest extends TestCase
         $this->assertSame(['pwe' => 1, 'labels' => 2, 'assumed' => 1], $service->confirmedShipmentSplit($show->fresh(), $entry->fresh()));
     }
 
+    public function test_conflicting_and_partial_imports_are_disclosed_without_changing_the_shipments_paid(): void
+    {
+        [, $show] = $this->reportFor('shift_share');
+        $entry = StreamerLogEntry::firstOrCreate(['show_id' => $show->id], ['streamer_id' => $show->streamers()->first()->id, 'status' => 'draft']);
+        $entry->forceFill(['number_of_shipments' => 7, 'pwe_count' => null, 'label_count' => null, 'hours_streamed' => 0, 'product_cost' => 0])->save();
+        $streamer = $show->streamers()->first();
+        $streamer->forceFill(['hourly_rate' => 0, 'pwe_rate' => 1, 'label_rate' => 3, 'payout_percentage' => 0, 'include_tips' => false])->save();
+        foreach ([
+            ['s1', 'Plain White Envelope'],
+            ['s1', 'USPS Ground Advantage'],
+            ['s2', 'Plain White Envelope'],
+            ['s3', null],
+        ] as [$id, $shippingService]) {
+            $show->shipments()->create(['status' => 'label_created', 'raw_payload' => array_filter(['shipment_id' => $id, 'shipping_service' => $shippingService])]);
+        }
+
+        $service = app(\App\Services\PayoutService::class);
+        $this->assertNull($service->importedShipmentSplit($show->fresh()));
+        $this->assertSame(['pwe' => 1, 'labels' => 2, 'assumed' => 1, 'conflicting' => 1], $service->confirmedShipmentSplit($show->fresh(), $entry->fresh()));
+        $working = $service->shiftShareWorking($show->fresh(), $streamer->fresh(), $entry->fresh(), 0, false);
+        $this->assertSame(7.0, $working['columns']['shipment_pay']);
+        $this->assertStringContainsString('1 with no known shipping service counted as packages', $working['note']);
+        $this->assertStringContainsString('1 with conflicting shipping services counted as packages', $working['note']);
+        $this->assertStringContainsString('shipment count used 3 differs from report total 7', $working['note']);
+
+        // Valid manual counts retain their precedence, and aren't labelled
+        // as machine assumptions.
+        $entry->forceFill(['pwe_count' => 4, 'label_count' => 3])->save();
+        $this->assertSame(['pwe' => 4, 'labels' => 3], $service->confirmedShipmentSplit($show->fresh(), $entry->fresh()));
+        $manual = $service->shiftShareWorking($show->fresh(), $streamer->fresh(), $entry->fresh(), 0, false);
+        $this->assertSame(13.0, $manual['columns']['shipment_pay']);
+        $this->assertStringNotContainsString('counted as packages', $manual['note']);
+        $this->assertStringNotContainsString('differs from report total', $manual['note']);
+
+        // Strictly classified imports still win, even when their total is
+        // below the report's manual total; disclose, do not change, the pay.
+        $show->shipments()->delete();
+        $show->shipments()->create(['status' => 'label_created', 'raw_payload' => ['shipment_id' => 'known-only', 'shipping_service' => 'Plain White Envelope']]);
+        $this->assertSame(['pwe' => 1, 'labels' => 0], $service->importedShipmentSplit($show->fresh()));
+        $strict = $service->shiftShareWorking($show->fresh(), $streamer->fresh(), $entry->fresh(), 0, false);
+        $this->assertSame(1.0, $strict['columns']['shipment_pay']);
+        $this->assertStringContainsString('shipment count used 1 differs from report total 7', $strict['note']);
+        $this->assertSame(4, $entry->fresh()->pwe_count);
+        $this->assertSame(3, $entry->fresh()->label_count);
+    }
+
     public function test_a_profit_share_streamer_has_no_envelope_or_package_split(): void
     {
         [$page] = $this->reportFor('profit_share');

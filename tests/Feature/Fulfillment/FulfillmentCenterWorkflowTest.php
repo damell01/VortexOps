@@ -551,6 +551,37 @@ class FulfillmentCenterWorkflowTest extends TestCase
         $this->assertCount(2, $rc['missing_shipments']);
     }
 
+    public function test_signoff_distinguishes_missing_import_evidence_from_matched_rows(): void
+    {
+        $service = app(FulfillmentRunService::class);
+        $reconcile = app(\App\Services\FulfillmentReconciliation::class);
+        $cases = [
+            ['no_imports', [], false, 'No imported orders or shipments are available'],
+            ['orders_only', ['alpha' => 1], false, 'No imported shipments are available'],
+            ['unlinked_shipments', ['alpha' => 1], false, 'Imported shipments are not linked to packages'],
+            ['orders_and_shipments', ['alpha' => 1], true, 'Imported records matched'],
+        ];
+
+        foreach ($cases as [$evidence, $buyers, $shipments, $expected]) {
+            $show = $this->show($buyers, $shipments);
+            $run = $this->started($show);
+            foreach ($run->buyers()->get() as $buyer) $service->markPacked($run->id, $buyer->id, $this->packer);
+            $service->confirmDone($run->id, $this->packer);
+            if ($evidence === 'unlinked_shipments') {
+                // A shipment arrived after the buyer-only packing run finished.
+                Shipment::create(['show_id' => $show->id, 'buyer_username' => 'alpha', 'item_count' => 1, 'status' => 'label_created']);
+            }
+            $rc = $reconcile->forRun($run->fresh());
+            $this->assertTrue($rc['ok'], 'Existing recorded matches are unchanged.');
+            $this->assertSame($evidence, $rc['evidence']);
+            $page = Livewire::withQueryParams(['signoff' => $run->id])->actingAs($this->manager)->test(FulfillmentActivity::class)
+                ->assertSee($expected)->assertDontSee('All accounted for')->assertSee('Sign off show');
+            if ($evidence !== 'orders_and_shipments') $page->assertSee('Verify source data')->assertDontSee('Imported records matched');
+            else $page->assertDontSee('Verify source data');
+            $this->assertSame(FulfillmentRun::COMPLETED, $run->fresh()->status);
+        }
+    }
+
     public function test_each_buyer_gets_a_camera_window_linked_to_the_footage_lookup(): void
     {
         $this->travelTo(now()->setTime(15, 0));

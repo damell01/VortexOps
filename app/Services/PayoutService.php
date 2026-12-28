@@ -234,7 +234,7 @@ class PayoutService
             return [
                 'amount' => round((float) $payouts->sum('calculated_payout'), 2),
                 'state' => $state,
-                'notes' => $payouts->pluck('calculation_notes')->filter()->implode(' · '),
+                'notes' => $this->combinePayNotes($payouts->pluck('calculation_notes')->filter()->values()->all()),
             ];
         }
 
@@ -257,8 +257,28 @@ class PayoutService
         return [
             'amount' => round((float) $result['calculated_payout'] + (float) $splits->sum('calculated_payout'), 2),
             'state' => 'estimate',
-            'notes' => trim(collect([$result['calculation_notes']])->merge($splits->pluck('calculation_notes'))->implode(' · ')),
+            'notes' => trim($this->combinePayNotes(collect([$result['calculation_notes']])->merge($splits->pluck('calculation_notes'))->all())),
         ];
+    }
+
+    /**
+     * Standalone wage lines need their shipment warnings too. When presenting a
+     * combined show, suppress identical review text already present on the
+     * main line, but never suppress differing (possibly older) diagnostics.
+     */
+    private function combinePayNotes(array $notes): string
+    {
+        $mainNotes = implode(' · ', array_filter($notes, fn ($note) => ! str_starts_with((string) $note, 'Hourly and shipments for this show:')));
+        $pattern = '/ \((?:\d+ with no known shipping service counted as packages|\d+ with conflicting shipping services counted as packages — review|shipment count used \d+ differs from report total \d+ — reconcile before finalizing|PROVISIONAL: shipment split unknown; shipment compensation excluded pending confirmation)\)/u';
+
+        foreach ($notes as &$note) {
+            if (str_starts_with((string) $note, 'Hourly and shipments for this show:')) {
+                $note = preg_replace_callback($pattern, fn ($match) => str_contains($mainNotes, $match[0]) ? '' : $match[0], $note);
+            }
+        }
+        unset($note);
+
+        return implode(' · ', $notes);
     }
 
     private function computeStreamerPayout(Streamer $streamer, Show $show, int $streamerCount, bool $isPrimary = false): array
@@ -365,7 +385,8 @@ class PayoutService
                     'pwe_count' => $shift['pwe'],
                     'label_count' => $shift['packages'],
                     'calculation_notes' => 'Hourly and shipments for this show: $' . number_format($shift['columns']['hourly_pay'], 2) . ' hourly + $'
-                        . number_format($shift['columns']['shipment_pay'], 2) . ' shipments. The profit share is its own line.',
+                        . number_format($shift['columns']['shipment_pay'], 2) . ' shipments'
+                        . $shift['shipment_review'] . '. The profit share is its own line.',
                 ] : null;
                 $pweCount = $shift['pwe'];
                 $labelCount = $shift['packages'];
@@ -421,8 +442,8 @@ class PayoutService
                 $calculationNotes = "\${$streamer->pwe_rate}/PWE × {$pweCount} + \${$streamer->label_rate}/label × {$labelCount}";
                 if (! $countsAreActual) {
                     $calculationNotes .= ' (incomplete fulfillment counts — missing categories excluded pending review)';
-                } elseif (! empty($counts['assumed'])) {
-                    $calculationNotes .= " ({$counts['assumed']} with no known shipping service counted as packages)";
+                } else {
+                    $calculationNotes .= $this->shipmentReviewNote($counts, $logEntry);
                 }
                 if ($hourlyEarned > 0) {
                     $calculationNotes .= " + \${$streamer->hourly_rate}/hr × {$hours}hrs";
@@ -713,7 +734,7 @@ class PayoutService
      * The share is never negative: a show that does not cover its costs pays
      * the hours and shipments only, and the note says the share was $0.
      *
-     * @return array{earnings:float,note:string,pwe:int,packages:int,columns:array<string,float|int|null>}
+     * @return array{earnings:float,note:string,shipment_review:string,pwe:int,packages:int,columns:array<string,float|int|null>}
      */
     public function shiftShareWorking(Show $show, Streamer $streamer, ?StreamerLogEntry $logEntry, float $hours, bool $countsTowardShare): array
     {
@@ -747,9 +768,10 @@ class PayoutService
         $share = $countsTowardShare ? max(0.0, round($left * $pct / 100, 2)) : 0.0;
 
         $money = fn (float $v) => '$' . number_format($v, 2);
+        $shipmentReview = $split ? $this->shipmentReviewNote($counts, $logEntry) : ' (PROVISIONAL: shipment split unknown; shipment compensation excluded pending confirmation)';
         $note = "Hourly {$money($rate)}/hr × {$hours}hrs = {$money($hourly)}"
             . " + shipments {$pwe} envelopes × {$money($pweRate)} + {$packages} packages × {$money($packageRate)} = {$money($shipping)}"
-            . ($split ? (! empty($counts['assumed']) ? " ({$counts['assumed']} with no known shipping service counted as packages)" : '') : ' (PROVISIONAL: shipment split unknown; shipment compensation excluded pending confirmation)')
+            . $shipmentReview
             . ". Share: ({$money($netSales)} net − {$money($productCost)} product"
             . ($burden > 0 ? " − {$money($burden)} burden" : '')
             . " − {$money($hourly)} hourly − {$money($shipping)} shipments) = {$money($left)} × {$pct}% = {$money($share)}"
@@ -760,6 +782,7 @@ class PayoutService
         return [
             'earnings' => round($hourly + $shipping + $share, 2), // the whole show; paid as a wage line + a share line
             'note' => $note,
+            'shipment_review' => $shipmentReview,
             'pwe' => $split ? $pwe : null,
             'packages' => $split ? $packages : null,
             'columns' => [
@@ -802,6 +825,27 @@ class PayoutService
         return $this->shipmentCounts($show, false);
     }
 
+    /**
+     * Explain uncertainty in the already-selected counts. This is descriptive
+     * only: neither the selected split nor any wage/share formula changes.
+     */
+    private function shipmentReviewNote(array $counts, ?StreamerLogEntry $report): string
+    {
+        $note = '';
+        if (! empty($counts['assumed'])) {
+            $note .= " ({$counts['assumed']} with no known shipping service counted as packages)";
+        }
+        if (! empty($counts['conflicting'])) {
+            $note .= " ({$counts['conflicting']} with conflicting shipping services counted as packages — review)";
+        }
+        $used = $counts['pwe'] + $counts['labels'];
+        if ($report?->number_of_shipments !== null && $used !== (int) $report->number_of_shipments) {
+            $note .= " (shipment count used {$used} differs from report total {$report->number_of_shipments} — reconcile before finalizing)";
+        }
+
+        return $note;
+    }
+
     /** Imported counts for reconciliation, independent of report totals; null unless every shipment's service is known. */
     public function importedShipmentSplit(Show $show): ?array
     {
@@ -823,9 +867,10 @@ class PayoutService
     /**
      * One count per distinct shipment on the show. Strict: null unless every
      * shipment's service is recognised. Otherwise unrecognised ones count as
-     * packages and 'assumed' says how many; null only with no shipments.
+     * packages; 'assumed' and 'conflicting' explain the existing fallback
+     * without changing the selected count. Null only with no shipments.
      *
-     * @return array{pwe:int,labels:int,assumed?:int}|null
+     * @return array{pwe:int,labels:int,assumed?:int,conflicting?:int}|null
      */
     private function shipmentCounts(Show $show, bool $strict): ?array
     {
@@ -853,12 +898,13 @@ class PayoutService
             $services[$id] = array_merge($services[$id] ?? [], $group->pluck('shipping_service')->all());
         }
 
-        $pwe = $labels = $assumed = 0;
+        $pwe = $labels = $assumed = $conflicting = 0;
         foreach ($services as $list) {
             $types = collect($list)->map(fn ($v) => self::classifyShippingService($v))->filter()->unique()->values();
             if ($types->count() > 1) {
                 if ($strict) return null;
                 $labels++; // conflicting services: the package rate
+                $conflicting++;
             } elseif ($types->isEmpty()) {
                 if ($strict) return null;
                 $labels++;
@@ -870,7 +916,11 @@ class PayoutService
             }
         }
 
-        return $assumed > 0 ? ['pwe' => $pwe, 'labels' => $labels, 'assumed' => $assumed] : ['pwe' => $pwe, 'labels' => $labels];
+        $counts = ['pwe' => $pwe, 'labels' => $labels];
+        if ($assumed > 0) $counts['assumed'] = $assumed;
+        if ($conflicting > 0) $counts['conflicting'] = $conflicting;
+
+        return $counts;
     }
 
     public function workedHours(Streamer $streamer, Show $show, ?StreamerLogEntry $logEntry): ?float

@@ -34,15 +34,23 @@
         <div class="vxpp-list">
             @foreach ($e['rows'] as $r)
                 @php [$word, $cls] = $chips[$r['state']] ?? ['Estimate', 'is-est']; @endphp
-                <div class="vxpp-row" title="{{ $r['notes'] }}">
-                    <div style="min-width:0">
-                        <b>{{ $r['title'] }}</b>
-                        <span>{{ $r['date']?->format('D, M j') }}{{ $r['channel'] ? ' · '.$r['channel'] : '' }}</span>
+                <div class="vxpp-row">
+                    <div class="vxpp-row-main">
+                        <div style="min-width:0">
+                            <b>{{ $r['title'] }}</b>
+                            <span>{{ $r['date']?->format('D, M j') }}{{ $r['channel'] ? ' · '.$r['channel'] : '' }}</span>
+                        </div>
+                        <div class="vxpp-amt">
+                            <b>{{ $r['amount'] === null ? '—' : $m($r['amount']) }}</b>
+                            <span class="vxpp-chip {{ $cls }}">{{ $word }}</span>
+                        </div>
                     </div>
-                    <div class="vxpp-amt">
-                        <b>{{ $r['amount'] === null ? '—' : $m($r['amount']) }}</b>
-                        <span class="vxpp-chip {{ $cls }}">{{ $word }}</span>
-                    </div>
+                    @if (filled($r['notes']))
+                        <details class="vxpp-notes">
+                            <summary aria-label="Calculation notes for {{ $r['title'] }}">Calculation notes</summary>
+                            <p>{{ $r['notes'] }}</p>
+                        </details>
+                    @endif
                 </div>
             @endforeach
         </div>
@@ -67,7 +75,12 @@
 .vxpp-split span{display:inline-flex;align-items:center;gap:6px}.vxpp-split i{width:9px;height:9px;border-radius:99px;background:#fff}
 .vxpp-split i.is-paid{background:#4ade80}.vxpp-split i.is-run{background:#93c5fd}.vxpp-split i.is-est{background:#fde68a}.vxpp-split i.is-wait{background:rgba(255,255,255,.5)}
 .vxpp-list{display:grid;gap:8px;margin-top:10px}@media(min-width:900px){.vxpp-list{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(min-width:1400px){.vxpp-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.vxpp-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:14px;border:1px solid var(--vx-border,#e5e7eb);background:var(--vx-surface,#fff)}
+.vxpp-row{min-width:0;padding:12px 14px;border-radius:14px;border:1px solid var(--vx-border,#e5e7eb);background:var(--vx-surface,#fff)}
+.vxpp-row-main{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.vxpp-notes{margin-top:8px;font-size:12px;color:var(--vx-muted,#64748b)}
+.vxpp-notes summary{cursor:pointer;font-weight:600;padding:6px 0;min-height:32px}
+.vxpp-notes summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.vxpp-notes p{margin:4px 0 0;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
 .dark .vxpp-row{background:#18151f;border-color:#2c2839}
 .vxpp-row b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vxpp-row span{font-size:12px;color:var(--vx-muted,#64748b)}

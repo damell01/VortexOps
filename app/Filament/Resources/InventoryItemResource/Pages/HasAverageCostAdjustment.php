@@ -64,5 +64,37 @@ trait HasAverageCostAdjustment
                 });
     }
 
+    protected function restrictedAverageCostAdjustmentAction(): Action
+    {
+        return Action::make('adjust_restricted_average_cost')
+            ->label('Correct SKU average cost')->icon('heroicon-o-calculator')->color('warning')
+            ->visible(fn () => \App\Services\InventoryAverageCostAdjustment::canAdjustRestrictedStock($this->record))
+            ->modalHeading('Correct SKU average cost')
+            ->modalDescription('Changes the current average cost of this SKU across all locations. Restricted location counts and valuations stay private; historical receipt movements are not rewritten.')
+            ->modalSubmitActionLabel('Apply cost correction')
+            ->fillForm(fn () => [
+                'snapshot_token' => app(\App\Services\InventoryAverageCostAdjustment::class)->restrictedPreviewToken($this->record),
+            ])
+            ->form([
+                \Filament\Forms\Components\Hidden::make('snapshot_token')->required(),
+                TextInput::make('new_cost')->label('Corrected average cost')->numeric()->required()->minValue(0)->maxValue(999999.9999)->step(0.0001)->prefix('
+}
+),
+                Textarea::make('reason')->label('Note (optional)')->maxLength(500),
+            ])
+            ->action(function (array $data): void {
+                try {
+                    app(\App\Services\InventoryAverageCostAdjustment::class)->adjustRestricted(
+                        $this->record, (float) $data['new_cost'], (string) ($data['reason'] ?? ''), $data['snapshot_token']
+                    );
+                    $this->record->refresh();
+                    $this->afterAverageCostAdjustment();
+                    Notification::make()->title('SKU average cost corrected')->body('Stock quantities and historical receipts are unchanged.')->success()->send();
+                } catch (\RuntimeException $e) {
+                    Notification::make()->title('Cost not adjusted')->body($e->getMessage())->danger()->send();
+                }
+            });
+    }
+
     protected function afterAverageCostAdjustment(): void {}
 }

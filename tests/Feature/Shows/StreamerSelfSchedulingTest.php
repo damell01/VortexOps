@@ -29,7 +29,9 @@ class StreamerSelfSchedulingTest extends TestCase
         $profile = Streamer::create(['name' => 'Own', 'user_id' => $user->id, 'whatnot_channel_id' => $channel->id, 'status' => 'active']);
         $otherProfile = Streamer::create(['name' => 'Other', 'user_id' => $other->id, 'whatnot_channel_id' => $foreign->id, 'status' => 'active']);
 
-        $this->actingAs($user);
+        // Sign in after the profile exists, as the real login would load it.
+        $this->actingAs($user->fresh());
+        $this->assertEquals($profile->id, auth()->user()->streamer?->id);
         $page = Livewire::test(Shows::class)->assertOk();
         $this->assertTrue($page->instance()->canAddShow());
         $this->assertFalse(ShowResource::canCreate());
@@ -54,6 +56,11 @@ class StreamerSelfSchedulingTest extends TestCase
         $this->assertFalse(ShowResource::canEdit($show));
         $this->assertNull($show->streamerLogEntry);
         $page->assertRedirect(\App\Filament\Pages\EndOfStreamForm::getUrl(['showId' => $show->id], panel: 'admin'));
+        // Follow the redirect in a separate request: avoid reusing Livewire's
+        // prior component auth model and assert the existing report policy.
+        $this->actingAs($user->fresh());
+        $this->assertEquals($profile->id, auth()->user()->streamer?->id);
+        $this->assertTrue(\App\Filament\Pages\EndOfStreamForm::canAccess());
         $report = Livewire::test(\App\Filament\Pages\EndOfStreamForm::class, ['showId' => (string) $show->id])->assertOk();
         $this->assertNull($report->instance()->reportBlockedReason());
         $this->assertEquals($profile->id, $report->instance()->logEntry()->streamer_id);

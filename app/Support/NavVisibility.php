@@ -83,10 +83,8 @@ class NavVisibility
     /** Default page grants. Assistants have a fixed clock-and-paid-pay workspace. */
     public const ROLE_DEFAULTS = [
         'streamer_assistant' => [\App\Filament\Pages\DashboardImproved::class],
-        // Held on top of streamer: its show screens are opened in code
-        // (User::isShowSupervisor()), so it grants no pages of its own and the
-        // streamer role decides the rest. Saving it unchanged on the Roles
-        // screen therefore grants nothing extra.
+        // Inherits the admin page list (see visibleForRole). Explicit save on
+        // Roles still wins. Business financial pages are hidden in code.
         'streamer_supervisor' => [],
     ];
 
@@ -104,13 +102,17 @@ class NavVisibility
         // A role nobody has configured shows its defaults ticked on the Roles
         // screen, so saving it without changes keeps what the role already had.
         // The fulfillment admin has an admin's pages until someone sets theirs.
-        return $map[$role] ?? ($role === 'fulfillment_admin' ? ($map['admin'] ?? (self::ROLE_DEFAULTS['admin'] ?? [])) : (self::ROLE_DEFAULTS[$role] ?? []));
+        // Show supervisors inherit the admin page list until someone sets theirs.
+        return $map[$role] ?? (in_array($role, ['fulfillment_admin', 'streamer_supervisor'], true)
+            ? ($map['admin'] ?? (self::ROLE_DEFAULTS['admin'] ?? []))
+            : (self::ROLE_DEFAULTS[$role] ?? []));
     }
 
     public static function hasExplicitVisibility(string $role): bool
     {
         $map = self::visibleByRole();
-        return array_key_exists($role, $map) || ($role === 'fulfillment_admin' && array_key_exists('admin', $map));
+        return array_key_exists($role, $map)
+            || (in_array($role, ['fulfillment_admin', 'streamer_supervisor'], true) && array_key_exists('admin', $map));
     }
 
     /**
@@ -210,7 +212,7 @@ class NavVisibility
         // defaults, while an explicit Hide choice (including the Roles form)
         // always takes precedence.
         if (in_array($class, self::hiddenForRole($role), true) || in_array($navigationClass, self::hiddenForRole($role), true)) return false;
-        if (in_array($role, ['admin', 'fulfillment_admin'], true) && in_array($navigationClass, [
+        if (in_array($role, ['admin', 'fulfillment_admin', 'streamer_supervisor'], true) && in_array($navigationClass, [
             \App\Filament\Pages\AppSettings::class,
             \App\Filament\Pages\AccountingReports::class,
             \App\Filament\Pages\NotificationSettings::class,

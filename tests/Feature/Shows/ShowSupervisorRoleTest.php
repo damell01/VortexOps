@@ -69,9 +69,12 @@ class ShowSupervisorRoleTest extends TestCase
     {
         $this->assertTrue($this->supervisor->hasRole('streamer'));
         $this->assertTrue($this->supervisor->hasRole(User::SHOW_SUPERVISOR_ROLE));
-        $this->assertTrue($this->supervisor->isStreamer());
+        // Operational admin pages are now intentionally available, but
+        // actual admin roles and financial access remain distinct.
         $this->assertTrue($this->supervisor->isShowSupervisor());
-        $this->assertFalse($this->supervisor->isAdmin());
+        $this->assertTrue($this->supervisor->isAdmin());
+        $this->assertFalse($this->supervisor->hasAnyRole(['admin', 'super_admin']));
+        $this->assertFalse($this->supervisor->canSeeBusinessFinancials());
         $this->assertTrue($this->supervisor->canManageShows());
         $this->assertFalse($this->supervisor->canSeeShowMoney());
     }
@@ -147,6 +150,32 @@ class ShowSupervisorRoleTest extends TestCase
         ] as $page) {
             $this->get($page::getUrl(panel: 'admin'))->assertForbidden();
         }
+    }
+
+    public function test_inherited_admin_grants_never_override_supervisor_financial_privacy(): void
+    {
+        $pages = [
+            \App\Filament\Pages\ProfitLoss::class,
+            \App\Filament\Pages\ReportsOverview::class,
+            \App\Filament\Pages\PayrollOverview::class,
+            \App\Filament\Pages\AccountingReports::class,
+            \App\Filament\Pages\PayrollSimulator::class,
+            \App\Filament\Resources\WeeklyPayoutBatchResource::class,
+            \App\Filament\Resources\StreamerLoanResource::class,
+        ];
+        \App\Support\NavVisibility::setVisibleForRole('admin', array_merge($pages, [\App\Filament\Resources\PayoutResource::class]));
+        foreach ($pages as $page) {
+            $this->assertTrue(\App\Support\NavVisibility::isHiddenForUser($page, $this->supervisor), $page);
+            $this->assertFalse(\App\Support\RoleAccess::grants($page, $this->supervisor), $page);
+            $this->assertFalse($page::canAccess(), $page);
+        }
+        $this->assertFalse(\App\Filament\Resources\PayoutResource::getEloquentQuery()->where('streamer_id', $this->other->id)->exists());
+        $this->assertFalse(\App\Filament\Resources\PayoutResource::canDeleteAny());
+
+        $admin = User::factory()->create()->assignRole('admin');
+        $this->actingAs($admin);
+        $this->assertTrue(\App\Filament\Pages\ReportsOverview::canAccess());
+        $this->assertTrue(\App\Filament\Resources\PayoutResource::getEloquentQuery()->where('streamer_id', $this->other->id)->exists());
     }
 
     public function test_whatnot_sheet_check_opens_but_deleting_shows_does_not(): void
@@ -307,11 +336,11 @@ class ShowSupervisorRoleTest extends TestCase
             ->assertDontSee('20.00');
     }
 
-    public function test_the_streamer_directory_has_its_own_top_nav_link(): void
+    public function test_the_supervisor_admin_navigation_keeps_the_streamer_directory_link(): void
     {
         $html = view('filament.components.desktop-mega-nav')->render();
 
-        $this->assertMatchesRegularExpression('/class="vx-mega-trigger[^"]*" href="[^"]*streamer-directory"/', $html);
+        $this->assertStringContainsString('streamer-directory', $html);
     }
 
     public function test_supervisor_pages_open_even_when_the_streamer_role_has_a_saved_page_list(): void

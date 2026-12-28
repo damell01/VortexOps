@@ -66,7 +66,7 @@ class InventoryVisibility
         $key = $user->id . ':' . ($user->streamer?->id ?? 'none');
         $memo = request()->attributes->get('vx.inventory.visibility', []);
         if (array_key_exists($key, $memo)) return $memo[$key];
-        if ($user->isShowSupervisor() && ! $user->isAdmin()) {
+        if ($user->isShowSupervisor() && ! $user->canSeeShowMoney()) {
             // The shared warehouses they run, plus their own shelf.
             $ids = array_values(array_unique(array_merge(
                 InventoryLocation::query()->whereNull('streamer_id')->pluck('id')->map(fn ($id) => (int) $id)->all(),
@@ -104,7 +104,7 @@ class InventoryVisibility
     public static function seesAllLocations(?User $user = null): bool
     {
         $user ??= auth()->user();
-        return $user !== null && ($user->isOwner() || $user->isAdmin());
+        return $user !== null && ($user->isOwner() || ($user->isAdmin() && (! $user->isShowSupervisor() || $user->canSeeShowMoney())));
     }
 
     private static int $unrestrictedDepth = 0;

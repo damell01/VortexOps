@@ -11,6 +11,7 @@ class EndOfStreamForm extends Component
     public StreamerLogEntry $log;
     public string $currentStep = 'overview';
     public bool $isSubmitting = false;
+    public array $submissionChecklist = [];
 
     public function mount(StreamerLogEntry $log)
     {
@@ -33,11 +34,23 @@ class EndOfStreamForm extends Component
         }
     }
 
+    public function openSubmissionChecklist(): void
+    {
+        $this->submissionChecklist = [];
+        $this->resetValidation();
+        $this->dispatch('open-modal', id: 'end-of-stream-checklist');
+    }
+
     public function submitStreamerReview(): void
     {
+        if (\App\Support\EndOfStreamChecklist::requiredFor(auth()->user())) {
+            \App\Support\EndOfStreamChecklist::assertComplete($this->submissionChecklist);
+        }
         $this->isSubmitting = true;
 
         $this->log->submitReport();
+        $this->submissionChecklist = [];
+        $this->dispatch('close-modal', id: 'end-of-stream-checklist');
 
         Notification::make()
             ->title('✓ Report Submitted')

@@ -161,7 +161,23 @@ class ShowFulfillmentReleaseTest extends TestCase
             ->test(EndOfStreamForm::class)
             ->call('selectShow', (string) $this->show->id)
             ->set('hoursStreamed', '3')
-            ->call('submit');
+            ->call('openSubmissionChecklist')
+            ->assertDispatched('open-modal', id: 'end-of-stream-checklist')
+            ->call('submit')
+            ->assertHasErrors(['submissionChecklist.restock', 'submissionChecklist.sanitize'])
+            ->set('submissionChecklist', array_fill_keys(array_keys(\App\Support\EndOfStreamChecklist::ITEMS), true))
+            ->set('submissionChecklist.sanitize', false)
+            ->call('submit')
+            ->assertHasErrors(['submissionChecklist.sanitize']);
+        $this->assertNull(StreamerLogEntry::where('show_id', $this->show->id)->value('submitted_at'));
+
+        Livewire::actingAs($this->streamerUser)
+            ->test(EndOfStreamForm::class)
+            ->call('selectShow', (string) $this->show->id)
+            ->set('hoursStreamed', '3')
+            ->set('submissionChecklist', array_fill_keys(array_keys(\App\Support\EndOfStreamChecklist::ITEMS), true))
+            ->call('submit')
+            ->assertHasNoErrors();
 
         $this->assertNotNull(StreamerLogEntry::where('show_id', $this->show->id)->value('submitted_at'));
         $this->assertReleasedOnce($this->show);

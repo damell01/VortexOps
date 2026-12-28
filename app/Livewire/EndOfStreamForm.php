@@ -36,7 +36,7 @@ class EndOfStreamForm extends Component
 
     public function openSubmissionChecklist(): void
     {
-        $this->submissionChecklist = [];
+        $this->submissionChecklist = array_fill_keys(array_keys(\App\Support\EndOfStreamChecklist::ITEMS), false);
         $this->resetValidation();
         $this->dispatch('open-modal', id: 'end-of-stream-checklist');
     }
@@ -49,7 +49,7 @@ class EndOfStreamForm extends Component
         $this->isSubmitting = true;
 
         $this->log->submitReport();
-        $this->submissionChecklist = [];
+        $this->submissionChecklist = array_fill_keys(array_keys(\App\Support\EndOfStreamChecklist::ITEMS), false);
         $this->dispatch('close-modal', id: 'end-of-stream-checklist');
 
         Notification::make()

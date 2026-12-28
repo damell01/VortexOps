@@ -80,7 +80,7 @@ class EndOfStreamForm extends Page implements HasForms
     public function selectShow(string $showId): void
     {
         $this->show = $showId !== '' ? Show::with(['streamers', 'channel'])->findOrFail($showId) : null;
-        $this->submissionChecklist = [];
+        $this->submissionChecklist = array_fill_keys(array_keys(\App\Support\EndOfStreamChecklist::ITEMS), false);
         $this->search = '';
         $this->stagedQuantities = []; $this->stagedGiveaways = [];
         $this->showInventoryPicker = false;
@@ -623,7 +623,7 @@ class EndOfStreamForm extends Page implements HasForms
 
     public function openSubmissionChecklist(): void
     {
-        $this->submissionChecklist = [];
+        $this->submissionChecklist = array_fill_keys(array_keys(\App\Support\EndOfStreamChecklist::ITEMS), false);
         $this->resetValidation();
         $this->dispatch('open-modal', id: 'end-of-stream-checklist');
     }

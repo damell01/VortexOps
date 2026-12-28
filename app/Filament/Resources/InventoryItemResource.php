@@ -654,7 +654,7 @@ class InventoryItemResource extends Resource
                         ->minValue(0)->maxValue(999999.9999)
                         ->step(0.0001)
                         ->helperText(fn ($record) => $record !== null && ! \App\Services\InventoryAverageCostAdjustment::canAdjustVisibleStock($record)
-                            ? 'Average cost cannot be edited with your current stock access. You can still correct the sale target below.'
+                            ? 'Use the SKU average cost correction action if authorized. You can still edit the sale target below.'
                             : 'Edit the average cost directly, even when sold out. New receipts update the weighted average.'),
                     TextInput::make('sale_price')
                         ->label('Sale Price / Target ($)')

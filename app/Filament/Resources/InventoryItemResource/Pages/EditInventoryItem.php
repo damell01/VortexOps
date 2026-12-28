@@ -84,6 +84,7 @@ class EditInventoryItem extends EditRecord
                 ->url(fn () => InventoryItemResource::getUrl('view', ['record' => $this->record])),
 
             $this->adjustAverageCostAction(),
+            $this->restrictedAverageCostAdjustmentAction(),
 
             Action::make('stock')
                 ->label('Move / Correct Stock')

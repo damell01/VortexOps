@@ -30,7 +30,11 @@ class InventoryAverageCostAdjustment
     {
         $user = auth()->user();
         return $user && $user->hasAnyRole(['admin', 'super_admin'])
-            && self::canAdjust($item) && self::hasRestrictedStock($item);
+            && \App\Filament\Resources\InventoryItemResource::canAccess()
+            && ! \App\Support\NavVisibility::isReadOnlyForUser(\App\Filament\Resources\InventoryItemResource::class, $user)
+            && self::canAdjust($item)
+            && \App\Filament\Resources\InventoryItemResource::getEloquentQuery()->whereKey($item->getKey())->exists()
+            && self::hasRestrictedStock($item);
     }
 
     private static function hasRestrictedStock(Product $item): bool

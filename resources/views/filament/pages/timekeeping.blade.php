@@ -2,7 +2,7 @@
     @php
         $entries = $this->entries;
         $user = auth()->user();
-        $seesTeam = ($user?->isOwner() || $user?->isAdmin()) ?? false;
+        $seesTeam = app(\App\Services\TimeTrackingService::class)->isReviewer($user);
         // A show supervisor reads every streamer's hours, but no admin tiles or edits.
         $viewsTeam = $seesTeam || (bool) $user?->isShowSupervisor();
         $team = $viewsTeam && $tab === 'team' ? $this->teamHours : [];

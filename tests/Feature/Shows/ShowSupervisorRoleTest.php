@@ -303,6 +303,31 @@ class ShowSupervisorRoleTest extends TestCase
             ->assertDontSee('Pat Packer');
 
         $this->assertFalse($page->instance()->canEdit($mine));
+        $page->assertDontSee('Team hours this week')
+            ->assertDontSee('Every entry, editable');
+        $service = app(\App\Services\TimeTrackingService::class);
+        $this->assertFalse($service->isReviewer($this->supervisor));
+        $this->assertFalse(\App\Filament\Pages\TimeAttendance::canAccess());
+
+        // Even a forged action or inherited explicit admin grant cannot
+        // turn read-only supervisor access into payroll review.
+        \App\Support\NavVisibility::setVisibleForRole('admin', [\App\Filament\Pages\TimeAttendance::class]);
+        $this->assertFalse(\App\Support\RoleAccess::grants(\App\Filament\Pages\TimeAttendance::class, $this->supervisor));
+        $this->get(\App\Filament\Pages\TimeAttendance::getUrl(panel: 'admin'))->assertForbidden();
+
+        $original = $mine->fresh()->clocked_in_at;
+        try {
+            $service->edit($mine, $this->supervisor, now()->subHours(3), now()->subHour(), 'Not authorized');
+            $this->fail('A supervisor edited another user’s time.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+        $this->assertEquals($original, $mine->fresh()->clocked_in_at);
+
+        $admin = User::factory()->create()->assignRole('admin');
+        $this->assertTrue($service->isReviewer($admin));
+        $this->actingAs($admin);
+        $this->assertTrue(\App\Filament\Pages\TimeAttendance::canAccess());
     }
 
     public function test_a_supervisor_announces_to_streamers_only_and_manages_only_their_own(): void

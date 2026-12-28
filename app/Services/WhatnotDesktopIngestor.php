@@ -209,10 +209,15 @@ class WhatnotDesktopIngestor
                     ->first();
             }
 
+            if (! $show && $liveId) {
+                $show = ManualWhatnotShowLink::pendingMatch($channel->id, $liveId);
+            }
+
             if (! $show && $title && $date) {
                 $show = Show::query()
                     ->where('whatnot_channel_id', $channel->id)
                     ->where('title', $title)
+                    ->whereNull('raw_import_payload->_manual_whatnot_link')
                     ->whereDate('show_date', $date)
                     ->first();
             }

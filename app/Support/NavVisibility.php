@@ -97,6 +97,8 @@ class NavVisibility
      * (which checks isShowSupervisor()/canManageShows()) could run.
      */
     public const SUPERVISOR_PAGES = [
+        \App\Filament\Pages\Shows::class,
+        \App\Filament\Resources\ShowResource::class,
         \App\Filament\Pages\InventoryImporter::class,
         \App\Filament\Pages\StreamerDirectory::class,
         \App\Filament\Pages\WhatnotSheetCheck::class,
@@ -297,6 +299,11 @@ class NavVisibility
 
     public static function isReadOnlyForUser(string $class, $user): bool
     {
+        if ($user instanceof \App\Models\User && $user->isShowSupervisor()
+            && in_array($class, [\App\Filament\Pages\Shows::class, \App\Filament\Resources\ShowResource::class], true)) {
+            return false;
+        }
+
         if (! $user || (method_exists($user, 'isOwner') && $user->isOwner())) return false;
 
         $roleNames = method_exists($user, 'getRoleNames') ? $user->getRoleNames()->all() : [];

@@ -232,6 +232,13 @@ class User extends Authenticatable implements FilamentUser
         return ! $this->hasRole('fulfillment_admin') && ! $this->hasRole(self::SHOW_SUPERVISOR_ROLE);
     }
 
+    /** Dashboard preference is independent of operational permissions. */
+    public function usesStreamerDashboard(): bool
+    {
+        return $this->isStreamer() || ($this->isShowSupervisor()
+            && ! $this->isOwner() && ! $this->hasAnyRole(['admin', 'super_admin']));
+    }
+
     public function isStreamer(): bool
     {
         return $this->hasRole('streamer') && ! $this->isAdmin() && ! $this->isStreamerAssistant();

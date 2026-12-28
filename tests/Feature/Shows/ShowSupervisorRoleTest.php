@@ -101,13 +101,29 @@ class ShowSupervisorRoleTest extends TestCase
         $this->assertFalse(ShowResource::canDelete($this->otherShow), 'deleting shows stays with admins');
     }
 
+    public function test_supervisor_can_open_show_editor_with_stale_role_settings(): void
+    {
+        foreach (['role_hidden_nav', 'role_readonly_nav'] as $key) {
+            \App\Models\Setting::set($key, json_encode([
+                'streamer' => [ShowResource::class],
+                User::SHOW_SUPERVISOR_ROLE => [ShowResource::class],
+            ]));
+        }
+        \App\Support\NavVisibility::flushMemo();
+        $this->assertTrue($this->supervisor->can('update', $this->otherShow));
+        $this->get(ShowResource::getUrl('edit', ['record' => $this->otherShow], panel: 'admin'))
+            ->assertOk()->assertDontSee('777.77');
+    }
+
     public function test_editing_another_streamers_show_hides_pay_and_profit(): void
     {
         Livewire::test(EditShow::class, ['record' => $this->otherShow->getRouteKey()])
             ->assertOk()
             ->assertSchemaStateSet(['title' => 'TYLER SUNDAY BREAKS'])
+            ->fillForm(['title' => 'Edited show title'])->call('save')->assertHasNoFormErrors()
             ->assertDontSee('777.77')
             ->assertDontSee('Profit & Loss');
+        $this->assertSame('Edited show title', $this->otherShow->fresh()->title);
     }
 
     public function test_the_report_inbox_lists_every_report_with_cost_and_estimated_pay(): void

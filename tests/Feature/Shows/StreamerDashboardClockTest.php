@@ -66,9 +66,9 @@ class StreamerDashboardClockTest extends TestCase
         $this->assertClockBefore('<header class="vsh-hero">');
     }
 
-    public function test_supervisor_streamer_has_own_clock_before_operations_dashboard(): void
+    public function test_supervisor_streamer_has_own_clock_on_streamer_dashboard(): void
     {
         $this->actingAs($this->streamer(true));
-        $this->assertClockBefore('data-vx-page="admin-dashboard"');
+        $this->assertClockBefore('<header class="vsh-hero">');
     }
 }

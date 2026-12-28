@@ -203,7 +203,7 @@ class StreamerHome extends Component
     public function endShow(int $showId): void
     {
         $user = auth()->user();
-        abort_unless($user?->isStreamer() && $this->streamer(), 403);
+        abort_unless($user?->usesStreamerDashboard() && $this->streamer(), 403);
         abort_unless($this->streamer()->shows()->whereKey($showId)->exists(), 403);
         app(\App\Services\ShowFulfillmentCompletion::class)->complete($showId, $user);
         \Filament\Notifications\Notification::make()->title('Show released to fulfillment')->success()->send();

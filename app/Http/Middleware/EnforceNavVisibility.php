@@ -41,8 +41,9 @@ class EnforceNavVisibility
 
         if ($user->isStreamerAssistant()
             && $request->is('admin', 'admin/*')
-            && ! $request->routeIs('filament.admin.auth.logout', 'account.password.*', 'impersonation.stop')) {
+            && ! $request->routeIs('file-hub.*', 'filament.admin.auth.logout', 'account.password.*', 'impersonation.stop')) {
             abort_unless(in_array($class, [
+                \App\Filament\Pages\FileHub::class,
                 \App\Filament\Pages\DashboardImproved::class,
                 \App\Filament\Pages\TwoFactorAuth::class,
                 \App\Filament\Pages\TwoFactorVerify::class,

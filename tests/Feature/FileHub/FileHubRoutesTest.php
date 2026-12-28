@@ -27,6 +27,17 @@ class FileHubRoutesTest extends TestCase
         $this->enableAdminModules([...\App\Support\AdminModules::enabledSlugs(), 'files']);
     }
 
+    public function test_saved_role_menus_do_not_block_files_or_grant_private_documents(): void
+    {
+        $private = $this->file($this->folder('Restricted'), 'private.txt');
+        foreach (['streamer', 'streamer_assistant', 'fulfillment', 'streamer_supervisor', 'accounting'] as $role) {
+            \App\Support\NavVisibility::setVisibleForRole($role, []);
+            $user = \App\Models\User::factory()->create()->assignRole($role);
+            $this->actingAs($user)->get(FileHub::getUrl(panel: 'admin'))->assertOk()->assertDontSee('private.txt');
+            $this->get(route('file-hub.download', $private->id))->assertNotFound();
+        }
+    }
+
     public function test_the_page_and_file_links_are_hidden_while_the_module_is_off_except_for_the_owner(): void
     {
         $company = $this->folder('Company');

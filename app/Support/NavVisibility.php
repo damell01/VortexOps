@@ -195,6 +195,8 @@ class NavVisibility
     public static function isHiddenForUser(string $class, $user): bool
     {
         if (! $user || (method_exists($user, 'isOwner') && $user->isOwner())) return false;
+        // File Hub enforces the module switch and per-item permissions itself.
+        if ($class === \App\Filament\Pages\FileHub::class) return false;
         if (method_exists($user, 'isStreamerAssistant') && $user->isStreamerAssistant()) {
             return ! in_array($class, [
                 \App\Filament\Pages\DashboardImproved::class,

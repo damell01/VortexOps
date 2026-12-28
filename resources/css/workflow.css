@@ -497,3 +497,16 @@ body:has(.vx-import-go) .vx-to-top { display: none !important; }
   :is(#end-of-stream-checklist .fi-modal-window, .fi-modal-window.vx-end-checklist-modal) .fi-modal-footer-actions > .fi-btn { flex:1 1 0; width:auto!important; min-height:44px!important; }
   #end-of-stream-checklist .vx-checklist-mark-all { min-height:44px; }
 }
+
+/* Add Show: the search stays above the independently scrolling choices. */
+.vx-add-show-streamers input[type=checkbox] {
+  appearance:auto!important; -webkit-appearance:checkbox!important;
+  background:none!important; border:initial!important; border-radius:initial!important; color:initial!important; box-shadow:none!important;
+  accent-color:var(--primary-600,#2563eb); width:20px!important; height:20px!important; min-width:20px!important; min-height:20px!important;
+  margin:0!important; flex:0 0 20px!important; cursor:pointer; filter:none!important;
+}
+.vx-add-show-streamers label:has(input[type=checkbox]) { min-height:40px; align-items:center; gap:10px; }
+@media(max-width:767px) {
+  .fi-modal-window.vx-add-show-modal .fi-modal-footer-actions { display:flex!important; gap:8px!important; flex-direction:row!important; }
+  .fi-modal-window.vx-add-show-modal .fi-modal-footer-actions > .fi-btn { flex:1 1 0; width:auto!important; min-height:44px!important; }
+}

@@ -4,6 +4,7 @@
     $stats = $this->monthStats;
     // Show management (add, assign, unassigned queue): admins and show supervisors.
     $isAdmin = auth()->user()?->canManageShows();
+    $canAddShow = $this->canAddShow();
     $todayIso = today()->toDateString();
     $hourPx = 52;
 @endphp
@@ -511,7 +512,7 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
                 </div>
             </section>
         @empty
-            <div class="vx-empty">No shows in {{ $this->anchorDate()->format('F Y') }}{{ $filterCount ? ' match these filters' : '' }}.@if($isAdmin) <button type="button" class="vx-btn primary" style="margin-left:8px" @click="addOn('{{ $todayIso }}')">Add a show</button>@endif</div>
+            <div class="vx-empty">No shows in {{ $this->anchorDate()->format('F Y') }}{{ $filterCount ? ' match these filters' : '' }}.@if($canAddShow) <button type="button" class="vx-btn primary" style="margin-left:8px" @click="addOn('{{ $todayIso }}')">Add a show</button>@endif</div>
         @endforelse
         </div>
 
@@ -602,7 +603,7 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
                 <div class="vx-hours">@for($h = $wk['first'] + 1; $h < $wk['last']; $h++)<span style="top:{{ ($h - $wk['first']) * $hourPx }}px">{{ \Carbon\Carbon::createFromTime($h % 24)->format('g A') }}</span>@endfor</div>
                 @foreach($wk['columns'] as $col)
                     @php $iso = $col['date']->toDateString(); @endphp
-                    <div @class(['vx-wcol', 'add' => $isAdmin, 'is-today' => $iso === $todayIso]) @if($isAdmin) @click.self="addAt('{{ $iso }}', $event, {{ $wk['first'] }})" @endif>
+                    <div @class(['vx-wcol', 'add' => $canAddShow, 'is-today' => $iso === $todayIso]) @if($canAddShow) @click.self="addAt('{{ $iso }}', $event, {{ $wk['first'] }})" @endif>
                         @foreach($col['timed'] as $p)
                             <button type="button" class="vx-ev" style="--c:{{ $p['color'] }};top:{{ $p['top'] / 60 * $hourPx + 1 }}px;height:{{ max(26, $p['height'] / 60 * $hourPx - 2) }}px;left:calc({{ $p['lane'] }} * 100% / {{ $p['lanes'] }} + 2px);width:calc(100% / {{ $p['lanes'] }} - 4px)" @click="open({{ $p['id'] }})" title="{{ $p['title'] }} · {{ $p['timeRange'] }}" @if($p['canReservePacking'] ?? false) @dragover="if(packingDrag!==null){$event.preventDefault(); packingTarget={{ $p['id'] }}}" @dragleave="if(!$el.contains($event.relatedTarget)) packingTarget=null" @drop.prevent.stop="dropPacking({{ $p['id'] }})" :class="packingTarget==={{ $p['id'] }} && 'vx-packing-target'" @endif>
                                 <span>{{ $p['time'] }}</span><b>{{ $p['title'] }}</b>@if(auth()->user()?->isOwner())<span>{{ $p['analytics'] }}</span>@endif @if($p['streamers'])<span>{{ $p['streamers'] }}</span>@endif
@@ -668,7 +669,7 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
         @php $shows = $this->dayShows(); $a = $this->anchorDate(); @endphp
         <div class="vx-bar" style="justify-content:space-between">
             <div><div class="text-xs font-extrabold uppercase tracking-wider" style="color:var(--vx-muted)">{{ $a->format('l') }}</div><div class="text-lg font-extrabold">{{ $a->format('F j') }} <span class="text-sm font-semibold" style="color:var(--vx-muted)">· {{ $shows->count() }} {{ Str::plural('show', $shows->count()) }}</span></div></div>
-            @if($isAdmin)<button type="button" class="vx-btn primary" @click="addOn('{{ $a->toDateString() }}')"><x-filament::icon icon="heroicon-m-plus" class="h-4 w-4" />Add show</button>@endif
+            @if($canAddShow)<button type="button" class="vx-btn primary" @click="addOn('{{ $a->toDateString() }}')"><x-filament::icon icon="heroicon-m-plus" class="h-4 w-4" />Add show</button>@endif
         </div>
         <div class="vx-tl">
             @forelse($shows as $p)
@@ -684,7 +685,7 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
                     </button>
                 </div>
             @empty
-                <div class="vx-empty">No shows scheduled for {{ $a->format('l, F j') }}.@if($isAdmin)<div class="mt-3"><button type="button" class="vx-btn primary" @click="addOn('{{ $a->toDateString() }}')">Add a show</button></div>@endif</div>
+                <div class="vx-empty">No shows scheduled for {{ $a->format('l, F j') }}.@if($canAddShow)<div class="mt-3"><button type="button" class="vx-btn primary" @click="addOn('{{ $a->toDateString() }}')">Add a show</button></div>@endif</div>
             @endforelse
         </div>
     @endif

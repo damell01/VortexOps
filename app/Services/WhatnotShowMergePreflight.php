@@ -44,7 +44,7 @@ final class WhatnotShowMergePreflight
                     $references[$fk['columns'][0]] = 'local';
                 }
                 foreach ($columns as $column) {
-                    if ($column === 'whatnot_show_id') {
+                    if ($column === 'whatnot_show_id' || str_ends_with($column, '_whatnot_show_id')) {
                         $references[$column] ??= 'external';
                     } elseif ($column === 'show_id' || str_ends_with($column, '_show_id')) {
                         $references[$column] ??= 'local';
@@ -76,7 +76,7 @@ final class WhatnotShowMergePreflight
                     if (! str_ends_with($typeColumn, '_type')) continue;
                     $idColumn = substr($typeColumn, 0, -5).'_id';
                     if (! in_array($idColumn, $columns, true)) continue;
-                    $types = array_unique([Show::class, $manual->getMorphClass()]);
+                    $types = array_unique([Show::class, $manual->getMorphClass(), 'show']);
                     $query = DB::table($table)->whereIn($typeColumn, $types);
                     $manualCount = (clone $query)->where($idColumn, $manual->id)->count();
                     $importedCount = (clone $query)->where($idColumn, $candidate->id)->count();

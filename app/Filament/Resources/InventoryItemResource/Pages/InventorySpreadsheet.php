@@ -111,7 +111,7 @@ class InventorySpreadsheet extends Page
             'unit_cost' => $item->unit_cost, 'cost' => $item->average_cost,
             'sale_price' => $item->sale_price, 'is_active' => (bool) $item->is_active,
             'qty' => $qty, 'display_qty' => (float) ($item->sheet_quantity ?? $qty), 'basis' => $item->costBasis(),
-            'cost_allowed' => InventoryAverageCostAdjustment::canAdjust($item),
+            'cost_allowed' => InventoryAverageCostAdjustment::canAdjustVisibleStock($item),
         ];
     }
 

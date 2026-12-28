@@ -118,11 +118,38 @@ class HandbookScreenshotSeeder extends Seeder
             throw new \RuntimeException('Handbook screenshots require at least one pay run.');
         }
 
+        // Checklist tests need an independent draft; the review fixture above
+        // must remain submitted for the administrator handbook.
+        $checklistShow = Show::updateOrCreate(
+            ['title' => 'Handbook checklist draft show'],
+            [
+                'whatnot_channel_id' => $reviewShow->whatnot_channel_id,
+                'show_date' => \App\Support\BusinessTime::local()->toDateString(),
+                'status' => 'reconciled',
+            ],
+        );
+        $checklistShow->streamers()->syncWithoutDetaching([$reviewStreamer->id => ['is_primary' => true]]);
+        StreamerLogEntry::updateOrCreate(
+            ['show_id' => $checklistShow->id, 'streamer_id' => $reviewStreamer->id],
+            [
+                'status' => 'pending',
+                'approval_status' => 'pending_approval',
+                'hours_streamed' => 2,
+                'number_of_shipments' => 1,
+                'submitted_at' => null,
+                'streamer_reviewed_at' => null,
+                'approval_requested_at' => null,
+                'reviewed_at' => null,
+                'locked_at' => null,
+            ],
+        );
+
         // Use a seeded streamer account only; never expose or modify real credentials.
         $streamerUser = $reviewStreamer->user;
         $fixtures = [
             'streamer_email' => $streamerUser?->email,
             'streamer_show_id' => $reviewShow->id,
+            'checklist_show_id' => $checklistShow->id,
             'show_id' => $fulfillmentShow->id,
             'review_log_id' => $reviewLog->id,
             'fulfillment_show_id' => $fulfillmentShow->id,

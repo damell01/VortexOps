@@ -75,6 +75,135 @@ class InventoryAverageCostAdjustmentTest extends TestCase
         $service->adjust($item, 12, 'Restricted stock', 15, 10);
     }
 
+    public function test_admin_can_correct_catalog_target_without_revaluing_restricted_stock(): void
+    {
+        $this->enableAdminModules();
+        $owner = User::factory()->create(['email' => config('app.owner_email')]);
+        $admin = User::factory()->create();
+        $admin->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+        $this->actingAs($owner);
+        $item = InventoryItem::create(['name' => 'Imported SKU pricing', 'sku' => 'PRICE-CORRECTION', 'sale_price' => 30, 'is_active' => true]);
+        $main = InventoryLocation::create(['name' => 'Main Warehouse', 'type' => 'main_storage', 'status' => 'active']);
+        $hidden = InventoryLocation::create(['name' => 'Restricted Warehouse', 'type' => 'other', 'status' => 'active']);
+        app(InventoryService::class)->addStock($item, $main, 10, 'opening', 'Receipt one', 20);
+        app(InventoryService::class)->addStock($item->fresh(), $hidden, 5, 'opening', 'Receipt two', 25);
+        $average = $item->fresh()->average_cost;
+        $reference = $item->fresh()->unit_cost;
+        $lots = InventoryLot::where('product_id', $item->id)->orderBy('id')->get()->toArray();
+        $moves = InventoryMovement::where('inventory_item_id', $item->id)->orderBy('id')->get()->toArray();
+
+        \App\Models\Setting::set('inventory_hidden_admins:'.$hidden->id, json_encode([$admin->id]));
+        $this->actingAs($admin);
+        \App\Support\InventoryVisibility::flushMemo();
+        $this->assertTrue(InventoryAverageCostAdjustment::canAdjust($item));
+        $this->assertFalse(InventoryAverageCostAdjustment::canAdjustVisibleStock($item));
+        \Livewire\Livewire::test(\App\Filament\Resources\InventoryItemResource\Pages\EditInventoryItem::class, ['record' => $item->id])
+            ->assertActionHidden('adjust_average_cost')
+            ->fillForm(['sale_price' => 39])
+            ->call('save')->assertHasNoFormErrors();
+        $this->assertEquals(39, $item->fresh()->sale_price);
+        $sheet = \Livewire\Livewire::test(\App\Filament\Resources\InventoryItemResource\Pages\InventorySpreadsheet::class);
+        $index = collect($sheet->get('rows'))->search(fn ($row) => (int) $row['id'] === $item->id);
+        $this->assertNotFalse($index);
+        $sheet->assertSet('rows.'.$index.'.cost_allowed', false)
+            ->set('rows.'.$index.'.sale_price', '42.50')
+            ->call('saveRows')->assertHasNoErrors();
+        $this->assertEquals(42.50, $item->fresh()->sale_price);
+        $this->assertEquals($average, $item->fresh()->average_cost);
+        $this->assertEquals($reference, $item->fresh()->unit_cost);
+
+        $this->actingAs($owner);
+        \App\Support\InventoryVisibility::flushMemo();
+        $this->assertSame($lots, InventoryLot::where('product_id', $item->id)->orderBy('id')->get()->toArray());
+        $this->assertSame($moves, InventoryMovement::where('inventory_item_id', $item->id)->orderBy('id')->get()->toArray());
+        $this->assertEquals(15, $item->fresh()->totalQuantity());
+    }
+
+    public function test_real_admin_can_blind_correct_average_on_restricted_stock_without_exposing_it(): void
+    {
+        $this->enableAdminModules();
+        $owner = User::factory()->create(['email' => config('app.owner_email')]);
+        $admin = User::factory()->create();
+        $admin->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+        $other = User::factory()->create();
+        $other->assignRole('admin');
+        $supervisor = User::factory()->create();
+        $supervisor->assignRole(\Spatie\Permission\Models\Role::findOrCreate('streamer_supervisor', 'web'));
+        $this->actingAs($owner);
+        $item = InventoryItem::create(['name' => 'Restricted cost test', 'sku' => 'BLIND-COST', 'sale_price' => 40, 'is_active' => true]);
+        $main = InventoryLocation::create(['name' => 'Main Warehouse', 'type' => 'main_storage', 'status' => 'active']);
+        $hidden = InventoryLocation::create(['name' => 'Private Shelf', 'type' => 'streamer_inventory', 'status' => 'active']);
+        app(InventoryService::class)->addStock($item, $main, 10, 'opening', 'Receipt one', 20);
+        app(InventoryService::class)->addStock($item->fresh(), $hidden, 5, 'opening', 'Receipt two', 25);
+        $moves = InventoryMovement::where('inventory_item_id', $item->id)->orderBy('id')->get()->toArray();
+        \App\Models\Setting::set('inventory_hidden_admins:'.$hidden->id, json_encode([$admin->id, $other->id]));
+
+        $service = app(InventoryAverageCostAdjustment::class);
+        $this->actingAs($admin);
+        \App\Support\InventoryVisibility::flushMemo();
+        $this->assertFalse(InventoryAverageCostAdjustment::canAdjustVisibleStock($item));
+        $this->assertTrue(InventoryAverageCostAdjustment::canAdjustRestrictedStock($item));
+        $this->assertFalse(in_array($hidden->id, \App\Support\InventoryVisibility::locationIdsFor($admin), true));
+        $token = $service->restrictedPreviewToken($item);
+
+        $this->actingAs($other);
+        \App\Support\InventoryVisibility::flushMemo();
+        try {
+            $service->adjustRestricted($item, 14, 'Wrong actor', $token);
+            $this->fail('Another user must not reuse a correction token.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('invalid or expired', $e->getMessage());
+        }
+
+        $this->actingAs($supervisor);
+        \App\Support\InventoryVisibility::flushMemo();
+        $this->assertFalse(InventoryAverageCostAdjustment::canAdjustRestrictedStock($item));
+        try {
+            $service->adjustRestricted($item, 14, 'Supervisor cannot use blind correction', $token);
+            $this->fail('Restricted supervisor should be denied.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(403, $e->getStatusCode());
+        }
+
+        $this->actingAs($owner);
+        \App\Support\InventoryVisibility::flushMemo();
+        app(InventoryService::class)->addStock($item->fresh(), $main, 1, 'opening', 'New receipt', 30);
+        $moves = InventoryMovement::where('inventory_item_id', $item->id)->orderBy('id')->get()->toArray();
+        $this->actingAs($admin);
+        \App\Support\InventoryVisibility::flushMemo();
+        try {
+            $service->adjustRestricted($item, 14, 'Stale preview', $token);
+            $this->fail('A new receipt must invalidate the token.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('changed since', $e->getMessage());
+        }
+
+        $page = \Livewire\Livewire::test(\App\Filament\Resources\InventoryItemResource\Pages\EditInventoryItem::class, ['record' => $item->id])
+            ->assertActionVisible('adjust_restricted_average_cost')
+            ->assertActionHidden('adjust_average_cost')
+            ->mountAction('adjust_restricted_average_cost');
+        $actionData = $page->get('mountedActions.0.data');
+        $this->assertIsString($actionData['snapshot_token']);
+        $this->assertNotEmpty($actionData['snapshot_token']);
+        $this->assertEmpty(array_diff(array_keys($actionData), ['snapshot_token', 'new_cost', 'reason']));
+        $page->set('mountedActions.0.data.new_cost', 17)
+            ->set('mountedActions.0.data.reason', 'SKU import correction')
+            ->callMountedAction()->assertHasNoActionErrors();
+        $this->assertEquals(17, $item->fresh()->average_cost);
+        $this->assertEquals(40, $item->fresh()->sale_price);
+        $this->assertFalse(in_array($hidden->id, \App\Support\InventoryVisibility::locationIdsFor($admin), true));
+
+        $activity = \Spatie\Activitylog\Models\Activity::where('subject_id', $item->id)
+            ->where('event', 'average_cost_adjusted')->latest('id')->firstOrFail();
+        $this->assertEqualsCanonicalizing(['previous_cost', 'new_cost', 'reason', 'restricted_stock_correction'], array_keys($activity->properties->all()));
+        $this->actingAs($owner);
+        \App\Support\InventoryVisibility::flushMemo();
+        $this->assertSame($moves, InventoryMovement::where('inventory_item_id', $item->id)->orderBy('id')->get()->toArray());
+        $this->assertEquals(16, $item->fresh()->totalQuantity());
+        $this->assertEquals(3, InventoryLot::where('product_id', $item->id)->count());
+        $this->assertEquals(17, InventoryLot::where('product_id', $item->id)->where('status', InventoryLot::STATUS_ACTIVE)->min('unit_cost'));
+    }
+
     public function test_fulfillment_only_role_cannot_adjust_average_cost(): void
     {
         $user = User::factory()->create();

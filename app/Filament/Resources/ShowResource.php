@@ -80,13 +80,15 @@ class ShowResource extends Resource
     public static function canEdit($r): bool
     {
         if (!static::canAccess() || auth()->user()?->isStreamerAssistant() || \App\Support\NavVisibility::isReadOnlyForUser(static::class, auth()->user())) return false;
+        $user = auth()->user();
+        // Self-scheduling grants inventory/report access, not administrative
+        // assignment, status, or financial editing even with a page grant.
+        if ($user?->isStreamer() && $r->import_source === 'manual' && (int) $r->created_by === (int) $user->id) return false;
         // "Can Edit" on Roles & Permissions, which used to be a checkbox
         // nothing read.
         if (\App\Support\RoleAccess::allowsEditing(static::class)) {
             return true;
         }
-
-        $user = auth()->user();
 
         // Admins and show supervisors can edit any show
         if ($user?->canManageShows()) {

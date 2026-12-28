@@ -15,6 +15,7 @@ type Fixtures = {
     pay_run_id: number;
     streamer_email: string | null;
     streamer_show_id: number;
+    checklist_show_id: number;
 };
 
 function fixtures(): Fixtures {
@@ -293,6 +294,38 @@ test.describe('Current operational handbook screenshots', () => {
         await manual.click();
         await expect(page.locator('button[wire\\:click="addManualItemFromForm"]:visible')).toBeVisible();
         await shot(page, 'ops-streamer-unlisted-item');
+    });
+
+    test('streamer checklist requires every item on desktop and mobile', async ({ page }) => {
+        test.setTimeout(120_000);
+        page.setDefaultTimeout(10_000);
+        const data = fixtures();
+        expect(data.checklist_show_id).toBeGreaterThan(0);
+        expect(data.streamer_email).toBeTruthy();
+        await login(page, data.streamer_email!, 'demopassword');
+        await visit(page, '/admin/end-of-stream?showId=' + data.checklist_show_id);
+
+        for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+            await page.setViewportSize(viewport);
+            const openChecklist = page.locator('button[wire\\:click="openSubmissionChecklist"]:visible').first();
+            await expect(openChecklist).toBeVisible();
+            await openChecklist.click({ timeout: 10_000 });
+            // Filament's outer role=dialog wrapper can have zero dimensions even
+            // when the fixed window is visibly open. Assert the actual rendered window.
+            const dialog = page.locator('#end-of-stream-checklist .fi-modal-window');
+            await expect(dialog).toBeVisible();
+            const checkboxes = dialog.getByRole('checkbox');
+            await expect(checkboxes).toHaveCount(7);
+            await expect(dialog.locator('input[type=checkbox]:checked')).toHaveCount(0);
+            const submit = dialog.getByRole('button', { name: 'Submit report', exact: true });
+            await expect(submit).toBeDisabled();
+            for (let i = 0; i < 7; i++) await checkboxes.nth(i).check();
+            await expect(submit).toBeEnabled();
+            await checkboxes.last().uncheck();
+            await expect(submit).toBeDisabled();
+            await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+            await expect(dialog).toBeHidden();
+        }
     });
 
     test('inventory search renders the current cost and selling price', async ({ page }) => {

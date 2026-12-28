@@ -345,12 +345,15 @@ class StreamerLogResource extends Resource
                     ->size('sm')
                     ->extraAttributes(['aria-label' => 'Submit for streamer', 'class' => 'vxi-row-action'])
                     ->visible(fn (StreamerLogEntry $record) => $record->status === 'pending' && ! $record->isSubmitted()
-                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner()))
+                        && (auth()->user()?->isAdmin() || auth()->user()?->isOwner())
+                        && (! \App\Support\EndOfStreamChecklist::requiredFor(auth()->user()) || (int) $record->streamer_id !== (int) auth()->user()?->streamer?->id))
                     ->requiresConfirmation()
                     ->modalHeading('Submit this report for the streamer?')
                     ->modalDescription('Files it as if the streamer had pressed Submit: it locks, stock posts and it goes to review (or approves itself, depending on your workflow settings). Use it when the streamer finished but forgot to submit.')
                     ->modalSubmitActionLabel('Submit report')
                     ->action(function (StreamerLogEntry $record): void {
+                        abort_unless(auth()->user()?->isAdmin() || auth()->user()?->isOwner(), 403);
+                        abort_if(\App\Support\EndOfStreamChecklist::requiredFor(auth()->user()) && (int) $record->streamer_id === (int) auth()->user()?->streamer?->id, 403, 'Submit your own report with the End of Stream checklist.');
                         $problems = $record->submitReport();
 
                         Notification::make()

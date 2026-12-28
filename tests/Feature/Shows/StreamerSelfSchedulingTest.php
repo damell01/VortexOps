@@ -36,7 +36,7 @@ class StreamerSelfSchedulingTest extends TestCase
         $page->callAction('addShow', data: [
             'show_date' => now()->toDateString(),
             'title' => 'Unscheduled extra shift',
-            'start_time' => '15:00',
+            'start_time' => \App\Support\BusinessTime::local()->format('H:i'),
             'whatnot_channel_id' => $foreign->id,
             'streamers' => [$otherProfile->id],
             'status' => 'closed',
@@ -53,6 +53,12 @@ class StreamerSelfSchedulingTest extends TestCase
         $this->assertEquals($profile->id, $show->primaryStreamer()?->id);
         $this->assertFalse(ShowResource::canEdit($show));
         $this->assertNull($show->streamerLogEntry);
+        $page->assertRedirect(\App\Filament\Pages\EndOfStreamForm::getUrl(['showId' => $show->id], panel: 'admin'));
+        $report = Livewire::test(\App\Filament\Pages\EndOfStreamForm::class, ['showId' => (string) $show->id])->assertOk();
+        $this->assertNull($report->instance()->reportBlockedReason());
+        $this->assertEquals($profile->id, $report->instance()->logEntry()->streamer_id);
+        $this->assertFalse($report->instance()->logEntry()->isSubmitted());
+        Livewire::test(\App\Livewire\StreamerHome::class)->assertSee('Add show')->assertSee('Unscheduled extra shift');
 
         $this->actingAs($other);
         $this->assertFalse(ShowResource::getEloquentQuery()->whereKey($show->id)->exists());

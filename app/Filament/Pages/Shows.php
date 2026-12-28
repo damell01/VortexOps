@@ -151,9 +151,11 @@ class Shows extends Page
             ->modalHeading('Add show')
             ->modalSubmitActionLabel('Add show')
             ->fillForm(fn (array $arguments) => [
-                'show_date' => $this->parseDate($arguments['date'] ?? null)?->toDateString() ?? $this->anchorDate()->toDateString(),
+                'show_date' => $this->parseDate($arguments['date'] ?? null)?->toDateString()
+                    ?? ($this->selfSchedulingStreamer() ? \App\Support\BusinessTime::local()->toDateString() : $this->anchorDate()->toDateString()),
                 // A click on the week grid passes the half-hour it landed on.
-                'start_time' => is_string($t = $arguments['time'] ?? null) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $t) ? $t : null,
+                'start_time' => is_string($t = $arguments['time'] ?? null) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $t)
+                    ? $t : ($this->selfSchedulingStreamer() && empty($arguments['date']) ? \App\Support\BusinessTime::local()->format('H:i') : null),
             ])
             ->schema([
                 Grid::make(2)->schema([
@@ -191,7 +193,8 @@ class Shows extends Page
                     });
                     $this->anchor = $show->show_date->toDateString();
                     $this->resetData();
-                    Notification::make()->title('Show added')->body('Your show is ready for inventory logging from your streamer dashboard.')->success()->send();
+                    Notification::make()->title('Show added')->body('You can log your inventory and hours now.')->success()->send();
+                    $this->redirect(EndOfStreamForm::getUrl(['showId' => $show->id], panel: 'admin'));
                     return;
                 }
                 $ids = array_values(array_unique(array_map('intval', $data['streamers'] ?? [])));

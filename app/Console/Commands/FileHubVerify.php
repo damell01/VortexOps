@@ -24,6 +24,9 @@ class FileHubVerify extends Command
         FileHubVersion::query()->select(['id', 'document_id', 'path', 'checksum'])->orderBy('id')->chunkById(500, function ($versions) use ($disk, $checkBackup, &$problems, &$checked) {
             foreach ($versions as $v) {
                 $checked++;
+                if (! $v->checksum) {
+                    $problems[] = [$v->document_id, $v->id, 'checksum missing; contents unverified'];
+                }
                 if (! $disk->exists($v->path)) {
                     $problems[] = [$v->document_id, $v->id, 'stored file missing'];
                 } elseif ($v->checksum && hash_file('sha256', $disk->path($v->path)) !== $v->checksum) {

@@ -21,6 +21,7 @@ class NavVisibility
         \App\Filament\Pages\ReportsOverview::class,
         \App\Filament\Pages\PayrollOverview::class,
         \App\Filament\Pages\PayrollSimulator::class,
+        \App\Filament\Pages\TimeAttendance::class,
         \App\Filament\Resources\WeeklyPayoutBatchResource::class,
         \App\Filament\Resources\StreamerLoanResource::class,
         \App\Filament\Pages\UnchargedLedgers::class,

@@ -450,11 +450,15 @@ class StageByNameTest extends TestCase
                 'vendor_id' => $this->pallet->vendor_id,
                 'reference' => 'PO-FROM-FORM',
                 'status'    => 'staged',
+                'receive_location_id' => $this->location->id,
             ])
             ->call('create')
             ->assertHasNoFormErrors()
+            // The location picked on the form comes along, so the manifest
+            // only lists that location's items.
             ->assertRedirect(\App\Filament\Resources\PalletResource::getUrl('add-lines', [
                 'record' => Pallet::firstWhere('reference', 'PO-FROM-FORM'),
+                'location' => $this->location->id,
             ]));
     }
 

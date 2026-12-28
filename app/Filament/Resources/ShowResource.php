@@ -80,13 +80,15 @@ class ShowResource extends Resource
     public static function canEdit($r): bool
     {
         if (!static::canAccess() || auth()->user()?->isStreamerAssistant() || \App\Support\NavVisibility::isReadOnlyForUser(static::class, auth()->user())) return false;
+        $user = auth()->user();
+        // Self-scheduling grants inventory/report access, not administrative
+        // assignment, status, or financial editing even with a page grant.
+        if ($user?->isStreamer() && $r->import_source === 'manual' && (int) $r->created_by === (int) $user->id) return false;
         // "Can Edit" on Roles & Permissions, which used to be a checkbox
         // nothing read.
         if (\App\Support\RoleAccess::allowsEditing(static::class)) {
             return true;
         }
-
-        $user = auth()->user();
 
         // Admins and show supervisors can edit any show
         if ($user?->canManageShows()) {
@@ -632,12 +634,15 @@ class ShowResource extends Resource
                 // Load them here: the edit page preloads payouts.streamer, but the
                 // record is refreshed after a save, and reading each payout's
                 // streamer one at a time broke saving with an error the page hid.
-                ->visible(fn (?Show $record) => (bool) $record?->loadMissing('payouts.streamer')->payouts->count())
+                ->visible(fn (?Show $record) => ! static::supervisorWithoutMoney() && (bool) $record?->loadMissing('payouts.streamer')->payouts->count())
                 ->columnSpanFull()
                 ->schema([
                     Placeholder::make('payouts_summary')
                         ->label('Payout Summary')
                         ->content(function (?Show $record): string {
+                            if (static::supervisorWithoutMoney()) {
+                                return '';
+                            }
                             if (! $record || $record->payouts->isEmpty()) {
                                 return 'No payouts have been calculated yet.';
                             }

@@ -490,7 +490,7 @@ class PayrollOverview extends Page
 
     public function assignStreamerToShow(int $showId, int $streamerId): void
     {
-        abort_unless(auth()->user()?->isAdmin(), 403);
+        abort_unless(static::canAccess(), 403);
         $show = Show::query()->inChannelContext()->inBusinessContext()->findOrFail($showId);
         $streamer = Streamer::query()->inChannelContext()->inBusinessContext()->streamers()->selectableForWork()->findOrFail($streamerId);
         $show->streamers()->sync([$streamer->id => ['is_primary' => true]]);
@@ -500,7 +500,7 @@ class PayrollOverview extends Page
 
     public function approveReportInline(int $showId): void
     {
-        abort_unless(auth()->user()?->isAdmin(), 403);
+        abort_unless(static::canAccess(), 403);
         $show = Show::query()->inChannelContext()->inBusinessContext()->with('streamerLogEntry')->findOrFail($showId);
         $report = $show->streamerLogEntry;
         if (! $report || ! $report->isSubmitted() || $report->approval_status === 'approved') {

@@ -16,6 +16,28 @@ class NavVisibility
         \App\Filament\Pages\AccountingReports::class,
     ];
 
+    /** Financial screens are never inherited by a supervisor-only admin. */
+    private const SUPERVISOR_FINANCIAL_PAGES = [
+        \App\Filament\Pages\ReportsOverview::class,
+        \App\Filament\Pages\PayrollOverview::class,
+        \App\Filament\Pages\PayrollSimulator::class,
+        \App\Filament\Pages\TimeAttendance::class,
+        \App\Filament\Resources\WeeklyPayoutBatchResource::class,
+        \App\Filament\Resources\StreamerLoanResource::class,
+        \App\Filament\Pages\UnchargedLedgers::class,
+    ];
+
+    private static function restrictedSupervisorFinancialPage(string $class, $user): bool
+    {
+        if (! $user || ! method_exists($user, 'isShowSupervisor') || ! $user->isShowSupervisor()
+            || ! method_exists($user, 'canSeeShowMoney') || $user->canSeeShowMoney()) {
+            return false;
+        }
+        $resource = is_subclass_of($class, \Filament\Resources\Pages\Page::class)
+            ? $class::getResource() : $class;
+        return in_array($resource, array_merge(self::BUSINESS_FINANCIAL_PAGES, self::SUPERVISOR_FINANCIAL_PAGES), true);
+    }
+
     /** The Fulfillment Center: open to every admin (see isHiddenForUser). */
     public const FULFILLMENT_PAGES = [
         \App\Filament\Resources\FulfillmentResource::class,
@@ -75,6 +97,8 @@ class NavVisibility
      * (which checks isShowSupervisor()/canManageShows()) could run.
      */
     public const SUPERVISOR_PAGES = [
+        \App\Filament\Pages\Shows::class,
+        \App\Filament\Resources\ShowResource::class,
         \App\Filament\Pages\InventoryImporter::class,
         \App\Filament\Pages\StreamerDirectory::class,
         \App\Filament\Pages\WhatnotSheetCheck::class,
@@ -83,10 +107,8 @@ class NavVisibility
     /** Default page grants. Assistants have a fixed clock-and-paid-pay workspace. */
     public const ROLE_DEFAULTS = [
         'streamer_assistant' => [\App\Filament\Pages\DashboardImproved::class],
-        // Held on top of streamer: its show screens are opened in code
-        // (User::isShowSupervisor()), so it grants no pages of its own and the
-        // streamer role decides the rest. Saving it unchanged on the Roles
-        // screen therefore grants nothing extra.
+        // Inherits the admin page list (see visibleForRole). Explicit save on
+        // Roles still wins. Business financial pages are hidden in code.
         'streamer_supervisor' => [],
     ];
 
@@ -104,13 +126,17 @@ class NavVisibility
         // A role nobody has configured shows its defaults ticked on the Roles
         // screen, so saving it without changes keeps what the role already had.
         // The fulfillment admin has an admin's pages until someone sets theirs.
-        return $map[$role] ?? ($role === 'fulfillment_admin' ? ($map['admin'] ?? (self::ROLE_DEFAULTS['admin'] ?? [])) : (self::ROLE_DEFAULTS[$role] ?? []));
+        // Show supervisors inherit the admin page list until someone sets theirs.
+        return $map[$role] ?? (in_array($role, ['fulfillment_admin', 'streamer_supervisor'], true)
+            ? ($map['admin'] ?? (self::ROLE_DEFAULTS['admin'] ?? []))
+            : (self::ROLE_DEFAULTS[$role] ?? []));
     }
 
     public static function hasExplicitVisibility(string $role): bool
     {
         $map = self::visibleByRole();
-        return array_key_exists($role, $map) || ($role === 'fulfillment_admin' && array_key_exists('admin', $map));
+        return array_key_exists($role, $map)
+            || (in_array($role, ['fulfillment_admin', 'streamer_supervisor'], true) && array_key_exists('admin', $map));
     }
 
     /**
@@ -128,6 +154,7 @@ class NavVisibility
         }
 
         if (method_exists($user, 'isStreamerAssistant') && $user->isStreamerAssistant()) return false;
+        if (self::restrictedSupervisorFinancialPage($class, $user)) return false;
 
         foreach ($user->getRoleNames() as $role) {
             if (self::hasExplicitVisibility($role) && in_array($class, self::visibleForRole($role), true)) {
@@ -175,6 +202,7 @@ class NavVisibility
                 \App\Filament\Pages\TwoFactorVerify::class,
             ], true);
         }
+        if (self::restrictedSupervisorFinancialPage($class, $user)) return true;
         // The fulfillment admin sees everything an admin does except the
         // summaries of how profitable the businesses are.
         if (in_array($class, self::BUSINESS_FINANCIAL_PAGES, true)
@@ -210,7 +238,7 @@ class NavVisibility
         // defaults, while an explicit Hide choice (including the Roles form)
         // always takes precedence.
         if (in_array($class, self::hiddenForRole($role), true) || in_array($navigationClass, self::hiddenForRole($role), true)) return false;
-        if (in_array($role, ['admin', 'fulfillment_admin'], true) && in_array($navigationClass, [
+        if (in_array($role, ['admin', 'fulfillment_admin', 'streamer_supervisor'], true) && in_array($navigationClass, [
             \App\Filament\Pages\AppSettings::class,
             \App\Filament\Pages\AccountingReports::class,
             \App\Filament\Pages\NotificationSettings::class,
@@ -271,6 +299,11 @@ class NavVisibility
 
     public static function isReadOnlyForUser(string $class, $user): bool
     {
+        if ($user instanceof \App\Models\User && $user->isShowSupervisor()
+            && in_array($class, [\App\Filament\Pages\Shows::class, \App\Filament\Resources\ShowResource::class], true)) {
+            return false;
+        }
+
         if (! $user || (method_exists($user, 'isOwner') && $user->isOwner())) return false;
 
         $roleNames = method_exists($user, 'getRoleNames') ? $user->getRoleNames()->all() : [];

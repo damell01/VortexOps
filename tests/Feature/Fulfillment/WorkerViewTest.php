@@ -79,6 +79,36 @@ class WorkerViewTest extends TestCase
         return app(FulfillmentQueue::class)->ensureRun($show->fresh(), $this->manager->id);
     }
 
+    // ── Pool by show date ──────────────────────────────────────────────────
+
+    private function pooledOn(string $title, int $daysAgo): FulfillmentRun
+    {
+        $run = $this->released([], $title);
+        $run->show->forceFill(['show_date' => today()->subDays($daysAgo)->toDateString()])->save();
+
+        return $run;
+    }
+
+    public function test_the_pool_opens_on_the_oldest_day_and_moves_on_when_that_day_is_done(): void
+    {
+        $old = $this->pooledOn('Oldest Day Show', 3);
+        $this->pooledOn('Newer Day Show A', 1);
+        $this->pooledOn('Newer Day Show B', 1);
+
+        $page = Livewire::actingAs($this->packer)->test(FulfillmentHome::class)
+            ->assertSee('Show date')->assertSee('1 show ready for')
+            ->assertSee('Oldest Day Show')->assertDontSee('Newer Day Show A');
+        $this->assertSame([today()->subDays(3)->toDateString() => 1, today()->subDay()->toDateString() => 2], $page->instance()->poolDays->all());
+
+        // Taking the last show of the day moves the pool to the next day with shows.
+        $page->call('claimPoolRun', $old->id)->assertSee('2 shows ready for')->assertSee('Newer Day Show A')->assertSee('Newer Day Show B');
+
+        // Every day at once, and the arrows step between days that have shows.
+        $page->call('selectPoolDay', 'all')->assertSee('All 2 shows ready to pack');
+        $page->call('stepPoolDay', 1)->assertSet('poolDay', today()->subDay()->toDateString());
+        $page->call('selectPoolDay', 'not-a-date')->assertSet('poolDay', '');
+    }
+
     // ── Active packing screen ──────────────────────────────────────────────
 
     public function test_a_worker_returns_a_show_from_the_packing_screen_and_the_recorded_time_is_kept(): void
@@ -129,6 +159,27 @@ class WorkerViewTest extends TestCase
         $this->assertSame(0, $run->buyers()->where('status', '!=', 'packed')->count());
     }
 
+    public function test_a_worker_can_report_an_issue_while_the_show_is_paused(): void
+    {
+        $run = $this->released();
+        Livewire::actingAs($this->packer)->test(FulfillmentStationBoard::class, ['runId' => $run->id])
+            ->call('startPacking')->call('pause', 'break')
+            ->assertSee('Resume Packing')->assertSee('Flag Issue')
+            ->call('openFlag')->set('flagType', array_key_first(\App\Services\FulfillmentFlagService::CATEGORIES))
+            ->set('flagDetails', 'Two boxes missing from the shelf')->call('submitFlag')->assertHasNoErrors();
+        $this->assertDatabaseHas('fulfillment_flags', ['run_id' => $run->id, 'reported_by' => $this->packer->id]);
+    }
+
+    public function test_the_ready_to_pack_notice_opens_the_assigned_worker_on_my_shows(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        $run = $this->released();
+        app(FulfillmentQueue::class)->announceReady($run->fresh(), $run->show->fresh());
+
+        \Illuminate\Support\Facades\Notification::assertSentTo($this->packer, \App\Notifications\VortexAlert::class,
+            fn ($alert) => str_starts_with($alert->title, 'Ready to pack') && str_contains((string) (array_values($alert->links)[0] ?? ''), 'packing=mine'));
+    }
+
     public function test_a_worker_cannot_return_a_show_someone_else_holds(): void
     {
         $run = $this->released();
@@ -150,14 +201,18 @@ class WorkerViewTest extends TestCase
         $page->assertSee('Anyone Can Claim This')->assertSee('My packing report')
             ->assertDontSee('Upcoming Assignments')->assertDontSee('Needs you now')->assertDontSee('Live Activity')
             ->assertDontSee('Open Issues')->assertDontSee('Show Schedule')->assertDontSee('Today at a glance')->assertDontSee('Nothing needs you right now');
-        $page->call('selectPoolTab', 'mine')->assertSee('Assigned To Dennis')->assertSee('Coming up');
+        // One screen: their own shows and the pool together.
+        $page->assertSee('Assigned To Dennis')->assertSee('My shows')->assertSee('Ready to pack');
+        $page->call('selectPoolTab', 'mine')->assertSee('Assigned To Dennis');
 
         foreach (['upcoming', 'completed', 'issues'] as $tab) {
             Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->call('selectPoolTab', $tab)->assertForbidden();
         }
 
-        // Managers keep every tab and the floor panels.
-        $manager = Livewire::actingAs($this->manager)->test(FulfillmentHome::class)->assertOk()->assertSee('Today at a glance');
+        // Managers get the same screen with who is packing what, a way to give
+        // a show to someone, and the show schedule one link away.
+        $manager = Livewire::actingAs($this->manager)->test(FulfillmentHome::class)->assertOk()
+            ->assertSee('Being packed')->assertSee('Give to a worker')->assertSee('Show schedule');
         $this->assertSame(['ready', 'mine', 'upcoming', 'completed', 'issues'], array_keys($manager->instance()->poolTabs()));
     }
 
@@ -195,11 +250,12 @@ class WorkerViewTest extends TestCase
     public function test_the_worker_menu_lists_only_their_work_and_their_report(): void
     {
         $this->actingAs($this->packer);
-        $this->assertSame(['My Shows', 'Ready to Pack', 'My Packing Report'], array_column(FulfillmentNav::links(), 0));
+        // One page for the work (their shows and the pool), plus their report.
+        $this->assertSame(['Ready to Pack', 'My Packing Report'], array_column(FulfillmentNav::links(), 0));
 
         $this->actingAs($this->manager);
         $labels = array_column(FulfillmentNav::links(), 0);
-        foreach (['Ready to Pack', 'Packing Activity', 'Reports', 'Show Schedule'] as $label) {
+        foreach (['Ready to Pack', 'Reports', 'Show Schedule'] as $label) {
             $this->assertContains($label, $labels);
         }
         $this->assertNotContains('My Packing Report', $labels);

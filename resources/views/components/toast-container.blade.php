@@ -11,7 +11,6 @@
 @include('filament.components.inventory-item-view-responsive-fix')
 @include('filament.components.view-pallet-action-layout-fix')
 @include('filament.components.inventory-catalog-enhancements')
-@include('filament.components.ios-inventory-picker-fix')
 @include('filament.components.manifest-inventory-picker-fix')
 @include('filament.components.dashboard-receiving-queue-removal')
 

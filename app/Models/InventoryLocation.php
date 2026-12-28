@@ -110,6 +110,38 @@ class InventoryLocation extends Model
             ->pluck('id')->map(fn ($id) => (int) $id)->all();
     }
 
+    /**
+     * The locations whose items belong to the same list as this one, for
+     * pickers that should not mix one business's stock with another's.
+     *
+     * A business's location (or a streamer's shelf in that business) groups
+     * with every location of that business. A location for everyone groups
+     * with the other locations for everyone and the shelves of streamers
+     * whose business has no storage of its own.
+     *
+     * @return list<int>
+     */
+    public function catalogueGroupIds(): array
+    {
+        $businessIds = $this->sharedBusinessIds();
+        if ($this->streamer_id !== null && $this->business_id) {
+            $businessIds[] = (int) $this->business_id;
+        }
+        $businessIds = array_values(array_unique($businessIds));
+
+        $query = static::query()->withoutGlobalScopes();
+        if ($businessIds !== []) {
+            $query->where(fn ($q) => $q->whereHas('businesses', fn ($b) => $b->whereIn('businesses.id', $businessIds))
+                ->orWhere(fn ($q) => $q->whereNotNull('streamer_id')->whereIn('business_id', $businessIds)));
+        } else {
+            $pooled = Business::query()->pluck('id')->filter(fn ($id) => static::businessHasPool((int) $id))->map(fn ($id) => (int) $id)->all();
+            $query->whereDoesntHave('businesses')
+                ->where(fn ($q) => $q->whereNull('streamer_id')->orWhereNull('business_id')->orWhereNotIn('business_id', $pooled ?: [0]));
+        }
+
+        return array_values(array_unique(array_merge([(int) $this->id], $query->pluck('id')->map(fn ($id) => (int) $id)->all())));
+    }
+
     /** "Estill Distribution" or "Estill Distribution & Vortex Collects". */
     public function sharedBusinessNames(): string
     {

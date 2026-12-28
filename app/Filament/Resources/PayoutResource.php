@@ -74,7 +74,7 @@ class PayoutResource extends Resource
             return false;
         }
 
-        return ! (auth()->user()?->isAdmin() ?? false);
+        return ! (auth()->user()?->canSeeShowMoney() ?? false);
     }
 
     public static function getNavigationIcon(): string|\BackedEnum|null
@@ -105,12 +105,22 @@ class PayoutResource extends Resource
      */
     public static function canDelete(\Illuminate\Database\Eloquent\Model $record): bool
     {
-        return (auth()->user()?->isAdmin() ?? false) && $record->status === 'draft';
+        return (auth()->user()?->canSeeShowMoney() ?? false) && $record->status === 'draft';
     }
 
     public static function canDeleteAny(): bool
     {
-        return auth()->user()?->isAdmin() ?? false;
+        return auth()->user()?->canSeeShowMoney() ?? false;
+    }
+
+    public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool
+    {
+        $user = auth()->user();
+        if ($user?->isShowSupervisor() && ! $user->canSeeShowMoney()) {
+            return false;
+        }
+        return static::canAccess() && ! NavVisibility::isReadOnlyForUser(static::class, $user)
+            && (\App\Support\RoleAccess::allowsEditing(static::class) || parent::canEdit($record));
     }
 
     public static function getGloballySearchableAttributes(): array
@@ -235,7 +245,8 @@ class PayoutResource extends Resource
         $query = parent::getEloquentQuery()->with(['show', 'streamer', 'batch'])->inChannelContext()->inBusinessContext();
 
         $user = auth()->user();
-        if ($user && $user->isStreamer() && ! $user->isAdmin()) {
+        if ($user && (($user->isStreamer() && ! $user->isAdmin())
+            || ($user->isShowSupervisor() && ! $user->canSeeShowMoney()))) {
             // Always apply the filter — null means no linked profile → return nothing
             $query->where('streamer_id', $user->streamer?->id ?? 0);
         }

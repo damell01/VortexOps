@@ -264,7 +264,7 @@ class AddPalletLinesTest extends TestCase
         $products = collect(['Reward Turn Booster Box', 'Black Crystal Blazing Box', 'Mystic & Void Booster Box'])
             ->map(fn ($name, $i) => Product::create([
                 'name' => $name, 'sku' => "LINK-{$i}", 'is_active' => true, 'is_container' => true,
-            ]));
+            ]))->each(fn ($p) => \App\Models\InventoryStock::create(['inventory_item_id' => $p->id, 'inventory_location_id' => $this->location->id, 'quantity' => 0]));
 
         $page = $this->page();
 
@@ -292,5 +292,68 @@ class AddPalletLinesTest extends TestCase
         }
 
         $page->assertCount('rows', 1);
+    }
+
+    public function test_item_search_waits_for_a_location_and_lists_only_that_business(): void
+    {
+        $estill = \App\Models\Business::firstOrCreate(['short_name' => 'Estill'], ['name' => 'Estill Distribution']);
+        $estillStore = InventoryLocation::create(['name' => 'Estill Storage', 'type' => 'main_storage', 'status' => 'active']);
+        $estillStore->businesses()->attach($estill->id);
+        $ours = Product::create(['name' => 'Ours Hobby Box', 'is_active' => true, 'is_container' => true]);
+        $theirs = Product::create(['name' => 'Theirs Hobby Box', 'is_active' => true, 'is_container' => true]);
+        \App\Models\InventoryStock::create(['inventory_item_id' => $ours->id, 'inventory_location_id' => $this->location->id, 'quantity' => 5]);
+        \App\Models\InventoryStock::create(['inventory_item_id' => $theirs->id, 'inventory_location_id' => $estillStore->id, 'quantity' => 5]);
+        \Illuminate\Support\Facades\Cache::flush();
+
+        $page = $this->page()->set('locationId', null);
+        $this->assertSame([], $page->instance()->browseProducts('Hobby'));
+        $page->call('save')->assertNotified('Choose a location first');
+
+        $page->set('locationId', $estillStore->id);
+        $this->assertSame(['Theirs Hobby Box'], array_column($page->instance()->browseProducts('Hobby'), 'name'));
+        $this->assertSame(['Theirs Hobby Box'], array_column($page->instance()->searchProducts('Hobby'), 'name'));
+
+        $page->set('locationId', $this->location->id);
+        $this->assertSame(['Ours Hobby Box'], array_column($page->instance()->browseProducts('Hobby'), 'name'));
+
+        // Linking the other business's item is refused even if called directly.
+        $this->expectException(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+        $page->instance()->selectProduct(0, $theirs->id);
+    }
+
+    public function test_switching_location_unlinks_items_from_another_list(): void
+    {
+        $estillStore = InventoryLocation::create(['name' => 'Estill Storage', 'type' => 'main_storage', 'status' => 'active']);
+        $estillStore->businesses()->attach(\App\Models\Business::firstOrCreate(['short_name' => 'Estill'], ['name' => 'Estill Distribution'])->id);
+        $ours = Product::create(['name' => 'Ours Box', 'is_active' => true, 'is_container' => false]);
+        \App\Models\InventoryStock::create(['inventory_item_id' => $ours->id, 'inventory_location_id' => $this->location->id, 'quantity' => 1]);
+        \Illuminate\Support\Facades\Cache::flush();
+
+        $page = $this->page()->set('locationId', $this->location->id)->call('selectProduct', 0, $ours->id)
+            ->assertSet('rows.0.inventory_item_id', (string) $ours->id)
+            ->set('locationId', $estillStore->id)
+            ->assertSet('rows.0.inventory_item_id', '');
+    }
+
+    public function test_picking_an_item_keeps_the_packaging_already_chosen(): void
+    {
+        $case = Product::create(['name' => 'Sealed Case', 'is_active' => true, 'is_container' => true]);
+        $single = Product::create(['name' => 'Loose Pack', 'is_active' => true, 'is_container' => false]);
+        foreach ([$case, $single] as $p) {
+            \App\Models\InventoryStock::create(['inventory_item_id' => $p->id, 'inventory_location_id' => $this->location->id, 'quantity' => 1]);
+        }
+
+        $this->page()->set('locationId', $this->location->id)
+            ->set('rows.0.is_container', '0')->call('selectProduct', 0, $case->id)
+            ->assertSet('rows.0.is_container', '0')
+            ->set('rows.1.is_container', '1')->call('selectProduct', 1, $single->id)
+            ->assertSet('rows.1.is_container', '1')
+            // Not chosen yet: the item's own packaging fills it.
+            ->call('selectProduct', 2, $case->id)
+            ->assertSet('rows.2.is_container', '1')
+            ->call('save');
+
+        $this->assertFalse(PalletLine::where('line_number', 1)->first()->is_container);
+        $this->assertTrue(PalletLine::where('line_number', 2)->first()->is_container);
     }
 }

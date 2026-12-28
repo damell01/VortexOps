@@ -183,7 +183,8 @@ final class FulfillmentQueue
             body: ($show->channel?->name ? $show->channel->name . ' · ' : '') . $packages
                 . ($assigned->isEmpty() ? ' · nobody assigned yet' : ''),
             tone: 'info',
-            links: ['Open' => \App\Filament\Pages\FulfillmentHome::getUrl()],
+            // Assigned workers land on My Shows; an unassigned show is in Ready to Pack.
+            links: ['Open' => \App\Filament\Pages\FulfillmentHome::getUrl(['packing' => $assigned->isEmpty() ? 'ready' : 'mine'])],
             icon: 'heroicon-o-archive-box',
         ), $assigned);
 

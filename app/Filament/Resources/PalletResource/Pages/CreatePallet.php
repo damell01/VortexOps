@@ -28,6 +28,11 @@ class CreatePallet extends CreateRecord
     {
         // Manual entry is the default path. From Manifest Lines the user can
         // switch to AI import or skip the manifest entirely and come back later.
-        return $this->getResource()::getUrl('add-lines', ['record' => $this->getRecord()]);
+        $location = $this->data['receive_location_id'] ?? null;
+
+        return $this->getResource()::getUrl('add-lines', array_filter([
+            'record' => $this->getRecord(),
+            'location' => $location ? (int) $location : null,
+        ]));
     }
 }

@@ -211,7 +211,9 @@ class User extends Authenticatable implements FilamentUser
 
     public function isAdmin(): bool
     {
-        return $this->isOwner() || (! $this->hasRole(\App\Support\AssistantPayrollRole::NAME) && $this->hasAnyRole(['admin', 'super_admin', 'fulfillment_admin']));
+        // Show supervisors run the floor like an admin (shows, inventory, ops).
+        // Money summaries stay off via canSeeShowMoney / canSeeBusinessFinancials.
+        return $this->isOwner() || (! $this->hasRole(\App\Support\AssistantPayrollRole::NAME) && $this->hasAnyRole(['admin', 'super_admin', 'fulfillment_admin', self::SHOW_SUPERVISOR_ROLE]));
     }
 
     /**
@@ -221,7 +223,20 @@ class User extends Authenticatable implements FilamentUser
      */
     public function canSeeBusinessFinancials(): bool
     {
-        return $this->isOwner() || ! $this->hasRole('fulfillment_admin') || $this->hasAnyRole(['admin', 'super_admin']);
+        // Owner and real admins. Fulfillment admins and show supervisors
+        // (streamer admin) do not see business-wide P&L / profit summaries.
+        if ($this->isOwner() || $this->hasAnyRole(['admin', 'super_admin'])) {
+            return true;
+        }
+
+        return ! $this->hasRole('fulfillment_admin') && ! $this->hasRole(self::SHOW_SUPERVISOR_ROLE);
+    }
+
+    /** Dashboard preference is independent of operational permissions. */
+    public function usesStreamerDashboard(): bool
+    {
+        return $this->isStreamer() || ($this->isShowSupervisor()
+            && ! $this->isOwner() && ! $this->hasAnyRole(['admin', 'super_admin']));
     }
 
     public function isStreamer(): bool
@@ -233,9 +248,9 @@ class User extends Authenticatable implements FilamentUser
     public const SHOW_SUPERVISOR_ROLE = 'streamer_supervisor';
 
     /**
-     * A streamer who also supervises shows: sees and edits every show and can
-     * read every show report, but no pay, pay rates or business profit. Stays
-     * a streamer (isStreamer() remains true) — this is not admin.
+     * Streamer admin / show supervisor: full operational admin access (shows,
+     * inventory, warehouse, reports) except business-wide financials. Pay,
+     * rates and business profit stay hidden (canSeeShowMoney / canSeeBusinessFinancials).
      */
     public function isShowSupervisor(): bool
     {
@@ -251,7 +266,8 @@ class User extends Authenticatable implements FilamentUser
     /** Pay, pay rates and business profit on show screens: admins and the owner only. */
     public function canSeeShowMoney(): bool
     {
-        return $this->isAdmin();
+        // Supervisors manage shows but do not see pay, rates, or business profit.
+        return $this->isOwner() || (! $this->isStreamerAssistant() && $this->hasAnyRole(['admin', 'super_admin', 'fulfillment_admin']));
     }
 
     public function isStreamerAssistant(): bool

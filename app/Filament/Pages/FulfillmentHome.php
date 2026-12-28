@@ -38,6 +38,9 @@ class FulfillmentHome extends Page
     #[\Livewire\Attributes\Url(as: 'length')]
     public string $jobs = 'all';
     public string $queueSearch = '';
+    /** Show date the pool is narrowed to: '' picks the oldest day with shows, 'all' shows every day. */
+    #[\Livewire\Attributes\Url(as: 'day', except: '')]
+    public string $poolDay = '';
 
     /** Which part of the manager's home opens first (?view=): the queue, the stations or today's summary. Tabs switch in the browser. */
     public string $section = 'queue';
@@ -323,7 +326,129 @@ class FulfillmentHome extends Page
      */
     public function getView(): string
     {
-        return 'filament.pages.fulfillment-pool';
+        // One simple screen for packing. The manager's show calendar keeps its own view.
+        return $this->poolTab === 'upcoming' && $this->isManager()
+            ? 'filament.pages.fulfillment-pool'
+            : 'filament.pages.fulfillment-simple';
+    }
+
+    /** Base query for the simple screen's cards: live, operational shows in the channel being viewed. */
+    private function simpleRunQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return FulfillmentRun::query()
+            ->with(['show:id,title,show_date,start_time,whatnot_channel_id,is_slow_pack', 'show.channel:id,name', 'show.streamers:id,name', 'show.fulfillmentUsers:id,name'])
+            ->withCount(['flags as open_flags_count' => fn ($q) => $q->where('status', 'open')])
+            ->whereHas('show', fn ($q) => $q->where('is_operational', true)->where('status', '!=', 'cancelled')
+                ->when(\App\Support\ChannelContext::isScoped(), fn ($q) => $q->where('whatnot_channel_id', \App\Support\ChannelContext::currentId()))
+                ->when(in_array($this->jobs, ['slow', 'quick'], true), fn ($q) => $q->where('is_slow_pack', $this->jobs === 'slow'))
+                ->when(trim($this->queueSearch) !== '', fn ($q) => $q->where('title', 'like', '%'.mb_substr(trim($this->queueSearch), 0, 120).'%')));
+    }
+
+    /** Shows someone has taken and not finished: a worker's own, or everyone's for a manager. */
+    #[Computed]
+    public function takenShows(): \Illuminate\Support\Collection
+    {
+        abort_unless(static::canAccess(), 403);
+        $me = auth()->id();
+
+        return $this->simpleRunQuery()->whereIn('status', FulfillmentRun::OPEN)
+            ->whereHas('show.fulfillmentUsers', fn ($q) => $q->when(! $this->isManager(), fn ($q) => $q->where('users.id', $me)))
+            ->get()
+            // Your own first, then what is being packed, then the rest.
+            ->sortBy(fn (FulfillmentRun $run) => [
+                $run->show?->fulfillmentUsers->contains('id', $me) ? 0 : 1,
+                $run->status === FulfillmentRun::READY ? 1 : 0,
+                -($run->started_at?->timestamp ?? 0),
+            ])->values();
+    }
+
+    /** The pool: ended shows nobody has taken yet, oldest first. */
+    #[Computed]
+    public function poolShows(): \Illuminate\Support\Collection
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $day = $this->selectedPoolDay();
+
+        return $this->poolQuery()
+            ->when($day !== 'all', fn ($q) => $q->whereHas('show', fn ($show) => $show->whereDate('show_date', $day)))
+            ->oldest('ready_at')->limit(60)->get();
+    }
+
+    /** Ready, nobody's, and inside the packing window (or already started once). */
+    private function poolQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return $this->simpleRunQuery()->where('status', FulfillmentRun::READY)->whereDoesntHave('show.fulfillmentUsers')
+            ->where(fn ($ready) => $ready->whereNotNull('started_at')
+                ->orWhereHas('show', fn ($show) => $show->whereDate('show_date', '>=', FulfillmentQueue::earliestShowDate())));
+    }
+
+    /** How many shows are waiting in the pool for each show date, oldest day first. */
+    #[Computed]
+    public function poolDays(): \Illuminate\Support\Collection
+    {
+        abort_unless(static::canAccess(), 403);
+        $runs = $this->poolQuery()->setEagerLoads([])->get(['id', 'show_id']);
+        $dates = \App\Models\Show::query()->whereKey($runs->pluck('show_id')->unique())->pluck('show_date', 'id');
+
+        return $runs->countBy(fn ($run) => optional($dates[$run->show_id] ?? null)->toDateString() ?? 'none')
+            ->forget('none')->sortKeys();
+    }
+
+    /**
+     * The day the pool shows. With no pick it is the oldest day that still has
+     * shows; when the picked day empties it moves on to the next day with shows.
+     */
+    public function selectedPoolDay(): string
+    {
+        $days = $this->poolDays->keys();
+        if ($this->poolDay === 'all' || $days->isEmpty()) {
+            return 'all';
+        }
+        if ($days->contains($this->poolDay)) {
+            return $this->poolDay;
+        }
+        if ($this->poolDay !== '') {
+            return $days->first(fn ($day) => $day > $this->poolDay) ?? $days->last();
+        }
+
+        return $days->first();
+    }
+
+    public function selectPoolDay(string $day): void
+    {
+        abort_unless(static::canAccess(), 403);
+        $this->poolDay = $day === 'all' || preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) ? $day : '';
+        unset($this->poolShows);
+    }
+
+    /** Arrow buttons: the previous or next day that has shows. */
+    public function stepPoolDay(int $direction): void
+    {
+        abort_unless(static::canAccess(), 403);
+        $days = $this->poolDays->keys()->values();
+        if ($days->isEmpty()) {
+            return;
+        }
+        $current = $this->selectedPoolDay();
+        $index = $current === 'all' ? ($direction > 0 ? -1 : $days->count()) : $days->search($current);
+        $next = $days->get($index + ($direction > 0 ? 1 : -1));
+        if ($next !== null) {
+            $this->selectPoolDay($next);
+        }
+    }
+
+    /** A worker's last few finished shows, so they can see it went through. */
+    #[Computed]
+    public function recentlyPacked(): \Illuminate\Support\Collection
+    {
+        abort_unless(static::canAccess(), 403);
+
+        return FulfillmentRun::query()->with('show:id,title,show_date')
+            ->whereIn('status', [FulfillmentRun::COMPLETED, FulfillmentRun::APPROVED])
+            ->whereHas('packers', fn ($p) => $p->where('users.id', auth()->id()))
+            ->where('finished_at', '>=', now()->subDays(7))
+            ->latest('finished_at')->limit(4)->get();
     }
 
     #[Computed]
@@ -473,7 +598,7 @@ class FulfillmentHome extends Page
         } catch (ValidationException $e) {
             Notification::make()->title(collect($e->errors())->flatten()->first() ?: 'Unable to update show')->danger()->send();
         }
-        unset($this->poolRows, $this->myWork, $this->stats, $this->needsYou);
+        unset($this->poolRows, $this->myWork, $this->stats, $this->needsYou, $this->takenShows, $this->poolShows, $this->poolDays, $this->recentlyPacked, $this->signoffQueue);
     }
 
     public function getTitle(): string

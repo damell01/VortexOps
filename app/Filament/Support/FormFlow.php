@@ -23,7 +23,8 @@ final class FormFlow
     public static function tabs(string $id, array $parts): Tabs
     {
         return Tabs::make($id)
-            ->tabs(array_map(fn (array $p) => Tab::make($p['label'])
+            ->tabs(array_map(fn (array $p) => Tab::make($p['key'] ?? $p['label'])
+                ->label($p['label'])
                 ->icon($p['icon'] ?? null)
                 ->visible($p['visible'] ?? true)
                 ->columns($p['columns'] ?? 1)

@@ -61,14 +61,15 @@ class Timekeeping extends Page
     {
         $user = auth()->user();
 
-        return (($user?->isAdmin() || $user?->isOwner()) ?? false)
+        return $this->canSeeTeamEntries()
             ? 'Clock in/out, and see the whole team\'s hours below.'
-            : 'Clock in/out here — you only ever see your own entries.';
+            : ($this->supervisorReadsStreamers() ? 'Clock in/out and review streamer hours.' : 'Clock in/out here — you only ever see your own entries.');
     }
 
     /** The admin dashboard cards: what needs doing, who is on the clock, and this week's hours. */
     public function adminTiles(): array
     {
+        abort_unless($this->canSeeTeamEntries(), 403);
         $weekStart = \App\Support\BusinessTime::local()->startOfWeek()->setTimezone('UTC');
         $week = TimeEntry::query()->where('clocked_in_at', '>=', $weekStart)->where('status', '!=', 'rejected')->get(['id', 'user_id', 'clocked_in_at', 'clocked_out_at', 'status', 'approved_minutes']);
         $minutes = (int) $week->sum(fn (TimeEntry $e) => $e->status === 'approved' && $e->approved_minutes !== null ? (int) $e->approved_minutes : (int) ($e->duration_minutes ?? 0));
@@ -168,7 +169,7 @@ class Timekeeping extends Page
     {
         $user = auth()->user();
 
-        return ($user?->isOwner() || $user?->isAdmin()) ?? false;
+        return app(TimeTrackingService::class)->isReviewer($user);
     }
 
     /** A show supervisor (not an admin) reads every streamer's hours, read-only. */
@@ -424,19 +425,21 @@ class Timekeeping extends Page
             ->modalHeading('Correct this time')->modalWidth('lg')
             ->modalSubmitActionLabel('Save change')
             ->schema(function (array $arguments) {
-                $entry = TimeEntry::with('user')->find($arguments['entry'] ?? 0);
+                $entry = TimeEntry::with('user')->findOrFail($arguments['entry'] ?? 0);
+                abort_unless($this->canEdit($entry), 403);
 
-                return $this->entryFields($entry?->user, $entry?->show_id);
+                return $this->entryFields($entry->user, $entry->show_id);
             })
             ->fillForm(function (array $arguments) {
-                $entry = TimeEntry::find($arguments['entry'] ?? 0);
+                $entry = TimeEntry::findOrFail($arguments['entry'] ?? 0);
+                abort_unless($this->canEdit($entry), 403);
 
-                return $entry ? [
+                return [
                     'in' => $entry->clocked_in_at,
                     'out' => $entry->clocked_out_at,
                     'purpose' => $entry->show_id ? 'show:' . $entry->show_id : ($entry->reason ? 'reason:' . $entry->reason : null),
                     'note' => $entry->notes,
-                ] : [];
+                ];
             })
             ->action(function (array $data, array $arguments, Action $action) {
                 $entry = TimeEntry::with('user')->findOrFail($arguments['entry'] ?? 0);

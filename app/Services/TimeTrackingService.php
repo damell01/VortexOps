@@ -530,7 +530,9 @@ class TimeTrackingService
 
     public function isReviewer(?User $user): bool
     {
-        return (bool) ($user?->isAdmin() || $user?->isOwner());
+        // Operational show supervision does not grant payroll review access.
+        return (bool) ($user?->isOwner() || ($user?->isAdmin()
+            && (! $user->isShowSupervisor() || $user->canSeeShowMoney())));
     }
 
     // ── Internals ───────────────────────────────────────────────────────────

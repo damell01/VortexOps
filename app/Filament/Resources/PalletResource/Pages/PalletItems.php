@@ -5,6 +5,7 @@ namespace App\Filament\Resources\PalletResource\Pages;
 use App\Filament\Resources\PalletResource;
 use App\Models\InventoryLocation;
 use App\Services\PalletCorrectionService;
+use App\Support\StockGate;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
@@ -72,7 +73,10 @@ class PalletItems extends Page
     /** @return array<int, string> */
     public function getLocationOptionsProperty(): array
     {
-        return InventoryLocation::activeOptions();
+        // Use the stock-change permission, not the general inventory display
+        // selector. Admins who also have a streamer profile retain admin
+        // destination choices, including other streamers' shelves.
+        return StockGate::filter(InventoryLocation::activeOptions());
     }
 
     /** @return array{units: float, cost: float, lines: int, outstanding: int} */

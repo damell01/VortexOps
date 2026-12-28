@@ -388,7 +388,7 @@
                             @if($reportSubmitted)
                                 <button type="button" class="vxw-btn vxw-btn--primary w-full justify-center" disabled>Report submitted</button>
                             @else
-                                <button type="button" class="vxw-btn vxw-btn--primary w-full justify-center" style="min-height:46px" wire:click="submit" wire:confirm="Submit this show report?" wire:loading.attr="disabled" wire:target="submit">
+                                <button type="button" class="vxw-btn vxw-btn--primary w-full justify-center" style="min-height:46px" @if(\App\Support\EndOfStreamChecklist::requiredFor(auth()->user())) wire:click="openSubmissionChecklist" @else wire:click="submit" wire:confirm="Submit this show report?" @endif wire:loading.attr="disabled" wire:target="submit">
                                     <span wire:loading wire:target="submit" class="vxw-spin" aria-hidden="true"></span>
                                     Submit show report
                                 </button>
@@ -506,7 +506,7 @@
                             @if($reportSubmitted)
                                 <button type="button" class="vxw-btn vxw-btn--primary w-full justify-center" disabled>Report submitted</button>
                             @else
-                                <button type="button" class="vxw-btn vxw-btn--primary w-full justify-center" style="min-height:46px" wire:click="submit" wire:confirm="Submit this show report?" wire:loading.attr="disabled" wire:target="submit">Submit show report</button>
+                                <button type="button" class="vxw-btn vxw-btn--primary w-full justify-center" style="min-height:46px" @if(\App\Support\EndOfStreamChecklist::requiredFor(auth()->user())) wire:click="openSubmissionChecklist" @else wire:click="submit" wire:confirm="Submit this show report?" @endif wire:loading.attr="disabled" wire:target="submit">Submit show report</button>
                             @endif
                         </div>
                     </aside>
@@ -518,7 +518,7 @@
                     @if($reportSubmitted)
                         <button type="button" class="vxw-btn vxw-btn--primary" disabled>Submitted</button>
                     @else
-                        <button type="button" class="vxw-btn vxw-btn--primary" wire:click="submit" wire:confirm="Submit this show report?" wire:loading.attr="disabled" wire:target="submit">Submit report</button>
+                        <button type="button" class="vxw-btn vxw-btn--primary" @if(\App\Support\EndOfStreamChecklist::requiredFor(auth()->user())) wire:click="openSubmissionChecklist" @else wire:click="submit" wire:confirm="Submit this show report?" @endif wire:loading.attr="disabled" wire:target="submit">Submit report</button>
                     @endif
                 </div>
             @endif
@@ -672,4 +672,5 @@
             })();
         </script>
     @endif
+    @include('filament.pages.partials.end-of-stream-checklist', ['submitAction' => 'submit'])
 </x-filament-panels::page>

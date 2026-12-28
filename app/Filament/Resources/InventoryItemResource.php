@@ -649,11 +649,13 @@ class InventoryItemResource extends Resource
                         ->formatStateUsing(fn ($state, $record) => $record
                             ? ($record->average_cost === null ? null : number_format((float) $record->average_cost, 4, '.', ''))
                             : null)
-                        ->disabled(fn ($record) => $record !== null && ! \App\Services\InventoryAverageCostAdjustment::canAdjust($record))
-                        ->dehydrated(fn ($record) => $record === null || \App\Services\InventoryAverageCostAdjustment::canAdjust($record))
+                        ->disabled(fn ($record) => $record !== null && ! \App\Services\InventoryAverageCostAdjustment::canAdjustVisibleStock($record))
+                        ->dehydrated(fn ($record) => $record === null || \App\Services\InventoryAverageCostAdjustment::canAdjustVisibleStock($record))
                         ->minValue(0)->maxValue(999999.9999)
                         ->step(0.0001)
-                        ->helperText('Edit the average cost directly, even when sold out. New receipts update the weighted average.'),
+                        ->helperText(fn ($record) => $record !== null && ! \App\Services\InventoryAverageCostAdjustment::canAdjustVisibleStock($record)
+                            ? 'Use the SKU average cost correction action if authorized. You can still edit the sale target below.'
+                            : 'Edit the average cost directly, even when sold out. New receipts update the weighted average.'),
                     TextInput::make('sale_price')
                         ->label('Sale Price / Target ($)')
                         ->numeric()

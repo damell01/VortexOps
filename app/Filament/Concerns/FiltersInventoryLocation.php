@@ -116,7 +116,7 @@ trait FiltersInventoryLocation
         if (method_exists($this, 'inventoryPageLocationId')) {
             $location = $this->inventoryPageLocationId();
             if ($location === null) {
-                if ($this->inventoryLocation === 'all' && (auth()->user()?->isAdmin() || auth()->user()?->isOwner()) && ! InventoryVisibility::isReadOnlyStreamer(auth()->user())) {
+                if ($this->inventoryLocation === 'all' && InventoryVisibility::seesAllLocations(auth()->user())) {
                     $allowed = InventoryVisibility::locationIdsFor(auth()->user());
                     $stock = fn ($q) => $allowed === null ? $q : $q->whereIn('inventory_location_id', $allowed);
                     return $query->select('products.*')->withSum(['stock as stock_sum_quantity' => $stock], 'quantity')->with(['stock' => fn ($q) => $stock($q)->with('location')]);

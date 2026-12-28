@@ -20,7 +20,7 @@ class ProductSearch
      *
      * @return array<int, array{id:int,name:string,sku:?string,upc:?string,barcode:?string,unit_cost:?float,is_container:bool}>
      */
-    public static function search(string $term, int $limit = 12): array
+    public static function search(string $term, int $limit = 12, ?array $locationIds = null): array
     {
         $term = trim($term);
 
@@ -28,7 +28,7 @@ class ProductSearch
             return [];
         }
 
-        return static::baseQuery()
+        return static::baseQuery($locationIds)
             ->where(function ($query) use ($term): void {
                 $like = '%' . $term . '%';
                 $query->where('name', 'like', $like)
@@ -54,10 +54,10 @@ class ProductSearch
      *
      * @return array<int, array{id:int,name:string,sku:?string,upc:?string,barcode:?string,unit_cost:?float,is_container:bool}>
      */
-    public static function browse(string $term = '', int $limit = 50): array
+    public static function browse(string $term = '', int $limit = 50, ?array $locationIds = null): array
     {
         $term = trim($term);
-        $query = static::baseQuery();
+        $query = static::baseQuery($locationIds);
 
         if ($term !== '') {
             $like = '%' . $term . '%';
@@ -79,9 +79,13 @@ class ProductSearch
             ->all();
     }
 
-    private static function baseQuery(): \Illuminate\Database\Eloquent\Builder
+    /** @param list<int>|null $locationIds  Only products with a stock line at one of these; null for all. */
+    private static function baseQuery(?array $locationIds = null): \Illuminate\Database\Eloquent\Builder
     {
-        return Product::query()->where('is_active', true);
+        return Product::query()->where('is_active', true)
+            ->when($locationIds !== null, fn ($q) => $q->whereExists(fn ($s) => $s->from('inventory_stock')
+                ->whereColumn('inventory_stock.inventory_item_id', 'products.id')
+                ->whereIn('inventory_stock.inventory_location_id', $locationIds ?: [0])));
     }
 
     /** @return array{id:int,name:string,sku:?string,upc:?string,barcode:?string,unit_cost:?float,is_container:bool} */

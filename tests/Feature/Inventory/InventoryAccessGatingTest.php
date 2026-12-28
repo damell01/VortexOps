@@ -138,14 +138,25 @@ class InventoryAccessGatingTest extends TestCase
         $this->assertNull($this->item->fresh()->barcode);
     }
 
-    public function test_admin_role_does_not_restore_streamer_write_access(): void
+    public function test_admin_role_overrides_streamer_read_only_restrictions(): void
     {
-        $user = $this->admin();$user->assignRole('streamer');$this->actingAs($user->fresh());
-        $this->assertFalse(InventoryItemResource::canCreate());
-        $this->assertFalse(InventoryItemResource::canEdit($this->item));
-        $this->assertFalse(InventoryItemResource::canDeleteAny());
-        $this->assertFalse(StockGate::canChangeAny());
-        $this->postJson('/inventory-scanner-api/barcodes/attach', ['product_id' => $this->item->id, 'barcode' => 'DENIED-CODE'])->assertForbidden();
+        $user = $this->admin(hideOthers: false);
+        $user->assignRole('streamer');
+        $this->actingAs($user->fresh());
+        InventoryVisibility::flushMemo();
+
+        // Combining roles must not reduce any capability granted by admin.
+        $this->assertEqualsCanonicalizing(InventoryLocation::pluck('id')->all(), InventoryVisibility::locationIdsFor(auth()->user()));
+        $this->assertTrue(InventoryVisibility::seesAllLocations(auth()->user()));
+        $this->assertFalse(InventoryVisibility::isReadOnlyStreamer(auth()->user()));
+        $this->assertTrue(InventoryLocationResource::canCreate());
+        $this->assertTrue(InventoryLocationResource::canEdit($this->main));
+        $this->assertTrue(InventoryItemResource::canCreate());
+        $this->assertTrue(InventoryItemResource::canEdit($this->item));
+        $this->assertTrue(InventoryItemResource::canDeleteAny());
+        $this->assertTrue(StockGate::canChangeAny());
+        $this->assertTrue(StockGate::canChange(auth()->user(), $this->main));
+        $this->assertTrue(StockGate::canChange(auth()->user(), $this->other));
     }
 
     public function test_internal_bookkeeping_still_updates_both_sides_without_exposing_hidden_stock(): void

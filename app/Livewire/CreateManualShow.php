@@ -94,8 +94,12 @@ class CreateManualShow extends Component
             'show_duration' => $this->showDuration ? (int) $this->showDuration : null,
             'start_time' => $this->startTime,
             'end_time' => $this->endTime,
-            'status' => 'completed',
+            // shows.status is an enum (draft … cancelled) with no 'completed':
+            // MySQL refused the insert. A hand-added show starts as a draft,
+            // like the other two "add show" buttons, and moves on from the report.
+            'status' => 'draft',
             'import_source' => 'manual',
+            'created_by' => auth()->id(),
         ]);
 
         // Attach streamers to show

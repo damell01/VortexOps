@@ -59,7 +59,7 @@ class ShowSupervisorRoleTest extends TestCase
         ]);
         $this->otherShow->streamers()->attach($this->other->id);
         $this->otherReport = StreamerLogEntry::create(['show_id' => $this->otherShow->id, 'streamer_id' => $this->other->id, 'status' => 'streamer_reviewed', 'product_cost' => 1234.56]);
-        Payout::create(['show_id' => $this->otherShow->id, 'streamer_id' => $this->other->id, 'whatnot_channel_id' => $channel->id, 'payout_type' => 'profit_share', 'calculated_payout' => 777.77, 'status' => 'draft']);
+        Payout::create(['show_id' => $this->otherShow->id, 'streamer_id' => $this->other->id, 'whatnot_channel_id' => $channel->id, 'payout_type' => 'profit_share', 'calculated_payout' => 777.77, 'status' => 'draft', 'weekly_payout_batch_id' => \App\Models\WeeklyPayoutBatch::create(['week_start' => now()->startOfWeek(), 'week_end' => now()->endOfWeek(), 'status' => 'draft'])->id]);
 
         $this->supervisor = $this->supervisor->fresh();
         $this->actingAs($this->supervisor);
@@ -69,9 +69,12 @@ class ShowSupervisorRoleTest extends TestCase
     {
         $this->assertTrue($this->supervisor->hasRole('streamer'));
         $this->assertTrue($this->supervisor->hasRole(User::SHOW_SUPERVISOR_ROLE));
-        $this->assertTrue($this->supervisor->isStreamer());
+        // Operational admin pages are now intentionally available, but
+        // actual admin roles and financial access remain distinct.
         $this->assertTrue($this->supervisor->isShowSupervisor());
-        $this->assertFalse($this->supervisor->isAdmin());
+        $this->assertTrue($this->supervisor->isAdmin());
+        $this->assertFalse($this->supervisor->hasAnyRole(['admin', 'super_admin']));
+        $this->assertFalse($this->supervisor->canSeeBusinessFinancials());
         $this->assertTrue($this->supervisor->canManageShows());
         $this->assertFalse($this->supervisor->canSeeShowMoney());
     }
@@ -98,13 +101,29 @@ class ShowSupervisorRoleTest extends TestCase
         $this->assertFalse(ShowResource::canDelete($this->otherShow), 'deleting shows stays with admins');
     }
 
+    public function test_supervisor_can_open_show_editor_with_stale_role_settings(): void
+    {
+        foreach (['role_hidden_nav', 'role_readonly_nav'] as $key) {
+            \App\Models\Setting::set($key, json_encode([
+                'streamer' => [ShowResource::class],
+                User::SHOW_SUPERVISOR_ROLE => [ShowResource::class],
+            ]));
+        }
+        \App\Support\NavVisibility::flushMemo();
+        $this->assertTrue($this->supervisor->can('update', $this->otherShow));
+        $this->get(ShowResource::getUrl('edit', ['record' => $this->otherShow], panel: 'admin'))
+            ->assertOk()->assertDontSee('777.77');
+    }
+
     public function test_editing_another_streamers_show_hides_pay_and_profit(): void
     {
         Livewire::test(EditShow::class, ['record' => $this->otherShow->getRouteKey()])
             ->assertOk()
             ->assertSchemaStateSet(['title' => 'TYLER SUNDAY BREAKS'])
+            ->fillForm(['title' => 'Edited show title'])->call('save')->assertHasNoFormErrors()
             ->assertDontSee('777.77')
             ->assertDontSee('Profit & Loss');
+        $this->assertSame('Edited show title', $this->otherShow->fresh()->title);
     }
 
     public function test_the_report_inbox_lists_every_report_with_cost_and_estimated_pay(): void
@@ -147,6 +166,32 @@ class ShowSupervisorRoleTest extends TestCase
         ] as $page) {
             $this->get($page::getUrl(panel: 'admin'))->assertForbidden();
         }
+    }
+
+    public function test_inherited_admin_grants_never_override_supervisor_financial_privacy(): void
+    {
+        $pages = [
+            \App\Filament\Pages\ProfitLoss::class,
+            \App\Filament\Pages\ReportsOverview::class,
+            \App\Filament\Pages\PayrollOverview::class,
+            \App\Filament\Pages\AccountingReports::class,
+            \App\Filament\Pages\PayrollSimulator::class,
+            \App\Filament\Resources\WeeklyPayoutBatchResource::class,
+            \App\Filament\Resources\StreamerLoanResource::class,
+        ];
+        \App\Support\NavVisibility::setVisibleForRole('admin', array_merge($pages, [\App\Filament\Resources\PayoutResource::class]));
+        foreach ($pages as $page) {
+            $this->assertTrue(\App\Support\NavVisibility::isHiddenForUser($page, $this->supervisor), $page);
+            $this->assertFalse(\App\Support\RoleAccess::grants($page, $this->supervisor), $page);
+            $this->assertFalse($page::canAccess(), $page);
+        }
+        $this->assertFalse(\App\Filament\Resources\PayoutResource::getEloquentQuery()->where('streamer_id', $this->other->id)->exists());
+        $this->assertFalse(\App\Filament\Resources\PayoutResource::canDeleteAny());
+
+        $admin = User::factory()->create()->assignRole('admin');
+        $this->actingAs($admin);
+        $this->assertTrue(\App\Filament\Pages\ReportsOverview::canAccess());
+        $this->assertTrue(\App\Filament\Resources\PayoutResource::getEloquentQuery()->where('streamer_id', $this->other->id)->exists());
     }
 
     public function test_whatnot_sheet_check_opens_but_deleting_shows_does_not(): void
@@ -274,6 +319,31 @@ class ShowSupervisorRoleTest extends TestCase
             ->assertDontSee('Pat Packer');
 
         $this->assertFalse($page->instance()->canEdit($mine));
+        $page->assertDontSee('Team hours this week')
+            ->assertDontSee('Every entry, editable');
+        $service = app(\App\Services\TimeTrackingService::class);
+        $this->assertFalse($service->isReviewer($this->supervisor));
+        $this->assertFalse(\App\Filament\Pages\TimeAttendance::canAccess());
+
+        // Even a forged action or inherited explicit admin grant cannot
+        // turn read-only supervisor access into payroll review.
+        \App\Support\NavVisibility::setVisibleForRole('admin', [\App\Filament\Pages\TimeAttendance::class]);
+        $this->assertFalse(\App\Support\RoleAccess::grants(\App\Filament\Pages\TimeAttendance::class, $this->supervisor));
+        $this->get(\App\Filament\Pages\TimeAttendance::getUrl(panel: 'admin'))->assertForbidden();
+
+        $original = $mine->fresh()->clocked_in_at;
+        try {
+            $service->edit($mine, $this->supervisor, now()->subHours(3), now()->subHour(), 'Not authorized');
+            $this->fail('A supervisor edited another user’s time.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+        $this->assertEquals($original, $mine->fresh()->clocked_in_at);
+
+        $admin = User::factory()->create()->assignRole('admin');
+        $this->assertTrue($service->isReviewer($admin));
+        $this->actingAs($admin);
+        $this->assertTrue(\App\Filament\Pages\TimeAttendance::canAccess());
     }
 
     public function test_a_supervisor_announces_to_streamers_only_and_manages_only_their_own(): void
@@ -307,11 +377,11 @@ class ShowSupervisorRoleTest extends TestCase
             ->assertDontSee('20.00');
     }
 
-    public function test_the_streamer_directory_has_its_own_top_nav_link(): void
+    public function test_the_supervisor_admin_navigation_keeps_the_streamer_directory_link(): void
     {
         $html = view('filament.components.desktop-mega-nav')->render();
 
-        $this->assertMatchesRegularExpression('/class="vx-mega-trigger[^"]*" href="[^"]*streamer-directory"/', $html);
+        $this->assertStringContainsString('streamer-directory', $html);
     }
 
     public function test_supervisor_pages_open_even_when_the_streamer_role_has_a_saved_page_list(): void

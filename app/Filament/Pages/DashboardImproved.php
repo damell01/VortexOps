@@ -46,7 +46,7 @@ class DashboardImproved extends Dashboard
     {
         $user = auth()->user();
         $fulfillmentOnly = $user && ($user->isFulfillment() || $user->isFulfillmentAdmin())
-            && ! $user->hasAnyRole(['admin', 'super_admin']) && ! $user->isOwner() && ! $user->isStreamer();
+            && ! $user->hasAnyRole(['admin', 'super_admin']) && ! $user->isOwner() && ! $user->usesStreamerDashboard();
         if ($fulfillmentOnly && \App\Filament\Pages\FulfillmentHome::canAccess()) {
             $this->redirect(\App\Filament\Pages\FulfillmentHome::getUrl());
         }
@@ -55,15 +55,15 @@ class DashboardImproved extends Dashboard
     public function getHeading(): string|\Illuminate\Contracts\Support\Htmlable|null
     {
         $user = auth()->user();
-        return $user?->isStreamer() && !$user->isAdmin() && !$user->isOwner() ? null : parent::getHeading();
+        return $user?->usesStreamerDashboard() ? null : parent::getHeading();
     }
 
     public function getSubheading(): ?string
     {
         $user = auth()->user();
         if ($user?->isStreamerAssistant()) return 'Clock in, clock out, and view your paid pay runs';
-        if (($user?->isFulfillment() || $user?->isFulfillmentAdmin()) && ! $user?->hasAnyRole(['admin', 'super_admin']) && ! $user?->isOwner()) return $user->isFulfillmentAdmin() ? 'Stations, shipments, and team issues' : 'Assigned packing work and shifts';
-        if ($user?->isStreamer() && !$user->isAdmin() && !$user->isOwner()) return null;
+        if (! $user?->usesStreamerDashboard() && ($user?->isFulfillment() || $user?->isFulfillmentAdmin()) && ! $user?->hasAnyRole(['admin', 'super_admin']) && ! $user?->isOwner()) return $user->isFulfillmentAdmin() ? 'Stations, shipments, and team issues' : 'Assigned packing work and shifts';
+        if ($user?->usesStreamerDashboard()) return null;
         $channel = ChannelContext::current();
         $name = $channel?->display_title ?: $channel?->name ?: 'Vortex Breaks';
         return "{$name} operations center";
@@ -73,7 +73,7 @@ class DashboardImproved extends Dashboard
     public static function getNavigationBadge(): ?string
     {
         $user = auth()->user();
-        if (! $user?->streamer || $user->isAdmin() || $user->isOwner()) {
+        if (! $user?->usesStreamerDashboard() || ! $user->streamer) {
             return null;
         }
         $count = \App\Livewire\StreamerHome::toCompleteCount();
@@ -94,7 +94,7 @@ class DashboardImproved extends Dashboard
 
         if ($user?->isStreamerAssistant()) return [];
 
-        if ($user?->isStreamer() && ! $user->isAdmin() && ! $user->isOwner()) {
+        if ($user?->usesStreamerDashboard()) {
             return [
                 StreamerOverviewWidget::class,
                 StreamerInventoryWidget::class,
@@ -104,13 +104,13 @@ class DashboardImproved extends Dashboard
             ];
         }
 
-        if (($user?->isFulfillment() || $user?->isFulfillmentAdmin()) && ! $user?->hasAnyRole(['admin', 'super_admin']) && ! $user?->isOwner()) {
+        if (! $user?->usesStreamerDashboard() && ($user?->isFulfillment() || $user?->isFulfillmentAdmin()) && ! $user?->hasAnyRole(['admin', 'super_admin']) && ! $user?->isOwner()) {
             return [
                 // Dedicated fulfillment dashboard cards render in the page view.
             ];
         }
 
-        if ($user?->isAdmin() || $user?->isOwner()) {
+        if ($user?->isAdmin() && ! $user->usesStreamerDashboard()) {
             return [
                 DashboardShowsKpiWidget::class,
                 \App\Filament\Widgets\GoalsProgressWidget::class,
@@ -202,7 +202,7 @@ class DashboardImproved extends Dashboard
             ];
         }
 
-        if ($user?->isAdmin() || $user?->isOwner()) {
+        if ($user?->isAdmin() && ! $user->usesStreamerDashboard()) {
             $data['roleMode'] = 'admin';
             $data['inventoryHealth'] = $this->inventoryHealth();
             $data['recentInventoryActivity'] = $this->recentInventoryActivity();
@@ -210,7 +210,7 @@ class DashboardImproved extends Dashboard
             $data['dashboardOverview'] = $this->dashboardOverview();
         }
 
-        if ($user?->isStreamer() && ! $user?->hasAnyRole(['admin', 'super_admin']) && ! $user?->isOwner()) {
+        if ($user?->usesStreamerDashboard()) {
             $data['roleMode'] = 'streamer';
             $streamerId = $user->streamer?->id ?? 0;
             $locationIds = $user->streamer?->inventoryLocations()->pluck('id') ?? collect();
@@ -249,7 +249,7 @@ class DashboardImproved extends Dashboard
                     ->whereHas('logEntry', fn ($q) => $q->where('streamer_id', $streamerId)->where('created_at', '>=', now()->subDays(30)))
                     ->sum('quantity'),
             ];
-        } elseif (($user?->isFulfillment() || $user?->isFulfillmentAdmin()) && ! $user?->hasAnyRole(['admin', 'super_admin']) && ! $user?->isOwner()) {
+        } elseif (! $user?->usesStreamerDashboard() && ($user?->isFulfillment() || $user?->isFulfillmentAdmin()) && ! $user?->hasAnyRole(['admin', 'super_admin']) && ! $user?->isOwner()) {
             $data['roleMode'] = 'fulfillment';
             // Match the fulfillment resource's approved-report visibility gate.
             $showsQuery = \App\Filament\Resources\FulfillmentResource::getEloquentQuery()

@@ -59,10 +59,16 @@ class EditStreamerLogEntry extends EditRecord
                 ->icon('heroicon-o-paper-airplane')
                 ->color('success')
                 ->visible(fn () => !$this->record->isSubmitted() && $this->record->canStreamerEdit())
-                ->requiresConfirmation()
-                ->modalHeading('Submit log for admin review?')
-                ->modalDescription('Once submitted, you\'ll have 2 hours to make changes. After that, only admins can edit.')
-                ->action(function () {
+                ->modalHeading('End of Stream Checklist')
+                ->modalDescription('Check every item before submitting for review. Once submitted, you have 2 hours to make changes.')
+                ->form(array_map(
+                    fn ($key, $label) => \Filament\Forms\Components\Checkbox::make('submissionChecklist.' . $key)->label($label)->accepted(),
+                    array_keys(\App\Support\EndOfStreamChecklist::ITEMS),
+                    array_values(\App\Support\EndOfStreamChecklist::ITEMS),
+                ))
+                ->action(function (array $data) {
+                    abort_if(StreamerLogResource::isLockedForCurrentUser($this->record), 403);
+                    \App\Support\EndOfStreamChecklist::assertComplete($data['submissionChecklist'] ?? []);
                     $this->record->submitReport();
 
                     // Recipients: the report_submitted rule (admins and the owner by default).

@@ -41,7 +41,7 @@ class StockGate
         if ($visible !== null && ! in_array((int) $location->id, $visible, true)) return false;
 
         if ($location->streamer_id !== null) {
-            if ($user->isOwner() || ($user->isAdmin() && ! InventoryVisibility::isReadOnlyStreamer($user))) {
+            if ($user->isOwner() || ($user->isAdmin() && (! $user->isShowSupervisor() || $user->canSeeShowMoney()) && ! InventoryVisibility::isReadOnlyStreamer($user))) {
                 return true;
             }
             return $user->streamer?->id !== null && (int) $user->streamer->id === (int) $location->streamer_id;
@@ -72,8 +72,13 @@ class StockGate
             return true;
         }
 
-        // A streamer is a streamer even with an admin role on top: they run
-        // their own shelf, not Main.
+        // Admin access takes precedence over a streamer profile or role.
+        // Admin+streamers run shared locations and all visible stock just like
+        // other admins; ordinary streamers remain limited to their own shelf.
+        if ($user->isAdmin()) {
+            return true;
+        }
+
         if (static::isFulfillmentOnly($user) || $user->streamer?->isStreamer() || $user->isStreamerAssistant() || $user->hasRole('streamer')) {
             return false;
         }
@@ -90,7 +95,7 @@ class StockGate
 
         $own = $user->streamer?->id;
         $manager = static::runsSharedLocations($user);
-        if ($user->isOwner() || ($user->isAdmin() && ! InventoryVisibility::isReadOnlyStreamer($user))) {
+        if ($user->isOwner() || ($user->isAdmin() && (! $user->isShowSupervisor() || $user->canSeeShowMoney()) && ! InventoryVisibility::isReadOnlyStreamer($user))) {
             return InventoryLocation::query()->visibleTo($user)
                 ->where('status', 'active')->pluck('id')->map(fn ($id) => (int) $id)->all();
         }

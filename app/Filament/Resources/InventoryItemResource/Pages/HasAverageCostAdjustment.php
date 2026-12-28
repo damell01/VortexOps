@@ -77,9 +77,7 @@ trait HasAverageCostAdjustment
             ])
             ->form([
                 \Filament\Forms\Components\Hidden::make('snapshot_token')->required(),
-                TextInput::make('new_cost')->label('Corrected average cost')->numeric()->required()->minValue(0)->maxValue(999999.9999)->step(0.0001)->prefix('
-}
-),
+                TextInput::make('new_cost')->label('Corrected average cost')->numeric()->required()->minValue(0)->maxValue(999999.9999)->step(0.0001)->prefix('$'),
                 Textarea::make('reason')->label('Note (optional)')->maxLength(500),
             ])
             ->action(function (array $data): void {

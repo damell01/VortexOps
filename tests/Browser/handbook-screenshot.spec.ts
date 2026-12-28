@@ -310,7 +310,9 @@ test.describe('Current operational handbook screenshots', () => {
             const openChecklist = page.locator('button[wire\\:click="openSubmissionChecklist"]:visible').first();
             await expect(openChecklist).toBeVisible();
             await openChecklist.click({ timeout: 10_000 });
-            const dialog = page.getByRole('dialog').filter({ hasText: 'End of Stream Checklist' });
+            // Filament's outer role=dialog wrapper can have zero dimensions even
+            // when the fixed window is visibly open. Assert the actual rendered window.
+            const dialog = page.locator('#end-of-stream-checklist .fi-modal-window');
             await expect(dialog).toBeVisible();
             const checkboxes = dialog.getByRole('checkbox');
             await expect(checkboxes).toHaveCount(7);

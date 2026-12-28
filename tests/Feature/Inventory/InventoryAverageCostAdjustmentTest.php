@@ -178,11 +178,17 @@ class InventoryAverageCostAdjustmentTest extends TestCase
             $this->assertStringContainsString('changed since', $e->getMessage());
         }
 
-        \Livewire\Livewire::test(\App\Filament\Resources\InventoryItemResource\Pages\EditInventoryItem::class, ['record' => $item->id])
+        $page = \Livewire\Livewire::test(\App\Filament\Resources\InventoryItemResource\Pages\EditInventoryItem::class, ['record' => $item->id])
             ->assertActionVisible('adjust_restricted_average_cost')
             ->assertActionHidden('adjust_average_cost')
-            ->callAction('adjust_restricted_average_cost', ['new_cost' => 17, 'reason' => 'SKU import correction'])
-            ->assertHasNoActionErrors();
+            ->mountAction('adjust_restricted_average_cost');
+        $actionData = $page->get('mountedActions.0.data');
+        $this->assertIsString($actionData['snapshot_token']);
+        $this->assertNotEmpty($actionData['snapshot_token']);
+        $this->assertEmpty(array_diff(array_keys($actionData), ['snapshot_token', 'new_cost', 'reason']));
+        $page->set('mountedActions.0.data.new_cost', 17)
+            ->set('mountedActions.0.data.reason', 'SKU import correction')
+            ->callMountedAction()->assertHasNoActionErrors();
         $this->assertEquals(17, $item->fresh()->average_cost);
         $this->assertEquals(40, $item->fresh()->sale_price);
         $this->assertFalse(in_array($hidden->id, \App\Support\InventoryVisibility::locationIdsFor($admin), true));

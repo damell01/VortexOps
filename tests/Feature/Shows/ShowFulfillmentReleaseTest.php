@@ -66,6 +66,22 @@ class ShowFulfillmentReleaseTest extends TestCase
         Notification::fake();
     }
 
+    public function test_checklist_bulk_selection_requires_every_distinct_real_task(): void
+    {
+        $keys = array_keys(\App\Support\EndOfStreamChecklist::ITEMS);
+        \App\Support\EndOfStreamChecklist::assertSelectedKeysComplete($keys);
+        $this->assertCount(7, $keys);
+
+        foreach ([[], array_slice($keys, 0, 6), [...array_slice($keys, 0, 6), $keys[0]], [...array_slice($keys, 0, 6), 'not-a-task']] as $invalid) {
+            try {
+                \App\Support\EndOfStreamChecklist::assertSelectedKeysComplete($invalid);
+                $this->fail('Incomplete selection was accepted');
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $this->assertArrayHasKey('submissionChecklist.sanitize', $e->errors());
+            }
+        }
+    }
+
     /** @return array{0: User, 1: Streamer} */
     private function streamer(string $email, string $name): array
     {

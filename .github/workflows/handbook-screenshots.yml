@@ -16,6 +16,7 @@ on:
       - 'resources/views/filament/pages/help-center.blade.php'
       - 'resources/js/help.js'
       - 'tests/Browser/handbook-screenshot.spec.ts'
+      - 'tests/Browser/mobile-add-show-selector.spec.ts'
       - '.github/workflows/handbook-screenshots.yml'
   pull_request:
     branches:
@@ -29,6 +30,7 @@ on:
       - 'routes/**'
       - 'scripts/update-handbook-readme.py'
       - 'tests/Browser/handbook-screenshot.spec.ts'
+      - 'tests/Browser/mobile-add-show-selector.spec.ts'
       - 'playwright.config.ts'
       - '.github/workflows/handbook-screenshots.yml'
 
@@ -123,7 +125,7 @@ jobs:
             exit 1
           fi
 
-          if ! npx playwright test tests/Browser/handbook-screenshot.spec.ts --project=desktop; then
+          if ! npx playwright test tests/Browser/handbook-screenshot.spec.ts tests/Browser/mobile-add-show-selector.spec.ts --project=desktop; then
             echo "--- Laravel server log ---"
             cat /tmp/vortexops-handbook-screenshots.log
             echo "--- Laravel application log ---"

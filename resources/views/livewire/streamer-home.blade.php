@@ -23,6 +23,9 @@
     };
 @endphp
 <div class="vsh" data-vx-page="streamer-home">
+    {{-- The time clock is the first action at sign-in, before the show cards. --}}
+    <livewire:clock-widget :compact="true" :key="'streamer-home-clock'" />
+
     {{-- Welcome and the next show, with a Pokémon peeking in. --}}
     <header class="vsh-hero">
         <span class="vsh-hero-ball" aria-hidden="true"></span>
@@ -266,8 +269,6 @@
         <p class="vsh-performance-note">Show sales and earnings include your cohosted shows. Paid pay totals include only your own payouts marked paid, grouped by show date. {{ $n['timed_shows'] }} of {{ $n['shows'] }} shows have streaming hours. Gross profit/hour includes {{ $n['profit_timed_shows'] }} shows with recorded costs and hours.@if ($n['earnings_pending']) {{ $n['earnings_pending'] }} shows are awaiting Whatnot earnings and excluded from the earnings total.@endif</p>
         <p class="vsh-performance-note" wire:loading wire:target="period" role="status">Updating your performance…</p>
     </section>
-
-    <livewire:clock-widget :compact="true" :key="'streamer-home-clock'" />
 
     @if (\App\Livewire\StreamerLeaderboard::canView())
         @vite('resources/js/colosseum.js')<livewire:streamer-leaderboard :arena-compact="true" :key="'streamer-home-leaderboard'" lazy />

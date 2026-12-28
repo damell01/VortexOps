@@ -30,8 +30,11 @@ class FileHubRoutesTest extends TestCase
     public function test_saved_role_menus_do_not_block_files_or_grant_private_documents(): void
     {
         $private = $this->file($this->folder('Restricted'), 'private.txt');
-        foreach (['streamer', 'streamer_assistant', 'fulfillment', 'streamer_supervisor', 'accounting'] as $role) {
+        \Spatie\Permission\Models\Role::findOrCreate('file_reviewer', 'web');
+        foreach (['streamer', 'streamer_assistant', 'fulfillment', 'streamer_supervisor', 'accounting', 'file_reviewer'] as $role) {
             \App\Support\NavVisibility::setVisibleForRole($role, []);
+            // Old saved menus may still contain File Hub as explicitly hidden.
+            \App\Support\NavVisibility::setHiddenForRole($role, [FileHub::class]);
             $user = \App\Models\User::factory()->create()->assignRole($role);
             $this->actingAs($user)->get(FileHub::getUrl(panel: 'admin'))->assertOk()->assertDontSee('private.txt');
             $this->get(route('file-hub.download', $private->id))->assertNotFound();

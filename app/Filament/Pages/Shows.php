@@ -156,6 +156,7 @@ class Shows extends Page
             ->color('primary')
             ->visible(fn () => $this->canAddShow())
             ->modalWidth('lg')
+            ->extraModalWindowAttributes(['class' => 'vx-add-show-modal'])
             ->modalHeading('Add show')
             ->modalSubmitActionLabel('Add show')
             ->fillForm(fn (array $arguments) => [

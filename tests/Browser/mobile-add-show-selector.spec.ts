@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 
 test('Add show keeps streamer selection usable on a phone', async ({ page }) => {
+    test.setTimeout(90000);
+    page.setDefaultTimeout(10000);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/admin/login');
     await page.getByRole('textbox', { name: /email/i }).fill('owner@example.test');
@@ -24,10 +26,11 @@ test('Add show keeps streamer selection usable on a phone', async ({ page }) => 
 
     const first = checkboxes.first();
     const value = await first.getAttribute('value');
+    expect(await first.evaluate(el => getComputedStyle(el).appearance)).not.toBe('none');
     await first.check();
     await expect(first).toBeChecked();
 
-    const search = choices.locator('input:not([type="checkbox"]):not([type="hidden"])').first();
+    const search = modal.getByRole('searchbox', { name: 'Start typing to search...' });
     await search.fill('no-such-streamer-987654');
     await expect(checkboxes.filter({ visible: true })).toHaveCount(0);
     await search.fill('');

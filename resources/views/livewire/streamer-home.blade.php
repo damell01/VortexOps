@@ -102,6 +102,11 @@
         <div class="vsh-reports-head">
             <h2 id="vsh-reports-title">Your show reports</h2>
             @if ($counts['to_complete'] > 0)<span class="vsh-chip">{{ number_format($counts['to_complete']) }} to complete</span>@endif
+            @if (\App\Filament\Pages\Shows::canAccess())
+                <a href="{{ \App\Filament\Pages\Shows::getUrl(panel: 'admin') }}" class="vsh-btn" style="margin-left:auto">
+                    <x-heroicon-m-plus class="h-4 w-4" /> Add show
+                </a>
+            @endif
         </div>
         <div class="vsh-toolbar">
             <nav class="vsh-tabs" aria-label="Report views">

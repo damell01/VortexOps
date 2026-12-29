@@ -825,7 +825,8 @@ class Show extends Model
             foreach ($names as $name) $actual[] = $meta[$source][$name] ?? null;
         }
         foreach ($actual as $raw) {
-            if (is_scalar($raw) && preg_match('/^\s*[-+]?\s*\$?\s*\d[\d,]*(?:\.\d+)?\s*$/', (string) $raw)) return 0.0;
+            if (is_scalar($raw) && preg_match('/^\s*[-+]?\s*\$?\s*\d[\d,]*(?:\.\d+)?\s*$/', (string) $raw)
+                && (float) str_replace(['$', ',', ' '], '', (string) $raw) === 0.0) return 0.0;
         }
 
         // A newer API response with a missing field is not proof of zero.

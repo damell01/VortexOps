@@ -4,7 +4,9 @@
     $show = $record->show;
     [$statusLabel, $statusColor] = \App\Filament\Resources\StreamerLogResource::inboxStatus($record);
     $note = \App\Filament\Resources\StreamerLogResource::inboxNote($record);
-    $pay = \App\Filament\Resources\StreamerLogResource::inboxPay($record);
+    $payDetails = \App\Filament\Resources\StreamerLogResource::inboxPayDetails($record);
+    $pay = $payDetails['amount'] ?? null;
+    $payLabel = match ($payDetails['state'] ?? null) { 'paid' => 'Paid', 'final' => 'On pay run', 'draft' => 'Pay (draft)', default => 'Est. pay' };
     $sales = $record->currentReportSales();
     $usd = fn ($v) => $v === null ? '—' : '$'.number_format((float) $v, 2);
     $tones = [
@@ -38,7 +40,7 @@
     <div class="vxi-rc-nums">
         <div><small>Sales</small><b>{{ $usd($sales) }}</b></div>
         <div><small>Product cost</small><b>{{ $usd($record->product_cost) }}</b></div>
-        <div><small>Est. pay</small><b>{{ $usd($pay) }}</b></div>
+        <div><small>{{ $payLabel }}</small><b>{{ $usd($pay) }}</b></div>
     </div>
 
     @if($note)

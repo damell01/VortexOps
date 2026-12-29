@@ -693,12 +693,16 @@ class StreamerLogResource extends Resource
     /** Estimated pay, for staff and for the streamer whose report it is; null for anyone else. */
     public static function inboxPay(StreamerLogEntry $record): ?float
     {
+        $amount = static::inboxPayDetails($record)['amount'] ?? null;
+        return $amount === null ? null : (float) $amount;
+    }
+
+    public static function inboxPayDetails(StreamerLogEntry $record): ?array
+    {
         $user = auth()->user();
         $staff = $user?->isAdmin() || $user?->isOwner() || $user?->isFulfillmentAdmin() || $user?->isShowSupervisor();
         $mine = $user?->streamer?->id !== null && $user->streamer->id === $record->streamer_id;
-        $amount = ($staff || $mine) ? (static::payFor($record)['amount'] ?? null) : null;
-
-        return $amount === null ? null : (float) $amount;
+        return ($staff || $mine) ? static::payFor($record) : null;
     }
 
     /** The inbox's Sort menu. Blank leaves the table's own default (newest first). */

@@ -62,7 +62,7 @@ final class WhatnotDraftPayrollRefresh
             // Same lock order as building/finalizing a run: lock the pay runs
             // before touching their payout rows, and recheck current status.
             $runs = WeeklyPayoutBatch::query()->whereKey($batchIds->all())->orderBy('id')
-                ->lockForUpdate()->get()->where('status', 'draft');
+                ->lockForUpdate()->get()->filter(fn ($run) => $this->payouts->allowsAutomaticFinancialRefresh($run));
             if ($runs->isEmpty()) return;
 
             $show = Show::query()->with(['streamers', 'streamerLogEntry', 'channel'])->find($showId);
@@ -77,7 +77,8 @@ final class WhatnotDraftPayrollRefresh
                 && $this->payouts->hasFinancialInputsForPay($show, $member));
             if ($members->isEmpty()) return;
 
-            $this->payouts->calculateForShow($show, $members->pluck('id')->map(fn ($id) => (int) $id)->all());
+            $this->payouts->calculateForShow($show, $members->pluck('id')->map(fn ($id) => (int) $id)->all(),
+                array_map('intval', $runs->modelKeys()));
             $runs->each->recalculateTotal();
         }, 3);
     }

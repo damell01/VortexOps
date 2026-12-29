@@ -19,7 +19,7 @@ class PayoutService
     /** Pay lines kept apart from a person's main line for a show: type => key on the computed result. */
     public const SPLIT_LINES = ['show_hours' => 'split_hourly', 'show_tips' => 'split_tips'];
 
-    public function calculateForShow(Show $show, ?array $refreshExistingFor = null): array
+    public function calculateForShow(Show $show, ?array $refreshExistingFor = null, array $refreshRunIds = []): array
     {
         $streamers = $show->streamers;
 
@@ -33,13 +33,24 @@ class PayoutService
             ->whereIn('streamer_id', $refreshExistingFor ?? $streamers->pluck('id'))
             ->where('payout_type', '!=', OtherPayService::TYPE)
             ->get();
-        foreach ($allExisting as $line) app(OtherPayService::class)->preserveLegacy($line);
+        // Background refresh only touches existing eligible member formula lines
+        // on the specific draft runs already locked by its caller.
+        if ($refreshExistingFor !== null) {
+            $members = $streamers->keyBy('id');
+            $allExisting = $allExisting->filter(fn ($line) => in_array($line->payout_type, [
+                $members->get($line->streamer_id)?->payout_type, ...array_keys(self::SPLIT_LINES),
+            ], true));
+        }
+        $editable = fn (?Payout $p) => $p && $p->status === 'draft' && (! $p->batch || $p->batch->status === 'draft')
+            && ($refreshExistingFor === null || (in_array((int) $p->weekly_payout_batch_id, $refreshRunIds, true)
+                && (float) $p->loan_repayment_deducted === 0.0 && (float) $p->ledger_charges_deducted === 0.0));
+        foreach ($allExisting as $line) {
+            if ($refreshExistingFor === null || $editable($line)) app(OtherPayService::class)->preserveLegacy($line);
+        }
         // Wages and profit share always remain separate pay lines, and so do
         // tips a business pays monthly. SPLIT_LINES names those extra lines.
         $existingPayouts = $allExisting->whereNotIn('payout_type', array_keys(self::SPLIT_LINES))->keyBy('streamer_id');
         $existingSplits = collect(self::SPLIT_LINES)->map(fn ($key, $type) => $allExisting->where('payout_type', $type)->keyBy('streamer_id'));
-
-        $editable = fn (?Payout $p) => $p && $p->status === 'draft' && (! $p->batch || $p->batch->status === 'draft');
 
         foreach ($streamers as $index => $streamer) {
             if ($refreshExistingFor !== null && ! in_array((int) $streamer->id, $refreshExistingFor, true)) continue;
@@ -267,6 +278,15 @@ class PayoutService
             'state' => 'estimate',
             'notes' => trim(collect([$result['calculation_notes']])->merge($splits->pluck('calculation_notes'))->implode(' · ')),
         ];
+    }
+
+    /** Historical correction drafts must use their dedicated posting workflow. */
+    public function allowsAutomaticFinancialRefresh(WeeklyPayoutBatch $run): bool
+    {
+        return $run->status === 'draft'
+            && ! $this->preservedPostingDraft($run)
+            && ! $run->payouts()->where(fn ($q) => $q->where('loan_repayment_deducted', '!=', 0)
+                ->orWhere('ledger_charges_deducted', '!=', 0))->exists();
     }
 
     /** Is the revenue input for this member's existing compensation formula recorded? */

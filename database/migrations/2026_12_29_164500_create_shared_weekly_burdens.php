@@ -22,8 +22,8 @@ return new class extends Migration
             $table->unsignedBigInteger('amount_cents');
             $table->unsignedBigInteger('monthly_cap_cents');
             $table->unsignedTinyInteger('monthly_max_weeks');
-            $table->foreignId('weekly_payout_batch_id')->constrained('weekly_payout_batches')->restrictOnDelete();
-            $table->foreignId('allowance_payout_id')->nullable()->constrained('payouts')->restrictOnDelete();
+            $table->foreignId('weekly_payout_batch_id')->constrained('weekly_payout_batches')->cascadeOnDelete();
+            $table->foreignId('allowance_payout_id')->nullable()->constrained('payouts')->nullOnDelete();
             $table->timestamps();
             $table->unique(['arrangement_key', 'period_start'], 'weekly_burden_arrangement_period_unique');
             $table->unique('allowance_payout_id');

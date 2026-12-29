@@ -119,4 +119,62 @@ class ManualWhatnotShowLinkTest extends TestCase
         $this->assertNull($first->fresh()->whatnot_show_id);
         $this->assertNull($second->fresh()->whatnot_show_id);
     }
+    public function test_reporting_discovery_and_no_show_cleanup_preserve_staged_match(): void
+    {
+        $this->enableAdminModules();
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create()->assignRole('admin');
+        $this->actingAs($admin);
+        $channel = WhatnotChannel::create(['name' => 'A', 'whatnot_username' => 'aaa', 'status' => 'active']);
+        $date = today()->subDays(5)->toDateString();
+        $uuid = '12345678-1234-1234-1234-123456789abc';
+        $newUuid = '12345678-1234-1234-1234-123456789abd';
+        $manual = Show::create(['title' => 'Same title', 'show_date' => $date,
+            'whatnot_channel_id' => $channel->id, 'status' => 'draft', 'import_source' => 'manual',
+            'detail_url' => 'https://www.whatnot.com/dashboard/live/'.$newUuid,
+            'raw_import_payload' => ['_analytics_csv' => true],
+            'notes' => \App\Services\NoShowCleanupService::FLAGGED_FOR_REVIEW_NOTE]);
+        $copy = Show::create(['title' => 'Selected import', 'show_date' => $date,
+            'whatnot_channel_id' => $channel->id, 'status' => 'draft', 'import_source' => 'auto_whatnot',
+            'whatnot_show_id' => $uuid]);
+        $staleManual = $manual->fresh();
+        $service = app(ManualWhatnotShowLink::class);
+        $service->stage($manual, $copy->id, true);
+        $proposal = data_get($manual->fresh()->raw_import_payload, '_manual_whatnot_review');
+
+        $scraper = \Mockery::mock(\App\Services\WhatnotScraper::class);
+        $scraper->shouldReceive('fetchSellerHubIndex')->twice()->andReturn([
+            'past' => [['live_id' => $newUuid, 'title' => 'Same title', 'show_date' => $date,
+                '_manual_whatnot_review' => ['show_id' => $copy->id]]],
+        ]);
+        $reporting = new \App\Services\WhatnotReportingReconciler($scraper, app(\App\Services\WhatnotDataNormalizer::class));
+        $reporting->discoverShows($channel);
+        $reporting->discoverShows($channel);
+        $new = Show::query()->where('whatnot_show_id', $newUuid)->sole();
+        $this->assertNotSame($manual->id, $new->id);
+        $this->assertNull($new->created_by);
+        $this->assertNull(data_get($new->raw_import_payload, '_manual_whatnot_review'));
+        $this->assertNull($manual->fresh()->whatnot_show_id);
+        $this->assertSame($proposal, data_get($manual->fresh()->raw_import_payload, '_manual_whatnot_review'));
+
+        $cleanup = app(\App\Services\NoShowCleanupService::class);
+        try {
+            $cleanup->deleteFlaggedReview($staleManual);
+            $this->fail('A cleanup page opened before staging may not delete the manual show.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('proposed Whatnot match', $e->getMessage());
+        }
+        $copy->update(['status' => 'cancelled', 'analytics_sync_status' => 'unavailable',
+            'analytics_sync_note' => 'Automatically excluded: Whatnot reported a 0-minute duration.']);
+        $result = $cleanup->deleteAllClear();
+        $this->assertSame(0, $result['deleted']);
+        $this->assertContains($copy->id, collect($result['skipped'])->pluck('id')->all());
+        $this->assertDatabaseHas('shows', ['id' => $manual->id]);
+        $this->assertDatabaseHas('shows', ['id' => $copy->id]);
+        $this->assertSame($proposal, data_get($manual->fresh()->raw_import_payload, '_manual_whatnot_review'));
+        $service->clear($manual);
+        $cleanup->delete($copy->fresh());
+        $this->assertDatabaseMissing('shows', ['id' => $copy->id]);
+        $this->assertDatabaseHas('shows', ['id' => $manual->id]);
+    }
 }

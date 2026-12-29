@@ -71,6 +71,23 @@ final class ManualWhatnotShowLink
         return ($lock ? $query->lockForUpdate() : $query)->first(['id']) !== null;
     }
 
+    /** Cleanup must retain either side of a manager's unresolved proposal.
+     * With a deletion transaction holding the show row lock, a locking read
+     * also sees requests committed since the cleanup page or scan was loaded.
+     */
+    public static function hasOutstandingProposal(Show $show, bool $lock = false): bool
+    {
+        if (data_get($show->raw_import_payload, '_manual_whatnot_review') !== null) {
+            return true;
+        }
+
+        // IDs are globally unique. Do not hide proposals based on the current
+        // channel/business scope, or on a stale/cancelled source status.
+        $query = Show::query()->where('id', '!=', $show->id)
+            ->where('raw_import_payload->_manual_whatnot_review->show_id', $show->id);
+        return ($lock ? $query->lockForUpdate() : $query)->first(['id']) !== null;
+    }
+
     public function clear(Show $show): void
     {
         abort_unless(self::canStage($show), 403);

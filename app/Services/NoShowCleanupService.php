@@ -102,6 +102,7 @@ class NoShowCleanupService
             'shipping surcharges' => $show->shipping_surcharges_count ?? $show->shippingSurcharges()->count(),
             'streamer report' => $show->streamer_log_entry_count ?? ($show->streamerLogEntry ? 1 : 0),
             'fulfillment packages' => FulfillmentPackage::where('show_id', $show->id)->count(),
+            'proposed Whatnot matches' => (int) ManualWhatnotShowLink::hasOutstandingProposal($show),
         ];
 
         return array_filter($blocking, fn (int $count) => $count > 0);
@@ -148,17 +149,36 @@ class NoShowCleanupService
     /** @throws \RuntimeException if the show still has a related record attached */
     private function performDelete(Show $show, string $reason): void
     {
-        $blocking = $this->blockingReferences($show);
-        if ($blocking !== []) {
-            $summary = collect($blocking)->map(fn (int $count, string $label) => "{$count} {$label}")->implode(', ');
-            throw new \RuntimeException("Refusing to delete — this show still has: {$summary}.");
-        }
+        $description = DB::transaction(function () use ($show, $reason) {
+            // Stage takes the same candidate row lock. Re-read the record and
+            // proposal under lock instead of relying on page/scan snapshots.
+            $fresh = Show::query()->whereKey($show->id)->lockForUpdate()->first();
+            if (! $fresh) {
+                throw new \RuntimeException('This show no longer exists.');
+            }
+            if ($reason === 'confirmed no-show') {
+                if ($fresh->status !== 'cancelled' || $fresh->analytics_sync_status !== 'unavailable'
+                    || ! str_starts_with((string) $fresh->analytics_sync_note, self::AUTO_EXCLUDED_NOTE_PREFIX)) {
+                    throw new \RuntimeException('This show is no longer a confirmed no-show.');
+                }
+            } elseif (! str_contains((string) $fresh->notes, self::FLAGGED_FOR_REVIEW_NOTE)
+                || in_array($fresh->status, ['cancelled', 'closed'], true)
+                || ! $fresh->show_date || $fresh->show_date->gt(now()->subDays(2))) {
+                throw new \RuntimeException('This show is no longer eligible for flagged cleanup.');
+            }
+            if (ManualWhatnotShowLink::hasOutstandingProposal($fresh, true)) {
+                throw new \RuntimeException('Refusing to delete — this show has a proposed Whatnot match.');
+            }
+            $blocking = $this->blockingReferences($fresh);
+            if ($blocking !== []) {
+                $summary = collect($blocking)->map(fn (int $count, string $label) => "{$count} {$label}")->implode(', ');
+                throw new \RuntimeException("Refusing to delete — this show still has: {$summary}.");
+            }
 
-        $description = "#{$show->id} \"{$show->title}\" ({$show->show_date?->toDateString()}, channel #{$show->whatnot_channel_id})";
-
-        DB::transaction(function () use ($show) {
-            $show->delete();
-        });
+            $description = "#{$fresh->id} \"{$fresh->title}\" ({$fresh->show_date?->toDateString()}, channel #{$fresh->whatnot_channel_id})";
+            $fresh->delete();
+            return $description;
+        }, 3);
 
         Log::info("No-show cleanup: permanently deleted {$reason} {$description}.");
     }
@@ -174,8 +194,12 @@ class NoShowCleanupService
 
         foreach ($this->candidates()->get() as $show) {
             if ($this->canDelete($show)) {
-                $this->delete($show);
-                $deleted++;
+                try {
+                    $this->delete($show);
+                    $deleted++;
+                } catch (\RuntimeException $e) {
+                    $skipped[] = $show;
+                }
             } else {
                 $skipped[] = $show;
             }

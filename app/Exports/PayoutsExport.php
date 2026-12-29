@@ -33,7 +33,7 @@ class PayoutsExport extends \PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder im
     {
         return [
             'Show Date', 'Show Title', 'Streamer', 'Payout Type',
-            'Base Pay (after any owner fee)', 'Included Tips', 'Posted Loan / Ledger Deductions (signed)', 'Recorded Pay',
+            'Base Pay', 'Tips', 'Deductions', 'Net Pay',
             'Routing Bank Label', 'Status', 'Notes',
         ];
     }

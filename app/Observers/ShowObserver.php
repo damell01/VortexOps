@@ -94,6 +94,7 @@ class ShowObserver
         }
 
         $this->notifyApprovedShowAnalyticsChange($show);
+        app(\App\Services\WhatnotDraftPayrollRefresh::class)->onShowUpdated($show);
     }
 
     private function notifyApprovedShowAnalyticsChange(Show $show): void

@@ -217,7 +217,7 @@ class ListStreamerLogEntries extends ListRecords
                     $r->show?->channel?->name,
                     $r->streamer?->name,
                     \App\Models\StreamerLogEntry::statusLabels()[$r->status] ?? $r->status,
-                    $r->gross_revenue ?? $r->show?->gross_revenue,
+                    $r->currentReportSales(),
                     $r->product_cost,
                     $pay['amount'] ?? null,
                     $pay['state'] ?? null,

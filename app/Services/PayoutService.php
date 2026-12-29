@@ -19,7 +19,7 @@ class PayoutService
     /** Pay lines kept apart from a person's main line for a show: type => key on the computed result. */
     public const SPLIT_LINES = ['show_hours' => 'split_hourly', 'show_tips' => 'split_tips'];
 
-    public function calculateForShow(Show $show): array
+    public function calculateForShow(Show $show, ?array $refreshExistingFor = null, array $refreshRunIds = []): array
     {
         $streamers = $show->streamers;
 
@@ -30,19 +30,35 @@ class PayoutService
         $payouts = [];
 
         $allExisting = Payout::with('batch')->where('show_id', $show->id)
-            ->whereIn('streamer_id', $streamers->pluck('id'))
+            ->whereIn('streamer_id', $refreshExistingFor ?? $streamers->pluck('id'))
             ->where('payout_type', '!=', OtherPayService::TYPE)
             ->get();
-        foreach ($allExisting as $line) app(OtherPayService::class)->preserveLegacy($line);
+        // Background refresh only touches existing eligible member formula lines
+        // on the specific draft runs already locked by its caller.
+        if ($refreshExistingFor !== null) {
+            $members = $streamers->keyBy('id');
+            $allExisting = $allExisting->filter(fn ($line) => in_array($line->payout_type, [
+                $members->get($line->streamer_id)?->payout_type, ...array_keys(self::SPLIT_LINES),
+            ], true));
+        }
+        $editable = fn (?Payout $p) => $p && $p->status === 'draft' && (! $p->batch || $p->batch->status === 'draft')
+            && ($refreshExistingFor === null || (in_array((int) $p->weekly_payout_batch_id, $refreshRunIds, true)
+                && (float) $p->loan_repayment_deducted === 0.0 && (float) $p->ledger_charges_deducted === 0.0));
+        foreach ($allExisting as $line) {
+            if ($refreshExistingFor === null || $editable($line)) app(OtherPayService::class)->preserveLegacy($line);
+        }
         // Wages and profit share always remain separate pay lines, and so do
         // tips a business pays monthly. SPLIT_LINES names those extra lines.
         $existingPayouts = $allExisting->whereNotIn('payout_type', array_keys(self::SPLIT_LINES))->keyBy('streamer_id');
         $existingSplits = collect(self::SPLIT_LINES)->map(fn ($key, $type) => $allExisting->where('payout_type', $type)->keyBy('streamer_id'));
 
-        $editable = fn (?Payout $p) => $p && $p->status === 'draft' && (! $p->batch || $p->batch->status === 'draft');
-
         foreach ($streamers as $index => $streamer) {
+            if ($refreshExistingFor !== null && ! in_array((int) $streamer->id, $refreshExistingFor, true)) continue;
             $existing = $existingPayouts->get($streamer->id);
+            // Background financial refresh does not create new payout lines or
+            // move a member to a different compensation type. Normal pay-run
+            // calculation remains responsible for attaching and creating lines.
+            if ($refreshExistingFor !== null && (! $existing || $existing->payout_type !== $streamer->payout_type)) continue;
             // A calculation for a new wage/share run must never rewrite pay
             // already submitted, finalized or paid on another run.
             $protectedMain = $existing && ! $editable($existing);
@@ -76,6 +92,7 @@ class PayoutService
 
             foreach ($splitLines as $type => $line) {
                 $splitPayout = $existingSplits[$type]->get($streamer->id);
+                if ($refreshExistingFor !== null && (! $splitPayout || ! $line)) continue;
                 if ($line) {
                     $splitPayout ??= new Payout(['show_id' => $show->id, 'streamer_id' => $streamer->id]);
                     if (! $splitPayout->exists || $editable($splitPayout)) {
@@ -90,7 +107,7 @@ class PayoutService
                         // Only align an unassigned wage line with a combined run
                         // when the show's canonical payroll date belongs to it.
                         $payrollDate = $show->payrollDate();
-                        if ($type === 'show_hours' && ! $splitPayout->weekly_payout_batch_id
+                        if ($refreshExistingFor === null && $type === 'show_hours' && ! $splitPayout->weekly_payout_batch_id
                             && $payout->batch && $payout->batch->kind === null
                             && $payout->batch->status === 'draft'
                             && $payrollDate !== null
@@ -231,39 +248,112 @@ class PayoutService
             $state = $payouts->every(fn (Payout $p) => $p->status === 'paid') ? 'paid'
                 : ($payouts->every(fn (Payout $p) => $p->status === 'draft') ? 'draft' : 'final');
 
+            // If an open shared-arrangement draft has not prepared its weekly
+            // wages yet, the saved share is not an authoritative estimate.
+            // The report may display a provisional read-only calculation,
+            // without overriding any posted corrections or closed pay.
+            if ($state === 'draft' && $streamer->payout_type === 'shift_share'
+                && $payouts->every(fn ($line) => (float) $line->loan_repayment_deducted === 0.0 && (float) $line->ledger_charges_deducted === 0.0)) {
+                $members = $show->streamers;
+                $index = $members->search(fn ($member) => (int) $member->id === (int) $streamer->id);
+                if ($index !== false) {
+                    try {
+                        app(SharedWeeklyBurden::class)->amountFor($show, $streamer, $this->isPrimaryOnShow($members, $streamer, $index) || $members->count() <= 1);
+                    } catch (\App\Exceptions\WeeklyWagesNotPrepared) {
+                        $runs = WeeklyPayoutBatch::whereKey($batchIds->all())->get();
+                        if ($runs->isNotEmpty() && $runs->every(fn ($run) => $this->allowsAutomaticFinancialRefresh($run))) {
+                            return $this->estimatePayForShow($show, $streamer);
+                        }
+                    } catch (\Throwable) {
+                        // An existing draft remains recorded pay if its current
+                        // arrangement configuration needs separate review.
+                    }
+                }
+            }
+            $amount = round((float) $payouts->sum('calculated_payout'), 2);
+            if ($state === 'draft' && $amount === 0.0 && ! $this->hasFinancialInputsForPay($show, $streamer)) return null;
             return [
-                'amount' => round((float) $payouts->sum('calculated_payout'), 2),
+                'amount' => $amount,
                 'state' => $state,
                 'notes' => $payouts->pluck('calculation_notes')->filter()->implode(' · '),
             ];
         }
 
-        if (in_array($streamer->payout_type, ['profit_share', 'hybrid'], true)
-            && \App\Support\ProfitShareFormula::earningsForShow($show) === null) return null;
+        return $this->estimatePayForShow($show, $streamer);
+    }
 
+    private function estimatePayForShow(Show $show, Streamer $streamer): ?array
+    {
+        if (! $this->hasFinancialInputsForPay($show, $streamer)) return null;
         $streamers = $show->streamers;
         $hasPrimary = $streamers->contains(fn (Streamer $s) => (bool) ($s->pivot->is_primary ?? false));
         $member = $streamers->firstWhere('id', $streamer->id);
         $isPrimary = $hasPrimary ? (bool) ($member?->pivot->is_primary ?? false) : $streamers->first()?->id === $streamer->id;
 
         try {
-            $result = $this->computeStreamerPayout($streamer, $show, max(1, $streamers->count()), $isPrimary);
+            $result = $this->computeStreamerPayout($streamer, $show, max(1, $streamers->count()), $isPrimary, readOnlyEstimate: true);
         } catch (\Throwable) {
             return null;
         }
 
         $splits = collect(self::SPLIT_LINES)->map(fn ($key) => $result[$key] ?? null)->filter();
 
+        $notes = trim(collect([$result['calculation_notes']])->merge($splits->pluck('calculation_notes'))->implode(' · '));
         return [
             'amount' => round((float) $result['calculated_payout'] + (float) $splits->sum('calculated_payout'), 2),
             'state' => 'estimate',
-            'notes' => trim(collect([$result['calculation_notes']])->merge($splits->pluck('calculation_notes'))->implode(' · ')),
+            'notes' => $notes,
+            'provisional' => str_contains($notes, 'PROVISIONAL:'),
         ];
     }
 
-    private function computeStreamerPayout(Streamer $streamer, Show $show, int $streamerCount, bool $isPrimary = false): array
+    /** A safe explanation when a requested report pay preview is unavailable. */
+    public function estimateWaitReason(Show $show, Streamer $streamer, StreamerLogEntry $report): string
     {
-        $netRevenue    = (float) $show->whatnot_net;
+        if (! $this->hasFinancialInputsForPay($show, $streamer)) return 'Waiting for Whatnot financial data';
+        if ($streamer->payout_type !== 'shift_share') return 'Pay calculation needs review';
+        if ($report->product_cost === null) return 'Product cost needed for estimate';
+        if ($show->hasPayrollDateConflict()) return 'Show date needs review';
+        $members = $show->streamers;
+        $index = $members->search(fn ($member) => (int) $member->id === (int) $streamer->id);
+        if ($index === false) return 'Streamer assignment needs review';
+        try {
+            app(SharedWeeklyBurden::class)->amountForEstimate($show, $streamer,
+                $this->isPrimaryOnShow($members, $streamer, $index) || $members->count() <= 1);
+        } catch (\App\Exceptions\WeeklyWagesNotPrepared $e) {
+            // These are explicit, user-facing validation messages, not raw
+            // database errors or internal diagnostics.
+            return $e->getMessage();
+        } catch (\Throwable) {
+            return 'Shared weekly wage setup needs review';
+        }
+        return 'Pay calculation needs review';
+    }
+
+    /** Historical correction drafts must use their dedicated posting workflow. */
+    public function allowsAutomaticFinancialRefresh(WeeklyPayoutBatch $run): bool
+    {
+        return $run->status === 'draft'
+            && ! $this->preservedPostingDraft($run)
+            && ! $run->payouts()->where(fn ($q) => $q->where('loan_repayment_deducted', '!=', 0)
+                ->orWhere('ledger_charges_deducted', '!=', 0))->exists();
+    }
+
+    /** Is the revenue input for this member's existing compensation formula recorded? */
+    public function hasFinancialInputsForPay(Show $show, Streamer $streamer): bool
+    {
+        return match ($streamer->payout_type) {
+            'profit_share', 'hybrid', 'shift_share' => ProfitShareFormula::earningsForShow($show) !== null,
+            'sales_split' => $streamer->sales_split_basis === 'gross' ? $show->observedFinancialAmount('gross_revenue') !== null : ProfitShareFormula::earningsForShow($show) !== null,
+            'custom_formula' => (! preg_match('/\b(?:gross_revenue)\b/i', (string) $streamer->custom_payout_formula) || $show->observedFinancialAmount('gross_revenue') !== null)
+                && (! preg_match('/\b(?:whatnot_net|streamer_share_net)\b/i', (string) $streamer->custom_payout_formula) || ProfitShareFormula::earningsForShow($show) !== null),
+            default => true,
+        };
+    }
+
+    private function computeStreamerPayout(Streamer $streamer, Show $show, int $streamerCount, bool $isPrimary = false, bool $readOnlyEstimate = false): array
+    {
+        $netRevenue    = $show->observedFinancialAmount('whatnot_net') ?? (float) ($show->completed_earnings ?? 0);
         $grossRevenue  = (float) $show->gross_revenue;
         $tips          = $this->showTips($show);
         // On a collab show, the primary streamer keeps the full revenue share
@@ -332,7 +422,7 @@ class PayoutService
                 $showCut   = $show->house_cut_override;
                 $houseCut  = min(100.0, max(0.0, (float) ($showCut ?? $streamer->house_cut_percentage ?? 0)));
                 $calculatedPayout = round($basis * (100 - $houseCut) / 100, 2);
-                $basisLabel = $basisKey === 'gross' ? 'gross sales' : 'estimated net earnings';
+                $basisLabel = $basisKey === 'gross' ? 'gross sales' : ($show->observedFinancialAmount('whatnot_net') !== null ? 'estimated net earnings' : 'net earnings');
                 $calculationNotes = 'Sales split: $' . number_format($basis, 2) . " {$basisLabel} − {$houseCut}% kept by the business"
                     . ($showCut !== null ? ' (this show\'s %)' : '');
                 if ($streamerCount > 1 && ! $isPrimary) {
@@ -356,7 +446,7 @@ class PayoutService
                 // line is the profit share. An all-pay run pays both (Estill,
                 // weekly); separate wage and profit-share runs can pay them on
                 // different schedules, as VCX does.
-                $shift = $this->shiftShareWorking($show, $streamer, $logEntry, $hours, $isPrimary || $streamerCount <= 1);
+                $shift = $this->shiftShareWorking($show, $streamer, $logEntry, $hours, $isPrimary || $streamerCount <= 1, $readOnlyEstimate);
                 $calculatedPayout = $shift['columns']['share'];
                 $calculationNotes = $shift['note'] . $hoursMissingNote;
                 $shiftWages = $shift['columns']['hourly_pay'] + $shift['columns']['shipment_pay'] > 0 ? [
@@ -717,7 +807,7 @@ class PayoutService
      *
      * @return array{earnings:float,note:string,pwe:int,packages:int,columns:array<string,float|int|null>}
      */
-    public function shiftShareWorking(Show $show, Streamer $streamer, ?StreamerLogEntry $logEntry, float $hours, bool $countsTowardShare): array
+    public function shiftShareWorking(Show $show, Streamer $streamer, ?StreamerLogEntry $logEntry, float $hours, bool $countsTowardShare, bool $readOnlyEstimate = false): array
     {
         $rate = (float) ($streamer->hourly_rate ?? 0);
         $pweRate = (float) ($streamer->pwe_rate ?? 0);
@@ -731,7 +821,7 @@ class PayoutService
 
         $hourly = round($rate * $hours, 2);
         $shipping = round($pwe * $pweRate + $packages * $packageRate, 2);
-        $netSales = round((float) $show->whatnot_net, 2);
+        $netSales = round($show->observedFinancialAmount('whatnot_net') ?? (float) ($show->completed_earnings ?? 0), 2);
         $recordedCost = $logEntry?->product_cost;
         if ($recordedCost === null && $countsTowardShare) {
             $inventory = $show->profitAndLoss();
@@ -741,7 +831,10 @@ class PayoutService
         }
         $productCost = round((float) ($recordedCost ?? 0), 2);
         $burdenValue = (float) ($streamer->burden_rate_value ?? 0);
-        $weeklyBurden = app(SharedWeeklyBurden::class)->amountFor($show, $streamer, $countsTowardShare);
+        $burdenService = app(SharedWeeklyBurden::class);
+        $decision = $readOnlyEstimate ? $burdenService->amountForEstimate($show, $streamer, $countsTowardShare)
+            : ['amount' => $burdenService->amountFor($show, $streamer, $countsTowardShare), 'provisional' => false];
+        $weeklyBurden = $decision['amount'];
         if ($weeklyBurden !== null) {
             $earnings = ProfitShareFormula::earningsForShow($show);
             if ($earnings === null || $logEntry?->product_cost === null) {
@@ -766,7 +859,8 @@ class PayoutService
             . (! $countsTowardShare ? ' (non-primary on a collab show — the share goes to the primary)' : '')
             . ($countsTowardShare && $left < 0 ? ' (show did not cover its costs, so no share)' : '')
             . ($recordedCost !== null ? '' : '. PROVISIONAL: product cost missing; $0.00 placeholder is not confirmed cost')
-            . ($weeklyBurden !== null && $show->completed_earnings === null ? '. PROVISIONAL: Whatnot completed earnings are not yet recorded' : '');
+            . ($weeklyBurden !== null && $show->completed_earnings === null ? '. PROVISIONAL: Whatnot completed earnings are not yet recorded' : '')
+            . ($decision['provisional'] ? '. PROVISIONAL: projected shared weekly burden; final amount depends on weekly wage preparation' : '');
 
         return [
             'earnings' => round($hourly + $shipping + $share, 2), // the whole show; paid as a wage line + a share line

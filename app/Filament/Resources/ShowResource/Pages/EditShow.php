@@ -4,6 +4,7 @@ namespace App\Filament\Resources\ShowResource\Pages;
 
 use App\Filament\Resources\ShowResource;
 use App\Models\Show;
+use App\Services\AdminShowDeletion;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 
@@ -33,7 +34,10 @@ class EditShow extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make(),
+            DeleteAction::make()
+                ->visible(fn (Show $record): bool => ShowResource::canDelete($record))
+                ->using(fn (Show $record): bool => app(AdminShowDeletion::class)->delete($record))
+                ->failureNotificationTitle('Show not deleted: it has linked records or a proposed Whatnot match.'),
         ];
     }
 }

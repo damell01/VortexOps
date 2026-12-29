@@ -31,13 +31,14 @@ final class WhatnotDraftPayrollRefresh
         );
         $key = "whatnot-draft-pay-refresh:{$changed->id}";
         $importRetry = $changed->wasChanged(['last_analytics_synced_at', 'last_synced_at', 'raw_import_payload']) && Cache::has($key);
-        if (! $financialChange && ! $importRetry && ! $changed->wasChanged(['tips', 'total_tips', 'units_sold', 'duration_minutes'])) return;
-        $this->onInputsChanged((int) $changed->id);
+        if (! $financialChange && ! $importRetry && ! $changed->wasChanged(['tips', 'total_tips', 'units_sold', 'show_duration'])) return;
+        $showId = (int) $changed->id;
+        DB::afterCommit(fn () => $this->onInputsChanged($showId));
     }
 
-    public function onInputsChanged(int $showId): void
+    public function onInputsChanged(int $showId, bool $force = false): void
     {
-        if (! \App\Models\Setting::getBool('payroll_auto_recalculate_drafts', true)) return;
+        if (!$force && ! \App\Models\Setting::getBool('payroll_auto_recalculate_drafts', true)) return;
         $key = "whatnot-draft-pay-refresh:{$showId}";
 
         try {
@@ -62,17 +63,20 @@ final class WhatnotDraftPayrollRefresh
         // in a stable order. Existing manual/legacy schedules are untouched.
         Payout::query()->where('status', 'draft')->whereNotNull('show_id')
             ->whereHas('batch', fn ($q) => $q->where('status', 'draft'))
-            ->distinct()->pluck('show_id')->each(fn ($id) => $this->onInputsChanged((int) $id));
+            ->distinct()->pluck('show_id')->each(fn ($id) => $this->onInputsChanged((int) $id, force: true));
         WeeklyPayoutBatch::query()->where('status', 'draft')->orderBy('id')->pluck('id')->each(function ($id) {
             DB::transaction(function () use ($id) {
                 $run = WeeklyPayoutBatch::query()->lockForUpdate()->find($id);
                 if (!$run || !$this->payouts->allowsAutomaticFinancialRefresh($run)) return;
+                $fulfillmentWarnings = [];
                 if (in_array($run->kind, [null,'wages'], true)) {
+                    $fulfillmentWarnings = app(FulfillmentShipmentPayroll::class)->sync($run, existingOnly: true);
                     app(PayRunAutomationService::class)->syncClockedTime($run, $run->week_start, $run->week_end, $run->business_id, existingOnly: true);
                 }
                 $warnings = app(MarketplacePayroll::class)->sync($run, existingOnly: true);
                 $review = $run->auto_refresh_review ?? [];
-                unset($review['marketplace']);
+                unset($review['marketplace'], $review['fulfillment']);
+                if ($fulfillmentWarnings !== []) $review['fulfillment'] = $fulfillmentWarnings;
                 if ($warnings !== []) $review['marketplace'] = $warnings;
                 if ($review !== ($run->auto_refresh_review ?? [])) $run->update(['auto_refresh_review' => $review]);
                 $run->recalculateTotal();

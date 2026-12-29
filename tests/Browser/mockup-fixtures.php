@@ -34,6 +34,9 @@ $worker->streamer()->update(['status'=>'active']);
 $otherWorker = \App\Models\User::factory()->create(['name'=>'Other Packing Test']);
 $otherWorker->assignRole(\Spatie\Permission\Models\Role::findOrCreate('fulfillment', 'web'));
 $otherWorker->streamer()->update(['status'=>'active']);
+ // Fulfillment pool fixtures must not crowd the independent streamer-report
+ // pagination scenario; each workspace has its own test data.
+$packingHost=\App\Models\Streamer::create(['name'=>'Packing Shows Host','status'=>'active','whatnot_channel_id'=>$channel->id]);
 foreach ([
     ['Finished sign-off fixture', -2, $otherWorker, 'completed'],
     ['Packing now fixture', -1, $worker, 'packing'],
@@ -48,7 +51,7 @@ foreach ([
     ['Extra pool card 6', -1, null, 'ready'],
 ] as [$title,$offset,$assignee,$status]) {
     $show=\App\Models\Show::create(['title'=>$title,'show_date'=>today()->addDays($offset),'status'=>'reconciled','is_operational'=>true,'created_by'=>$owner->id,'whatnot_channel_id'=>$channel->id,'fulfillment_ended_at'=>now()->subHour()]);
-    $show->streamers()->attach($streamer->id);
+    $show->streamers()->attach($packingHost->id);
     if ($assignee) $show->fulfillmentUsers()->attach($assignee->id);
     foreach ([1,2] as $n) {
         $order=\App\Models\WhatnotShowOrder::create(['show_id'=>$show->id,'buyer_username'=>'fixture'.$n,'whatnot_order_id'=>'PACK-'.$show->id.'-'.$n,'item_name'=>'Pack','quantity'=>1,'total_price'=>5,'status'=>'completed','show_date'=>$show->show_date]);
@@ -63,7 +66,7 @@ foreach ([
     }
 }
 $upcoming=\App\Models\Show::create(['title'=>'Upcoming packing fixture','show_date'=>today()->addDay(),'start_time'=>'12:00:00','end_time'=>'14:00:00','status'=>'draft','is_operational'=>true,'created_by'=>$owner->id,'whatnot_channel_id'=>$channel->id]);
-$upcoming->streamers()->attach($streamer->id);
+$upcoming->streamers()->attach($packingHost->id);
 $upcoming->fulfillmentUsers()->attach($worker->id);
 
 $overviewDate = today()->day === today()->daysInMonth ? today()->subDay() : today()->addDay();

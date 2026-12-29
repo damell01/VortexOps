@@ -126,6 +126,7 @@
     $run = $this->record;
     $run->loadMissing(['payouts.streamer','payouts.show.streamerLogEntry','payouts.show.channel','payouts.channel','createdBy','finalizedBy']);
     $payouts = $run->payouts;
+    $payRunLinks = \App\Support\PayRunRecordLinks::forLines($payouts);
     $marketplaceRows = $payouts->whereNotNull('marketplace_order_id');
     $marketplaceCount = $marketplaceRows->pluck('marketplace_order_id')->unique()->count();
     $marketplaceOrders = \Illuminate\Support\Facades\DB::table('marketplace_orders')->whereIn('id',$marketplaceRows->pluck('marketplace_order_id')->unique())->get(['id','item_name','ordered_at','whatnot_order_id'])->keyBy('id');
@@ -432,7 +433,7 @@
                                     @foreach($rows as $line)
                                         <tr>
                                             <td>{{ $line->show?->show_date?->format('M j') ?? ($line->marketplace_order_id ? substr((string)$marketplaceOrders->get($line->marketplace_order_id)?->ordered_at,0,10) : '—') }}</td>
-                                            <td>{{ $line->show?->title ?? ($line->marketplace_order_id ? 'Marketplace #'.$line->marketplace_order_id : 'General payroll') }}</td>
+                                            <td>@include('filament.resources.weekly-payout-batch-resource.pages.partials.pay-run-record-links', ['line' => $line, 'payRunLinks' => $payRunLinks])</td>
                                             <td><span class="vx-channel-tag">{{ $line->channel?->name ?? $line->show?->channel?->name ?? '—' }}</span></td>
                                             <td>{{ \App\Models\Streamer::payoutTypeLabels()[$line->payout_type] ?? $line->payout_type }}</td>
                                             <td class="num">{{ $line->net_revenue_basis === null ? '—' : $money($line->net_revenue_basis) }}</td>

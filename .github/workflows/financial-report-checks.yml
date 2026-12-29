@@ -25,6 +25,9 @@ on:
       - 'database/migrations/**'
       - 'tests/Feature/Accounting/**'
       - 'tests/Feature/Reports/MarketplaceEarningsViewTest.php'
+      - 'app/Support/PayRunRecordLinks.php'
+      - 'resources/views/filament/payout-preview.blade.php'
+      - 'tests/Feature/Payroll/PayRunPreviewLinksTest.php'
       - 'app/Services/PayRunReport.php'
       - 'app/Services/PayoutService.php'
       - 'app/Http/Controllers/FinancialReportController.php'
@@ -51,7 +54,7 @@ jobs:
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: cp .env.example .env && php artisan key:generate
       - run: php artisan view:cache
-      - run: php artisan test tests/Feature/Accounting tests/Feature/Reports/MarketplaceEarningsViewTest.php tests/Feature/Reports/PayRunReportTest.php tests/Feature/Reports/ProfitLossReportTest.php tests/Unit/VisitorCastTest.php
+      - run: php artisan test tests/Feature/Accounting tests/Feature/Reports/MarketplaceEarningsViewTest.php tests/Feature/Reports/PayRunReportTest.php tests/Feature/Reports/ProfitLossReportTest.php tests/Unit/VisitorCastTest.php tests/Feature/Payroll/PayRunPreviewLinksTest.php
         env:
           APP_ENV: testing
           DB_CONNECTION: sqlite

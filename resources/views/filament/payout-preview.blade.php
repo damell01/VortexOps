@@ -1,6 +1,9 @@
 @php
     $p = $preview;
     $money = fn ($value) => '$' . number_format((float) $value, 2);
+    $payoutLines = $payoutLines ?? collect();
+    $byPerson = $payoutLines->groupBy('streamer_id');
+    $payRunLinks = \App\Support\PayRunRecordLinks::forLines($payoutLines);
 @endphp
 <style>
 .vx-pp{display:grid;gap:14px}
@@ -14,6 +17,12 @@
 .vx-pp-net{font-size:1.2rem;font-weight:800;font-variant-numeric:tabular-nums}
 .vx-pp-row{display:flex;justify-content:space-between;gap:8px;font-size:.75rem;color:rgb(75 85 99);font-variant-numeric:tabular-nums}
 .vx-pp-row .warn{color:#b45309;font-weight:600}
+.vx-pp-details{border-top:1px solid var(--vx-border,#d1d5db);padding-top:8px;margin-top:2px}
+.vx-pp-details summary{cursor:pointer;font-size:.75rem;font-weight:600}
+.vx-pp-show{display:grid;gap:4px;padding:7px 0;border-bottom:1px solid var(--vx-border,#d1d5db);font-size:.75rem;overflow-wrap:anywhere}
+.vx-pp-show a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.vx-pp-show a:focus-visible,.vx-pp-details summary:focus-visible{outline:2px solid var(--primary-600,#4f46e5);outline-offset:2px}
+.vx-pp-show .vx-pp-row{flex-wrap:wrap}
 .dark .vx-pp-total{background:rgb(17 24 39);border-color:rgb(55 65 81)}
 .dark .vx-pp-card{background:rgb(17 24 39);border-color:rgb(55 65 81)}
 .dark .vx-pp-row{color:rgb(156 163 175)}
@@ -43,6 +52,22 @@
                 <div class="vx-pp-row"><span>Gross</span><span>{{ $money($row['gross']) }}</span></div>
                 <div class="vx-pp-row"><span>Loan</span><span class="{{ $row['loan'] > 0 ? 'warn' : '' }}">{{ $row['loan'] > 0 ? '−' . $money($row['loan']) : '—' }}</span></div>
                 @if(($row['ledger'] ?? 0) > 0)<div class="vx-pp-row"><span>Chargebacks</span><span class="warn">−{{ $money($row['ledger']) }}</span></div>@endif
+                @php $lines = $byPerson->get($row['streamer_id'] ?? null, collect()); @endphp
+                @if($lines->isNotEmpty())
+                    <details class="vx-pp-details">
+                        <summary>Pay breakdown · {{ $lines->count() }} {{ \Illuminate\Support\Str::plural('line', $lines->count()) }}</summary>
+                        @foreach($lines as $line)
+                            <div class="vx-pp-show">
+                                @include('filament.resources.weekly-payout-batch-resource.pages.partials.pay-run-record-links', ['line' => $line, 'payRunLinks' => $payRunLinks])
+                                <div class="vx-pp-row">
+                                    <span>{{ \App\Models\Streamer::payoutTypeLabels()[$line->payout_type] ?? $line->payout_type }}</span>
+                                    <strong>{{ $money($line->calculated_payout) }}</strong>
+                                </div>
+                            </div>
+                        @endforeach
+                        <p class="vxw-meta mt-1">Recorded pay lines before new finalization deductions.</p>
+                    </details>
+                @endif
             </article>
         @empty
             <p class="vxw-empty">No payouts in this batch yet.</p>

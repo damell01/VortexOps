@@ -46,6 +46,7 @@ class FulfillmentPoolNotificationsTest extends TestCase
             'fulfillment_returned_to_pool' => $prefs,
         ]]);
         $user->assignRole('fulfillment');
+        $user->streamer()->firstOrFail()->update(['status' => 'active']);
         return $user;
     }
 

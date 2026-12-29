@@ -372,7 +372,7 @@
                         $personCarried = $loanPreview !== null ? ($ledgerPlan[$streamerId]['carried'] ?? []) : $personCharges->where('status', 'carried')->pluck('id')->all();
                         $personGross = $loanPreview !== null ? (float) ($previewRow['gross'] ?? $personTotal) : $personTotal + $personLoan + $personLedger;
                         $personNet = $loanPreview !== null ? (float) ($previewRow['net'] ?? max(0,round($personTotal-$personLoan-$personLedger,2))) : $personTotal;
-                        $personDeducts = $personLoan > 0 || $personLedger > 0;
+                        $personDeducts = $personLoan > 0 || $personLedger != 0;
                         $personTips = (float)$rows->sum('tips_included');
                         // Shift-share and its wage line describe the same physical show.
                         // Count each recorded shipment split once per person and show.
@@ -407,7 +407,7 @@
                                     @if($hours > 0)<span>{{ number_format($hours, 2) }} hrs</span>@endif
                                     @if($personTips != 0)<span>Tips: {{ $money($personTips) }}</span>@endif
                                     @if($personLoan > 0)<span class="vxw-pill vxw-pill--warn" title="{{ $loanPreview !== null ? 'Expected deduction at finalization' : 'Actual loan deduction' }}">Loan −{{ $money($personLoan) }}</span>@endif
-                                    @if($personLedger > 0)<span class="vxw-pill vxw-pill--bad" title="{{ $loanPreview !== null ? 'Ledger chargebacks to withhold at finalization' : 'Ledger chargebacks withheld' }}">Chargebacks −{{ $money($personLedger) }}</span>@endif
+                                    @if($personLedger != 0)<span class="vxw-pill vxw-pill--bad" title="{{ $loanPreview !== null ? 'Ledger chargebacks to withhold at finalization' : 'Ledger chargebacks withheld' }}">Chargebacks {{ \App\Services\VcxBusinessLedgerCorrections::signedImpact((float) $personLedger) }}</span>@endif
                                     @if($personCarried !== [])<span class="vxw-pill" title="Chargebacks that do not fit this week's pay; they come up again on the next run">{{ count($personCarried) }} chargeback{{ count($personCarried) === 1 ? '' : 's' }} → next run</span>@endif
                                     <?php if ($labels || $pwe): ?><span>{{ $labels }} labels · {{ $pwe }} PWE</span><?php endif; ?>
                                     <?php if ($assistantHours): ?><span>{{ number_format($assistantHours['hours'], 2) }} h clocked <?php if ($assistantHours['pending_review']): ?><span class="text-amber-600">· {{ $assistantHours['pending_review'] }} to review</span><?php endif; ?></span><?php endif; ?>
@@ -425,6 +425,9 @@
                                 @endforeach
                                 <div class="vx-person-kpi"><div class="vxw-fig-label">Paid hours</div><strong>{{ number_format($hours,2) }}</strong></div>
                             </div>
+                            @if(auth()->user()?->canSeeBusinessFinancials() && in_array((int)$streamerId, \App\Support\InventoryRepurchaseTransfer::ids(), true))
+                                @include('filament.resources.weekly-payout-batch-resource.pages.partials.arrangement-personal-breakdown')
+                            @endif
                             <div class="col-span-full overflow-x-auto">
                                 <h4 class="font-semibold mb-2">Payout breakdown · {{ $rows->count() }} lines</h4>
                                 <table class="vx-pay-table">
@@ -450,7 +453,7 @@
                                 <div class="flex flex-wrap gap-x-6 gap-y-2 rounded-lg border border-gray-200 px-3 py-2 text-sm dark:border-gray-700">
                                     <span>Gross <strong>{{ $money($personGross) }}</strong></span>
                                     @if($personLoan > 0)<span>{{ $loanPreview !== null ? 'Expected loan' : 'Loan withheld' }} <strong>−{{ $money($personLoan) }}</strong></span>@endif
-                                    @if($personLedger > 0)<span>{{ $loanPreview !== null ? 'Chargebacks' : 'Chargebacks withheld' }} <strong>−{{ $money($personLedger) }}</strong></span>@endif
+                                    @if($personLedger != 0)<span>{{ $loanPreview !== null ? 'Chargebacks' : 'Chargebacks withheld' }} <strong>{{ \App\Services\VcxBusinessLedgerCorrections::signedImpact((float) $personLedger) }}</strong></span>@endif
                                     <span>Net <strong>{{ $money($personNet) }}</strong></span>
                                 </div>
                             @endif
@@ -598,6 +601,7 @@
             @include('filament.resources.weekly-payout-batch-resource.pages.partials.vcx-pay-reconciliation', ['run' => $run])
             @if(auth()->user()?->canSeeBusinessFinancials())
                 @include('accounting.inventory-repurchase-transfer', ['repurchase' => \App\Support\InventoryRepurchaseTransfer::forRun($run)])
+                @include('filament.resources.weekly-payout-batch-resource.pages.partials.shared-weekly-burden', ['run' => $run])
             @endif
             @php
                 $bizNet = $this->businessNet();
@@ -617,19 +621,19 @@
                                 <strong style="font-size:24px;font-variant-numeric:tabular-nums">{{ $money($bizNet['pair']['net']) }}</strong>
                                 <p class="vxw-meta" style="margin:0">{{ $bizNet['pair']['shows'] }} {{ \Illuminate\Support\Str::plural('show', $bizNet['pair']['shows']) }} · Whatnot net, this run's dates</p>
                                 @if(($bizNet['pair']['chargebacks'] ?? 0) != 0)
-                                    <p class="vxw-meta" style="margin:4px 0 0">Ledger chargebacks −{{ $money($bizNet['pair']['chargebacks']) }} · <strong>{{ $money($bizNet['pair']['after_chargebacks']) }}</strong> after</p>
+                                    <p class="vxw-meta" style="margin:4px 0 0">Ledger chargebacks {{ \App\Services\VcxBusinessLedgerCorrections::signedImpact((float) $bizNet['pair']['chargebacks']) }} · <strong>{{ $money($bizNet['pair']['after_chargebacks']) }}</strong> after</p>
                                 @endif
                             </div>
                             <dl class="vxw-dl">
                                 @foreach($bizNet['channels'] as $c)
                                     <div><dt>{{ $c['channel'] }} <span class="vxw-meta">({{ $c['shows'] }} {{ \Illuminate\Support\Str::plural('show', $c['shows']) }})</span></dt><dd>{{ $money($c['net']) }}</dd></div>
                                     @if(($c['chargebacks'] ?? 0) != 0)
-                                        <div data-vx-channel-chargebacks><dt style="padding-left:12px"><button type="button" class="vx-cb-link" wire:click="mountAction('channelChargebacks', { channel: @js($c['channel']) })">− Ledger chargebacks <span class="vxw-meta">({{ $c['chargeback_entries'] }})</span></button></dt><dd class="text-danger-600" style="white-space:nowrap">−{{ $money($c['chargebacks']) }}</dd></div>
+                                        <div data-vx-channel-chargebacks><dt style="padding-left:12px"><button type="button" class="vx-cb-link" wire:click="mountAction('channelChargebacks', { channel: @js($c['channel']) })">Ledger chargebacks <span class="vxw-meta">({{ $c['chargeback_entries'] }})</span></button></dt><dd class="text-danger-600" style="white-space:nowrap">{{ \App\Services\VcxBusinessLedgerCorrections::signedImpact((float) $c['chargebacks']) }}</dd></div>
                                     @endif
                                 @endforeach
                                 <div><dt><strong>Total</strong></dt><dd><strong>{{ $money($bizNet['total']) }}</strong></dd></div>
                                 @if(($bizNet['chargebacks'] ?? 0) != 0)
-                                    <div><dt>− Ledger chargebacks (charged to the channel)</dt><dd style="white-space:nowrap">−{{ $money($bizNet['chargebacks']) }}</dd></div>
+                                    <div><dt>Ledger chargebacks (charged to the channel)</dt><dd style="white-space:nowrap">{{ \App\Services\VcxBusinessLedgerCorrections::signedImpact((float) $bizNet['chargebacks']) }}</dd></div>
                                     <div><dt><strong>Net after chargebacks</strong></dt><dd><strong>{{ $money($bizNet['total_after_chargebacks']) }}</strong></dd></div>
                                 @endif
                             </dl>
@@ -642,6 +646,9 @@
                         <?php else: ?>
                             <p class="vxw-meta">No {{ $bizNet['business'] }} shows in this period.</p>
                         <?php endif; ?>
+                        @if(($bizNet['marketplace_conflicts'] ?? 0) > 0)
+                            <p class="vxw-meta text-amber-600">{{ $bizNet['marketplace_conflicts'] }} marketplace ledger attribution {{ \Illuminate\Support\Str::plural('conflict', $bizNet['marketplace_conflicts']) }} excluded from channel corrections. Review Marketplace Sales before using transfer totals.</p>
+                        @endif
                         <p class="vxw-meta mt-2">Shows hosted by {{ $bizNet['business'] }} streamers, {{ $run->week_start?->format('M j') }} – {{ $run->week_end?->format('M j') }}.</p>
                     </div>
                 </section>
@@ -664,7 +671,7 @@
                             @endforelse
                             <div><dt><strong>Breaks + Cards total</strong></dt><dd><strong>{{ $money($vcxPair['pair']['net']) }}</strong></dd></div>
                             @if(($vcxPair['pair']['chargebacks'] ?? 0) != 0)
-                                <div><dt>− Ledger chargebacks (charged to the channel)</dt><dd style="white-space:nowrap">−{{ $money($vcxPair['pair']['chargebacks']) }}</dd></div>
+                                <div><dt>Ledger chargebacks (charged to the channel)</dt><dd style="white-space:nowrap">{{ \App\Services\VcxBusinessLedgerCorrections::signedImpact((float) $vcxPair['pair']['chargebacks']) }}</dd></div>
                                 <div><dt><strong>Net after chargebacks</strong></dt><dd><strong>{{ $money($vcxPair['pair']['after_chargebacks']) }}</strong></dd></div>
                             @endif
                         </dl>

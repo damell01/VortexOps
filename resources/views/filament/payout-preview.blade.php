@@ -39,7 +39,7 @@
         <section class="vx-pp-total" aria-label="Payout preview totals">
             <div><small>Gross ({{ count($p['rows']) }})</small><b>{{ $money($p['gross']) }}</b></div>
             <div><small>Loan repayment</small><b>{{ $p['loan'] > 0 ? '−' . $money($p['loan']) : '—' }}</b></div>
-            @if(($p['ledger'] ?? 0) > 0)<div><small>Chargebacks</small><b>−{{ $money($p['ledger']) }}</b></div>@endif
+            @if(($p['ledger'] ?? 0) != 0)<div><small>Chargebacks</small><b>{{ \App\Services\VcxBusinessLedgerCorrections::signedImpact((float)$p['ledger']) }}</b></div>@endif
             <div class="is-net"><small>Net pay</small><b>{{ $money($p['net']) }}</b></div>
         </section>
     @endif
@@ -51,7 +51,7 @@
                 <div><small>Net pay</small><div class="vx-pp-net">{{ $money($row['net']) }}</div></div>
                 <div class="vx-pp-row"><span>Gross</span><span>{{ $money($row['gross']) }}</span></div>
                 <div class="vx-pp-row"><span>Loan</span><span class="{{ $row['loan'] > 0 ? 'warn' : '' }}">{{ $row['loan'] > 0 ? '−' . $money($row['loan']) : '—' }}</span></div>
-                @if(($row['ledger'] ?? 0) > 0)<div class="vx-pp-row"><span>Chargebacks</span><span class="warn">−{{ $money($row['ledger']) }}</span></div>@endif
+                @if(($row['ledger'] ?? 0) != 0)<div class="vx-pp-row"><span>Chargebacks</span><span class="warn">{{ \App\Services\VcxBusinessLedgerCorrections::signedImpact((float)$row['ledger']) }}</span></div>@endif
                 @php $lines = $byPerson->get($row['streamer_id'] ?? null, collect()); @endphp
                 @if($lines->isNotEmpty())
                     <details class="vx-pp-details">

@@ -6,7 +6,7 @@ use App\Models\Setting;
 use App\Models\Show;
 use App\Models\Payout;
 use App\Models\WeeklyPayoutBatch;
-use App\Models\Streamer;
+use App\Services\VcxBusinessLedgerCorrections;
 use App\Services\LedgerChargeReport;
 use Illuminate\Support\Facades\DB;
 
@@ -104,7 +104,11 @@ final class InventoryRepurchaseTransfer
             } elseif ($snapshot?->burden_amount !== null) {
                 $burden += (float)$snapshot->burden_amount;
             }
-            $ledger += self::businessCorrectionsForShow($show->id);
+            $corrections = self::businessCorrectionsForShow($show->id);
+            $ledger += $corrections['amount'];
+            if ($corrections['marketplace_conflicts'] > 0) {
+                $issues[] = 'matched Marketplace correction requires reconciliation before shared-account transfer';
+            }
             if ($earnings === null) {
                 $issues[] = 'Whatnot net earnings not recorded';
             } else {
@@ -183,16 +187,18 @@ final class InventoryRepurchaseTransfer
     /** Signed approved show corrections borne by the business, not personal payroll.
      * Marketplace earnings already incorporate ledger activity and are excluded.
      */
-    private static function businessCorrectionsForShow(int $showId): float
+    private static function businessCorrectionsForShow(int $showId): array
     {
-        $rows = DB::table('ledger_attributions as a')
+        $query = DB::table('ledger_attributions as a')
             ->join('whatnot_ledger_entries as le', 'le.id', '=', 'a.whatnot_ledger_entry_id')
             ->where('a.status', 'approved')
             ->whereIn('a.category', LedgerChargeReport::CATEGORIES)
-            ->where('a.show_id', $showId)
-            ->get(['le.id', 'le.amount', 'a.streamer_id']);
-        $streamers = Streamer::whereIn('id', $rows->pluck('streamer_id')->filter())->get()->keyBy('id');
-        return round(-(float)$rows->unique('id')->sum(fn($row) =>
-            LedgerChargeReport::isCharged($streamers->get($row->streamer_id)) ? 0 : (float)$row->amount), 2);
+            ->where('a.show_id', $showId);
+        $conflicts = VcxBusinessLedgerCorrections::marketplaceConflicts(clone $query)->distinct()->count('le.id');
+        $rows = VcxBusinessLedgerCorrections::excludePersonalAndMarketplace($query)->get(['le.id','le.amount']);
+        return [
+            'amount' => round(-(float)$rows->unique('id')->sum('amount'), 2),
+            'marketplace_conflicts' => $conflicts,
+        ];
     }
 }

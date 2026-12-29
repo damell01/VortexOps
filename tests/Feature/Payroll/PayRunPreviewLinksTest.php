@@ -37,6 +37,7 @@ class PayRunPreviewLinksTest extends TestCase
 
         $page = Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->id]);
         $page->assertSee('Review this exact show')->assertSeeHtml('data-vx-pay-run-show-link')->assertSeeHtml('data-vx-pay-run-report-link');
+        $page->mountAction('preview')->assertSee('Pay breakdown')->assertSee('Review this exact show');
         $lines = $run->payouts()->with('show.streamerLogEntry')->get();
         $preview = view('filament.payout-preview', ['preview' => app(PayoutService::class)->previewFinalization($run), 'payoutLines' => $lines])->render();
         $this->assertStringContainsString(e($showUrl), $preview);
@@ -52,5 +53,25 @@ class PayRunPreviewLinksTest extends TestCase
         ChannelContext::setActive($other->id);
         $this->assertSame([], PayRunRecordLinks::forLines($lines));
         ChannelContext::setActive(null);
+        $this->get($showUrl)->assertOk();
+        $this->get($reportUrl)->assertOk();
     }
+    public function test_personal_breakdown_only_splits_wages_when_recorded_snapshot_reconciles(): void
+    {
+        $wages = new Payout(['payout_type' => 'show_hours', 'calculated_payout' => 437, 'hours_worked' => 7.5, 'pwe_count' => 66, 'label_count' => 144, 'loan_repayment_deducted' => 0, 'ledger_charges_deducted' => 10]);
+        $wages->forceFill(['compensation_snapshot' => ['effective' => ['payout_type'=>'shift_share','hourly_rate'=>22,'pwe_rate'=>1,'label_rate'=>1.5]]]);
+        $share = new Payout(['payout_type'=>'shift_share','calculated_payout'=>1152.56,'tips_included'=>30]);
+        $allowance = new Payout(['payout_type'=>'weekly_burden_allowance','calculated_payout'=>250]);
+        $legacy = new Payout(['payout_type'=>'show_hours','calculated_payout'=>20]);
+        $totals = \App\Support\PayRunPersonalBreakdown::forLines(collect([$wages,$share,$allowance,$legacy]));
+        $this->assertEqualsWithDelta(165, $totals['hourly'], .001);
+        $this->assertEqualsWithDelta(282, $totals['shipping'], .001);
+        $this->assertEqualsWithDelta(1122.56, $totals['share'], .001);
+        $this->assertEqualsWithDelta(250, $totals['allowance'], .001);
+        $this->assertEqualsWithDelta(30, $totals['tips'], .001);
+        $this->assertEqualsWithDelta(10, $totals['ledger'], .001);
+        $this->assertEqualsWithDelta(20, $totals['combined'], .001);
+        $this->assertEqualsWithDelta(1859.56, $totals['recorded'], .001);
+    }
+
 }

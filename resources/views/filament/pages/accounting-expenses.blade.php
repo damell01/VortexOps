@@ -35,7 +35,7 @@ $quickMonth = old('month', $edit ? substr($edit->month,0,7) : now()->format('Y-m
 <template id="item-template"><div style="border:1px solid #ccc;padding:.75rem;margin:.5rem 0"><label>Category <select data-field="category" required><option value="" disabled selected>Select category</option><option value="covered_salaries">Salaries Included</option><option value="covered_expenses">Expenses Included</option><option value="other_salaries">Other salary</option><option value="other_expenses">Other expense</option></select></label><label>Expense label <input data-field="description" maxlength="250" required></label><label>Amount <input data-field="amount" type="number" step=".01" min="0" max="999999999.99" required></label><button type="button" data-remove>Remove item</button></div></template>
 </fieldset>
 {{-- Preserve previously saved payroll mappings without requiring monthly configuration. --}}
-<fieldset><legend>Automatic payroll expenses (optional)</legend><p>Only add wages not already included in manual salary totals.</p>
+<fieldset><legend>Automatic payroll expenses (optional)</legend><p>Only add wages not already included in manual salary totals. Finalized weekly burden allowances are automatically included in burden-covered salaries; do not enter them again in manual amounts.</p>
 @foreach(['show_hours'=>'Show wages','hourly'=>'Hourly wages','clocked_time'=>'Clocked wages','pwe_labels'=>'Packing / labels','fulfillment_shipments'=>'Fulfillment shipment pay','package'=>'Package pay','flat_rate'=>'Flat rate','run_adjustment'=>'Other pay adjustments'] as $type=>$label)
 @php
 $category = old('payroll_selection.'.$type, json_decode($edit?->payroll_selection ?? '{}',true)[$type] ?? '');

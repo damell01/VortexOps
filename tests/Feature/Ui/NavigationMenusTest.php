@@ -143,6 +143,24 @@ class NavigationMenusTest extends TestCase
         }
     }
 
+    public function test_marketplace_sales_is_in_legacy_admin_menus_unless_explicitly_hidden(): void
+    {
+        $marketplace = \App\Filament\Pages\MarketplaceReconciliation::class;
+        $admin = $this->withRole('admin');
+        \App\Support\NavVisibility::setVisibleForRole('admin', [\App\Filament\Pages\DashboardImproved::class]);
+        [$desktop, $phone] = $this->menus($admin);
+        $this->assertContains('Marketplace Sales', $this->labels($desktop));
+        $this->assertContains('Marketplace Sales', $this->labels($phone));
+        $this->get($marketplace::getUrl(panel:'admin'))->assertOk();
+        \App\Support\NavVisibility::setHiddenForRole('admin', [$marketplace]);
+        [$desktop, $phone] = $this->menus($admin);
+        $this->assertNotContains('Marketplace Sales', $this->labels($desktop));
+        $this->assertNotContains('Marketplace Sales', $this->labels($phone));
+        $this->get($marketplace::getUrl(panel:'admin'))->assertForbidden();
+        $this->actingAs($this->withRole('fulfillment_admin'));
+        $this->get($marketplace::getUrl(panel:'admin'))->assertForbidden();
+    }
+
     public function test_the_newly_linked_pages_open_for_those_who_see_the_link(): void
     {
         $owner = $this->owner();

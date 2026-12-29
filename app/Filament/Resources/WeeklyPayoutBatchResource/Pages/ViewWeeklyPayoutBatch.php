@@ -786,7 +786,10 @@ class ViewWeeklyPayoutBatch extends ViewRecord
             Action::make('validate_run')->label('Validate Readiness')->color('gray')->icon('heroicon-o-shield-check')->visible(fn () => $this->record->status === 'draft')->modalHeading('Pay Run readiness')->modalSubmitAction(false)->modalCancelActionLabel('Close')
                 ->modalDescription(function () { $p = app(PayRunReadinessService::class)->problems($this->record); return $p === [] ? 'Ready to finalize.' : "Needs attention:\n\n• " . implode("\n• ", $p); }),
             Action::make('preview')->label('Preview Pay Run')->color('gray')->icon('heroicon-o-eye')->visible(fn () => $this->record->status === 'draft')->modalHeading('Payout preview')->modalWidth('5xl')->modalSubmitAction(false)->modalCancelActionLabel('Close')
-                ->modalContent(fn () => view('filament.payout-preview', ['preview' => app(PayoutService::class)->previewFinalization($this->record)])),
+                ->modalContent(fn () => view('filament.payout-preview', [
+                    'preview' => app(PayoutService::class)->previewFinalization($this->record),
+                    'payoutLines' => $this->record->payouts()->with(['show.streamerLogEntry'])->orderBy('id')->get(),
+                ])),
             ActionGroup::make([
                 Action::make('split_by_business')->label('Split by business')->icon('heroicon-o-building-office-2')
                     ->visible(fn () => $this->record->status === 'draft' && $this->record->business_id === null && \App\Support\BusinessContext::available()->isNotEmpty())

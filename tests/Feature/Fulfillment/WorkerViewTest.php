@@ -89,7 +89,7 @@ class WorkerViewTest extends TestCase
         return $run;
     }
 
-    public function test_the_pool_opens_today_without_hiding_assigned_work_from_other_dates(): void
+    public function test_worker_pool_opens_today_without_hiding_assigned_work_from_other_dates(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-12-21 10:00:00', \App\Support\BusinessTime::zone()));
         $this->pooledOn('Oldest Day Show', 3);
@@ -97,9 +97,30 @@ class WorkerViewTest extends TestCase
         $this->released(title: 'Yesterday assigned');
         $page = Livewire::actingAs($this->packer)->test(FulfillmentHome::class)
             ->assertSee('Today Show')->assertSee('Yesterday assigned')->assertDontSee('Oldest Day Show');
+        $this->assertSame('2026-12-21', $page->instance()->selectedPoolDay());
+        $page->call('selectPoolDay', '2026-12-21')->assertSee('Today Show')->assertDontSee('Oldest Day Show');
         $page->call('stepPoolDay', -1)->assertSee('Oldest Day Show')->assertDontSee('Today Show');
         $page->call('selectPoolDay', 'all')->assertSee('Today Show')->assertSee('Oldest Day Show');
-        $page->call('selectPoolDay', 'not-a-date')->assertSet('poolDay', '')->assertDontSee('Oldest Day Show');
+        $page->call('selectPoolDay', 'not-a-date')->assertSet('poolDay', '')->assertSee('Today Show')->assertDontSee('Oldest Day Show');
+        $page->call('selectPoolDay', 'all')->assertSee('Oldest Day Show');
+        $page->call('selectPoolDay', '')->assertSee('Today Show')->assertDontSee('Oldest Day Show')->assertSee('Yesterday assigned');
+    }
+
+    public function test_worker_dashboard_uses_compact_workspace_without_manager_tools(): void
+    {
+        $this->released(title: 'My assigned compact row');
+        $this->pooledOn('Claimable compact row', 0);
+        $this->released([$this->helper->id], 'Other worker private row');
+        $show = Show::create(['title'=>'Upcoming compact row','show_date'=>today()->addDay(),'start_time'=>'12:00:00','end_time'=>'14:00:00','status'=>'draft','is_operational'=>true]);
+        $show->fulfillmentUsers()->attach($this->packer->id);
+
+        Livewire::actingAs($this->packer)->test(FulfillmentHome::class)
+            ->assertSeeHtml('data-vx-page="fulfillment-worker"')
+            ->assertSee('My Packing Workspace')->assertSee('My assigned compact row')
+            ->assertSee('Upcoming compact row')->assertSee('Claimable compact row')
+            ->assertSee('Find a package')->assertDontSee('Other worker private row')
+            ->assertDontSeeHtml('class="pk-slider"')->assertDontSeeHtml('<th scope="col">Alerts</th>')
+            ->assertDontSee('Give to a worker');
     }
 
     public function test_early_claim_is_exclusive_and_can_be_released_without_creating_a_run(): void
@@ -244,7 +265,7 @@ class WorkerViewTest extends TestCase
 
         $page = Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->assertOk();
         $this->assertSame(['mine' => 'My Shows', 'ready' => 'Ready to Pack'], $page->instance()->poolTabs());
-        $page->assertSee('Anyone Can Claim This')->assertSee('My packing report')
+        $page->assertSee('Anyone Can Claim This')->assertSee('My packing stats')
             ->assertDontSee('Upcoming Assignments')->assertDontSee('Needs you now')->assertDontSee('Live Activity')
             ->assertDontSee('Open Issues')->assertDontSee('Show Schedule')->assertDontSee('Today at a glance')->assertDontSee('Nothing needs you right now');
         // One screen: their own shows and the pool together.

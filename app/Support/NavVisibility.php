@@ -52,6 +52,9 @@ class NavVisibility
     ];
 
     public const ALWAYS_AVAILABLE = [
+        // Files are a shared entry point for signed-in roles. The module switch
+        // and FileHubAccess still authorize each folder/document and operation.
+        \App\Filament\Pages\FileHub::class,
         // Owner-only payroll reporting enforces its own access policy.
         \App\Filament\Pages\CrossChannelPayouts::class,
         // Communications uses its own access checks for the owner and eligible admins.
@@ -212,6 +215,13 @@ class NavVisibility
             return true;
         }
         if (in_array($class, self::ALWAYS_AVAILABLE, true)) return false;
+        // This is the fulfillment worker's actual landing page. Older saved
+        // allow-lists may predate it; the page still enforces active membership
+        // and the Fulfillment module, and an explicit Hide still wins.
+        if ($class === \App\Filament\Pages\FulfillmentHome::class
+            && $user instanceof \App\Models\User && $user->isFulfillment()
+            && FulfillmentAccess::isMember($user)
+            && ! in_array($class, self::hiddenForRole('fulfillment'), true)) return false;
         if (in_array($class, self::SUPERVISOR_PAGES, true)
             && method_exists($user, 'isShowSupervisor') && $user->isShowSupervisor()) return false;
         // Admins run the floor with the fulfillment team, so every Fulfillment
@@ -256,6 +266,9 @@ class NavVisibility
             \App\Filament\Pages\PalletReceivingHistory::class,
             \App\Filament\Pages\InventoryGuide::class,
         ], true)) return true;
+        // Marketplace Sales is an admin financial tool. Saved allow-lists can predate it;
+        // the page still enforces finance-admin access and an explicit Hide takes precedence.
+        if (in_array($role, ['admin', 'super_admin'], true) && $navigationClass === \App\Filament\Pages\MarketplaceReconciliation::class) return true;
         if (! self::hasExplicitVisibility($role) && isset(self::ROLE_DEFAULTS[$role])) {
             return in_array($class, self::ROLE_DEFAULTS[$role], true)
                 || in_array($navigationClass, self::ROLE_DEFAULTS[$role], true);

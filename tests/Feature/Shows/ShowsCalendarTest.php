@@ -64,7 +64,7 @@ class ShowsCalendarTest extends TestCase
         $show->streamers()->attach($this->jess->id, ['is_primary' => true]);
 
         Livewire::test(Shows::class)->call('setView', 'list')
-            ->assertSee('Show dates')->assertSee('Report status')->assertSee('View Break 6')
+            ->assertSee('Shows on October 7, 2026')->assertSee('Report')->assertSee('View Break 6')
             ->set('searchQuery', 'Jess')->assertSee('Break 6')->assertDontSee('Break 1');
     }
 
@@ -99,7 +99,7 @@ class ShowsCalendarTest extends TestCase
             ]));
         }
 
-        $this->withoutExceptionHandling()->get('/admin/shows-overview')
+        $this->withoutExceptionHandling()->get('/admin/shows-overview?date=2026-10-06')
             ->assertOk()->assertSee('Awaiting packing review')->assertSee('Packing review finished');
 
         $rows = Livewire::test(Shows::class)->instance()->presented->pluck('workflow', 'title');
@@ -215,15 +215,27 @@ class ShowsCalendarTest extends TestCase
         $this->assertSame(2, $wed['A']['lanes']);
     }
 
-    public function test_list_view_groups_the_month_by_day(): void
+    public function test_list_view_shows_every_show_on_selected_day_and_keeps_month_totals(): void
     {
         $this->show('2026-10-07', '14:00', null, 'Wednesday Show');
         $this->show('2026-10-08', '17:00', null, 'Thursday Show');
         $this->show('2026-11-02', '17:00', null, 'November Show');
 
-        Livewire::test(Shows::class)->call('setView', 'list')
-            ->assertSee('Wed, Oct 7')->assertSee('Thu, Oct 8')
-            ->assertSee('Wednesday Show')->assertDontSee('November Show');
+        foreach (range(1, 5) as $i) $this->show('2026-10-07', '15:00', null, "Extra show {$i}");
+        $page = Livewire::test(Shows::class)->call('setView', 'list')
+            ->assertSeeHtml('aria-label="View Wednesday Show"')
+            ->assertSeeHtml('aria-label="View Extra show 5"')
+            ->assertDontSeeHtml('aria-label="View Thursday Show"');
+        $month = $page->instance()->monthStats;
+        $this->assertSame(7, $month['total']);
+        $this->assertCount(6, $page->instance()->calendarPayload()['shows']);
+        $this->assertSame([6, 1], $page->instance()->dateCarousel()->slice(6, 2)->pluck('count')->all());
+        $page->call('goToDate', '2026-10-08')
+            ->assertSeeHtml('aria-label="View Thursday Show"')
+            ->assertDontSeeHtml('aria-label="View Wednesday Show"');
+        $this->assertSame($month, $page->instance()->monthStats);
+        $page->call('goToDate', '2026-11-02');
+        $this->assertSame(1, $page->instance()->monthStats['total']);
     }
 
     public function test_cards_view_shows_each_show_with_its_cover(): void
@@ -234,8 +246,9 @@ class ShowsCalendarTest extends TestCase
         $this->show('2026-11-02', '17:00', null, 'November Show');
 
         Livewire::test(Shows::class)
-            ->assertSee('Wednesday, Oct 7')->assertSee('Covered Show')->assertSee('/storage/show-covers/1-abc.webp', false)
-            ->assertSee('Plain Show')->assertDontSee('November Show');
+            ->assertSee('Wednesday, Oct 7')->assertSeeHtml('title="Covered Show"')->assertSee('/storage/show-covers/1-abc.webp', false)
+            ->assertDontSeeHtml('title="Plain Show"')->call('goToDate', '2026-10-08')
+            ->assertSeeHtml('title="Plain Show"')->assertDontSeeHtml('title="Covered Show"');
     }
 
     public function test_the_drawer_payload_carries_the_show_summary(): void
@@ -274,8 +287,24 @@ class ShowsCalendarTest extends TestCase
         Livewire::test(Shows::class)
             ->set('searchQuery', 'Alpha')
             ->assertSee('Alpha Break')->assertDontSee('Beta Break')
-            ->call('clearFilters')
+            ->call('clearFilters')->call('goToDate', '2026-10-08')
             ->assertSee('Beta Break');
+    }
+
+    public function test_preferences_stay_with_the_current_account_and_explicit_url_wins(): void
+    {
+        $owner = auth()->user();
+        Livewire::test(Shows::class)->call('setView', 'list')->set('searchQuery', 'remember me');
+        Livewire::test(Shows::class)->assertSet('viewMode', 'list')->assertSet('searchQuery', 'remember me')
+            ->assertSet('anchor', '2026-10-07');
+        // Same browser session, different account's preference key.
+        $other = User::factory()->create();
+        $this->actingAs($other);
+        $other->assignRole(\Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+        Livewire::test(Shows::class)->assertSet('viewMode', 'cards')->assertSet('searchQuery', '');
+        $this->actingAs($owner);
+        Livewire::withQueryParams(['view' => 'cards', 'q' => 'explicit'])
+            ->test(Shows::class)->assertSet('viewMode', 'cards')->assertSet('searchQuery', 'explicit');
     }
 
     public function test_old_period_links_land_on_that_month(): void

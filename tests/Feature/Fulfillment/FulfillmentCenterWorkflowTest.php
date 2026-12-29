@@ -467,7 +467,7 @@ class FulfillmentCenterWorkflowTest extends TestCase
         Livewire::actingAs($this->packer)->test(\App\Filament\Pages\DashboardImproved::class)->assertRedirect(FulfillmentHome::getUrl());
 
         Livewire::withQueryParams(['view' => 'today'])->actingAs($this->manager)->test(FulfillmentHome::class)
-            ->assertSee('Ready for sign-off')->assertDontSee('Sign off show')
+            ->assertSee('Review sign-offs')->assertSee('Ready for sign-off')->assertSee('Review &amp; sign off', false)->assertDontSee('Sign off show')
             ->call('openSignoff', $run->id)->assertSet('signoffId', $run->id);
         // The review draws over Home (it lives in its own island, rendered with the page).
         $home = Livewire::withQueryParams(['signoff' => $run->id])->actingAs($this->manager)->test(FulfillmentHome::class)
@@ -475,7 +475,7 @@ class FulfillmentCenterWorkflowTest extends TestCase
             ->call('signOff');
         $this->assertSame(FulfillmentRun::APPROVED, $run->fresh()->status);
         Livewire::withQueryParams(['signoff' => $run->id])->actingAs($this->manager)->test(FulfillmentHome::class)
-            ->assertSee('Signed off by Crystal Rice')->assertDontSee('Ready for sign-off');
+            ->assertSee('Signed off by Crystal Rice')->assertSee('Review sign-offs')->assertSee('No finished shows are waiting for sign-off.')->assertDontSee('Ready for sign-off');
         $home->call('closeSignoff')->assertSet('signoffId', null);
         $this->assertSame(FulfillmentRun::APPROVED, $run->fresh()->status);
     }

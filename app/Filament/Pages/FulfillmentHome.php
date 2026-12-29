@@ -326,7 +326,9 @@ class FulfillmentHome extends Page
     public function getView(): string
     {
         // One simple screen for packing. The manager's show calendar keeps its own view.
-        return $this->poolTab === 'upcoming' && $this->isManager()
+        if (! $this->isManager()) return 'filament.pages.fulfillment-worker';
+
+        return $this->poolTab === 'upcoming'
             ? 'filament.pages.fulfillment-pool'
             : 'filament.pages.fulfillment-simple';
     }
@@ -416,7 +418,7 @@ class FulfillmentHome extends Page
             ->where('is_operational', true)->where('status', '!=', 'cancelled')
             ->whereNull('fulfillment_ended_at')->whereDoesntHave('fulfillmentRuns')
             ->whereDoesntHave('fulfillmentUsers')->whereDate('show_date', '>=', $now->copy()->subDay()->toDateString())
-            ->with(['channel:id,name', 'streamers:id,name'])->orderBy('show_date')->orderBy('start_time')
+            ->with(['channel:id,name', 'streamers:id,name'])->withCount('shipments')->orderBy('show_date')->orderBy('start_time')
             ->get()->filter(fn ($show) => in_array($show->scheduleStateAt($now), ['upcoming', 'live'], true));
     }
 
@@ -523,7 +525,7 @@ class FulfillmentHome extends Page
             ->where('status', '!=', 'cancelled')->whereDoesntHave('fulfillmentRuns')
             ->whereDate('show_date', '>=', FulfillmentQueue::earliestShowDate())
             ->whereHas('fulfillmentUsers', fn ($q) => $q->when(! $this->isManager(), fn ($p) => $p->where('users.id', auth()->id())))
-            ->with(['channel:id,name','streamers:id,name','fulfillmentUsers:id,name'])
+            ->with(['channel:id,name','streamers:id,name','fulfillmentUsers:id,name'])->withCount('shipments')
             ->orderBy('show_date')->orderBy('start_time')->get();
     }
 
@@ -991,6 +993,8 @@ class FulfillmentHome extends Page
     {
         unset($this->stats, $this->activity, $this->poolRows, $this->needsYou);
         foreach (['signoff', 'side', 'feed'] as $island) $this->renderIsland($island);
+        // The review lives in an island; refresh the outer queue/count too.
+        $this->dispatch('fulfillment-signoff-saved');
     }
 
     public function statusPill(string $state): string

@@ -17,12 +17,15 @@
         'assigned' => [$manager ? 'Assigned shows' : 'My assigned shows', $assigned],
         'upcoming' => ['Upcoming assignments', $waiting], 'open' => ['Open packing pool', $pool]];
 @endphp
-<div class="pk-work" wire:poll.30s data-native-select data-vx-no-pagination
-     x-data="{ find: @js(trim($packageSearch) !== ''), tab: 'all' }">
+<div class="pk-work" wire:poll.30s data-vx-no-pagination
+     x-data="{ find: @js(trim($packageSearch) !== ''), tab: 'all' }" x-on:fulfillment-signoff-saved.window="$wire.$refresh()">
     <header class="pk-bar">
         <h1>{{ $manager ? 'Fulfillment Center' : 'My Packing Workspace' }}</h1>
         <div class="pk-actions">
             @if($manager)
+                <button type="button" class="pk-btn pk-primary pk-signoff-button" x-on:click="tab = 'completed'" :aria-pressed="tab === 'completed'" aria-controls="packing-signoffs">
+                    <x-heroicon-o-check-badge/> Review sign-offs <span class="pk-signoff-count">{{ $signoffs->count() }}</span>
+                </button>
                 <a class="pk-btn" href="{{ $this::getUrl(['packing'=>'upcoming']) }}"><x-heroicon-o-calendar-days/> Show schedule</a>
                 <a class="pk-btn" href="{{ \App\Filament\Pages\FulfillmentReports::getUrl() }}">Reports</a>
             @else
@@ -45,13 +48,20 @@
                 <button x-on:click="tab = '{{ $id }}'" :aria-pressed="tab === '{{ $id }}'">{{ $title }}</button>
             @endforeach
         </nav>
-        <section class="pk-panel" x-show="tab === 'completed' || (tab === 'all' && {{ $signoffs->count() }})">
-            <div class="pk-bar"><h2>{{ $signoffs->isEmpty() ? 'All caught up' : 'Ready for sign-off ('.$signoffs->count().')' }}</h2><a class="pk-btn" href="{{ \App\Filament\Pages\FulfillmentActivity::getUrl() }}">Completion history</a></div>
-            @foreach($signoffs as $run)
-                <div class="pk-bar"><strong>{{ $run->show?->title }}</strong>{{ $run->completed_packages }} packages · {{ $run->packers->pluck('name')->join(', ') }}
-                    <button class="pk-btn pk-primary" wire:click="openSignoff({{ $run->id }})">Review &amp; sign off</button>
+        <section class="pk-panel pk-signoff-panel" id="packing-signoffs" aria-label="Completed shows awaiting review" x-show="tab === 'completed' || (tab === 'all' && {{ $signoffs->count() }})">
+            <div class="pk-bar">
+                <div><h2>{{ $signoffs->isEmpty() ? 'All caught up' : 'Ready for sign-off ('.$signoffs->count().')' }}</h2><small>Review finished packing records before marking them signed off.</small></div>
+                <a class="pk-btn" href="{{ \App\Filament\Pages\FulfillmentActivity::getUrl() }}">Completion history</a>
+            </div>
+            @forelse($signoffs as $run)
+                <div class="pk-signoff-row" wire:key="signoff-queue-{{ $run->id }}">
+                    <div><strong>{{ $run->show?->title }}</strong><small>{{ $run->completed_packages }} packages · {{ $run->packers->pluck('name')->join(', ') }}</small></div>
+                    @if($run->open_flags_count)<span class="pk-status pk-paused">{{ $run->open_flags_count }} open issues</span>@else<span class="pk-status pk-ready">Finished packing</span>@endif
+                    <button type="button" class="pk-btn pk-primary" wire:click="openSignoff({{ $run->id }})" wire:loading.attr="disabled">Review &amp; sign off</button>
                 </div>
-            @endforeach
+            @empty
+                <p class="pk-empty">No finished shows are waiting for sign-off.</p>
+            @endforelse
         </section>
     @endif
     @foreach($sections as $kind => [$title, $items])

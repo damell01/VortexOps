@@ -66,6 +66,22 @@ class ShowFulfillmentReleaseTest extends TestCase
         Notification::fake();
     }
 
+    public function test_checklist_bulk_selection_requires_every_distinct_real_task(): void
+    {
+        $keys = array_keys(\App\Support\EndOfStreamChecklist::ITEMS);
+        \App\Support\EndOfStreamChecklist::assertSelectedKeysComplete($keys);
+        $this->assertCount(7, $keys);
+
+        foreach ([[], array_slice($keys, 0, 6), [...array_slice($keys, 0, 6), $keys[0]], [...array_slice($keys, 0, 6), 'not-a-task']] as $invalid) {
+            try {
+                \App\Support\EndOfStreamChecklist::assertSelectedKeysComplete($invalid);
+                $this->fail('Incomplete selection was accepted');
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $this->assertArrayHasKey('submissionChecklist.sanitize', $e->errors());
+            }
+        }
+    }
+
     /** @return array{0: User, 1: Streamer} */
     private function streamer(string $email, string $name): array
     {
@@ -402,7 +418,9 @@ class ShowFulfillmentReleaseTest extends TestCase
 
         app(ShowFulfillmentCompletion::class)->complete($this->show->id, $this->streamerUser);
 
-        $this->assertReleasedOnce($this->show);
+        $this->assertNotNull($this->show->fresh()->fulfillment_ended_at);
+        $this->assertSame(FulfillmentRun::READY, $this->show->fulfillmentRuns()->sole()->status);
+        Notification::assertNotSentTo($this->worker, VortexAlert::class); // another worker's assigned show is private
         Notification::assertSentToTimes($assigned, VortexAlert::class, 1);
         Notification::assertNotSentTo($muted, VortexAlert::class);
         Notification::assertNotSentTo($this->streamerUser, VortexAlert::class);

@@ -27,3 +27,48 @@ $paidRun = \App\Models\WeeklyPayoutBatch::create(['week_start'=>today()->subWeek
 foreach ([[$assistantProfile,125.25],[$streamer,9999.22]] as [$payee,$amount]) {
     \App\Models\Payout::create(['streamer_id'=>$payee->id, 'weekly_payout_batch_id'=>$paidRun->id, 'payout_type'=>'hourly', 'status'=>'paid', 'calculated_payout'=>$amount]);
 }
+
+$worker = \App\Models\User::factory()->create(['name'=>'Packing Test', 'email'=>'mockup-packer@example.test', 'password'=>\Illuminate\Support\Facades\Hash::make('MockupTest123!'), 'must_change_password'=>false]);
+$worker->assignRole(\Spatie\Permission\Models\Role::findOrCreate('fulfillment', 'web'));
+$worker->streamer()->update(['status'=>'active']);
+$otherWorker = \App\Models\User::factory()->create(['name'=>'Other Packing Test']);
+$otherWorker->assignRole(\Spatie\Permission\Models\Role::findOrCreate('fulfillment', 'web'));
+$otherWorker->streamer()->update(['status'=>'active']);
+foreach ([
+    ['Finished sign-off fixture', -2, $otherWorker, 'completed'],
+    ['Packing now fixture', -1, $worker, 'packing'],
+    ['Assigned packing fixture', -1, $worker, 'ready'],
+    ['Pool packing fixture', -1, null, 'ready'],
+    ['Other worker private fixture', -1, $otherWorker, 'ready'],
+    ['Extra pool card 1', -1, null, 'ready'],
+    ['Extra pool card 2', -1, null, 'ready'],
+    ['Extra pool card 3', -1, null, 'ready'],
+    ['Extra pool card 4', -1, null, 'ready'],
+    ['Extra pool card 5', -1, null, 'ready'],
+    ['Extra pool card 6', -1, null, 'ready'],
+] as [$title,$offset,$assignee,$status]) {
+    $show=\App\Models\Show::create(['title'=>$title,'show_date'=>today()->addDays($offset),'status'=>'reconciled','is_operational'=>true,'created_by'=>$owner->id,'whatnot_channel_id'=>$channel->id,'fulfillment_ended_at'=>now()->subHour()]);
+    $show->streamers()->attach($streamer->id);
+    if ($assignee) $show->fulfillmentUsers()->attach($assignee->id);
+    foreach ([1,2] as $n) {
+        $order=\App\Models\WhatnotShowOrder::create(['show_id'=>$show->id,'buyer_username'=>'fixture'.$n,'whatnot_order_id'=>'PACK-'.$show->id.'-'.$n,'item_name'=>'Pack','quantity'=>1,'total_price'=>5,'status'=>'completed','show_date'=>$show->show_date]);
+        \App\Models\Shipment::create(['show_id'=>$show->id,'whatnot_order_id'=>$order->id,'buyer_username'=>'fixture'.$n,'item_count'=>1,'status'=>'label_created']);
+    }
+    $run=app(\App\Services\FulfillmentQueue::class)->ensureRun($show->fresh(),$owner->id);
+    if ($status==='packing') $run->update(['status'=>'packing','started_at'=>now()->subMinutes(20),'completed_packages'=>1]);
+    if ($status==='completed') {
+        $service=app(\App\Services\FulfillmentRunService::class);
+        $service->start($show, null, $assignee);
+        $service->confirmDone($run->id, $assignee);
+    }
+}
+$upcoming=\App\Models\Show::create(['title'=>'Upcoming packing fixture','show_date'=>today()->addDay(),'start_time'=>'12:00:00','end_time'=>'14:00:00','status'=>'draft','is_operational'=>true,'created_by'=>$owner->id,'whatnot_channel_id'=>$channel->id]);
+$upcoming->streamers()->attach($streamer->id);
+$upcoming->fulfillmentUsers()->attach($worker->id);
+
+$overviewDate = today()->day === today()->daysInMonth ? today()->subDay() : today()->addDay();
+foreach (range(1, 18) as $i) {
+    \App\Models\Show::create(['title'=>'Overview row '.sprintf('%02d', $i), 'show_date'=>today(), 'status'=>'draft', 'created_by'=>$owner->id, 'whatnot_channel_id'=>$channel->id])->forceFill(['is_operational'=>false])->saveQuietly();
+}
+\App\Models\Show::create(['title'=>'Overview selected other day', 'show_date'=>$overviewDate, 'status'=>'draft', 'created_by'=>$owner->id, 'whatnot_channel_id'=>$channel->id])->forceFill(['is_operational'=>false])->saveQuietly();
+file_put_contents(__DIR__.'/../../storage/mockup-overview-date.txt', $overviewDate->toDateString());

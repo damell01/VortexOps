@@ -173,6 +173,7 @@ final class FulfillmentQueue
 
     public function announceReady(FulfillmentRun $run, Show $show): void
     {
+        if (! \App\Support\FulfillmentAccess::moduleEnabled() || ! $show->is_operational || $show->status === 'cancelled') return;
         // Atomically reserve the event so the scheduler and manual completion cannot send it twice.
         if (!FulfillmentRun::query()->whereKey($run->id)->whereNull('ready_notified_at')
             ->where('status', FulfillmentRun::READY)->update(['ready_notified_at'=>now()])) return;
@@ -188,8 +189,8 @@ final class FulfillmentQueue
             // Assigned workers land on My Shows; an unassigned show is in Ready to Pack.
             links: ['Open' => \App\Filament\Pages\FulfillmentHome::getUrl(['packing' => $assigned->isEmpty() ? 'ready' : 'mine'])],
             icon: 'heroicon-o-archive-box',
-        ), $assigned);
-
+        ), $assigned, recipientFilter: $assigned->isEmpty() ? null : fn (User $user) =>
+            $assigned->contains('id', $user->id) || \App\Support\FulfillmentAccess::isManager($user));
     }
 
     /**

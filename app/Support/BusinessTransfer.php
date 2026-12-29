@@ -78,6 +78,7 @@ class BusinessTransfer
     {
         if ($showIds === []) return 0.0;
         $estill = \App\Services\LedgerChargeReport::chargedBusinessId();
+        $vcx = \App\Services\BusinessChannelNet::vcxId();
 
         $sum = (float) \Illuminate\Support\Facades\DB::table('ledger_attributions as a')
             ->join('whatnot_ledger_entries as le', 'le.id', '=', 'a.whatnot_ledger_entry_id')
@@ -86,6 +87,16 @@ class BusinessTransfer
             ->whereIn('a.category', \App\Services\LedgerChargeReport::CATEGORIES)
             ->whereIn('a.show_id', $showIds)
             ->when($estill, fn ($q) => $q->where(fn ($q) => $q->whereNull('s.business_id')->orWhere('s.business_id', '!=', $estill)))
+            // Only VCX's verified primary-host shows get the new individual
+            // and historical posting policy; other business calculations are unchanged.
+            ->when($vcx, fn ($q) => $q->where(fn ($scope) => $scope
+                ->whereNotExists(fn ($ownership) => $ownership->selectRaw('1')
+                    ->from('show_streamer as host')
+                    ->join('streamers as owner', 'owner.id', '=', 'host.streamer_id')
+                    ->whereColumn('host.show_id', 'a.show_id')
+                    ->where('host.is_primary', true)
+                    ->where('owner.business_id', $vcx))
+                ->orWhere(fn ($vcxOnly) => \App\Services\VcxBusinessLedgerCorrections::excludePersonalAndMarketplace($vcxOnly))))
             ->sum('le.amount');
 
         return round(-$sum, 2);

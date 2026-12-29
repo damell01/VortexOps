@@ -131,12 +131,17 @@
                     <label class="rounded-lg border p-3"><span class="flex gap-2 text-sm font-bold"><input type="checkbox" wire:model="member_override_enabled.pwe_rate">Pay per envelope (PWE)</span><input wire:model="member_override_values.pwe_rate" type="number" step=".01" min="0" class="mt-2 w-full rounded-[10px] border-[var(--vx-border)] bg-gray-50 dark:bg-gray-800"></label>
                     <label class="rounded-lg border p-3"><span class="flex gap-2 text-sm font-bold"><input type="checkbox" wire:model="member_override_enabled.label_rate">Pay per package</span><input wire:model="member_override_values.label_rate" type="number" step=".01" min="0" class="mt-2 w-full rounded-[10px] border-[var(--vx-border)] bg-gray-50 dark:bg-gray-800"></label>
                     <div class="rounded-xl border border-sky-200 bg-sky-50/50 p-4 md:col-span-2 dark:border-sky-900 dark:bg-sky-950/20">
-                        <label class="flex items-center gap-2 text-sm font-bold"><input type="checkbox" wire:model.live="member_burden_addback_enabled"> Weekly burden add-back (positive pay)</label>
-                        <p class="mt-1 text-xs text-gray-500">Separate from the per-show burden deduction below. Adds a fixed amount once per eligible pay run, capped by calendar month. Apply the add-back from the draft pay run before finalizing.</p>
+                        <label class="flex items-center gap-2 text-sm font-bold"><input type="checkbox" wire:model.live="member_burden_addback_enabled"> Shared weekly burden allowance</label>
+                        <p class="mt-1 text-xs text-gray-500">Uses the configured inventory-repurchase group. Once activated, the first eligible show bears the weekly charge before profit share; the recipient receives a separate allowance once per scheduled payday. Choose the start of an open weekly period (including an older draft). Finalized and paid periods stay protected. Leave the effective date blank to keep existing payroll unchanged.</p>
                         @if($member_burden_addback_enabled)
                             <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <label class="text-sm font-semibold">Amount per payday ($)<input type="number" min="0" step=".01" wire:model="member_burden_addback_amount" class="mt-1 w-full rounded-lg border-gray-300 dark:bg-gray-800"></label>
                                 <label class="text-sm font-semibold">Maximum paydays per month<input type="number" min="1" max="5" step="1" wire:model="member_burden_addback_max" class="mt-1 w-full rounded-lg border-gray-300 dark:bg-gray-800"></label>
+                                <label class="text-sm font-semibold">Monthly dollar cap<input type="number" min=".01" step=".01" wire:model="member_burden_monthly_cap" class="mt-1 w-full rounded-lg border-gray-300 dark:bg-gray-800"></label>
+                                <label class="text-sm font-semibold">Days from period end to payday<input type="number" min="0" max="14" wire:model="member_burden_payday_offset" class="mt-1 w-full rounded-lg border-gray-300 dark:bg-gray-800"></label>
+                                <label class="text-sm font-semibold sm:col-span-2">Activate from pay-period start<input type="date" wire:model="member_burden_effective_from" class="mt-1 w-full rounded-lg border-gray-300 dark:bg-gray-800"></label>
+                                @error('member_burden_effective_from')<p class="text-red-600 text-xs">{{ $message }}</p>@enderror
+                                @error('member_burden_addback_amount')<p class="text-red-600 text-xs">{{ $message }}</p>@enderror
                             </div>
                         @endif
                     </div>

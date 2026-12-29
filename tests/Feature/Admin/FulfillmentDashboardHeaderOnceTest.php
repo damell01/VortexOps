@@ -46,33 +46,56 @@ class FulfillmentDashboardHeaderOnceTest extends TestCase
         return substr_count(mb_strtolower($html), mb_strtolower($needle));
     }
 
-    public function test_packer_sees_one_header_and_each_tile_once(): void
+    public function test_inactive_packer_does_not_see_old_dashboard_or_work_links(): void
     {
-        // A packer whose profile is inactive is not a Fulfillment Home
-        // member, so they stay on the dashboard with the module on.
         $packer = User::factory()->create();
         $packer->assignRole('fulfillment');
         $packer->streamer()->update(['status' => 'inactive']);
         $this->actingAs($packer->fresh());
         $this->assertFalse(\App\Filament\Pages\FulfillmentHome::canAccess());
 
-        $html = Livewire::test(DashboardImproved::class)->assertOk()->assertNoRedirect()->html();
+        Livewire::test(DashboardImproved::class)->assertOk()->assertNoRedirect()
+            ->assertSee('Packing workspace unavailable')
+            ->assertDontSee('Open my fulfillment queue')->assertDontSee('My Packing Workspace');
+    }
 
-        $this->assertSame(1, $this->countIn($html, 'data-vx-workspace="fulfillment"'));
-        $this->assertSame(1, $this->countIn($html, '>Fulfillment Operations<'), 'One fulfillment header, not two.');
-        $this->assertSame(0, $this->countIn($html, 'Vortex Ops / Fulfillment Center'));
-        $this->assertSame(1, $this->countIn($html, 'My Packing Workspace'));
-        $this->assertSame(0, $this->countIn($html, 'Shipping work that needs attention'));
-        foreach (self::TILES as $label) {
-            $this->assertSame(1, $this->countIn($html, ">{$label}<"), "Tile [{$label}] should show exactly once.");
-        }
-        // Only managers assign shows, so packers get no always-zero tile.
-        $this->assertSame(0, $this->countIn($html, '>Unassigned<'));
+    public function test_legacy_worker_profile_repair_and_old_role_list_open_the_actual_dashboard(): void
+    {
+        $packer = User::factory()->create();
+        $packer->assignRole('fulfillment');
+        $packer->streamer()->delete();
+        $inactive = User::factory()->create();
+        $inactive->assignRole('fulfillment');
+        $inactive->streamer()->update(['status' => 'inactive']);
+        $inactiveId = $inactive->streamer()->value('id');
+        $other = User::factory()->create();
 
-        // Every link the two blocks had is still there.
-        $this->assertStringContainsString(\App\Filament\Resources\FulfillmentResource::getUrl('index'), $html);
-        $this->assertStringContainsString(\App\Filament\Pages\FulfillmentReports::getUrl(panel: 'admin'), $html);
-        $this->assertStringContainsString('Open Fulfillment Center', $html);
+        $this->actingAs($packer->fresh());
+        $this->get(\App\Filament\Pages\FulfillmentHome::getUrl())->assertForbidden();
+
+        $migration = require database_path('migrations/2026_12_29_151900_restore_missing_fulfillment_profiles.php');
+        $migration->up();
+        $migration->up();
+        $this->assertSame(1, $packer->streamer()->count());
+        $this->assertSame('active', $packer->streamer()->value('status'));
+        $this->assertSame('inactive', $inactive->streamer()->value('status'));
+        $this->assertSame($inactiveId, $inactive->streamer()->value('id'));
+        $this->assertFalse($other->streamer()->exists());
+
+        // An older allow-list named its dashboard but not the new home.
+        \App\Support\NavVisibility::setVisibleForRole('fulfillment', [DashboardImproved::class]);
+        \App\Support\NavVisibility::setHiddenForRole('fulfillment', []);
+        $this->actingAs($packer->fresh());
+        $home = \App\Filament\Pages\FulfillmentHome::getUrl();
+        $this->get('/admin')->assertRedirect($home);
+        $this->get($home)->assertOk()->assertSee('data-vx-page="fulfillment-worker"', false)
+            ->assertSee('My assigned shows')->assertSee('Open packing pool');
+
+        // Deliberate restrictions still take precedence.
+        \App\Support\NavVisibility::setHiddenForRole('fulfillment', [\App\Filament\Pages\FulfillmentHome::class]);
+        $this->get($home)->assertForbidden();
+        $this->get('/admin')->assertOk()->assertSee('Packing workspace unavailable');
+        \App\Support\NavVisibility::flushMemo();
     }
 
     public function test_manager_sees_each_tile_once_including_unassigned(): void

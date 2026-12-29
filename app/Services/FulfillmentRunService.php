@@ -352,16 +352,18 @@ class FulfillmentRunService
             $run->show->fulfillmentUsers()->sync([]);
             $run->forceFill([
                 'status'=>FulfillmentRun::READY, 'station_id'=>null, 'station_occupied_id'=>null,
+                'ready_notified_at'=>$run->ready_notified_at ?? now(),
                 'paused_at'=>$run->started_at ? ($run->paused_at ?? now()) : null,
                 'pause_reason'=>$run->started_at ? 'other' : null,
             ])->save();
             FulfillmentLog::record('returned_to_pool', $runId, $actor->id, ['previous_user_ids'=>$previous]);
-            return $run->show->title;
+            $show = $run->show;
+            return $show->is_operational && $show->status !== 'cancelled' && $this->withinPoolPackingWindow($run, $show) ? $show->title : null;
         });
-        if ($released !== null) Notifier::send('fulfillment_returned_to_pool', new VortexAlert(
+        if ($released !== null && FulfillmentAccess::moduleEnabled()) Notifier::send('fulfillment_returned_to_pool', new VortexAlert(
             event: 'fulfillment_returned_to_pool', title: 'Available again: '.$released,
             body: 'A show was returned to the packing pool.',
-            links: ['Open Fulfillment'=>\App\Filament\Pages\FulfillmentHome::getUrl(panel:'admin')],
+            links: ['Open Fulfillment'=>\App\Filament\Pages\FulfillmentHome::getUrl(['packing' => 'ready'], panel:'admin')],
             icon: 'heroicon-o-arrow-path',
         ));
     }

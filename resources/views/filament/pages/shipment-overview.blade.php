@@ -144,6 +144,7 @@
         .vxs-more{align-items:center;flex-wrap:wrap;gap:5px;font-size:12px;padding:10px}
         .vxs-more span{margin-right:auto}
         .vxs-more select{background:var(--vxs-soft);border:1px solid var(--vxs-line);border-radius:6px;padding:6px}
+        .vxs .vxs-chip{flex-wrap:nowrap;white-space:nowrap}
         .vxs-item .vxs-link{font-size:12px;white-space:nowrap}
         .vxs .vxs-status{padding:3px 7px}
         .vxs-acts{justify-content:flex-end;align-items:center}

@@ -54,3 +54,24 @@ test('mobile controls recover after the panel root is replaced and then morphed'
     await expect(page.locator('#location')).toHaveValue('2');
     await expect(page.getByRole('button',{name:'Location: Shelf',exact:true})).toBeVisible();
 });
+
+test('Escape restores the mobile picker trigger after a Livewire morph replaces it', async ({page}) => {
+    await page.setViewportSize({width:390,height:844});
+    await page.setContent('<main class="fi-main"><div id="queue"><select aria-label="Assign worker" wire:key="worker-1"><option value="">Assign worker</option><option value="1">Packing Test</option></select></div></main>');
+    await page.addStyleTag({content:fs.readFileSync('resources/css/mobile-controls.css','utf8')});
+    await page.addScriptTag({content:fs.readFileSync('resources/js/mobile-controls.js','utf8').replace(/^import .*;\n/,'')});
+    const current=()=>page.getByRole('button',{name:'Assign worker: Assign worker',exact:true});
+    await current().click();
+    await expect(page.getByRole('group',{name:'Assign worker',exact:true})).toBeVisible();
+    await page.evaluate(()=>document.querySelector('.vx-picker-trigger')!.remove());
+    await expect(current()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('group',{name:'Assign worker',exact:true})).toHaveCount(0);
+    await expect(current()).toBeFocused();
+    await page.evaluate(()=>{
+        const root=document.querySelector('#queue')!;
+        document.dispatchEvent(new CustomEvent('vx:before-morph',{detail:{root}}));
+        root.querySelector('.vx-picker-trigger')!.remove();
+    });
+    await expect(current()).toBeFocused();
+});

@@ -24,6 +24,13 @@ final class EndOfStreamChecklist
             && ! $user->isStreamerAssistant() && ($user->isStreamer() || $user->isShowSupervisor()));
     }
 
+    /** Translate a checkbox-list selection into the same required attestations. */
+    public static function assertSelectedKeysComplete(array $selected): void
+    {
+        $validKeys = array_intersect(array_keys(self::ITEMS), array_filter($selected, 'is_string'));
+        self::assertComplete(array_fill_keys($validKeys, true));
+    }
+
     public static function assertComplete(array $checklist): void
     {
         $rules = $attributes = [];

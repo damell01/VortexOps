@@ -61,14 +61,21 @@ class EditStreamerLogEntry extends EditRecord
                 ->visible(fn () => !$this->record->isSubmitted() && $this->record->canStreamerEdit())
                 ->modalHeading('End of Stream Checklist')
                 ->modalDescription('Check every item before submitting for review. Once submitted, you have 2 hours to make changes.')
-                ->form(array_map(
-                    fn ($key, $label) => \Filament\Forms\Components\Checkbox::make('submissionChecklist.' . $key)->label($label)->accepted(),
-                    array_keys(\App\Support\EndOfStreamChecklist::ITEMS),
-                    array_values(\App\Support\EndOfStreamChecklist::ITEMS),
-                ))
+                ->modalWidth('lg')
+                ->extraModalWindowAttributes(['class' => 'vx-end-checklist-modal'])
+                ->modalSubmitActionLabel('Submit report')
+                ->form([
+                    \Filament\Forms\Components\CheckboxList::make('checklistSelections')
+                        ->label('Required tasks')
+                        ->options(\App\Support\EndOfStreamChecklist::ITEMS)
+                        ->bulkToggleable()
+                        ->columns(1)
+                        ->required()
+                        ->rules(['array', 'size:' . count(\App\Support\EndOfStreamChecklist::ITEMS)]),
+                ])
                 ->action(function (array $data) {
                     abort_if(StreamerLogResource::isLockedForCurrentUser($this->record), 403);
-                    \App\Support\EndOfStreamChecklist::assertComplete($data['submissionChecklist'] ?? []);
+                    \App\Support\EndOfStreamChecklist::assertSelectedKeysComplete(is_array($data['checklistSelections'] ?? null) ? $data['checklistSelections'] : []);
                     $this->record->submitReport();
 
                     // Recipients: the report_submitted rule (admins and the owner by default).

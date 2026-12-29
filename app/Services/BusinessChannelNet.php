@@ -57,10 +57,14 @@ final class BusinessChannelNet
                 'after_chargebacks' => round((float) $r->net - $charge, 2)];
         })->sortByDesc('net')->values()->all();
         $chargebackTotal = round(array_sum(array_column($channels, 'chargebacks')), 2);
+        $marketplaceConflicts = (int) $business->id === self::vcxId()
+            ? VcxBusinessLedgerCorrections::marketplaceConflicts($this->unfilteredChargebackQuery((int) $business->id, $from, $until))->count()
+            : 0;
 
         return [
             'business' => $business->short_name ?: $business->name,
             'chargebacks' => $chargebackTotal,
+            'marketplace_conflicts' => $marketplaceConflicts,
             'total_after_chargebacks' => round((float) $rows->sum('net') - $chargebackTotal, 2),
             'total' => round((float) $rows->sum('net'), 2),
             'shows' => (int) $rows->sum('shows'),
@@ -106,6 +110,14 @@ final class BusinessChannelNet
 
     /** Approved charge attributions on the business's (non-cancelled) shows in the period. */
     private function chargebackQuery(int $businessId, string $from, string $until): \Illuminate\Database\Query\Builder
+    {
+        $query = $this->unfilteredChargebackQuery($businessId, $from, $until);
+        return $businessId === self::vcxId()
+            ? VcxBusinessLedgerCorrections::excludePersonalAndMarketplace($query)
+            : $query;
+    }
+
+    private function unfilteredChargebackQuery(int $businessId, string $from, string $until): \Illuminate\Database\Query\Builder
     {
         return DB::table('ledger_attributions as a')
             ->join('whatnot_ledger_entries as le', 'le.id', '=', 'a.whatnot_ledger_entry_id')

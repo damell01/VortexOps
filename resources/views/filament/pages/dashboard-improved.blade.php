@@ -6,7 +6,7 @@
         @endif
         @include('filament.components.dashboard-reference')
     @else
-    @if(!in_array($roleMode ?? null, ['streamer', 'assistant'], true))<x-dashboard-shortcuts />@endif
+    @if(!in_array($roleMode ?? null, ['streamer', 'assistant', 'fulfillment-unavailable'], true))<x-dashboard-shortcuts />@endif
     @php
         $pageMode = $roleMode ?? 'user';
     @endphp
@@ -18,7 +18,12 @@
         @elseif($pageMode === 'admin') data-vx-page="admin-dashboard"
         @endif
     >
-        @if($pageMode === 'fulfillment')
+        @if($pageMode === 'fulfillment-unavailable')
+            <section data-vx-page="fulfillment-unavailable" class="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-900">
+                <h1 class="text-xl font-semibold text-gray-950 dark:text-white">Packing workspace unavailable</h1>
+                <p class="mt-2 text-sm text-gray-600 dark:text-gray-300">{{ $fulfillmentUnavailableReason }} Ask a fulfillment manager to check your access.</p>
+            </section>
+        @elseif($pageMode === 'fulfillment')
             <div data-vx-workspace="fulfillment" class="space-y-4">
                 {{--
                     One header and one row of tiles. This used to be drawn twice

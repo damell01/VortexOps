@@ -35,6 +35,7 @@ class EditShow extends EditRecord
     {
         return [
             DeleteAction::make()
+                ->visible(fn (Show $record): bool => ShowResource::canDelete($record))
                 ->using(fn (Show $record): bool => app(AdminShowDeletion::class)->delete($record))
                 ->failureNotificationTitle('Show not deleted: it has linked records or a proposed Whatnot match.'),
         ];

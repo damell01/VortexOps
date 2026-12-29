@@ -523,7 +523,9 @@ class PayoutService
             : $this->defaultOwnerFee();
 
         $ownerFeeDeducted = 0;
-        if ($feeType && $feeValue > 0) {
+        // Workbook arrangement's normal shift-share already accounts for the
+        // weekly burden; the Vortex fee belongs to independent streams only.
+        if (!($share['columns']['shared_weekly_burden'] ?? false) && $feeType && $feeValue > 0) {
             $ownerFeeDeducted = $feeType === 'percentage'
                 ? round($calculatedPayout * ($feeValue / 100), 2)
                 : $feeValue;
@@ -776,6 +778,7 @@ class PayoutService
                 'hours_worked' => $hours,
                 'shipments_count' => $pwe + $packages,
                 'burden_amount' => $burden,
+                'shared_weekly_burden' => $weeklyBurden !== null,
                 'net_revenue_basis' => $left,
                 'hourly_pay' => $hourly,
                 'shipment_pay' => $shipping,

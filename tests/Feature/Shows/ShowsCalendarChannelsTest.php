@@ -53,7 +53,7 @@ class ShowsCalendarChannelsTest extends TestCase
 
     public function test_a_channel_can_be_hidden_shown_alone_and_brought_back(): void
     {
-        $page = Livewire::test(Shows::class)->set('anchor', '2026-10-14')
+        $page = Livewire::test(Shows::class)->set('anchor', '2026-10-14')->call('setView', 'month')
             ->call('toggleChannel', (string) $this->breaks->id)
             ->assertDontSee('Breaks show 1')
             ->assertSee('Shop singles night')

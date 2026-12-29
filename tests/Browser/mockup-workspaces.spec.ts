@@ -58,7 +58,9 @@ for (const width of [390, 1280, 1920]) {
     expect(overlap).toBe(false);
    }
   }
-  const show=page.getByRole('button').filter({hasText:'Claims w/ Brandon'}).first();
+  await page.getByRole('group',{name:'Calendar view'}).getByRole('button',{name:'Cards',exact:true}).click();
+  await page.getByRole('button',{name:'Today',exact:true}).click();
+  const show=page.locator('[data-vx-shows-results]').getByRole('button').filter({hasText:'Claims w/ Brandon'}).first();
   await show.click();
   const modal=page.locator('.vx-drawer');
   await expect(modal).toBeVisible();
@@ -82,23 +84,30 @@ for (const width of [390, 1280, 1920]) {
   await expect(workspace.getByRole('link',{name:'Resume packing'})).toBeVisible();
   await expect(workspace.getByRole('table',{name:'My assigned shows'})).toContainText('Assigned packing fixture');
   await expect(workspace.getByRole('table',{name:'Upcoming assignments'})).toContainText('Upcoming packing fixture');
-  const pool=workspace.getByRole('table',{name:'Open packing pool'});
+  const pool=workspace.getByRole('region',{name:'Open packing pool shows'});
   await expect(pool).toContainText('Pool packing fixture');
   await expect(workspace.getByText('Other worker private fixture')).toHaveCount(0);
   await expect(workspace.locator('.pk-slider')).toHaveCount(0);
   await expect(workspace.locator('table.vx-mobile-report-table')).toHaveCount(0);
   await expect(page.locator('.fi-topbar-database-notifications-btn')).toBeHidden();
   if(width===390){
-   const action=pool.getByRole('row').filter({hasText:'Pool packing fixture'}).getByRole('button',{name:'Claim show'});
+   const action=pool.getByRole('listitem').filter({hasText:'Pool packing fixture'}).getByRole('button',{name:'Claim show'});
    const box=await action.boundingBox();
    expect(box!.x+box!.width).toBeLessThanOrEqual(width+1);
+   const rail=pool.locator('.pk-pool-rail');
+   await expect(pool.getByRole('button',{name:'Next pool shows'})).toBeEnabled();
+   await pool.getByRole('button',{name:'Next pool shows'}).click();
+   await expect.poll(()=>rail.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);
+   await pool.getByRole('button',{name:'Previous pool shows'}).click();
+   await expect.poll(()=>rail.evaluate(el=>el.scrollLeft)).toBeLessThan(3);
   }
   await expect(workspace.getByRole('columnheader',{name:'Alerts'})).toHaveCount(0);
+  await expect(pool.getByRole('listitem')).toHaveCount(3);
   await expect(workspace.getByRole('button',{name:'All dates',exact:true})).toHaveAttribute('aria-pressed','true');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);
   await page.screenshot({path:`tests/Browser/output/packing-worker-${width}.png`,fullPage:true});
   if(width===1280){
-   const row=pool.getByRole('row').filter({hasText:'Pool packing fixture'});
+   const row=pool.getByRole('listitem').filter({hasText:'Pool packing fixture'});
    await row.getByRole('button',{name:'Claim show'}).click();
    const assigned=workspace.getByRole('table',{name:'My assigned shows'}).getByRole('row').filter({hasText:'Pool packing fixture'});
    await expect(assigned).toBeVisible();
@@ -110,5 +119,60 @@ for (const width of [390, 1280, 1920]) {
    await confirm.getByRole('button',{name:'Confirm',exact:true}).click();
    await expect(pool.getByText('Pool packing fixture')).toBeVisible();
   }
+ });
+}
+
+for (const width of [390, 1440]) {
+ test(`Shows Overview daily results and persistent controls at ${width}`, async ({page}) => {
+  await page.setViewportSize({width,height:900});
+  await login(page,fs.readFileSync('storage/mockup-owner.txt','utf8').trim());
+  await page.goto('/admin/shows-overview');
+  const controls=page.locator('[data-vx-shows-controls]');
+  const results=page.locator('[data-vx-shows-results]');
+  const views=controls.getByRole('group',{name:'Calendar view'});
+  await views.getByRole('button',{name:'Cards',exact:true}).click();
+  await controls.getByRole('button',{name:'Today',exact:true}).click();
+  await expect(results.locator('.vx-scard')).toHaveCount(19);
+  await expect(results.getByText('Overview selected other day')).toHaveCount(0);
+  const totals=await controls.locator('.vx-kstrip .vx-kcell .v').allTextContents();
+  if(width===1440)expect(await results.locator('.vx-cards-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(4);
+  const top=(await controls.boundingBox())!.y;
+  await results.evaluate(el=>el.scrollTop=el.scrollHeight);
+  expect(await results.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+  expect(Math.abs((await controls.boundingBox())!.y-top)).toBeLessThan(2);
+  await expect(controls.getByRole('searchbox',{name:'Search shows'})).toBeVisible();
+  await controls.getByRole('button',{name:'Sync details',exact:true}).click();
+  await expect(page.getByRole('dialog',{name:'Whatnot live sync'})).toBeVisible();
+  await page.getByRole('button',{name:'Close sync progress'}).click();
+  await expect(page.getByRole('dialog',{name:'Whatnot live sync'})).toBeHidden();
+  await views.getByRole('button',{name:'List',exact:true}).click();
+  await expect(results.getByRole('row')).toHaveCount(20);
+  await expect(results.getByRole('button',{name:'View Overview row 18'})).toBeVisible();
+  const selected=fs.readFileSync('storage/mockup-overview-date.txt','utf8').trim();
+  await controls.getByLabel('Jump to show date').fill(selected);
+  await expect(results.getByText('Overview selected other day')).toBeVisible();
+  await expect(results.getByText('Overview row 18')).toHaveCount(0);
+  await expect(controls.locator('.vx-kstrip .vx-kcell .v')).toHaveText(totals);
+  await results.getByRole('button',{name:'View Overview selected other day'}).click();
+  await expect(page.locator('.vx-drawer')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.vx-drawer')).toBeHidden();
+  await page.goto('/admin/shows-overview');
+  await expect(views.getByRole('button',{name:'List',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(results.getByText('Overview row 18')).toBeVisible();
+  await controls.getByRole('searchbox',{name:'Search shows'}).fill('Overview row 18');
+  await expect(results.getByRole('row')).toHaveCount(2);
+  await page.goto('/admin/shows-overview');
+  await expect(controls.getByRole('searchbox',{name:'Search shows'})).toHaveValue('Overview row 18');
+  await controls.getByRole('searchbox',{name:'Search shows'}).fill('');
+  await expect(results.getByRole('row')).toHaveCount(20);
+  await views.getByRole('button',{name:'Cards',exact:true}).click();
+  await expect(results.locator('.vx-scard')).toHaveCount(19);
+  await controls.getByRole('button',{name:'Next',exact:true}).click();
+  await expect(results.getByText('No shows on')).toBeVisible();
+  await controls.getByRole('button',{name:'Today',exact:true}).click();
+  await expect(results.locator('.vx-scard')).toHaveCount(19);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);
+  await page.screenshot({path:`tests/Browser/output/shows-overview-${width}.png`});
  });
 }

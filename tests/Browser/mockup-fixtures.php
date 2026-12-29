@@ -35,6 +35,7 @@ $otherWorker = \App\Models\User::factory()->create(['name'=>'Other Packing Test'
 $otherWorker->assignRole(\Spatie\Permission\Models\Role::findOrCreate('fulfillment', 'web'));
 $otherWorker->streamer()->update(['status'=>'active']);
 foreach ([
+    ['Finished sign-off fixture', -2, $otherWorker, 'completed'],
     ['Packing now fixture', -1, $worker, 'packing'],
     ['Assigned packing fixture', -1, $worker, 'ready'],
     ['Pool packing fixture', -1, null, 'ready'],
@@ -49,6 +50,11 @@ foreach ([
     }
     $run=app(\App\Services\FulfillmentQueue::class)->ensureRun($show->fresh(),$owner->id);
     if ($status==='packing') $run->update(['status'=>'packing','started_at'=>now()->subMinutes(20),'completed_packages'=>1]);
+    if ($status==='completed') {
+        $service=app(\App\Services\FulfillmentRunService::class);
+        $service->start($show, null, $assignee);
+        $service->confirmDone($run->id, $assignee);
+    }
 }
 $upcoming=\App\Models\Show::create(['title'=>'Upcoming packing fixture','show_date'=>today()->addDay(),'start_time'=>'12:00:00','end_time'=>'14:00:00','status'=>'draft','is_operational'=>true,'created_by'=>$owner->id,'whatnot_channel_id'=>$channel->id]);
 $upcoming->streamers()->attach($streamer->id);

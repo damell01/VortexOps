@@ -50,6 +50,14 @@ class EnforceNavVisibility
             ], true), 403, 'This page is not available for your role.');
         }
 
+        // The fulfillment dashboard is a real initial HTTP redirect, before
+        // a Livewire page replaces Laravel's redirect service during mount.
+        if ($class === \App\Filament\Pages\DashboardImproved::class
+            && $request->isMethod('GET')
+            && ($url = \App\Filament\Pages\DashboardImproved::fulfillmentLandingUrl($user))) {
+            return new \Illuminate\Http\RedirectResponse($url);
+        }
+
         // Only pages the Roles screen can actually grant are subject to this.
         // Checking anything else denies it: an allow-list refuses whatever it
         // does not name, and it never names the logout route, Livewire's

@@ -44,13 +44,20 @@ class DashboardImproved extends Dashboard
      */
     public function mount(): void
     {
-        $user = auth()->user();
+        if ($url = self::fulfillmentLandingUrl(auth()->user())) {
+            $this->redirect($url);
+        }
+    }
+
+    public static function fulfillmentLandingUrl(?\App\Models\User $user): ?string
+    {
         $fulfillmentOnly = $user && ($user->isFulfillment() || $user->isFulfillmentAdmin())
             && ! $user->hasAnyRole(['admin', 'super_admin']) && ! $user->isOwner() && ! $user->usesStreamerDashboard();
-        if ($fulfillmentOnly && \App\Filament\Pages\FulfillmentHome::canAccess()
-            && ! \App\Support\NavVisibility::isHiddenForUser(FulfillmentHome::class, $user)) {
-            $this->redirect(\App\Filament\Pages\FulfillmentHome::getUrl());
-        }
+        return $fulfillmentOnly && ! $user->isStreamerAssistant()
+            && \App\Support\FulfillmentAccess::moduleEnabled()
+            && \App\Support\FulfillmentAccess::isMember($user)
+            && ! \App\Support\NavVisibility::isHiddenForUser(FulfillmentHome::class, $user)
+            ? FulfillmentHome::getUrl(panel: 'admin') : null;
     }
 
     public function getHeading(): string|\Illuminate\Contracts\Support\Htmlable|null

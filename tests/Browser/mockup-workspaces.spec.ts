@@ -84,6 +84,9 @@ for (const width of [390, 1280, 1920]) {
   await expect(workspace.getByRole('link',{name:'Resume packing'})).toBeVisible();
   await expect(workspace.getByRole('table',{name:'My assigned shows'})).toContainText('Assigned packing fixture');
   await expect(workspace.getByRole('table',{name:'Upcoming assignments'})).toContainText('Upcoming packing fixture');
+  await expect(workspace.getByRole('button',{name:/^Today ·/})).toHaveAttribute('aria-pressed','true');
+  await expect(workspace.getByText('Pool packing fixture',{exact:true})).toHaveCount(0);
+  await workspace.getByRole('button',{name:'All dates',exact:true}).click();
   const pool=workspace.getByRole('region',{name:'Open packing pool shows'});
   await expect(pool).toContainText('Pool packing fixture');
   await expect(workspace.getByText('Other worker private fixture')).toHaveCount(0);
@@ -102,7 +105,16 @@ for (const width of [390, 1280, 1920]) {
    await expect.poll(()=>rail.evaluate(el=>el.scrollLeft)).toBeLessThan(3);
   }
   await expect(workspace.getByRole('columnheader',{name:'Alerts'})).toHaveCount(0);
-  await expect(pool.getByRole('listitem')).toHaveCount(3);
+  await expect(pool.getByRole('listitem')).toHaveCount(9);
+  if(width>=768){
+   await expect(pool.getByRole('button',{name:'Next pool shows'})).toBeHidden();
+   const rail=pool.locator('.pk-pool-rail');
+   expect(await rail.evaluate(el=>getComputedStyle(el).gridAutoFlow)).toBe('row');
+   const cards=pool.getByRole('listitem');
+   const first=await cards.first().boundingBox(), last=await cards.last().boundingBox();
+   expect(last!.y).toBeGreaterThan(first!.y);
+   expect(await rail.evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true);
+  }
   await expect(workspace.getByRole('button',{name:'All dates',exact:true})).toHaveAttribute('aria-pressed','true');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);
   await page.screenshot({path:`tests/Browser/output/packing-worker-${width}.png`,fullPage:true});

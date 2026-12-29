@@ -40,6 +40,12 @@ foreach ([
     ['Assigned packing fixture', -1, $worker, 'ready'],
     ['Pool packing fixture', -1, null, 'ready'],
     ['Other worker private fixture', -1, $otherWorker, 'ready'],
+    ['Extra pool card 1', -1, null, 'ready'],
+    ['Extra pool card 2', -1, null, 'ready'],
+    ['Extra pool card 3', -1, null, 'ready'],
+    ['Extra pool card 4', -1, null, 'ready'],
+    ['Extra pool card 5', -1, null, 'ready'],
+    ['Extra pool card 6', -1, null, 'ready'],
 ] as [$title,$offset,$assignee,$status]) {
     $show=\App\Models\Show::create(['title'=>$title,'show_date'=>today()->addDays($offset),'status'=>'reconciled','is_operational'=>true,'created_by'=>$owner->id,'whatnot_channel_id'=>$channel->id,'fulfillment_ended_at'=>now()->subHour()]);
     $show->streamers()->attach($streamer->id);

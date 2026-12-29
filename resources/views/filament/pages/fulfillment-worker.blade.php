@@ -30,7 +30,7 @@
         <a href="#worker-assigned"><b>{{ $assigned->count() }}</b> Assigned</a>
         <a href="#worker-active"><b>{{ $active->count() }}</b> Packing</a>
         <a href="#worker-upcoming"><b>{{ $waiting->count() }}</b> Upcoming</a>
-        <a href="#worker-pool"><b>{{ $days->sum() }}</b> Open pool</a>
+        <a href="#worker-pool"><b>{{ $count }}</b> Open pool · {{ $day === 'all' ? 'all dates' : ($day === $today ? 'today' : \Carbon\Carbon::parse($day)->format('M j')) }}</a>
     </div>
     <section id="worker-active" aria-label="Packing now">
         @foreach($active as $run)
@@ -121,11 +121,13 @@
         <div class="pk-bar"><h2>Open packing pool ({{ $count }})</h2></div>
         <div class="pk-worker-filters">
             <div class="pk-date-group" role="group" aria-label="Pool show dates">
+                <button type="button" class="pk-btn" wire:click="selectPoolDay('')" aria-pressed="{{ $day === $today ? 'true' : 'false' }}">Today · {{ $days->get($today,0) }}</button>
+                <button type="button" class="pk-btn" wire:click="selectPoolDay('all')" aria-pressed="{{ $day === 'all' ? 'true' : 'false' }}">All dates</button>
                 <button type="button" class="pk-btn" wire:click="stepPoolDay(-1)" aria-label="Previous show date"><x-heroicon-o-chevron-left/></button>
-                <div class="pk-date-strip">
-                    <button type="button" class="pk-btn" wire:click="selectPoolDay('all')" aria-pressed="{{ $day === 'all' ? 'true' : 'false' }}">All dates</button>
-                    @foreach($dates as $date)
-                        <button type="button" class="pk-btn" wire:key="worker-date-{{ $date }}" wire:click="selectPoolDay('{{ $date }}')" aria-pressed="{{ $day === $date ? 'true' : 'false' }}">{{ $date === $today ? 'Today' : \Carbon\Carbon::parse($date)->format('M j') }} · {{ $days->get($date,0) }}</button>
+                <div class="pk-date-strip" wire:key="worker-date-strip-{{ $day }}" x-data
+                    x-init="$nextTick(() => { const target = $el.querySelector('[aria-pressed=true]') || $el.querySelector('[data-after-today]') || $el.lastElementChild; if(target) { const rail = $el.getBoundingClientRect(), item = target.getBoundingClientRect(); $el.scrollLeft += item.left - rail.left - (rail.width - item.width) / 2; } })">
+                    @foreach($dates->reject(fn ($date) => $date === $today) as $date)
+                        <button type="button" class="pk-btn" wire:key="worker-date-{{ $date }}" wire:click="selectPoolDay('{{ $date }}')" aria-pressed="{{ $day === $date ? 'true' : 'false' }}" @if($date > $today) data-after-today @endif>{{ \Carbon\Carbon::parse($date)->format('M j') }} · {{ $days->get($date,0) }}</button>
                     @endforeach
                 </div>
                 <button type="button" class="pk-btn" wire:click="stepPoolDay(1)" aria-label="Next show date"><x-heroicon-o-chevron-right/></button>
@@ -138,7 +140,9 @@
             </div>
         </div>
         @if($pool->isEmpty())
-            <p class="pk-empty">No open shows for this selection.</p>
+            <p class="pk-empty">No open shows for this selection.
+                @if($day !== 'all' && $days->sum())<button type="button" class="pk-btn" wire:click="selectPoolDay('all')">View all dates ({{ $days->sum() }})</button>@endif
+            </p>
         @else
             <div class="pk-pool-carousel" role="region" aria-label="Open packing pool shows"
                 wire:key="worker-carousel-{{ md5($day.'|'.$poolChannel.'|'.$queueSearch.'|'.$pool->map(fn ($item) => $item instanceof \App\Models\FulfillmentRun ? 'r'.$item->id : 's'.$item->id)->join(',')) }}"
@@ -148,7 +152,7 @@
                     move(step) { const rail = this.$refs.poolRail; if (!rail) return; const card = rail.querySelector('.pk-pool-card'); const distance = card ? card.getBoundingClientRect().width + 12 : rail.clientWidth; rail.scrollBy({left: step * distance, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'}); }
                 }" x-init="$nextTick(() => updateRail())" x-on:resize.window.debounce="updateRail()">
                 <div class="pk-carousel-controls">
-                    <small>{{ $pool->count() }} of {{ $count }} shows · swipe or browse</small>
+                    <small>{{ $pool->count() }} of {{ $count }} shows<span class="pk-pool-swipe-hint"> · swipe or browse</span></small>
                     <div class="pk-actions" role="group" aria-label="Pool carousel navigation">
                         <button type="button" class="pk-btn" x-on:click="move(-1)" :disabled="!canBack" aria-label="Previous pool shows"><x-heroicon-o-chevron-left/></button>
                         <button type="button" class="pk-btn" x-on:click="move(1)" :disabled="!canNext" aria-label="Next pool shows"><x-heroicon-o-chevron-right/></button>

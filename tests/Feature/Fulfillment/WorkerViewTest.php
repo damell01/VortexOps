@@ -89,24 +89,27 @@ class WorkerViewTest extends TestCase
         return $run;
     }
 
-    public function test_worker_pool_opens_all_dates_without_hiding_assigned_work_from_other_dates(): void
+    public function test_worker_pool_opens_today_without_hiding_assigned_work_from_other_dates(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-12-21 10:00:00', \App\Support\BusinessTime::zone()));
         $this->pooledOn('Oldest Day Show', 3);
         $this->pooledOn('Today Show', 0);
         $this->released(title: 'Yesterday assigned');
         $page = Livewire::actingAs($this->packer)->test(FulfillmentHome::class)
-            ->assertSee('Today Show')->assertSee('Yesterday assigned')->assertSee('Oldest Day Show');
+            ->assertSee('Today Show')->assertSee('Yesterday assigned')->assertDontSee('Oldest Day Show');
+        $this->assertSame('2026-12-21', $page->instance()->selectedPoolDay());
         $page->call('selectPoolDay', '2026-12-21')->assertSee('Today Show')->assertDontSee('Oldest Day Show');
         $page->call('stepPoolDay', -1)->assertSee('Oldest Day Show')->assertDontSee('Today Show');
         $page->call('selectPoolDay', 'all')->assertSee('Today Show')->assertSee('Oldest Day Show');
-        $page->call('selectPoolDay', 'not-a-date')->assertSet('poolDay', '')->assertSee('Oldest Day Show');
+        $page->call('selectPoolDay', 'not-a-date')->assertSet('poolDay', '')->assertSee('Today Show')->assertDontSee('Oldest Day Show');
+        $page->call('selectPoolDay', 'all')->assertSee('Oldest Day Show');
+        $page->call('selectPoolDay', '')->assertSee('Today Show')->assertDontSee('Oldest Day Show')->assertSee('Yesterday assigned');
     }
 
     public function test_worker_dashboard_uses_compact_workspace_without_manager_tools(): void
     {
         $this->released(title: 'My assigned compact row');
-        $this->released([], 'Claimable compact row');
+        $this->pooledOn('Claimable compact row', 0);
         $this->released([$this->helper->id], 'Other worker private row');
         $show = Show::create(['title'=>'Upcoming compact row','show_date'=>today()->addDay(),'start_time'=>'12:00:00','end_time'=>'14:00:00','status'=>'draft','is_operational'=>true]);
         $show->fulfillmentUsers()->attach($this->packer->id);

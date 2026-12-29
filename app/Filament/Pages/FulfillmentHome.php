@@ -442,7 +442,7 @@ class FulfillmentHome extends Page
         if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $this->poolDay, $parts)
             && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) return $this->poolDay;
 
-        return $this->isManager() ? BusinessTime::local()->toDateString() : 'all';
+        return BusinessTime::local()->toDateString();
     }
 
     public function claimScheduledShow(int $showId, bool $release = false): void

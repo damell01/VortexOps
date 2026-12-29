@@ -16,7 +16,7 @@
     over from the new payload rather than holding stale shows.
 --}}
 <div class="vx-cal"
-     wire:key="vx-cal-{{ md5(json_encode($payload)) }}"
+     wire:key="vx-cal-{{ $viewMode }}-{{ md5(json_encode($payload)) }}"
      x-data="{
         d: @js($payload),
         by: {}, sel: null, openId: null, full: false, filters: false, slide: '', packingDrag: null, packingTarget: null,
@@ -79,20 +79,6 @@
 .vx-ops-sync-toggle>svg:last-child{margin-left:auto}
 .vx-ops-sync-details{padding:0 12px 12px}
 .vx-ops-sync-details pre{white-space:pre-wrap;max-height:240px;overflow:auto;background:#fff;border:1px solid #ede9fe;border-radius:8px;padding:10px;font-size:.7rem;color:#334155}
-.vx-ops-intro{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:4px 2px 16px}
-.vx-ops-intro h1{font-size:clamp(1.35rem,2vw,1.85rem);font-weight:850;letter-spacing:-.035em;color:#201139;margin:2px 0}
-.vx-ops-intro p{font-size:.82rem;color:#64748b}
-.vx-ops-eyebrow{font-size:.65rem;letter-spacing:.14em;font-weight:850;color:#7c3aed}
-.vx-ops-intro-actions{display:flex;align-items:center;gap:7px;color:#475569;font-size:.73rem;font-weight:700}
-.vx-ops-live-dot{width:8px;height:8px;background:#16a34a;border-radius:50%}
-.vx-ops-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:14px 16px 8px}
-.vx-ops-kpi{display:flex;flex-direction:column;gap:4px;border:1px solid #e9e2f4;border-radius:14px;padding:13px 15px;background:linear-gradient(145deg,#fff,#faf7ff);min-width:0}
-.vx-ops-kpi>span{font-size:.72rem;font-weight:750;color:#64748b}
-.vx-ops-kpi strong{font-size:1.6rem;line-height:1.15;font-weight:850;color:#2e1454;font-variant-numeric:tabular-nums}
-.vx-ops-kpi small{font-size:.67rem;color:#64748b}
-.vx-ops-section-title{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:12px 16px 0}
-.vx-ops-section-title strong{font-size:.93rem;color:#24133f}
-.vx-ops-section-title span{font-size:.72rem;color:#64748b}
 .vx-d .vx-cards-wrap{max-height:none;overflow:visible;padding:8px 16px 20px}
 .vx-d .vx-cards-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .vx-d .vx-scard-cover{aspect-ratio:16/8}
@@ -106,7 +92,6 @@
 .vx-d .vx-scard-footer svg{width:15px;height:15px}
 @media(max-width:1200px){.vx-d .vx-cards-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:950px){.vx-d .vx-cards-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:767px){.vx-ops-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.vx-ops-intro{display:none}}
 
 .vx-cal{--vx-bg:#fff;--vx-soft:#f8fafc;--vx-line:#e5e7eb;--vx-line2:#f1f5f9;--vx-text:#0f172a;--vx-muted:#64748b;--vx-faint:#94a3b8;--vx-p:var(--primary-600,#6d28d9);--vx-p-soft:color-mix(in srgb,var(--vx-p) 9%,transparent);min-width:0;color:var(--vx-text)}
 .dark .vx-cal{--vx-bg:#0f172a;--vx-soft:#111c2f;--vx-line:#253247;--vx-line2:#1b2638;--vx-text:#e5e7eb;--vx-muted:#94a3b8;--vx-faint:#64748b}
@@ -396,6 +381,48 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
 .vx-drawer-scroll .vx-drawer-hero{flex-shrink:0}
 .vx-drawer.vx-drawer-off{transform:translate(-50%,-48%);opacity:0}.vx-handle{display:none!important}.vx-drawer-hero{display:block;height:110px}.vx-drawer-x{width:42px;height:42px}.vx-drawer-scroll{min-height:0}.vx-drawer .vx-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.vx-drawer .vx-stats>div:nth-child(4){display:block}
 @media(max-width:640px){.vx-drawer,.vx-drawer.full{width:calc(100vw - 24px);max-height:calc(100dvh - 24px);border-radius:16px}.vx-drawer>div{max-height:calc(100dvh - 24px)}.vx-drawer .vx-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.vx-period{display:none}
+@media(min-width:768px){
+.fi-page .vx-cal .vx-kstrip{gap:0;overflow:hidden;background:var(--vx-bg);border:1px solid var(--vx-line);grid-template-columns:1.55fr repeat(4,minmax(0,1fr));margin-bottom:8px;border-radius:9px}
+.vx-period{display:flex;align-items:center;padding:10px 15px;background:color-mix(in srgb,var(--vx-p) 6%,transparent)}
+.fi-page .vx-cal .vx-kstrip .vx-kcell{border:none;border-left:1px solid var(--vx-line);border-radius:0;box-shadow:none;padding:6px 10px;justify-content:center}
+.vx-kcell .s{display:none}
+.vx-cal .vx-kbar{margin-top:1px;height:4px}
+.vx-cal .vx-kbar i{background:var(--vx-p)}
+.vx-cal .vx-title{font-size:15px;margin:0}
+.vx-cal .vx-legend{padding:6px 10px}
+.vx-cal .vx-bar>.ml-auto{flex-wrap:wrap}
+.vx-cal .vx-bar .vx-btn,.vx-cal .vx-seg button{padding-inline:7px}
+.vx-cal .vx-d .vx-scard-meta{display:inline-flex;max-width:48%}
+.vx-cal .vx-scard-people{display:flex;gap:10px}
+.vx-cal .vx-d .vx-scard-title{min-height:0}
+.vx-cal .vx-bar{gap:6px;padding:8px 10px}
+.vx-cal .vx-btn,.vx-cal .vx-seg button{min-height:32px;padding:5px 10px;font-size:12px}
+.vx-cal .vx-find{width:160px;text-align:left;font-weight:400}
+.vx-dates,.vx-dates>div{display:flex;align-items:center;gap:7px}
+.vx-dates{padding:3px 10px;border-block:1px solid var(--vx-line)}
+.vx-dates>div{position:relative;overflow:auto;flex:1;scrollbar-width:thin;padding:2px}
+.vx-dates>div button{flex:1 0 95px;flex-direction:column;gap:1px;line-height:1.25}
+.vx-dates button[aria-pressed=true]{background:var(--vx-p);color:white}
+.vx-cal .vx-d .vx-cards-wrap{padding:4px 10px 12px}
+.vx-cal .vx-d .vx-cards-grid{gap:10px}
+.vx-cal .vx-d .vx-scard-cover{aspect-ratio:3/1}
+.vx-cal .vx-d .vx-scard-body{padding:6px 9px;gap:3px}
+.vx-cal .vx-scard-title{min-height:0;line-height:1.2}
+.vx-cal .vx-d .vx-scard-footer{padding-top:4px;font-size:11px}
+.vx-cal .vx-d .vx-scard-nums{padding-top:3px}
+.vx-cal .vx-ops-sync-panel{margin:4px 10px}
+.vx-cal .vx-ops-sync-toggle{padding:4px 8px}
+.vx-list-table{overflow:auto}
+.vx-list-table table{width:100%;font-size:12px;text-align:left;font-variant-numeric:tabular-nums}
+.vx-list-table :is(th,td){padding:5px 8px;border-bottom:1px solid var(--vx-line);white-space:nowrap}
+.vx-list-table thead,.vx-list-table tr:hover{background:color-mix(in srgb,var(--vx-p) 6%,transparent)}
+.vx-list-table button{display:flex;align-items:center;gap:8px;text-align:left;font-weight:700}
+.vx-list-table button span{max-width:22vw;overflow:hidden;text-overflow:ellipsis}
+.vx-list-table small{display:block;font-weight:400;color:var(--vx-muted)}
+.vx-list-table img{width:54px;height:30px;border-radius:4px;object-fit:cover}
+.vx-list-table td:last-child button{color:var(--vx-p)}
+}
 </style>
 
 @if(auth()->user()->isStreamer() && ! $isAdmin && auth()->user()->streamer)
@@ -405,6 +432,7 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
 {{-- ── KPIs: one slim strip on desktop, a swipeable row on phones ─── --}}
 @php $netPct = $stats['gross'] > 0 ? (int) round($stats['net'] / $stats['gross'] * 100) : null; $unassignedCount = $isAdmin ? $this->unassignedShows->count() : 0; @endphp
 <section class="vx-kstrip" aria-label="{{ $this->anchorDate()->format('F') }} at a glance">
+    <strong class="vx-period">{{ $this->anchorDate()->format('F Y') }} · Monthly totals</strong>
     <div class="vx-kcell"><span class="l">Total shows</span><span class="v">{{ number_format($stats['total']) }}</span><span class="s">{{ $stats['label'] }}</span></div>
     <div class="vx-kcell"><span class="l">Reports done</span><span class="v">{{ number_format($stats['completed']) }} <small>of {{ number_format($stats['total']) }}</small></span>
         <span class="vx-kbar" role="img" aria-label="{{ $stats['completedPct'] }}% of reports done"><i style="width:{{ max($stats['completedPct'], $stats['completed'] ? 2 : 0) }}%"></i></span></div>
@@ -424,11 +452,12 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
 @php $filterCount = $this->activeFilterCount(); @endphp
 
 {{-- ── Desktop calendar ──────────────────────────────────────────── --}}
-<div class="vx-ops-intro vx-d">
-    <div><div class="vx-ops-eyebrow">WHATNOT OPERATIONS</div><h1>Shows Overview</h1><p>Manage, sync, and review your shows across all channels.</p></div>
-    <div class="vx-ops-intro-actions"><span class="vx-ops-live-dot"></span> Live operations dashboard</div>
-</div>
-<section class="vx-d vx-card" style="overflow:clip">
+@php
+    $agenda = in_array($viewMode, ['cards', 'list'], true) ? $this->agendaDays() : collect();
+    $anchor = $this->anchorDate()->toDateString();
+    $selectedDay = $agenda->has($anchor) ? $anchor : ($agenda->keys()->first(fn ($day) => $day >= $anchor) ?? $agenda->keys()->last());
+@endphp
+<section class="vx-d vx-card" style="overflow:clip" x-data="{ focusDay: @js($selectedDay) }">
     <div class="vx-bar">
         <button type="button" class="vx-btn ic" wire:click="goPrevious" wire:loading.attr="disabled" wire:target="goPrevious,goNext,goToToday" aria-label="Previous"><x-filament::icon icon="heroicon-m-chevron-left" class="h-4 w-4" /></button>
         <button type="button" class="vx-btn" wire:click="goToToday" wire:loading.attr="disabled" wire:target="goPrevious,goNext,goToToday">Today</button>
@@ -448,6 +477,7 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
             </div>
             <button type="button" class="vx-btn" :class="filters && 'on'" @click="filters = !filters" :aria-expanded="filters.toString()"><x-filament::icon icon="heroicon-o-funnel" class="h-4 w-4" />Filters @if($filterCount)<span class="vx-badge">{{ $filterCount }}</span>@endif</button>
         </div>
+        <input class="vx-btn vx-find" type="search" aria-label="Search shows" wire:model.change="searchQuery" @keydown.enter.prevent="$el.blur()" placeholder="Search shows…">
     </div>
     @include('filament.pages.partials.shows-filters')
     @include('filament.pages.partials.shows-channel-toggles')
@@ -461,32 +491,33 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
         </section>
     @endif
 
+    @if(in_array($viewMode, ['cards','list'], true))
+        @if($agenda->isNotEmpty())
+            <nav class="vx-dates" aria-label="Show dates">
+                <button class="vx-btn" @click="focusDay = null" :aria-pressed="!focusDay">All dates</button>
+                <div x-init="$nextTick(() => { let el = $el.querySelector('[aria-pressed=true]'); if(el) $el.scrollLeft = el.offsetLeft - $el.clientWidth / 2 + el.offsetWidth / 2 })">
+                    @foreach($agenda as $iso => $slots)
+                        <button class="vx-btn" @click="focusDay = '{{ $iso }}'" :aria-pressed="focusDay === '{{ $iso }}'">
+                            {{ \Carbon\Carbon::parse($iso)->format('D j') }}{{ $iso === $todayIso ? ' · Today' : '' }}
+                            <small>{{ $slots->count() }} {{ Str::plural('show', $slots->count()) }}</small>
+                        </button>
+                    @endforeach
+                </div>
+                <input type="date" class="vx-btn" aria-label="Jump to date" value="{{ $anchor }}" @change="if ($el.value) $wire.goToDate($el.value)">
+            </nav>
+        @endif
+    @endif
     @if($viewMode === 'cards')
-        @php
-            $overviewDays = $this->agendaDays();
-            $overviewShows = collect($overviewDays)->flatMap(fn ($day) => collect($day));
-            $overviewWithSales = $overviewShows->filter(fn ($p) => ($p['gross'] ?? null) !== null);
-            $overviewLive = $overviewShows->where('state', 'live')->count();
-            $overviewEnded = $overviewShows->where('state', 'done')->count();
-        @endphp
         @if(auth()->user()?->isOwner())
             <div class="vx-ops-sync-panel" x-data="{ expanded: false }">
                 <button type="button" @click="expanded = !expanded" :aria-expanded="expanded.toString()" class="vx-ops-sync-toggle"><x-filament::icon icon="heroicon-o-arrow-path" class="h-4 w-4" /> Sync progress &amp; details <span wire:loading wire:target="syncTodaysWhatnotShows"> · Sync running…</span><x-filament::icon icon="heroicon-m-chevron-down" class="h-4 w-4" /></button>
                 <div x-show="expanded" x-cloak class="vx-ops-sync-details"><pre wire:stream="today-whatnot-sync-progress" aria-live="polite">Run “Sync today's shows” to fetch the latest available Whatnot data.</pre></div>
             </div>
         @endif
-        <div class="vx-ops-summary" aria-label="Overview of shows in the displayed period">
-            <div class="vx-ops-kpi"><span>Shows in view</span><strong>{{ $overviewShows->count() }}</strong><small>Across visible dates</small></div>
-            <div class="vx-ops-kpi"><span>Live now</span><strong>{{ $overviewLive }}</strong><small>Currently streaming</small></div>
-            <div class="vx-ops-kpi"><span>Ended</span><strong>{{ $overviewEnded }}</strong><small>Completed shows</small></div>
-            <div class="vx-ops-kpi"><span>Sales data</span><strong>{{ $overviewWithSales->count() }} / {{ $overviewShows->count() }}</strong><small>Shows with sales available</small></div>
-        </div>
-        <div class="vx-ops-section-title"><strong>Show gallery</strong><span>Choose a show to view details and actions</span></div>
-        {{-- Cards: the month's shows by day, each with its Whatnot cover. Today's day scrolls into view. --}}
         <div class="vx-cards-wrap">
         @forelse($this->agendaDays() as $iso => $shows)
             @php $date = \Carbon\Carbon::parse($iso); @endphp
-            <section class="vx-cards-day" wire:key="cards-{{ $iso }}" @if($iso === $todayIso) x-init="$nextTick(() => $el.scrollIntoView({ block: 'start', behavior: 'instant' }))" @endif>
+            <section class="vx-cards-day" wire:key="cards-{{ $iso }}" x-show="!focusDay || focusDay === '{{ $iso }}'" x-cloak>
                 <h3 class="vx-cards-h"><button type="button" wire:click="openDay('{{ $iso }}')" @if($iso === $todayIso) style="color:var(--vx-p)" @endif>{{ $date->format('l, M j') }}@if($iso === $todayIso) · Today @endif</button><span>{{ $shows->count() }} {{ Str::plural('show', $shows->count()) }}</span></h3>
                 <div class="vx-cards-grid">
                     @foreach($shows as $p)
@@ -498,8 +529,10 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
                             </span>
                             <span class="vx-scard-body">
                                 <span class="vx-scard-title">{{ $p['title'] }}</span>
+                                <span class="vx-scard-people">
                                 <span class="vx-scard-meta"><span class="vx-cdot" aria-hidden="true"></span><span class="truncate">{{ $p['channel'] ?? 'No channel' }}</span></span>
                                 <span class="vx-scard-meta"><span class="vx-av">{{ $p['streamers'] ? $p['initial'] : '?' }}</span><span class="truncate">{{ $p['streamers'] ?? 'Unassigned' }}</span></span>
+                                </span>
                                 @if($p['state'] !== 'upcoming' && $p['gross'] !== null)
                                     <span class="vx-scard-nums"><span><b>{{ $p['gross'] }}</b> sales</span><span><b>{{ $p['net'] }}</b> net</span><span><b>{{ $p['units'] }}</b> units</span></span>
                                 @elseif($p['state'] === 'done')
@@ -649,17 +682,36 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
     @elseif($viewMode === 'list')
         @forelse($this->agendaDays() as $iso => $shows)
             @php $date = \Carbon\Carbon::parse($iso); @endphp
-            <div class="vx-agenda-day" wire:key="agenda-{{ $iso }}">
+            <div class="vx-agenda-day" wire:key="agenda-{{ $iso }}" x-show="!focusDay || focusDay === '{{ $iso }}'" x-cloak>
                 <div class="vx-agenda-h"><button type="button" wire:click="openDay('{{ $iso }}')" class="hover:underline" @if($iso === $todayIso) style="color:var(--vx-p)" @endif>{{ $date->format('D, M j') }}@if($iso === $todayIso) · Today @endif</button><span>{{ $shows->count() }} {{ Str::plural('show', $shows->count()) }}</span></div>
-                @foreach($shows->take(4) as $p)
-                    <button type="button" class="vx-arow" @click="open({{ $p['id'] }})">
-                        <span class="tm">{{ $p['time'] }}</span>
-                        <span class="tt"><span class="vx-chan {{ $p['channel'] ? '' : 'none' }}" style="--c:{{ $p['color'] }}" title="Channel">{{ $p['channel'] ?? 'No channel' }}</span><span>{{ $p['title'] }}@if(auth()->user()?->isOwner())<small class="block text-xs font-normal text-gray-500">{{ $p['analytics'] }}</small>@endif</span></span>
-                        <span class="who"><span class="vx-av">{{ $p['streamers'] ? $p['initial'] : '?' }}</span><span class="truncate">{{ $p['streamers'] ?? 'Unassigned' }}</span></span>
-                        <span class="vx-pill {{ $p['state'] }}">{{ $p['stateLabel'] }}</span>
-                    </button>
-                @endforeach
-                @if($shows->count() > 4)<button type="button" class="vx-more" style="margin-left:96px" wire:click="openDay('{{ $iso }}')">+{{ $shows->count() - 4 }} more</button>@endif
+                <div class="vx-list-table">
+                    <table>
+                        <thead><tr><th>Show</th><th>Channel</th><th>Start time ↑</th><th>Status</th>
+                            @if($this->showsMoney())<th>Sales</th><th>Net</th>@endif
+                            <th>Units</th><th>Report status</th><th>Details</th>
+                        </tr></thead>
+                        <tbody>
+                        @foreach($shows as $p)
+                            <tr>
+                                <td><button @click="open({{ $p['id'] }})">
+                                    @if($p['cover'])<img src="{{ $p['cover'] }}" loading="lazy" alt="">@endif
+                                    <span>{{ $p['title'] }}<small>{{ $p['streamers'] ?: 'Unassigned' }}</small></span>
+                                </button></td>
+                                <td><span class="vx-chan" style="--c:{{ $p['color'] }}">{{ $p['channel'] ?: '—' }}</span></td>
+                                <td>{{ $p['time'] }}</td>
+                                <td><span class="vx-pill {{ $p['state'] }}">{{ $p['stateLabel'] }}</span></td>
+                                @if($this->showsMoney())
+                                    <td>{{ $p['state'] === 'upcoming' ? '—' : $p['gross'] }}</td>
+                                    <td>{{ $p['state'] === 'upcoming' ? '—' : $p['net'] }}</td>
+                                @endif
+                                <td>{{ $p['state'] === 'upcoming' ? '—' : $p['units'] }}</td>
+                                <td>{{ $p['workflow'] }}</td>
+                                <td><button @click="open({{ $p['id'] }})" aria-label="View {{ $p['title'] }}">View ›</button></td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+                    </table>
+                </div>
             </div>
         @empty
             <div class="vx-empty">No shows in {{ $this->anchorDate()->format('F Y') }}{{ $filterCount ? ' match these filters' : '' }}.</div>

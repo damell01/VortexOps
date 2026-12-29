@@ -1,6 +1,6 @@
 <x-filament-panels::page>
     @php
-        ['rows' => $rows, 'totals' => $totals, 'more' => $more, 'all' => $allCount] = $this->dashboardData();
+        ['rows' => $rows, 'totals' => $totals, 'matched' => $matched, 'size' => $size, 'page' => $page, 'last' => $last, 'all' => $allCount] = $this->dashboardData();
         $recentShows = $this->recentShows();
         $channels = $this->channelCounts();
         $selectedShipment = $this->selectedShipment();
@@ -129,13 +129,59 @@
         .dark .vxs-showbar{background:#211a30;border-color:#3b3448}.dark .vxs-item.is-open{background:#271f37}
         .dark .vxs-tab[aria-pressed=true]{background:#271f37}.dark .vxs-status{background:rgba(255,255,255,.06)}
         .dark .vxs-chan{background:#2a2338;color:#d4d4d8}.dark .vxs-track code{color:#d4d4d8}.dark .vxs-avatar{background:#2e2542;color:#c4b5fd}
+        .vxs{gap:10px;grid-template-columns:minmax(0,1fr)}
+        .vxs-head{justify-content:flex-end;margin:0}
+        .vxs-tabs{display:flex;overflow-x:auto;gap:3px;padding:4px;border:1px solid var(--vxs-line);border-radius:9px;background:var(--vxs-soft)}
+        .vxs .vxs-tab{flex:1 0 auto;flex-direction:row;align-items:center;justify-content:center;padding:9px 10px;border:0;border-radius:6px;gap:8px}
+        .vxs .vxs-tab strong{font-size:13px}
+        .vxs .vxs-tab[aria-pressed=true]{background:#6d28d9;box-shadow:none}
+        .vxs .vxs-tab[aria-pressed=true] :is(span,strong,svg){color:white}
+        .vxs .vxs-panel{border-radius:9px}
+        .vxs-filters{padding:10px;gap:8px;grid-template-columns:minmax(0,1fr)}
+        .vxs-filters .vxs-label,.vxs-avatar,.vxs-columns{display:none}
+        .vxs-chips{flex-wrap:nowrap;overflow:auto}
+        .vxs .vxs-field,.vxs .vxs-seg{height:36px}
+        .vxs-more{align-items:center;flex-wrap:wrap;gap:5px;font-size:12px;padding:10px}
+        .vxs-more span{margin-right:auto}
+        .vxs-more select{background:var(--vxs-soft);border:1px solid var(--vxs-line);border-radius:6px;padding:6px}
+        .vxs-item .vxs-link{font-size:12px;white-space:nowrap}
+        .vxs .vxs-status{padding:3px 7px}
+        .vxs-acts{justify-content:flex-end;align-items:center}
+        .vxs-acts .vxs-btn,.vxs-more .vxs-btn{min-height:30px;padding:0 10px;border-radius:6px}
+        .vxs .vxs-track{flex-wrap:nowrap}
+        .vxs-track code{display:block}
+        .vxs .vxs-item .c-show{padding-left:0}
+        @media(min-width:1101px){
+            .vxs-columns,.vxs .vxs-item{display:grid;grid-template-columns:1fr 1.55fr 1.25fr 85px 105px 125px 115px;align-items:center;gap:9px;padding:5px 12px}
+            .vxs-columns{font-size:12px;font-weight:700;background:var(--vxs-soft);padding-block:10px}
+            .vxs-columns button{text-align:left}
+            .vxs-columns span:last-child{text-align:right}
+        }
+        @media(max-width:1100px){
+            .vxs .vxs-item{grid-template-areas:"buyer status" "show show" "track label" "updated actions";padding:10px 12px}
+            .vxs-item .c-label{grid-area:label;text-align:right}
+            .vxs-item .c-update{grid-area:updated}
+            .vxs-item .vxs-acts{grid-area:actions}
+            .vxs-track>div:first-child{flex:1 1 auto}
+        }
     </style>
 
     <div class="vxs" wire:poll.visible.30s x-data="{ copied: null, copy(text, id) { navigator.clipboard?.writeText(text); this.copied = id; setTimeout(() => this.copied = null, 1400); } }">
         <div class="vxs-head">
-            <p style="margin:0;font-size:13px;color:var(--vxs-muted)">Track every Whatnot shipment by channel, show, buyer or tracking number.</p>
-            <span class="vxs-live" title="The list refreshes itself every 30 seconds"><i></i> Live · updates every 30s</span>
+            <span class="vxs-live"><i></i> Live · updates every 30s</span>
+            <button class="vxs-btn" wire:click="$refresh" wire:loading.attr="disabled"><x-filament::icon icon="heroicon-o-arrow-path"/> Refresh</button>
         </div>
+
+        {{-- Status tabs --}}
+        <section class="vxs-tabs" aria-label="Shipment status">
+            @foreach($tabs as $key => $label)
+                @php $count = $key === 'all' ? $allCount : ($totals[$key] ?? 0); @endphp
+                <button type="button" class="vxs-tab t-{{ $key }}" wire:click="$set('status', '{{ $key }}')" aria-pressed="{{ $this->status === $key ? 'true' : 'false' }}">
+                    <span><x-filament::icon :icon="$tabIcons[$key]" /> {{ $label === 'Failed' ? 'Problems' : $label }}</span>
+                    <strong>{{ number_format($count) }}</strong>
+                </button>
+            @endforeach
+        </section>
 
         {{-- Filters --}}
         <section class="vxs-panel vxs-filters" aria-label="Filters">
@@ -232,16 +278,7 @@
             @endif
         </section>
 
-        {{-- Status tabs --}}
-        <section class="vxs-tabs" aria-label="Shipment status">
-            @foreach($tabs as $key => $label)
-                @php $count = $key === 'all' ? $allCount : ($totals[$key] ?? 0); @endphp
-                <button type="button" class="vxs-tab t-{{ $key }}" wire:click="$set('status', '{{ $key }}')" aria-pressed="{{ $this->status === $key ? 'true' : 'false' }}">
-                    <span><x-filament::icon :icon="$tabIcons[$key]" /> {{ $label === 'Failed' ? 'Problems' : $label }}</span>
-                    <strong>{{ number_format($count) }}</strong>
-                </button>
-            @endforeach
-        </section>
+
 
         {{-- List --}}
         <section class="vxs-panel" style="overflow:hidden">
@@ -258,9 +295,14 @@
                     </div>
                 </div>
             @endif
-            <div class="vxs-list-head">
-                <h2>{{ $this->status === 'all' ? 'All shipments' : ($this->status === 'failed' ? 'Problems' : $buckets[$this->status]) }}</h2>
-                <span>{{ number_format($rows->count()) }}{{ $more ? '+' : '' }} shown · newest activity first · click a row for details</span>
+            <div class="vxs-columns">
+                @foreach(['buyer_username'=>'Buyer / order', 'show'=>'Show / channel', 'tracking_number'=>'Carrier / tracking #', 'label'=>'Label', 'status'=>'Status', 'updated_at'=>'Last update', 'actions'=>'Actions'] as $key=>$heading)
+                    @if(in_array($key,['show','label','actions']))
+                        <span>{{ $heading }}</span>
+                    @else
+                        <button wire:click="sortShipments('{{ $key }}')">{{ $heading }} {{ $this->sortField === $key ? ($this->descending ? '↓' : '↑') : '↕' }}</button>
+                    @endif
+                @endforeach
             </div>
             <div class="vxs-items" role="list">
                 @forelse($rows as $shipment)
@@ -284,32 +326,37 @@
                             <span class="vxs-strong" style="font-weight:700">{{ $shipment->show?->title ?? 'Unknown show' }}</span>
                             <span class="vxs-small">@if($shipment->show?->channel)<span class="vxs-chan">{{ $shipment->show->channel->name }}</span>@endif{{ $shipment->show?->show_date?->format('M j, Y') }}</span>
                         </div>
-                        <div class="c-track vxs-track" x-on:click.stop>
+                        <div class="c-track vxs-track">
                             @if($shipment->tracking_number)
                                 <div style="min-width:0">
                                     <code title="{{ $shipment->tracking_number }}">{{ $shipment->tracking_number }}</code>
-                                    <span class="vxs-small">{{ strtoupper($shipment->carrier ?: 'Carrier pending') }} · <span @class(['vxs-label-pill', 'ok' => $hasLabel, 'no' => ! $hasLabel])>{{ $hasLabel ? 'Label PDF ✓' : 'No label PDF' }}</span></span>
+                                    <span class="vxs-small">{{ strtoupper($shipment->carrier ?: 'Carrier pending') }}</span>
                                 </div>
-                                <div class="vxs-acts">
-                                    <button type="button" class="vxs-mini" x-on:click="copy(@js($shipment->tracking_number), {{ $shipment->id }})" title="Copy tracking number">
-                                        <x-filament::icon icon="heroicon-m-clipboard-document" x-show="copied !== {{ $shipment->id }}" /><x-filament::icon icon="heroicon-m-check" x-show="copied === {{ $shipment->id }}" x-cloak />
-                                        <span x-text="copied === {{ $shipment->id }} ? 'Copied' : 'Copy'">Copy</span>
-                                    </button>
-                                    @if($trackUrl)
-                                        <a class="vxs-mini" href="{{ $trackUrl }}" target="_blank" rel="noopener noreferrer" title="Track on the carrier's site"><x-filament::icon icon="heroicon-m-arrow-top-right-on-square" /> Track</a>
-                                    @endif
-                                    <button type="button" class="vxs-mini vxs-mini-go" wire:click="selectShipment({{ $shipment->id }})"><x-filament::icon icon="heroicon-m-chevron-right" /> Details</button>
-                                </div>
+                                <button class="vxs-mini" @click.stop="copy(@js($shipment->tracking_number), {{ $shipment->id }})" aria-label="Copy tracking number">
+                                    <x-filament::icon icon="heroicon-m-clipboard-document" x-show="copied !== {{ $shipment->id }}" />
+                                    <x-filament::icon icon="heroicon-m-check" x-show="copied === {{ $shipment->id }}" />
+                                </button>
                             @else
-                                <span class="vxs-small">Awaiting tracking · <span @class(['vxs-label-pill', 'ok' => $hasLabel, 'no' => ! $hasLabel])>{{ $hasLabel ? 'Label PDF ✓' : 'No label PDF' }}</span></span>
-                                <div class="vxs-acts"><button type="button" class="vxs-mini vxs-mini-go" wire:click="selectShipment({{ $shipment->id }})"><x-filament::icon icon="heroicon-m-chevron-right" /> Details</button></div>
+                                <span class="vxs-small">Awaiting tracking</span>
+                            @endif
+                        </div>
+                        <div class="c-label">
+                            @if($hasLabel)
+                                <button class="vxs-link" wire:click.stop="selectShipment({{ $shipment->id }})">Verify label</button>
+                            @else
+                                <span class="vxs-small">No label</span>
                             @endif
                         </div>
                         <div class="c-status">
                             <span class="vxs-status t-{{ $bucket }}"><i></i>{{ $bucket === 'failed' ? 'Problem' : $buckets[$bucket] }}</span>
-                            <span class="vxs-small" style="margin-top:3px" title="{{ $shipment->updated_at?->format('M j, Y g:i A') }}">Updated {{ $shipment->updated_at?->diffForHumans(short: true) }}</span>
                         </div>
-                        <div class="c-go" style="text-align:right"><span class="vxs-btn" style="min-height:32px">View</span></div>
+                        <time class="vxs-small c-update" datetime="{{ $shipment->updated_at?->toIso8601String() }}">{{ $shipment->updated_at?->format('M j, Y g:i A') }}</time>
+                        <div class="vxs-acts">
+                            @if($trackUrl)
+                                <a class="vxs-link" @click.stop href="{{ $trackUrl }}" target="_blank" rel="noopener noreferrer">Track ↗</a>
+                            @endif
+                            <button class="vxs-btn" wire:click.stop="selectShipment({{ $shipment->id }})" aria-label="View shipment for {{ $buyer }}">View</button>
+                        </div>
                     </div>
                 @empty
                     <div class="vxs-empty">
@@ -319,13 +366,17 @@
                     </div>
                 @endforelse
             </div>
-            @if($more)
-                <div class="vxs-more">
-                    <button type="button" class="vxs-btn" wire:click="loadMore" wire:loading.attr="disabled" wire:target="loadMore">
-                        <span wire:loading.remove wire:target="loadMore">Show more</span><span wire:loading wire:target="loadMore">Loading…</span>
-                    </button>
-                </div>
-            @endif
+            <nav class="vxs-more" aria-label="Shipment pages" data-native-select>
+                <span>{{ $matched ? ($page - 1) * $size + 1 : 0 }}–{{ ($page - 1) * $size + $rows->count() }} of {{ number_format($matched) }}</span>
+                <button class="vxs-btn" wire:click="$set('shipmentPage', {{ $page - 1 }})" @disabled($page === 1) aria-label="Previous page">‹</button>
+                @foreach(collect([1, $page-1, $page, $page+1, $last])->filter(fn($n) => $n > 0 && $n <= $last)->unique() as $number)
+                    <button @class(['vxs-btn','vxs-btn-primary'=>$number === $page]) wire:click="$set('shipmentPage', {{ $number }})" @if($number === $page) aria-current="page" @endif>{{ $number }}</button>
+                @endforeach
+                <button class="vxs-btn" wire:click="$set('shipmentPage', {{ $page + 1 }})" @disabled($page === $last) aria-label="Next page">›</button>
+                <select wire:model.live="perPage" aria-label="Shipments per page">
+                    @foreach([10,25,50,100] as $n)<option value="{{ $n }}">{{ $n }} per page</option>@endforeach
+                </select>
+            </nav>
         </section>
 
         {{-- Details drawer --}}

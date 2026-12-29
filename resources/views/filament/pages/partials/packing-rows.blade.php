@@ -14,7 +14,9 @@
             $editable = in_array($state,['ready','live','upcoming'],true);
         @endphp
         <tr wire:key="{{ $kind }}-{{ $show->id }}-{{ $state }}">
-            <td><strong>{{ $show->title }}</strong><small>{{ $show->streamers->pluck('name')->join(', ') }}</small></td>
+            <td><strong>{{ $show->title }}</strong>
+                @if($show->is_slow_pack)<small>Long job</small>@endif
+                <small>{{ $show->streamers->pluck('name')->join(', ') }}</small></td>
             <td>{{ $show->channel?->name ?? '—' }}</td>
             <td>{{ $show->show_date?->format('D, M j') }}<small>{{ $show->start_time?->format('g:i A') }}@if($show->end_time) – {{ $show->end_time->format('g:i A') }}@endif</small></td>
             <td>

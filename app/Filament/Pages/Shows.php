@@ -45,7 +45,7 @@ class Shows extends Page
     use \App\Filament\Concerns\HasAdminNavVisibility;
 
     protected static string $moduleSlug = 'streams';
-    protected static ?string $title = 'Shows';
+    protected static ?string $title = 'Shows Overview';
 
     public const VIEWS = ['cards', 'month', 'week', 'channels', 'list', 'day'];
 
@@ -73,7 +73,7 @@ class Shows extends Page
     }
 
     public function getView(): string { return 'filament.pages.shows'; }
-    public function getSubheading(): ?string { return 'Schedule, assign and review your Whatnot shows.'; }
+    public function getSubheading(): ?string { return null; }
     public static function getNavigationIcon(): string { return 'heroicon-o-presentation-chart-line'; }
     public static function getNavigationGroup(): ?string { return AdminModules::navigationGroupFor('streams'); }
     public static function getNavigationSort(): ?int { return 20; }
@@ -407,7 +407,8 @@ class Shows extends Page
             });
         }
         if (($n = trim($this->searchQuery)) !== '') {
-            $q->where(fn ($x) => $x->where('title', 'like', "%{$n}%")->orWhere('notes', 'like', "%{$n}%")->orWhere('whatnot_show_id', 'like', "%{$n}%"));
+            $q->where(fn ($x) => $x->where('title', 'like', "%{$n}%")->orWhere('notes', 'like', "%{$n}%")->orWhere('whatnot_show_id', 'like', "%{$n}%")
+                ->orWhereHas('streamers', fn ($streamers) => $streamers->where('name', 'like', "%{$n}%")));
         }
 
         return $q->with(['streamers:id,name', 'streamerLogEntry.streamer:id,payout_type', 'channel:id,name,display_title', 'fulfillmentUsers:id,name'])

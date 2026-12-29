@@ -56,6 +56,18 @@ class ShowsCalendarTest extends TestCase
         ]);
     }
 
+    public function test_list_has_all_rows_and_search_includes_streamers(): void
+    {
+        foreach (range(1, 6) as $hour) {
+            $show = $this->show('2026-10-07', "0{$hour}:00:00", title: "Break {$hour}");
+        }
+        $show->streamers()->attach($this->jess->id, ['is_primary' => true]);
+
+        Livewire::test(Shows::class)->call('setView', 'list')
+            ->assertSee('Show dates')->assertSee('Report status')->assertSee('View Break 6')
+            ->set('searchQuery', 'Jess')->assertSee('Break 6')->assertDontSee('Break 1');
+    }
+
     public function test_it_opens_on_the_current_month(): void
     {
         $this->show('2026-10-07', '14:00', '16:30', 'Vortex Cards Night')->streamers()->attach($this->jess->id);

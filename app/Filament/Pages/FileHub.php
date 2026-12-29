@@ -543,6 +543,12 @@ class FileHub extends Page
         $user = $this->user();
         $access = FileHubAccess::for($user);
         $folder = $this->folder ? $this->safeFolder($this->folder) : null;
+        // Access can be revoked after mount, including while a folder is open.
+        if ($this->folder && ! $folder) {
+            $this->folder = null;
+            $this->resetBrowse();
+            if ($this->modal) $this->closeModal();
+        }
         $data = $this->browseData();
 
         $favorites = FileHubFavorite::where('user_id', $user->id)->get(['document_id', 'folder_id']);
@@ -667,7 +673,7 @@ class FileHub extends Page
                 $heading = 'Archived';
                 break;
             default:
-                $heading = $this->folder ? ($access->folderTree()[$this->folder]->name ?? 'Files') : 'Files';
+                $heading = $this->visibleFolderNameLookup()($this->folder) ?? 'Files';
                 if ($searching) {
                     // Search reaches the open folder and everything under it, or everywhere.
                     $scope = $this->folder ? [$this->folder, ...$access->descendantIds($this->folder)] : null;
@@ -748,6 +754,9 @@ class FileHub extends Page
     /** @param list<int> $ids */
     private function foldersByIds(array $ids): Collection
     {
+        $visible = FileHubAccess::for($this->user())->viewableFolderIds($this->section === 'archived');
+        $ids = array_intersect($ids, $visible);
+
         return $ids ? FileHubFolder::query()->whereIn('id', $ids)->get() : collect();
     }
 
@@ -1000,10 +1009,10 @@ class FileHub extends Page
                 $data['atTop'] = $this->isTopLevel($item);
                 $fromFolderId = $item instanceof FileHubDocument ? ($item->folder_id ? (int) $item->folder_id : null) : $item->parent_id;
             }
-            if ($fromFolderId && ! $data['atTop']) {
+            if ($fromFolderId && ! $data['atTop'] && $access->folder($fromFolderId)->view) {
                 $sourceId = $access->permissionSourceFolderId($fromFolderId);
                 $data['inheritName'] = $access->folderTree()[$fromFolderId]->name ?? null;
-                if ($sourceId) {
+                if ($sourceId && $access->folder($sourceId)->view) {
                     $m = $this->services()->permissionMatrix($user, FileHubFolder::find($sourceId));
                     $data['inheritSummary'] = $this->summarizeRows($m['rows'], $m['users'] ?? []);
                 }

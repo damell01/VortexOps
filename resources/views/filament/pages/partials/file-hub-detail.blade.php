@@ -222,7 +222,8 @@
                             <div>
                                 <b>{{ $act->description }}</b>
                                 <small>{{ $act->causer?->name ?? 'Someone' }} · {{ $act->created_at?->format('M j, Y g:i A') }}</small>
-                                @if (! $a->manage && (isset($props['from']) || isset($props['to'])))
+                                {{-- Move and copy logs store historic folder names without IDs to recheck access. --}}
+                                @if (in_array($act->event, ['moved', 'copied'], true) || (! $a->manage && (isset($props['from']) || isset($props['to']))))
                                 @elseif (isset($props['from'], $props['to']))<p>{{ $props['from'] }} → {{ $props['to'] }}</p>
                                 @elseif (isset($props['to']))<p>To {{ $props['to'] }}</p>
                                 @elseif (isset($props['version']) && $act->event !== 'created')<p>Version {{ $props['version'] }}@if (! empty($props['note'])) · {{ $props['note'] }}@endif</p>

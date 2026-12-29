@@ -38,9 +38,12 @@ class FulfillmentHome extends Page
     #[\Livewire\Attributes\Url(as: 'length')]
     public string $jobs = 'all';
     public string $queueSearch = '';
-    /** Show date the pool is narrowed to: '' picks the oldest day with shows, 'all' shows every day. */
+    /** Show date the pool is narrowed to: '' follows the business date, 'all' shows every day. */
     #[\Livewire\Attributes\Url(as: 'day', except: '')]
     public string $poolDay = '';
+    public string $poolChannel = '';
+    #[\Livewire\Attributes\Locked]
+    public int $poolLimit = 40;
 
     /** Which part of the manager's home opens first (?view=): the queue, the stations or today's summary. Tabs switch in the browser. */
     public string $section = 'queue';
@@ -56,13 +59,16 @@ class FulfillmentHome extends Page
     #[\Livewire\Attributes\Computed]
     public function packageHits(): array
     {
+        abort_unless(static::canAccess(), 403);
+        $visibleShows = Show::query()->inChannelContext()->select('id')
+            ->when(! $this->isManager(), fn ($q) => $q->whereHas('fulfillmentUsers', fn ($users) => $users->whereKey(auth()->id())));
         $term = trim(ltrim($this->packageSearch, '@#'));
         if (mb_strlen($term) < 3) return [];
         $like = str_replace('%', '', $term); // '_' matches any one character, harmless here
 
         $orders = \App\Models\WhatnotShowOrder::query()
             ->select('id', 'show_id', 'whatnot_order_id', 'buyer_username', 'tracking_number', 'shipping_status', 'item_name')
-            ->whereNotNull('show_id')
+            ->whereIn('show_id', $visibleShows)
             ->where(fn ($q) => $q->where('whatnot_order_id', $term)
                 ->orWhere('tracking_number', 'like', $like.'%')
                 ->orWhere('buyer_username', 'like', $like.'%'))
@@ -70,7 +76,7 @@ class FulfillmentHome extends Page
 
         $shipments = \App\Models\Shipment::query()
             ->select('id', 'show_id', 'whatnot_order_id', 'buyer_username', 'tracking_number', 'status', 'carrier')
-            ->whereNotNull('show_id')
+            ->whereIn('show_id', $visibleShows)
             ->where(fn ($q) => $q->where('tracking_number', 'like', $like.'%')->orWhere('buyer_username', 'like', $like.'%'))
             ->orderByDesc('show_id')->limit(20)->get();
 
@@ -200,7 +206,7 @@ class FulfillmentHome extends Page
     public array $scheduledAssignees = [];
 
     public int $scheduleWeekOffset = 0;
-    public string $scheduleView = 'week';
+    public string $scheduleView = 'agenda';
     public string $scheduleCoverage = 'all';
     public string $scheduleChannel = 'all';
 
@@ -317,13 +323,6 @@ class FulfillmentHome extends Page
         $this->assignCalendarShow($showId, (int) $this->scheduledAssignees[$showId]);
     }
 
-    /**
-     * The shared pool for everyone. Managers and fulfillment admins also get
-     * the manager panels around it: Needs you now, today's numbers, the live
-     * stations (with Assign show and the TV whiteboard links), today's
-     * activity and the in-page sign-off review. Members get a Continue
-     * packing button for the show they are on.
-     */
     public function getView(): string
     {
         // One simple screen for packing. The manager's show calendar keeps its own view.
@@ -332,16 +331,16 @@ class FulfillmentHome extends Page
             : 'filament.pages.fulfillment-simple';
     }
 
-    /** Base query for the simple screen's cards: live, operational shows in the channel being viewed. */
+    /** Runs for operational shows in the selected channel. */
     private function simpleRunQuery(): \Illuminate\Database\Eloquent\Builder
     {
         return FulfillmentRun::query()
-            ->with(['show:id,title,show_date,start_time,whatnot_channel_id,is_slow_pack', 'show.channel:id,name', 'show.streamers:id,name', 'show.fulfillmentUsers:id,name'])
+            ->with(['show:id,title,show_date,start_time,end_time,whatnot_channel_id,is_slow_pack', 'show.channel:id,name', 'show.streamers:id,name', 'show.fulfillmentUsers:id,name'])
             ->withCount(['flags as open_flags_count' => fn ($q) => $q->where('status', 'open')])
             ->whereHas('show', fn ($q) => $q->where('is_operational', true)->where('status', '!=', 'cancelled')
                 ->when(\App\Support\ChannelContext::isScoped(), fn ($q) => $q->where('whatnot_channel_id', \App\Support\ChannelContext::currentId()))
                 ->when(in_array($this->jobs, ['slow', 'quick'], true), fn ($q) => $q->where('is_slow_pack', $this->jobs === 'slow'))
-                ->when(trim($this->queueSearch) !== '', fn ($q) => $q->where('title', 'like', '%'.mb_substr(trim($this->queueSearch), 0, 120).'%')));
+            );
     }
 
     /** Shows someone has taken and not finished: a worker's own, or everyone's for a manager. */
@@ -372,53 +371,89 @@ class FulfillmentHome extends Page
 
         return $this->poolQuery()
             ->when($day !== 'all', fn ($q) => $q->whereHas('show', fn ($show) => $show->whereDate('show_date', $day)))
-            ->oldest('ready_at')->limit(60)->get();
+            ->oldest('ready_at')->orderBy('id')->limit(max(40, $this->poolLimit))->get();
     }
 
     /** Ready, nobody's, and inside the packing window (or already started once). */
     private function poolQuery(): \Illuminate\Database\Eloquent\Builder
     {
-        return $this->simpleRunQuery()->where('status', FulfillmentRun::READY)->whereDoesntHave('show.fulfillmentUsers')
-            ->where(fn ($ready) => $ready->whereNotNull('started_at')
+        return $this->simpleRunQuery()->whereHas('show', fn ($q) => $this->filterOpenShows($q))
+            ->where('fulfillment_runs.status', FulfillmentRun::READY)->whereDoesntHave('show.fulfillmentUsers')
+            ->where(fn ($ready) => $ready->whereNotNull('fulfillment_runs.started_at')
                 ->orWhereHas('show', fn ($show) => $show->whereDate('show_date', '>=', FulfillmentQueue::earliestShowDate())));
     }
 
-    /** How many shows are waiting in the pool for each show date, oldest day first. */
+    public function loadMorePool(): void
+    {
+        abort_unless(static::canAccess(), 403);
+        $this->poolLimit += 40;
+        unset($this->poolShows);
+    }
+
+    #[Computed]
+    public function packingChannels(): array
+    {
+        abort_unless(static::canAccess(), 403);
+        return \App\Models\WhatnotChannel::query()
+            ->when(\App\Support\ChannelContext::isScoped(), fn ($q) => $q->whereKey(\App\Support\ChannelContext::currentId()))
+            ->orderBy('name')->pluck('name', 'id')->all();
+    }
+
+    private function filterOpenShows($query)
+    {
+        $term = '%'.mb_substr(trim($this->queueSearch), 0, 120).'%';
+        return $query->when(ctype_digit($this->poolChannel), fn ($q) => $q->where('whatnot_channel_id', (int) $this->poolChannel))
+            ->when($term !== '%%', fn ($q) => $q->where(fn ($match) => $match->where('title', 'like', $term)
+                ->orWhereHas('streamers', fn ($hosts) => $hosts->where('name', 'like', $term))));
+    }
+
+    #[Computed]
+    public function scheduledPool(): \Illuminate\Support\Collection
+    {
+        abort_unless(static::canAccess(), 403);
+        $now = BusinessTime::local();
+        return $this->filterOpenShows(Show::query()->inChannelContext())
+            ->where('is_operational', true)->where('status', '!=', 'cancelled')
+            ->whereNull('fulfillment_ended_at')->whereDoesntHave('fulfillmentRuns')
+            ->whereDoesntHave('fulfillmentUsers')->whereDate('show_date', '>=', $now->copy()->subDay()->toDateString())
+            ->with(['channel:id,name', 'streamers:id,name'])->orderBy('show_date')->orderBy('start_time')
+            ->get()->filter(fn ($show) => in_array($show->scheduleStateAt($now), ['upcoming', 'live'], true));
+    }
+
     #[Computed]
     public function poolDays(): \Illuminate\Support\Collection
     {
         abort_unless(static::canAccess(), 403);
-        $runs = $this->poolQuery()->setEagerLoads([])->get(['id', 'show_id']);
-        $dates = \App\Models\Show::query()->whereKey($runs->pluck('show_id')->unique())->pluck('show_date', 'id');
-
-        return $runs->countBy(fn ($run) => optional($dates[$run->show_id] ?? null)->toDateString() ?? 'none')
-            ->forget('none')->sortKeys();
+        $counts = $this->poolQuery()->setEagerLoads([])->join('shows', 'shows.id', '=', 'fulfillment_runs.show_id')
+            ->select([])->selectRaw('DATE(shows.show_date) as day, count(*) as total')->groupByRaw('DATE(shows.show_date)')
+            ->toBase()->pluck('total', 'day');
+        foreach ($this->scheduledPool as $show) {
+            $date = $show->show_date->toDateString();
+            $counts[$date] = ($counts[$date] ?? 0) + 1;
+        }
+        return $counts->sortKeys();
     }
 
-    /**
-     * The day the pool shows. With no pick it is the oldest day that still has
-     * shows; when the picked day empties it moves on to the next day with shows.
-     */
     public function selectedPoolDay(): string
     {
-        $days = $this->poolDays->keys();
-        if ($this->poolDay === 'all' || $days->isEmpty()) {
-            return 'all';
-        }
-        if ($days->contains($this->poolDay)) {
-            return $this->poolDay;
-        }
-        if ($this->poolDay !== '') {
-            return $days->first(fn ($day) => $day > $this->poolDay) ?? $days->last();
-        }
+        if ($this->poolDay === 'all') return 'all';
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $this->poolDay, $parts)
+            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) return $this->poolDay;
 
-        return $days->first();
+        return BusinessTime::local()->toDateString();
+    }
+
+    public function claimScheduledShow(int $showId, bool $release = false): void
+    {
+        $this->poolAction(fn () => app(FulfillmentRunService::class)->claimScheduled($showId, auth()->user(), $release),
+            $release ? 'Assignment released' : 'Show reserved. We’ll notify you when it’s ready.');
     }
 
     public function selectPoolDay(string $day): void
     {
         abort_unless(static::canAccess(), 403);
         $this->poolDay = $day === 'all' || preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) ? $day : '';
+        $this->poolLimit = 40;
         unset($this->poolShows);
     }
 
@@ -426,7 +461,7 @@ class FulfillmentHome extends Page
     public function stepPoolDay(int $direction): void
     {
         abort_unless(static::canAccess(), 403);
-        $days = $this->poolDays->keys()->values();
+        $days = $this->poolDays->keys()->push(BusinessTime::local()->toDateString())->unique()->sort()->values();
         if ($days->isEmpty()) {
             return;
         }
@@ -484,15 +519,12 @@ class FulfillmentHome extends Page
     public function upcomingAssignments(): \Illuminate\Support\Collection
     {
         abort_unless(static::canAccess(),403);
-        $now = \App\Support\BusinessTime::local();
-        return \App\Models\Show::query()->inChannelContext()->where('is_operational',true)
-            ->where('status','!=','cancelled')->whereNull('fulfillment_ended_at')
-            ->whereDate('show_date','>=',$now->toDateString())->whereDoesntHave('fulfillmentRuns')
-            ->when(!$this->isManager(),fn($q)=>$q->whereHas('fulfillmentUsers',fn($p)=>$p->where('users.id',auth()->id())))
-            ->when(trim($this->queueSearch)!=='',fn($q)=>$q->where('title','like','%'.mb_substr(trim($this->queueSearch),0,120).'%'))
+        return Show::query()->inChannelContext()->where('is_operational',true)
+            ->where('status', '!=', 'cancelled')->whereDoesntHave('fulfillmentRuns')
+            ->whereDate('show_date', '>=', FulfillmentQueue::earliestShowDate())
+            ->whereHas('fulfillmentUsers', fn ($q) => $q->when(! $this->isManager(), fn ($p) => $p->where('users.id', auth()->id())))
             ->with(['channel:id,name','streamers:id,name','fulfillmentUsers:id,name'])
-            ->orderBy('show_date')->orderBy('start_time')->limit(200)->get()
-            ->filter(fn($show)=>$show->scheduleStateAt($now)==='upcoming')->values();
+            ->orderBy('show_date')->orderBy('start_time')->get();
     }
 
     public function selectPoolTab(string $tab): void
@@ -598,7 +630,7 @@ class FulfillmentHome extends Page
         } catch (ValidationException $e) {
             Notification::make()->title(collect($e->errors())->flatten()->first() ?: 'Unable to update show')->danger()->send();
         }
-        unset($this->poolRows, $this->myWork, $this->stats, $this->needsYou, $this->takenShows, $this->poolShows, $this->poolDays, $this->recentlyPacked, $this->signoffQueue);
+        unset($this->scheduledPool, $this->upcomingAssignments, $this->poolRows, $this->myWork, $this->stats, $this->needsYou, $this->takenShows, $this->poolShows, $this->poolDays, $this->recentlyPacked, $this->signoffQueue);
     }
 
     public function getTitle(): string
@@ -637,7 +669,7 @@ class FulfillmentHome extends Page
         $runs = FulfillmentRun::query()
             ->where(fn ($q) => $q->whereIn('station_occupied_id', $stations->pluck('id'))
                 ->orWhere(fn ($ready) => $ready->where('status', FulfillmentRun::READY)->whereIn('station_id', $stations->pluck('id'))))
-            ->with(['show:id,title,show_date,start_time,whatnot_channel_id,cover_image_url', 'show.channel:id,name', 'show.streamers:id,name', 'packers:id,name', 'show.fulfillmentUsers:id,name'])
+            ->with(['show:id,title,show_date,start_time,end_time,whatnot_channel_id,cover_image_url', 'show.channel:id,name', 'show.streamers:id,name', 'packers:id,name', 'show.fulfillmentUsers:id,name'])
             ->withCount(['flags as open_flags_count' => fn ($q) => $q->where('status', 'open')])
             ->get();
 
@@ -691,7 +723,7 @@ class FulfillmentHome extends Page
         $ids = DB::table('fulfillment_runs')->join('show_fulfillment_user', 'show_fulfillment_user.show_id', '=', 'fulfillment_runs.show_id')
             ->where('show_fulfillment_user.user_id', $me)->pluck('fulfillment_runs.id')->unique()->all();
         $runs = $ids ? FulfillmentRun::query()->whereIn('id', $ids)->whereIn('status', FulfillmentRun::OPEN)
-            ->with(['show:id,title,show_date,start_time,whatnot_channel_id,cover_image_url', 'show.channel:id,name', 'station:id,name', 'currentBuyer:id,letter,buyer_username'])
+            ->with(['show:id,title,show_date,start_time,end_time,whatnot_channel_id,cover_image_url', 'show.channel:id,name', 'station:id,name', 'currentBuyer:id,letter,buyer_username'])
             ->get() : collect();
         $rank = [FulfillmentRun::PACKING => 0, FulfillmentRun::PAUSED => 1, FulfillmentRun::READY => 2];
         $runs = $runs->sortBy(fn ($r) => sprintf('%d-%s', $rank[$r->status] ?? 9, $r->show?->show_date?->format('Ymd') ?? '99999999'))->values();

@@ -6,7 +6,7 @@
     $byDay = $shows->groupBy(fn ($show) => $show->show_date->toDateString());
     $runs = $shows->mapWithKeys(fn ($show) => [$show->id => $show->fulfillmentRuns->where('status', '!=', 'cancelled')->sortByDesc('id')->first()]);
     $assignable = $shows->filter(fn ($show) => $runs->get($show->id)?->status === 'ready'
-        || (!$show->fulfillment_ended_at && $show->fulfillmentRuns->isEmpty() && $show->scheduleStateAt($now) === 'upcoming'));
+        || (!$show->fulfillment_ended_at && $show->fulfillmentRuns->isEmpty() && in_array($show->scheduleStateAt($now), ['upcoming', 'live'], true)));
     $assigned = $shows->filter(fn ($show) => $show->fulfillmentUsers->isNotEmpty());
     $needsWorker = $assignable->filter(fn ($show) => $show->fulfillmentUsers->isEmpty())->count();
     $workerCounts = $assigned->flatMap(fn ($show) => $show->fulfillmentUsers->pluck('id'))->countBy();
@@ -76,6 +76,16 @@
 @media(min-width:1101px){.vx-schedule__workers{display:grid;gap:6px}}
 @container (max-width:1060px){.vx-schedule--manager .vx-schedule__layout{grid-template-columns:minmax(0,1fr)}.vx-schedule__roster{order:-1}.vx-schedule__workers{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px}}
 @media(max-width:767px){.vx-schedule__grid{display:block;min-width:0}.vx-schedule__day{min-height:0;border-right:0;border-bottom:1px solid var(--vxf-line)}.vx-schedule__day:last-child{border-bottom:0}.vx-schedule__day-body{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.vx-schedule__assignment summary,.vx-schedule__assignment .vxf-btn{min-height:44px}.vx-schedule__roster{display:none}.vx-schedule__bar .vxf-btn{min-height:44px}}
+@media(min-width:960px){
+.vx-schedule__grid.is-agenda .vx-schedule__day-body{grid-template-columns:minmax(0,1fr);gap:0;padding:0}
+.vx-schedule__grid.is-agenda .vx-schedule__event{grid-template-columns:1fr 2fr 1.4fr 1fr 1.5fr 1.1fr;align-items:center;border:0;border-bottom:1px solid var(--vxf-line);border-radius:0;padding:7px 12px}
+.vx-schedule__grid.is-agenda .vx-schedule__day-head{display:flex;align-items:center;justify-content:flex-start;gap:10px;background:color-mix(in srgb,var(--vxf-brand) 8%,var(--vxf-card));padding:6px 12px}
+.vx-schedule__grid.is-agenda .vx-schedule__day-head time{display:flex;align-items:center;gap:6px}
+.vx-schedule__grid.is-agenda .vx-schedule__event .vx-schedule__assignment{grid-column:6}
+.vx-schedule__grid.is-agenda .vx-schedule__event .vx-schedule__title{font-size:13px}
+.vx-schedule__grid.is-agenda .vx-schedule__event .vx-schedule__drop{grid-column:5}
+.vx-schedule__roster{position:sticky;top:115px;max-height:calc(100dvh - 130px);overflow:auto}
+}
 </style>
 <section class="vx-schedule {{ $manager ? 'vx-schedule--manager' : '' }}" aria-label="Weekly show schedule"
     x-data="{ dragging: null, workerSearch: '' }" x-on:dragend.window="dragging = null">

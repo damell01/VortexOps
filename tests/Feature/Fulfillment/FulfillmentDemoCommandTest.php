@@ -75,7 +75,7 @@ class FulfillmentDemoCommandTest extends TestCase
         $this->assertTrue(FulfillmentShift::query()->where('user_id', $worker->id)->where('starts_at', '<=', now())->where('ends_at', '>=', now())->exists());
         $this->actingAs($worker)->get(\App\Filament\Pages\FulfillmentHome::getUrl())->assertOk()->assertSee('Massive Warehouse');
         $this->flushSession();
-        $this->actingAs($admin)->get(\App\Filament\Pages\FulfillmentHome::getUrl())->assertOk()->assertSee('Saturday Full Send');
+        $this->actingAs($admin)->get(\App\Filament\Pages\FulfillmentHome::getUrl(['day' => 'all']))->assertOk()->assertSee('Saturday Full Send');
 
         // A rebuild keeps the password; deploy logs never show it.
         $this->artisan('fulfillment:demo --hide-password')->doesntExpectOutputToContain($password)->assertSuccessful();

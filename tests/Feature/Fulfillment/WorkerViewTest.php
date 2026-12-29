@@ -89,27 +89,36 @@ class WorkerViewTest extends TestCase
         return $run;
     }
 
-    public function test_the_pool_opens_on_the_oldest_day_and_moves_on_when_that_day_is_done(): void
+    public function test_the_pool_opens_today_without_hiding_assigned_work_from_other_dates(): void
     {
-        $old = $this->pooledOn('Oldest Day Show', 3);
-        $this->pooledOn('Newer Day Show A', 1);
-        $this->pooledOn('Newer Day Show B', 1);
-
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-21 10:00:00', \App\Support\BusinessTime::zone()));
+        $this->pooledOn('Oldest Day Show', 3);
+        $this->pooledOn('Today Show', 0);
+        $this->released(title: 'Yesterday assigned');
         $page = Livewire::actingAs($this->packer)->test(FulfillmentHome::class)
-            ->assertSee('Show date')->assertSee('1 show ready for')
-            ->assertSee('Oldest Day Show')->assertDontSee('Newer Day Show A');
-        $this->assertSame([today()->subDays(3)->toDateString() => 1, today()->subDay()->toDateString() => 2], $page->instance()->poolDays->all());
-
-        // Taking the last show of the day moves the pool to the next day with shows.
-        $page->call('claimPoolRun', $old->id)->assertSee('2 shows ready for')->assertSee('Newer Day Show A')->assertSee('Newer Day Show B');
-
-        // Every day at once, and the arrows step between days that have shows.
-        $page->call('selectPoolDay', 'all')->assertSee('All 2 shows ready to pack');
-        $page->call('stepPoolDay', 1)->assertSet('poolDay', today()->subDay()->toDateString());
-        $page->call('selectPoolDay', 'not-a-date')->assertSet('poolDay', '');
+            ->assertSee('Today Show')->assertSee('Yesterday assigned')->assertDontSee('Oldest Day Show');
+        $page->call('stepPoolDay', -1)->assertSee('Oldest Day Show')->assertDontSee('Today Show');
+        $page->call('selectPoolDay', 'all')->assertSee('Today Show')->assertSee('Oldest Day Show');
+        $page->call('selectPoolDay', 'not-a-date')->assertSet('poolDay', '')->assertDontSee('Oldest Day Show');
     }
 
-    // ── Active packing screen ──────────────────────────────────────────────
+    public function test_early_claim_is_exclusive_and_can_be_released_without_creating_a_run(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-21 10:00:00', \App\Support\BusinessTime::zone()));
+        $show = Show::create(['title'=>'Monday break','show_date'=>'2026-12-21','start_time'=>'12:00:00',
+            'end_time'=>'14:00:00','status'=>'draft','is_operational'=>true]);
+        Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->assertSee('Monday break')
+            ->call('claimScheduledShow', $show->id)->assertSee('Upcoming assignments')->assertDontSee('Start packing');
+        Livewire::actingAs($this->helper)->test(FulfillmentHome::class)->assertDontSee('Monday break')
+            ->call('claimScheduledShow', $show->id);
+        $this->assertSame([$this->packer->id], $show->fulfillmentUsers()->pluck('users.id')->all());
+        $this->travel(3)->hours();
+        Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->assertSee('Live now')
+            ->call('claimScheduledShow', $show->id, true)->assertSee('Claim show');
+        Livewire::actingAs($this->helper)->test(FulfillmentHome::class)->call('claimScheduledShow', $show->id);
+        $this->assertSame([$this->helper->id], $show->fulfillmentUsers()->pluck('users.id')->all());
+        $this->assertFalse($show->fulfillmentRuns()->exists());
+    }
 
     public function test_a_worker_returns_a_show_from_the_packing_screen_and_the_recorded_time_is_kept(): void
     {
@@ -170,11 +179,47 @@ class WorkerViewTest extends TestCase
         $this->assertDatabaseHas('fulfillment_flags', ['run_id' => $run->id, 'reported_by' => $this->packer->id]);
     }
 
+    public function test_assignee_can_start_on_confirmed_end_without_orders(): void
+    {
+        $this->checkEarlyRelease(false);
+    }
+
+    public function test_assignee_can_start_on_report_submission_before_approval(): void
+    {
+        $this->checkEarlyRelease(true);
+    }
+
+    private function checkEarlyRelease(bool $report): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        $show = Show::create(['title' => 'Morning cards', 'show_date' => today()->toDateString(),
+            'status' => 'draft', 'is_operational' => true, 'raw_import_payload' => ['_whatnot_api_state' => 'live']]);
+        $show->fulfillmentUsers()->sync([$this->packer->id]);
+        $queue = app(FulfillmentQueue::class);
+        $queue->sync();
+        $this->assertFalse($show->fulfillmentRuns()->exists());
+        if ($report) {
+            $streamer = Streamer::create(['name' => 'Taylor', 'status' => 'active']);
+            StreamerLogEntry::create(['show_id' => $show->id, 'streamer_id' => $streamer->id,
+                'status' => 'streamer_reviewed', 'approval_status' => 'pending_approval', 'submitted_at' => now()]);
+        } else {
+            $show->update(['raw_import_payload' => ['_whatnot_api_state' => 'ended']]);
+        }
+        $queue->sync();
+        $run = $show->fulfillmentRuns()->sole();
+        $this->assertSame(FulfillmentRun::READY, $run->status);
+        Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->assertSee('Start packing')
+            ->call('startPoolRun', $run->id)->assertHasNoErrors();
+        $this->assertSame(FulfillmentRun::PACKING, $run->fresh()->status);
+    }
+
     public function test_the_ready_to_pack_notice_opens_the_assigned_worker_on_my_shows(): void
     {
         \Illuminate\Support\Facades\Notification::fake();
-        $run = $this->released();
-        app(FulfillmentQueue::class)->announceReady($run->fresh(), $run->show->fresh());
+        $run = $this->released([$this->helper->id]);
+        $show = $run->show->fresh()->load('fulfillmentUsers');
+        $show->fulfillmentUsers()->sync([$this->packer->id]);
+        app(FulfillmentQueue::class)->announceReady($run->fresh(), $show);
 
         \Illuminate\Support\Facades\Notification::assertSentTo($this->packer, \App\Notifications\VortexAlert::class,
             fn ($alert) => str_starts_with($alert->title, 'Ready to pack') && str_contains((string) (array_values($alert->links)[0] ?? ''), 'packing=mine'));
@@ -195,6 +240,7 @@ class WorkerViewTest extends TestCase
     {
         $mine = $this->released(title: 'Assigned To Dennis');
         $pool = $this->released([], 'Anyone Can Claim This');
+        $pool->show->update(['show_date' => \App\Support\BusinessTime::local()->toDateString()]);
 
         $page = Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->assertOk();
         $this->assertSame(['mine' => 'My Shows', 'ready' => 'Ready to Pack'], $page->instance()->poolTabs());
@@ -202,7 +248,7 @@ class WorkerViewTest extends TestCase
             ->assertDontSee('Upcoming Assignments')->assertDontSee('Needs you now')->assertDontSee('Live Activity')
             ->assertDontSee('Open Issues')->assertDontSee('Show Schedule')->assertDontSee('Today at a glance')->assertDontSee('Nothing needs you right now');
         // One screen: their own shows and the pool together.
-        $page->assertSee('Assigned To Dennis')->assertSee('My shows')->assertSee('Ready to pack');
+        $page->assertSee('Assigned To Dennis')->assertSee('My assigned shows')->assertSee('Ready to pack');
         $page->call('selectPoolTab', 'mine')->assertSee('Assigned To Dennis');
 
         foreach (['upcoming', 'completed', 'issues'] as $tab) {

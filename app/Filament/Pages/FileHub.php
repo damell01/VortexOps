@@ -549,6 +549,12 @@ class FileHub extends Page
 
         return [
             ...$data,
+            'recentFiles' => $this->section === 'all' && ! $folder && ! $data['searching']
+                && $this->type === '' && $this->view === 'grid' && $data['browseCurrentPage'] === 1
+                ? $access->documentQuery(false)
+                    ->join('file_hub_recent_views as rv', fn ($join) => $join->on('rv.document_id', '=', 'file_hub_documents.id')->where('rv.user_id', $user->id))
+                    ->select('file_hub_documents.*')->orderByDesc('rv.viewed_at')->limit(3)->get()
+                : collect(),
             'sharing' => $this->view === 'list' ? $this->sharingLabels($data, $access) : [],
             'access' => $access,
             'currentFolder' => $folder,

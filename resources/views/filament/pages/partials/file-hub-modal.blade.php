@@ -4,11 +4,11 @@
     $names = $items->count() === 1 ? $first?->name : $items->count().' items';
     $titles = ['folder' => 'New folder', 'upload' => $pendingUploads === 1 ? 'Upload 1 file' : 'Upload '.$pendingUploads.' files', 'rename' => 'Rename', 'details' => $first instanceof \App\Models\FileHubDocument ? 'Description and tags' : 'Description and color', 'move' => 'Move '.$names, 'copy' => 'Copy '.$names, 'share' => 'Share '.$names, 'access' => 'Who can access '.$names, 'archive' => 'Archive '.$names.'?', 'restore-version' => 'Restore an older version?'];
 @endphp
-<div class="vxfh-modal-wrap" x-data x-on:keydown.escape.window="$wire.closeModal()" x-on:dragenter.stop x-on:drop.prevent.stop>
+<div class="vxfh-modal-wrap" data-dialog="{{ $modal }}" x-data x-on:keydown.escape.window="$wire.closeModal()" x-on:dragenter.stop x-on:drop.prevent.stop>
     <div class="vxfh-scrim" wire:click="closeModal"></div>
     <div @class(['vxfh-modal', 'vxfh-modal--wide' => $modal === 'access' || ($modal === 'upload') || ($modal === 'folder' && ($modalData['canPick'] ?? false)), 'vxfh-modal--confirm' => in_array($modal, ['archive', 'restore-version'], true)]) role="dialog" aria-modal="true" aria-labelledby="vxfh-modal-title">
         <header>
-            <h2 id="vxfh-modal-title">{{ $titles[$modal] ?? '' }}</h2>
+            <h2 id="vxfh-modal-title" @if ($modal === "upload") x-text="pending.length === 1 ? 'Upload 1 file' : 'Upload ' + pending.length + ' files'" @endif>{{ $titles[$modal] ?? '' }}</h2>
             <button type="button" class="vxfh-icon-btn" wire:click="closeModal" aria-label="Close">{!! $icon('heroicon-o-x-mark') !!}</button>
         </header>
 
@@ -91,7 +91,16 @@
 
             @case('upload')
                 <form wire:submit="confirmUpload" class="vxfh-form">
-                    <p class="vxfh-note">{{ $currentFolder ? 'Adding to '.$currentFolder->name.'.' : 'Adding to Files, outside any folder.' }}</p>
+                    <div class="vxfh-pending">
+                        <template x-for="item in pending" :key="item.id">
+                            <div>
+                                {!! $icon('heroicon-o-document-text') !!}
+                                <span><b x-text="item.name"></b><small x-text="item.size >= 1048576 ? (item.size / 1048576).toFixed(1) + ' MB' : Math.ceil(item.size / 1024) + ' KB'"></small></span>
+                                <button type="button" class="vxfh-icon-btn" :aria-label="'Remove ' + item.name" x-on:click="pending = pending.filter(f => f.id !== item.id); if (!pending.length) $wire.closeModal()">{!! $icon('heroicon-o-x-mark') !!}</button>
+                            </div>
+                        </template>
+                    </div>
+                    <div class="vxfh-destination">Destination <b>{!! $icon('heroicon-o-folder') !!} {{ $currentFolder?->name ?? 'Files' }}</b></div>
                     @include('filament.pages.partials.file-hub-picker')
                     <footer><button type="button" class="vxfh-btn" wire:click="closeModal">Cancel</button><button type="submit" class="vxfh-btn vxfh-btn--primary" wire:loading.attr="disabled">{!! $icon('heroicon-o-arrow-up-tray') !!}<span>Upload</span></button></footer>
                 </form>

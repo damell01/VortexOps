@@ -4,6 +4,9 @@
 <div class="vxfh-menu {{ ($inline ?? false) ? 'vxfh-menu--inline' : '' }}" x-data="{ open: false }" x-on:click.outside="open = false" x-on:keydown.escape.window="open = false" @unless ($noContext ?? false) x-on:vxfh-menu.window="open = $event.detail === '{{ $key }}'" @endunless>
     <button type="button" class="vxfh-menu-btn" x-on:click.stop="open = !open" :aria-expanded="open" aria-label="Actions for {{ $item->name }}">{!! $icon('heroicon-m-ellipsis-horizontal') !!}</button>
     <div class="vxfh-menu-pop" x-show="open" x-transition.origin.top.right x-cloak x-on:click="open = false">
+        <button type="button" class="vxfh-mobile-select" wire:click="toggleSelect('{{ $key }}')">
+            {!! $icon('heroicon-o-check-circle') !!}{{ in_array($key, $selected, true) ? 'Deselect' : 'Select' }}
+        </button>
         @if ($isDoc)
             <button type="button" wire:click="openDocument({{ $item->id }})">{!! $icon('heroicon-o-eye') !!}Open</button>
             @if ($abilities->download && !($rowDownload ?? false))

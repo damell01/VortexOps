@@ -60,6 +60,15 @@ class StreamerLogEntry extends Model
             }
         });
 
+        static::saved(function (self $entry) {
+            if ($entry->wasChanged(['status', 'gross_revenue', 'product_cost', 'hours_streamed', 'number_of_shipments', 'pwe_count', 'label_count'])) {
+                // Refresh after the source transaction commits; never take a
+                // pay-run lock while an inventory/report write holds locks.
+                $showId = (int) $entry->show_id;
+                \Illuminate\Support\Facades\DB::afterCommit(fn () => app(\App\Services\WhatnotDraftPayrollRefresh::class)->onInputsChanged($showId));
+            }
+        });
+
         // Approved (automatically or by an admin): the streamer catches a Pokémon.
         static::saved(function (self $entry) {
             if ($entry->wasChanged('status') && $entry->status === 'admin_approved') {

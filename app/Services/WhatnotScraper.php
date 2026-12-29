@@ -250,6 +250,10 @@ class WhatnotScraper
                 continue;
             }if(empty($row['buyer'])&&empty($row['item_name'])){$skipped++;continue;}if(!$orderId){$key=($row['buyer']??'').'|'.($row['item_name']??'').'|'.($row['lot_number']??'');if(isset($existingFallbackKeys[$key])){$skipped++;continue;}$existingFallbackKeys[$key]=true;}
             WhatnotShowOrder::create(['show_id'=>$show->id,'whatnot_order_id'=>$orderId,'whatnot_show_url'=>$show->detail_url,'inventory_location_id'=>$defaultLocationId,'buyer_username'=>$row['buyer']??null,'lot_number'=>$row['lot_number']??null,'item_name'=>$row['item_name']??null,'quantity'=>$row['quantity']??1,'unit_price'=>$row['unit_price']??null,'total_price'=>$row['total_price']??null,'status'=>$row['status']??'completed','show_date'=>$show->show_date,'raw_data'=>$row]);$created++;}
+        if ($created || $updated) {
+            $showId = (int) $show->id;
+            \Illuminate\Support\Facades\DB::afterCommit(fn () => app(WhatnotDraftPayrollRefresh::class)->onInputsChanged($showId));
+        }
         Log::info('WhatnotScraper persistShowOrders complete',['show_id'=>$show->id,'created'=>$created,'updated'=>$updated,'skipped'=>$skipped]);return compact('created','skipped','updated');
     }
 
@@ -257,6 +261,10 @@ class WhatnotScraper
     {
         $created=0;$updated=0;$skipped=0;$existingByTracking=Shipment::where('show_id',$show->id)->whereNotNull('tracking_number')->get()->keyBy('tracking_number');
         foreach($rows as $row){$trackingNumber=$row['tracking_number']??null;if(!$trackingNumber){$skipped++;continue;}if($existingByTracking->has($trackingNumber)){$shipment=$existingByTracking->get($trackingNumber);$updateData=array_filter(['buyer_username'=>$row['buyer']??null,'item_count'=>$row['quantity']??null,'shipping_cost'=>$row['total_price']??null,'weight_oz'=>$row['weight_oz']??null,'dimensions_json'=>$this->parseDimensions($row),'status'=>$row['shipping_status_scraped']??null,'carrier'=>$row['shipping_carrier']??null,'insurance_added'=>$this->detectInsuranceAdded($row),'signature_required'=>$this->detectSignatureRequired($row),'raw_payload'=>$row],fn($v)=>$v!==null&&$v!=='');if(!empty($updateData)){$shipment->update($updateData);$updated++;}continue;}Shipment::create(['show_id'=>$show->id,'whatnot_order_id'=>$row['order_id']??null,'buyer_username'=>$row['buyer']??null,'created_at_whatnot'=>$show->show_date,'item_count'=>$row['quantity']??null,'shipping_cost'=>$row['total_price']??null,'weight_oz'=>$row['weight_oz']??null,'dimensions_json'=>$this->parseDimensions($row),'status'=>$row['shipping_status_scraped']??null,'carrier'=>$row['shipping_carrier']??null,'tracking_number'=>$trackingNumber,'insurance_added'=>$this->detectInsuranceAdded($row),'signature_required'=>$this->detectSignatureRequired($row),'raw_payload'=>$row]);$created++;}
+        if ($created || $updated) {
+            $showId = (int) $show->id;
+            \Illuminate\Support\Facades\DB::afterCommit(fn () => app(WhatnotDraftPayrollRefresh::class)->onInputsChanged($showId));
+        }
         Log::info('WhatnotScraper persistShipments complete',['show_id'=>$show->id,'created'=>$created,'updated'=>$updated,'skipped'=>$skipped]);return compact('created','updated','skipped');
     }
 

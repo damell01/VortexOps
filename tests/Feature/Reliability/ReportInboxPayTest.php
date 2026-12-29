@@ -214,7 +214,7 @@ class ReportInboxPayTest extends TestCase
         ]);
         $payout = Payout::create([
             'show_id'=>$entry->show_id,'streamer_id'=>$entry->streamer_id,'payout_type'=>'profit_share',
-            'calculated_payout'=>0,'status'=>'draft','weekly_payout_batch_id'=>$run->id,
+            'calculated_payout'=>0,'status'=>'draft','weekly_payout_batch_id'=>$run->id,'automatic_calculation'=>['source'=>'show_formula'],
         ]);
         $this->importAnalytics($entry,['sales'=>'1200.00']);
         $this->assertEquals(0,(float)$payout->fresh()->calculated_payout);
@@ -263,7 +263,7 @@ class ReportInboxPayTest extends TestCase
         $entry = $this->pendingWhatnotReport(0);
         $run = \App\Models\WeeklyPayoutBatch::create(['week_start'=>now()->subDays(6),'week_end'=>now(),'status'=>'draft']);
         $payout = Payout::create(['show_id'=>$entry->show_id,'streamer_id'=>$entry->streamer_id,'payout_type'=>'profit_share',
-            'calculated_payout'=>0,'status'=>'draft','weekly_payout_batch_id'=>$run->id]);
+            'calculated_payout'=>0,'status'=>'draft','weekly_payout_batch_id'=>$run->id,'automatic_calculation'=>['source'=>'show_formula']]);
         $this->importAnalytics($entry,['sales'=>'0.00']);
         $this->assertNull(app(PayoutService::class)->payForReport($entry->fresh()));
         $this->assertEquals(0,$entry->fresh()->currentReportSales());
@@ -314,7 +314,7 @@ class ReportInboxPayTest extends TestCase
         $entry = $this->pendingWhatnotReport();
         $run = \App\Models\WeeklyPayoutBatch::create(['week_start'=>now()->subDays(6),'week_end'=>now(),'status'=>'draft']);
         $main = Payout::create(['show_id'=>$entry->show_id,'streamer_id'=>$entry->streamer_id,'payout_type'=>'profit_share',
-            'calculated_payout'=>0,'status'=>'draft','weekly_payout_batch_id'=>$run->id]);
+            'calculated_payout'=>0,'status'=>'draft','weekly_payout_batch_id'=>$run->id,'automatic_calculation'=>['source'=>'show_formula']]);
         $nonFormula = Payout::create(['show_id'=>$entry->show_id,'streamer_id'=>$entry->streamer_id,'payout_type'=>'fulfillment_shipments',
             'calculated_payout'=>15,'calculation_notes'=>'[OTHER_PAYMENT] +$5.00: unrelated fixture',
             'status'=>'draft','weekly_payout_batch_id'=>$run->id]);
@@ -387,6 +387,66 @@ class ReportInboxPayTest extends TestCase
         $this->assertDatabaseCount('weekly_payout_batches',1);
         $this->assertDatabaseCount('shared_weekly_burdens',0);
         $this->assertSame(0,Payout::count());
+    }
+
+
+    public function test_late_analytics_and_hourly_sync_preserve_saved_manual_additions_overrides_and_removed_payments(): void
+    {
+        $entry = $this->pendingWhatnotReport();
+        $run = \App\Models\WeeklyPayoutBatch::create(['week_start'=>now()->subDays(6),'week_end'=>now(),'status'=>'draft']);
+        $main = Payout::create(['show_id'=>$entry->show_id,'streamer_id'=>$entry->streamer_id,'payout_type'=>'profit_share',
+            'calculated_payout'=>0,'status'=>'draft','weekly_payout_batch_id'=>$run->id,'automatic_calculation'=>['source'=>'show_formula']]);
+        $removed = Payout::create(['show_id'=>$entry->show_id,'streamer_id'=>$entry->streamer_id,'payout_type'=>'show_hours',
+            'calculated_payout'=>20,'status'=>'draft','weekly_payout_batch_id'=>$run->id,'automatic_calculation'=>['source'=>'show_formula']]);
+        $manual = Payout::create(['streamer_id'=>$entry->streamer_id,'payout_type'=>'run_adjustment',
+            'calculated_payout'=>13,'calculation_notes'=>'Authorized addition','status'=>'draft','weekly_payout_batch_id'=>$run->id,
+            'automatic_calculation'=>['source'=>'manual']]);
+        $removed->removeFromDraft();
+        $this->importAnalytics($entry,['sales'=>'1200.00','estimated_earnings'=>'1000.00']);
+        $this->assertEquals(80,(float)$main->fresh()->calculated_payout);
+        $this->assertEquals(93,(float)$run->fresh()->total_payout);
+        $main->fresh()->update(['calculated_payout'=>61,'calculation_notes'=>'Admin agreed amount']);
+        $this->assertTrue($main->fresh()->isManualPayrollAmount());
+        $this->importAnalytics($entry,['estimated_earnings'=>'1100.00']);
+        app(\App\Services\WhatnotDraftPayrollRefresh::class)->refreshOpenDrafts();
+        $this->assertEquals(61,(float)$main->fresh()->calculated_payout);
+        $this->assertEquals(13,(float)$manual->fresh()->calculated_payout);
+        $this->assertEquals(74,(float)$run->fresh()->total_payout);
+        $this->assertNull($removed->fresh());
+        $this->assertCount(2,$run->fresh()->payouts);
+        $this->assertContains("show:{$entry->show_id}:{$entry->streamer_id}:show_hours",$run->fresh()->payout_exclusions);
+        $this->assertNotEmpty($run->fresh()->auto_refresh_review);
+    }
+
+    public function test_ambiguous_legacy_draft_amount_is_not_overwritten_by_import(): void
+    {
+        $entry = $this->pendingWhatnotReport();
+        $run = \App\Models\WeeklyPayoutBatch::create(['week_start'=>now()->subDays(6),'week_end'=>now(),'status'=>'draft']);
+        $line = Payout::create(['show_id'=>$entry->show_id,'streamer_id'=>$entry->streamer_id,'payout_type'=>'profit_share',
+            'calculated_payout'=>42,'status'=>'draft','weekly_payout_batch_id'=>$run->id]);
+        $this->importAnalytics($entry,['sales'=>'1200.00','estimated_earnings'=>'1000.00']);
+        $this->assertEquals(42,(float)$line->fresh()->calculated_payout);
+        $this->assertNotEmpty($run->fresh()->auto_refresh_review);
+    }
+
+
+    public function test_real_formula_created_line_refreshes_for_approved_report_cost_change_and_idempotent_retry(): void
+    {
+        $entry = $this->pendingWhatnotReport();
+        $this->importAnalytics($entry,['sales'=>'1200.00','estimated_earnings'=>'1000.00']);
+        $run = \App\Models\WeeklyPayoutBatch::create(['week_start'=>now()->subDays(6),'week_end'=>now(),'status'=>'draft']);
+        $generated = app(PayoutService::class)->calculateForShow($entry->fresh()->show->load(['streamers','streamerLogEntry','channel']))[0];
+        $this->assertTrue($generated->isAutomaticPayrollAmount('show_formula'));
+        $generated->update(['weekly_payout_batch_id'=>$run->id]);
+        $this->assertEquals(80,(float)$generated->fresh()->calculated_payout);
+        $entry->fresh()->update(['product_cost'=>300]);
+        app(\App\Services\WhatnotDraftPayrollRefresh::class)->refreshOpenDrafts();
+        $this->assertEquals(70,(float)$generated->fresh()->calculated_payout);
+        $this->assertEquals(70,(float)$run->fresh()->total_payout);
+        $fingerprint = $generated->fresh()->automatic_calculation;
+        app(\App\Services\WhatnotDraftPayrollRefresh::class)->refreshOpenDrafts();
+        $this->assertSame($fingerprint,$generated->fresh()->automatic_calculation);
+        $this->assertCount(1,$run->fresh()->payouts);
     }
 
 }

@@ -298,7 +298,14 @@ class PayRunSchedulesTest extends TestCase
         $this->artisan('payroll:sync-pay-runs',['--week'=>'2026-10-22','--force'=>true])->assertSuccessful();
         $this->assertTrue(WeeklyPayoutBatch::where('business_id',$vcx->id)->where('kind','wages')->where('pay_run_type_id',$wages->id)->whereDate('week_start','2026-10-19')->exists());
         $this->assertSame('',Setting::get('payroll_last_automation_warning'));
-        $this->assertSame($beforeRun,$manual->fresh()->getAttributes());
+        // A separate draft-refresh sweep may report a stale legacy amount
+        // now that this run is no longer in conflict. It may never change
+        // the saved run dates, amounts, payment set, or the manual line.
+        $afterRun = $manual->fresh()->getAttributes();
+        $this->assertNotEmpty($manual->fresh()->auto_refresh_review);
+        unset($beforeRun['auto_refresh_review'], $afterRun['auto_refresh_review'], $beforeRun['updated_at'], $afterRun['updated_at']);
+        $this->assertSame($beforeRun,$afterRun);
+        $this->assertSame($beforeLine,$line->fresh()->getAttributes());
     }
 
     public function test_scheduled_covering_manual_draft_is_left_unchanged(): void

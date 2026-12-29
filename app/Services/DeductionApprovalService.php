@@ -67,7 +67,19 @@ class DeductionApprovalService
 
             $show = $request->show;
             $show->update(['status' => 'reconciled']);
-            $this->payouts->calculateForShow($show->fresh(['streamers']));
+            // Do not regenerate a saved draft's payment set when a late
+            // inventory approval lands. A deleted payment might be intentional.
+            $date = $show->payrollDate();
+            $businesses = $show->streamers()->pluck('streamers.business_id')->filter()->unique()->all();
+            $covered = $date && \App\Models\WeeklyPayoutBatch::query()->where('status', 'draft')
+                ->whereDate('week_start','<=',$date)->whereDate('week_end','>=',$date)
+                ->where(fn ($q) => $q->whereNull('business_id')->orWhereIn('business_id',$businesses))->exists();
+            if ($covered) {
+                $showId = (int) $show->id;
+                DB::afterCommit(fn () => app(WhatnotDraftPayrollRefresh::class)->onInputsChanged($showId));
+            } else {
+                $this->payouts->calculateForShow($show->fresh(['streamers']));
+            }
 
             NotifyShowReconciled::dispatch($show->id)->afterCommit();
         });

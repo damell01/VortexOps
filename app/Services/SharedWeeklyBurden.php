@@ -86,14 +86,18 @@ final class SharedWeeklyBurden
         if (!$this->activeForRun($run, $policy)) {
             throw new RuntimeException('Shared burden configuration changed; recalculate the pay run.');
         }
+        // Separate wage/share/tips schedules remain unchanged for all other people.
+        // The corresponding arrangement cannot be activated on split schedules yet.
+        if ($run->kind !== null) return;
         $this->assertSupportedRun($run, $policy);
         $expected = $this->expected($run, $policy);
         $claim = DB::table('shared_weekly_burdens')->where('weekly_payout_batch_id', $run->id)->first();
         if ($expected === null) {
-            if ($claim) {
-                DB::table('shared_weekly_burdens')->where('id', $claim->id)->delete();
+            if ($claim && $claim->allowance_payout_id) {
+                DB::table('shared_weekly_burdens')->where('id', $claim->id)->update(['allowance_payout_id' => null]);
                 $run->payouts()->whereKey($claim->allowance_payout_id)->where('status', 'draft')->delete();
             }
+            if ($claim) DB::table('shared_weekly_burdens')->where('id', $claim->id)->delete();
             return;
         }
         if ($claim && $claim->period_start !== $expected['period_start']) {
@@ -103,8 +107,15 @@ final class SharedWeeklyBurden
         if ($allowance && ($allowance->status !== 'draft' || $allowance->payout_type !== self::ALLOWANCE)) {
             throw new RuntimeException('Existing weekly burden allowance is not an editable draft.');
         }
-        $allowance ??= new Payout;
-        $allowance->fill([
+        if ($expected['amount_cents'] === 0) {
+            if ($allowance) {
+                DB::table('shared_weekly_burdens')->where('id', $claim->id)->update(['allowance_payout_id' => null]);
+                $allowance->delete();
+            }
+            $allowance = null;
+        } else {
+            $allowance ??= new Payout;
+            $allowance->fill([
             'weekly_payout_batch_id' => $run->id, 'streamer_id' => $policy['recipient'],
             'show_id' => null, 'payout_type' => self::ALLOWANCE,
             'calculated_payout' => $expected['amount_cents'] / 100,
@@ -112,14 +123,15 @@ final class SharedWeeklyBurden
             'loan_repayment_deducted' => 0, 'ledger_charges_deducted' => 0,
             'calculation_notes' => 'Shared weekly burden allowance (separate personal payroll line)',
             'status' => 'draft',
-        ])->save();
+            ])->save();
+        }
         $values = [
             'arrangement_key' => self::ARRANGEMENT, 'period_start' => $expected['period_start'],
             'period_end' => $expected['period_end'], 'payday' => $expected['payday'],
             'show_id' => $expected['show_id'], 'streamer_id' => $expected['streamer_id'],
             'recipient_id' => $policy['recipient'], 'amount_cents' => $expected['amount_cents'],
             'monthly_cap_cents' => $policy['cap'], 'monthly_max_weeks' => $policy['max'],
-            'weekly_payout_batch_id' => $run->id, 'allowance_payout_id' => $allowance->id,
+            'weekly_payout_batch_id' => $run->id, 'allowance_payout_id' => $allowance?->id,
             'updated_at' => now(),
         ];
         if ($claim) DB::table('shared_weekly_burdens')->where('id', $claim->id)->update($values);
@@ -176,7 +188,7 @@ final class SharedWeeklyBurden
         // Keep all other allocations fixed, including other existing drafts.
         // A late backdated report may not displace a selected or paid week.
         $reservations = DB::table('shared_weekly_burdens')->where('arrangement_key', self::ARRANGEMENT)
-            ->whereBetween('payday', [$monthStart->toDateString(), $monthEnd->toDateString()])
+            ->whereBetween('payday', [$monthStart->toDateString(), $monthEnd->toDateString()])->where('amount_cents', '>', 0)
             ->where('weekly_payout_batch_id', '!=', $run->id)->get();
         $locked = $reservations->map(fn ($row) => [
             'period_start' => $row->period_start, 'period_end' => $row->period_end, 'payday' => $row->payday,
@@ -194,7 +206,18 @@ final class SharedWeeklyBurden
         }
 
         $plan = SharedWeeklyBurdenPlan::allocate($candidates, $locked, $policy['effective'], $policy['amount'], $policy['max'], $policy['cap'], $policy['offset']);
-        return collect($plan)->firstWhere('period_start', $start->toDateString());
+        $selected = collect($plan)->firstWhere('period_start', $start->toDateString());
+        if ($selected) return $selected;
+        // Store a zero decision only for a real otherwise eligible week whose
+        // payday-month cap is reached. This distinguishes it from an unplanned
+        // week and prevents a direct single-show recalc from silently using $0.
+        $first = collect($candidates)->where('period_start', $start->toDateString())
+            ->sortBy([['show_date','asc'], ['show_id','asc'], ['streamer_id','asc']])->first();
+        return $first ? [
+            'period_start' => $first['period_start'], 'period_end' => $first['period_end'],
+            'payday' => $payday->toDateString(), 'show_id' => $first['show_id'], 'streamer_id' => $first['streamer_id'],
+            'amount_cents' => 0,
+        ] : null;
     }
 
     /** Null = ordinary burden policy, zero = active group but no charge on this show. */
@@ -205,8 +228,10 @@ final class SharedWeeklyBurden
             || !$show->payrollDate() || $show->payrollDate() < $policy['effective']) return null;
         if (!$countsTowardShare) return 0.0;
         $claim = DB::table('shared_weekly_burdens')->where('arrangement_key', self::ARRANGEMENT)
-            ->where('show_id', $show->id)->where('streamer_id', $streamer->id)->first();
-        return $claim ? ((int) $claim->amount_cents) / 100 : 0.0;
+            ->where('period_start', '<=', $show->payrollDate())->where('period_end', '>=', $show->payrollDate())->first();
+        if (!$claim) throw new RuntimeException('Prepare the shared arrangement’s combined weekly pay run before recalculating this profit share.');
+        return (int) $claim->show_id === (int) $show->id && (int) $claim->streamer_id === (int) $streamer->id
+            ? ((int) $claim->amount_cents) / 100 : 0.0;
     }
 
     /** At finalization, never create/change a burden behind the preview. */
@@ -217,6 +242,12 @@ final class SharedWeeklyBurden
         if (!$this->activeForRun($run, $policy)) {
             if ($claim || $run->payouts()->where('payout_type', self::ALLOWANCE)->exists()) {
                 throw new RuntimeException('Shared burden policy changed. Reconcile this draft before finalizing.');
+            }
+            return;
+        }
+        if ($run->kind !== null) {
+            if ($run->payouts()->whereIn('streamer_id', $policy['members'])->exists()) {
+                throw new RuntimeException('Shared weekly burden requires a combined weekly payroll for the configured members, not separate run types.');
             }
             return;
         }
@@ -236,7 +267,7 @@ final class SharedWeeklyBurden
         $lines = $run->payouts()->whereIn('streamer_id', $policy['members'])->where('payout_type', 'shift_share')->get();
         $charged = $lines->filter(fn ($p) => (float) $p->burden_amount !== 0.0);
         $allowances = $run->payouts()->where('payout_type', self::ALLOWANCE)->get();
-        if (!$claim) {
+        if (!$claim || (int) $claim->amount_cents === 0) {
             if ($charged->isNotEmpty() || $allowances->isNotEmpty()) {
                 throw new RuntimeException('Unexpected shared weekly burden; recalculate the draft.');
             }

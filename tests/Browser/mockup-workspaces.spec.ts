@@ -249,3 +249,23 @@ for (const width of [390, 1440]) {
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);
  });
 }
+
+test('desktop navigation keeps both context pickers and every link inside the header', async ({page}) => {
+ await login(page, fs.readFileSync('storage/mockup-owner.txt','utf8').trim());
+ await page.goto('/admin/weekly-payout-batches');
+ const nav = page.locator('.vx-desktop-mega-nav');
+ await expect(nav).toBeVisible();
+ for (const width of [1024, 1280, 1400, 1920]) {
+  await page.setViewportSize({width, height: 900});
+  await expect(nav.locator('.vx-picker-btn')).toHaveCount(2);
+  const fits = await nav.evaluate(el => {
+   const bar = el.closest('.fi-topbar')!;
+   const bounds = bar.getBoundingClientRect();
+   const boxes = [...bar.querySelectorAll('.vx-mega-brand, .vx-nav-context .vx-picker-btn, .vx-mega-home, .vx-mega-trigger, .fi-topbar-end')]
+    .map(item => item.getBoundingClientRect()).filter(box => box.width > 0);
+   return boxes.every((a, i) => a.left >= 0 && a.right <= innerWidth && a.bottom <= bounds.bottom &&
+    boxes.slice(i + 1).every(b => a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom));
+  });
+  expect(fits, 'Header at '+width+'px').toBe(true);
+ }
+});

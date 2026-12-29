@@ -239,6 +239,12 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
     @endif
     <span class="vx-mega-wordmark">VortexOps</span>
 </a>
+@if($user?->canSwitchChannels() && ! ($user?->isFulfillment() || $user?->isFulfillmentAdmin()) )
+<div class="vx-nav-context">
+@if(\App\Support\BusinessContext::appliesToCurrentPage() && \App\Support\BusinessContext::available()->isNotEmpty())<div class="vx-mega-channel vx-mega-business">@livewire('business-switcher')</div>@endif
+<div class="vx-mega-channel vx-mega-channel--trailing">@livewire('channel-switcher')</div>
+</div>
+@endif
 @php $onHome = '/'.trim(request()->path(), '/') === '/'.trim((string) parse_url((string) $homeUrl, PHP_URL_PATH), '/'); @endphp
 <a @class(['vx-mega-home', 'is-here' => $onHome]) href="{{ $homeUrl }}" wire:navigate.hover @if($onHome) aria-current="page" @endif><x-filament::icon icon="heroicon-o-home"/><span>{{ $homeLabel }}</span></a>
 @if(!$user?->isAccounting() && config('chatify-preview.available',false) && ((config('chatify-preview.enabled',false) && \App\Services\TeamCommunications::canAccess($user)) || (config('chatify-preview.team_enabled',false) && $user) || \App\Services\TeamCommunications::canAccess($user)))
@@ -286,10 +292,6 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
 @endif
 </div></div>
 @endforeach
-@if($user?->canSwitchChannels() && ! ($user?->isFulfillment() || $user?->isFulfillmentAdmin()) )
-@if(\App\Support\BusinessContext::appliesToCurrentPage() && \App\Support\BusinessContext::available()->isNotEmpty())<div class="vx-mega-channel vx-mega-business">@livewire('business-switcher')</div>@endif
-<div class="vx-mega-channel vx-mega-channel--trailing">@livewire('channel-switcher')</div>
-@endif
 @unless($assistantOnly)
 <button type="button" class="vx-search-trigger" data-vx-search-trigger aria-label="Open search" aria-keyshortcuts="Control+K Meta+K" title="Search">
 <x-filament::icon icon="heroicon-o-magnifying-glass"/>
@@ -306,7 +308,7 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
 @media (min-width:1024px) {
   .fi-topbar {
     position:relative!important;display:flex!important;align-items:flex-start!important;
-    height:110px!important;min-height:110px!important;
+    height:auto!important;min-height:110px!important;
     width:100%!important;max-width:100%!important;
     padding:0 22px!important;overflow:visible!important;
     background:linear-gradient(105deg,#24133f,#301650 55%,#18122f)!important;
@@ -377,13 +379,13 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
     z-index:110!important;color:#1d1732!important;
   }
   .fi-topbar nav.vx-desktop-mega-nav {
-    position:absolute!important;left:22px!important;right:22px!important;
+    position:relative!important;flex:0 0 100%!important;
     bottom:0!important;top:auto!important;z-index:2!important;
     box-sizing:border-box!important;display:flex!important;align-items:center!important;
-    justify-content:flex-start!important;flex-wrap:nowrap!important;
-    height:49px!important;min-height:49px!important;
-    width:calc(100% - 44px)!important;max-width:none!important;
-    padding:0!important;margin:0!important;gap:5px!important;
+    justify-content:flex-start!important;flex-wrap:wrap!important;
+    height:auto!important;min-height:49px!important;
+    width:100%!important;max-width:100%!important;
+    padding:4px 0!important;margin:60px 0 0!important;gap:4px!important;
     overflow:visible!important;border-top:1px solid rgba(255,255,255,.14)!important;
     background:transparent!important;
   }
@@ -443,8 +445,15 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
   .fi-topbar .vx-mega-channel :is(.vx-picker-btn,.vx-channel-switcher-select) {color:#fff!important}
   .fi-topbar .vx-mega-channel :is(.vx-channel-switcher-select-wrp,.vx-picker-trigger) {background:rgba(126,74,199,.35)!important;border-color:rgba(255,255,255,.24)!important}
 
-  .fi-topbar .vx-mega-channel {flex:0 0 170px!important;min-width:170px!important;max-width:170px!important}
-  .fi-topbar .vx-mega-channel--trailing {margin-left:auto!important}
+  /* Use the unused brand row for context. Links can wrap without clipping menus. */
+  .fi-topbar .vx-nav-context {
+    position:absolute;top:-50px;left:200px;display:flex;gap:8px;
+    width:min(390px,calc(100% - 620px));z-index:10;
+  }
+  .fi-topbar .vx-nav-context .vx-mega-channel {
+    flex:1 1 0!important;min-width:0!important;max-width:191px!important;margin:0!important;
+  }
+  .fi-topbar .vx-nav-context .vx-picker-text {grid-template-columns:minmax(0,1fr)}
   .fi-topbar .vx-mega-channel .vx-picker-value {overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
   .fi-topbar .vx-mega-channel :is(.vx-channel-switcher-select,.vx-picker-value) {font-size:12px!important}
   .fi-topbar .vx-communications-shortcut {
@@ -461,12 +470,12 @@ if (isset($groups['Admin'])) $groups['Admin'] = array_values(array_filter($group
 @media (min-width:1024px) and (max-width:1350px) {
   .fi-topbar .vx-mega-home,.fi-topbar .vx-mega-trigger {font-size:12px!important;padding-inline:7px!important;gap:4px!important}
   .fi-topbar nav.vx-desktop-mega-nav {gap:2px!important}
-  .fi-topbar .vx-mega-channel {max-width:110px!important;flex-basis:110px!important}
+
 }
 @media (min-width:1024px) and (max-width:1150px) {
   .fi-topbar .vx-mega-home,.fi-topbar .vx-mega-trigger {padding-inline:5px!important}
   .fi-topbar .vx-mega-trigger .vx-mega-chevron {display:none!important}
-  .fi-topbar .vx-mega-channel {max-width:44px!important;flex-basis:44px!important}
+  .fi-topbar nav.vx-desktop-mega-nav .vx-mega-trigger .vx-mega-group-icon {display:none!important}
 }
 @media (max-width:1023px) {
   .vx-desktop-mega-nav {display:none!important}

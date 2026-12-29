@@ -25,6 +25,16 @@ class SharedWeeklyBurdenTest extends TestCase
 
     public function test_combined_draft_regeneration_uses_workbook_formula_and_separate_allowance(): void
     {
+        $this->exercise(null);
+    }
+
+    public function test_separate_wages_and_share_runs_reuse_one_claim_and_allowance(): void
+    {
+        $this->exercise('wages');
+    }
+
+    private function exercise(?string $kind): void
+    {
         $this->travelTo(now()->setDate(2026, 8, 10));
         $owner = User::factory()->create(['email' => 'dbellcreations@gmail.com']);
         $this->actingAs($owner);
@@ -74,7 +84,7 @@ class SharedWeeklyBurdenTest extends TestCase
             $make($b, $channelB, $date);
         }
         $sync = app(PayRunAutomationService::class);
-        $batch = $sync->syncWeek('2026-06-24', true, $business->id)['batch'];
+        $batch = $sync->syncWeek('2026-06-24', true, $business->id, $kind)['batch'];
         $share = fn ($show) => Payout::where('show_id', $show->id)->where('payout_type', 'shift_share')->firstOrFail();
         $allowance = fn ($run) => $run->payouts()->where('payout_type', SharedWeeklyBurden::ALLOWANCE);
         // Workbook Ty!P88/O88 exactly: 12503.38 - 8064.50 - 250 - 66 - 216 - 165; 30%.
@@ -87,11 +97,11 @@ class SharedWeeklyBurdenTest extends TestCase
         $this->assertEqualsWithDelta(250, (float) $allowance($batch)->firstOrFail()->calculated_payout, .001);
         $firstAllowanceId = $allowance($batch)->firstOrFail()->id;
         $totalBefore = (float) $batch->total_payout;
-        $repeat = $sync->syncWeek('2026-06-24', true, $business->id)['batch'];
+        $repeat = $sync->syncWeek('2026-06-24', true, $business->id, $kind)['batch'];
         $this->assertSame($firstAllowanceId, $allowance($repeat)->firstOrFail()->id);
         $this->assertEqualsWithDelta($totalBefore, (float) $repeat->total_payout, .001);
         foreach (['2026-07-01','2026-07-08','2026-07-15','2026-07-22','2026-07-29'] as $date) {
-            $sync->syncWeek($date, true, $business->id);
+            $sync->syncWeek($date, true, $business->id, $kind);
         }
         $this->assertSame(4, DB::table('shared_weekly_burdens')->whereBetween('payday',['2026-07-01','2026-07-31'])->where('amount_cents','>',0)->count());
         $this->assertSame(100000, (int) DB::table('shared_weekly_burdens')->whereBetween('payday',['2026-07-01','2026-07-31'])->sum('amount_cents'));
@@ -100,6 +110,26 @@ class SharedWeeklyBurdenTest extends TestCase
         $this->assertSame(0, app(SharedWeeklyBurden::class)->summary($repeat)['remaining_cents']);
         // Validate through the same transaction gate used by finalization.
         DB::transaction(fn () => app(SharedWeeklyBurden::class)->validate($repeat));
+        if ($kind === 'wages') {
+            $shareRun = $sync->syncWeek('2026-06-24', true, $business->id, 'share')['batch'];
+            $this->assertSame(0, $allowance($shareRun)->count());
+            try {
+                DB::transaction(fn () => app(SharedWeeklyBurden::class)->validate($shareRun));
+                $this->fail('A share run must wait for the wage settlement.');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('Finalize the shared arrangement', $e->getMessage());
+            }
+            app(PayoutService::class)->finalizeBatch($repeat->fresh(), true);
+            $this->assertSame('finalized', $repeat->fresh()->status);
+            app(PayoutService::class)->undoFinalization($repeat->fresh(), 'Regression: reopen wages');
+            $this->assertSame('draft', $repeat->fresh()->status);
+            $this->assertSame($firstAllowanceId, $allowance($repeat)->firstOrFail()->id);
+            app(PayoutService::class)->finalizeBatch($repeat->fresh(), true);
+            app(PayoutService::class)->finalizeBatch($shareRun->fresh(), true);
+            $this->assertSame('finalized', $shareRun->fresh()->status);
+            $this->assertSame(0, $allowance($shareRun)->count());
+            return;
+        }
         $allowance($repeat)->firstOrFail()->update(['calculated_payout' => 251]);
         $this->expectExceptionMessage('Weekly burden charge and allowance do not reconcile');
         DB::transaction(fn () => app(SharedWeeklyBurden::class)->validate($repeat));

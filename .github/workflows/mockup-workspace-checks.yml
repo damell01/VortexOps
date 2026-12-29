@@ -32,7 +32,7 @@ jobs:
       - run: npm ci && npm run build
       - run: cp .env.example .env && php artisan key:generate
       - name: Compile views and verify streamer access
-        run: php artisan test tests/Feature/Ui/BladeViewsCompileTest.php tests/Feature/Admin/DashboardSubheadingTest.php tests/Feature/Admin/StreamerAssistantDashboardTest.php tests/Feature/Admin/StreamerDashboardScopingTest.php tests/Feature/Admin/StreamerAnalyticsTest.php tests/Feature/Reports/StreamerAnalyticsScopeTest.php tests/Feature/Timekeeping/TimekeepingTest.php tests/Feature/Shows/ShowsCalendarTest.php tests/Feature/Shows/ShowsCalendarChannelsTest.php
+        run: php artisan test tests/Feature/Ui/BladeViewsCompileTest.php tests/Feature/Admin/DashboardSubheadingTest.php tests/Feature/Admin/StreamerAssistantDashboardTest.php tests/Feature/Admin/StreamerDashboardScopingTest.php tests/Feature/Admin/StreamerAnalyticsTest.php tests/Feature/Reports/StreamerAnalyticsScopeTest.php tests/Feature/Timekeeping/TimekeepingTest.php tests/Feature/Shows/ShowsCalendarTest.php tests/Feature/Shows/ShowsCalendarChannelsTest.php tests/Feature/Fulfillment/FulfillmentAdminManagesWorkersTest.php tests/Feature/Fulfillment/WorkerViewTest.php
         env:
           APP_ENV: testing
           DB_CONNECTION: sqlite

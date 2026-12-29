@@ -14,6 +14,14 @@ final class FulfillmentAccess
         return (bool) ($user && ($user->isOwner() || $user->isAdmin() || $user->isFulfillmentAdmin()));
     }
 
+    /** Account creation is narrower than operational manager access. */
+    public static function canCreateWorker(?User $user): bool
+    {
+        return (bool) ($user && self::moduleEnabled()
+            && ($user->isOwner() || (!$user->isStreamerAssistant() && $user->hasAnyRole(['admin', 'super_admin', 'fulfillment_admin'])))
+            && !NavVisibility::isReadOnlyForUser(\App\Filament\Pages\FulfillmentHome::class, $user));
+    }
+
     /** Anyone who works in fulfillment, managers included. */
     public static function isMember(?User $user): bool
     {

@@ -22,11 +22,13 @@ class FulfillmentAdminManagesWorkersTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        foreach (['admin', 'fulfillment', 'fulfillment_admin', 'streamer'] as $role) Role::findOrCreate($role, 'web');
+        foreach (['admin', 'fulfillment', 'fulfillment_admin', 'streamer', 'streamer_supervisor'] as $role) Role::findOrCreate($role, 'web');
         $this->manager = User::factory()->create();
         $this->manager->assignRole('fulfillment_admin');
         $this->actingAs($this->manager);
         NavVisibility::flushMemo();
+        \App\Models\Setting::set('enabled_admin_modules', json_encode(['streams','fulfillment','inventory']));
+        \App\Support\AdminModules::flushMemo();
     }
 
     private function user(string ...$roles): User
@@ -67,4 +69,85 @@ class FulfillmentAdminManagesWorkersTest extends TestCase
         Livewire::test(ListUsers::class)->callTableAction('delete', $worker);
         $this->assertNotNull(User::find($worker->id), 'history keeps the account');
     }
+
+    public function test_actual_fulfillment_admin_workspace_creates_only_a_worker_account(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        Livewire::test(\App\Filament\Pages\FulfillmentHome::class)
+            ->assertSee('Add fulfillment worker')
+            ->callAction('addFulfillmentWorker', data: [
+                'name' => 'Packing New Hire',
+                'email' => 'NEW-HIRE@example.test',
+                'password' => 'Fixture-Password-2026!',
+                'send_invite' => false,
+            ])->assertHasNoActionErrors();
+        $worker = User::where('email','new-hire@example.test')->sole();
+        $this->assertSame(['fulfillment'],$worker->getRoleNames()->all());
+        $this->assertTrue($worker->must_change_password);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('Fixture-Password-2026!', $worker->password));
+        $this->assertSame('fulfillment',$worker->streamer->member_type);
+        $this->assertSame('active',$worker->streamer->status);
+        $this->assertNull($worker->streamer->business_id);
+        $this->assertFalse($worker->isAdmin());
+        $this->assertFalse($worker->canSeeBusinessFinancials());
+        $this->assertFalse($worker->accountingBusinesses()->exists());
+        $this->assertFalse($worker->assistedStreamers()->exists());
+        \Illuminate\Support\Facades\Notification::assertNothingSent();
+        $this->assertDatabaseHas('activity_log',['description'=>'Fulfillment worker account created','subject_id'=>$worker->id]);
+        Livewire::actingAs($worker)->test(\App\Filament\Pages\FulfillmentHome::class)
+            ->assertSee('My Packing Workspace')->assertDontSee('Add fulfillment worker');
+    }
+
+    public function test_worker_invite_reuses_existing_one_time_invite_workflow(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        Livewire::test(\App\Filament\Pages\FulfillmentHome::class)->callAction('addFulfillmentWorker', data: [
+            'name'=>'Invite worker fixture','email'=>'invite-packer@example.test','send_invite'=>true,
+        ])->assertHasNoActionErrors();
+        $worker = User::where('email','invite-packer@example.test')->sole();
+        $this->assertSame(['fulfillment'], $worker->getRoleNames()->all());
+        $this->assertFalse($worker->must_change_password);
+        \Illuminate\Support\Facades\Notification::assertSentTo($worker,\App\Notifications\AccountInviteNotification::class);
+    }
+
+    public function test_server_rejects_tampered_roles_and_outside_permissions(): void
+    {
+        $service = app(\App\Services\FulfillmentWorkerAccounts::class);
+        $input = ['name'=>'Do not create','email'=>'denied-worker@example.test','send_invite'=>false];
+        foreach (['roles'=>['admin'], 'accountingBusinesses'=>[1], 'business_id'=>1] as $field=>$value) {
+            try {
+                $service->create($this->manager,$input+[$field=>$value]);
+                $this->fail('Privilege injection was accepted.');
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $this->assertNotEmpty($e->errors());
+            }
+        }
+
+        foreach ([$this->user('fulfillment'),$this->user('streamer'),$this->user('streamer_supervisor')] as $outsider) {
+            $this->assertFalse(\App\Support\FulfillmentAccess::canCreateWorker($outsider));
+            try {
+                $service->create($outsider,$input);
+                $this->fail('Unauthorized user created an account.');
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                $this->assertSame(403,$e->getStatusCode());
+            }
+        }
+        $this->assertFalse(User::where('email',$input['email'])->exists());
+    }
+
+    public function test_existing_and_reserved_owner_email_are_not_repurposed(): void
+    {
+        $worker=$this->user('fulfillment');
+        $service=app(\App\Services\FulfillmentWorkerAccounts::class);
+        foreach ([strtoupper($worker->email), config('app.owner_email') ?: 'dbellcreations@gmail.com'] as $email) {
+            try {
+                $service->create($this->manager,['name'=>'Not an overwrite','email'=>$email]);
+                $this->fail('Existing or reserved email accepted.');
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $this->assertArrayHasKey('email',$e->errors());
+            }
+        }
+        $this->assertSame(['fulfillment'],$worker->fresh()->getRoleNames()->all());
+    }
+
 }

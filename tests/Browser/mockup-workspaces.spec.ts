@@ -269,3 +269,23 @@ test('desktop navigation keeps both context pickers and every link inside the he
   expect(fits, 'Header at '+width+'px').toBe(true);
  }
 });
+
+
+for (const width of [390, 1440]) {
+ test(`fulfillment worker onboarding modal at ${width}`, async ({page}) => {
+  await page.setViewportSize({width,height:900});
+  await login(page,fs.readFileSync('storage/mockup-owner.txt','utf8').trim());
+  await page.goto('/admin/fulfillment');
+  const workspace=page.locator('.pk-work');
+  await workspace.getByRole('button',{name:'Add fulfillment worker',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Add a fulfillment worker'});
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel('Name',{exact:true})).toBeVisible();
+  await expect(dialog.getByLabel('Email',{exact:true})).toBeVisible();
+  await expect(dialog.getByLabel('Temporary password (optional)',{exact:true})).toBeVisible();
+  await expect(dialog.getByLabel('Roles',{exact:true})).toHaveCount(0);
+  await expect(dialog.getByRole('button',{name:'Create worker',exact:true})).toBeVisible();
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+  await expect(dialog).toBeHidden();
+ });
+}

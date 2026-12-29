@@ -236,7 +236,7 @@ final class SharedWeeklyBurden
         // A late backdated report may not displace a selected or paid week.
         $reservations = DB::table('shared_weekly_burdens')->where('arrangement_key', self::ARRANGEMENT)
             ->whereBetween('payday', [$monthStart->toDateString(), $monthEnd->toDateString()])
-            ->where('weekly_payout_batch_id', '!=', $run->id)->get();
+            ->when($run->exists, fn ($q) => $q->where('weekly_payout_batch_id', '!=', $run->id))->get();
         $locked = $reservations->map(fn ($row) => [
             'period_start' => $row->period_start, 'period_end' => $row->period_end, 'payday' => $row->payday,
             'show_id' => (int) $row->show_id, 'streamer_id' => (int) $row->streamer_id,
@@ -291,6 +291,69 @@ final class SharedWeeklyBurden
         if (!$claim && $this->closedWithoutClaimForShow($show, $policy['members'], $policy['business'])) return null;
         if (!$countsTowardShare) return 0.0;
         throw new \App\Exceptions\WeeklyWagesNotPrepared('Prepare the shared arrangement’s weekly wages or combined pay run before recalculating this profit share.');
+    }
+
+    /**
+     * Read-only estimate for a show before the weekly wage run has been prepared.
+     * Uses the same month allocator as prepare(), with all recorded reservations
+     * intact. No claim, allowance, payout or run is created by this method.
+     *
+     * @return array{amount:?float,provisional:bool}
+     */
+    public function amountForEstimate(Show $show, Streamer $streamer, bool $countsTowardShare): array
+    {
+        try {
+            return ['amount' => $this->amountFor($show, $streamer, $countsTowardShare), 'provisional' => false];
+        } catch (\App\Exceptions\WeeklyWagesNotPrepared) {
+            $policy = $this->policy(null, (int) $streamer->id);
+            $date = $show->payrollDate();
+            if (!$policy || !$date || !$show->is_operational || $show->status === 'cancelled'
+                || $show->hasPayrollDateConflict() || $show->show_date?->toDateString() > \App\Support\BusinessTime::local()->toDateString()
+                || $show->streamers->contains(fn ($s) => !in_array((int) $s->id, $policy['members'], true))
+                || ProfitShareFormula::earningsForShow($show) === null || $show->streamerLogEntry?->product_cost === null) {
+                throw new \App\Exceptions\WeeklyWagesNotPrepared('Shared weekly burden estimate requires a verified show date, ownership, earnings and recorded product cost.');
+            }
+
+            // Use an existing covering wage/combined draft when present.
+            // Otherwise project a regular wage period, respecting a uniquely
+            // configured schedule anchor, without creating the actual run.
+            $covering = WeeklyPayoutBatch::query()->sharingPeopleWith($policy['business'])->sharingKindWith('wages')
+                ->whereDate('week_start', '<=', $date)->whereDate('week_end', '>=', $date)->get();
+            if ($covering->count() > 1) {
+                throw new \App\Exceptions\WeeklyWagesNotPrepared('Shared weekly wage periods overlap; review before estimating the burden.');
+            }
+            $run = $covering->first();
+            if (!$run) {
+                $types = \App\Models\PayRunType::query()->where('active', true)
+                    ->where(fn ($q) => $q->where('kind', 'wages')->orWhereNull('kind'))->get();
+                $periods = $types->map(fn ($type) => \App\Support\PayRunSchedules::standardPeriod($type->kind ?? 'wages', $date, $type->scheduleConfig()))
+                    ->unique(fn ($period) => $period[0]->toDateString().'|'.$period[1]->toDateString())->values();
+                if ($periods->count() > 1) {
+                    throw new \App\Exceptions\WeeklyWagesNotPrepared('Shared weekly wage schedules differ; choose the wage period before estimating the burden.');
+                }
+                [$start, $end] = $periods->first() ?? \App\Support\PayRunSchedules::periodFor('wages', $date, $policy['business']);
+                if (WeeklyPayoutBatch::overlapping($start->toDateString(), $end->toDateString(), null, $policy['business'], 'wages')) {
+                    throw new \App\Exceptions\WeeklyWagesNotPrepared('Shared weekly wage period overlaps an existing run.');
+                }
+                $run = new WeeklyPayoutBatch([
+                    'business_id' => $policy['business'], 'kind' => 'wages', 'status' => 'draft',
+                    'week_start' => $start->toDateString(), 'week_end' => $end->toDateString(),
+                ]);
+            }
+            if ($run->status !== 'draft' || $run->week_start->toDateString() < $policy['effective']) {
+                throw new \App\Exceptions\WeeklyWagesNotPrepared('Shared weekly wage period is not available for a new burden estimate.');
+            }
+            $this->assertSupportedRun($run, $policy);
+            $expected = $this->expected($run, $policy);
+            if (!$expected) {
+                throw new \App\Exceptions\WeeklyWagesNotPrepared('No eligible shared weekly burden show is recorded yet.');
+            }
+            return [
+                'amount' => (int) $expected['show_id'] === (int) $show->id && (int) $expected['streamer_id'] === (int) $streamer->id
+                    ? ((int) $expected['amount_cents']) / 100 : 0.0,
+                'provisional' => true,
+            ];
+        }
     }
 
     /** At finalization, never create/change a burden behind the preview. */

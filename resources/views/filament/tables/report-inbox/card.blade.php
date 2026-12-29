@@ -27,7 +27,8 @@
 
     $missing = $staff ? StreamerLogResource::missingInfo($record) : [];
     $pay = ($staff || $mine) ? StreamerLogResource::payFor($record) : null;
-    $payLabel = match ($pay['state'] ?? null) { 'paid' => 'Paid', 'final' => 'On pay run', 'draft' => 'Pay (draft)', default => 'Est. pay' };
+    $payLabel = ($pay['provisional'] ?? false) ? 'Est. pay (provisional)' : match ($pay['state'] ?? null) { 'paid' => 'Paid', 'final' => 'On pay run', 'draft' => 'Pay (draft)', default => 'Est. pay' };
+    $waitReason = ($staff || $mine) && $pay === null ? StreamerLogResource::inboxPayWaitReason($record) : null;
     $money = fn ($v) => $v === null ? '—' : ((float) $v < 0 ? '−$' : '$') . number_format(abs((float) $v), 2);
     $zone = \App\Support\BusinessTime::zone();
 @endphp
@@ -67,6 +68,11 @@
             </div>
         @endif
     </dl>
+    @if($waitReason)
+        <p class="vxi-meta">{{ $waitReason }}</p>
+    @elseif($pay['provisional'] ?? false)
+        <p class="vxi-meta">Estimate may change as earnings, shipment counts or weekly wages are confirmed.</p>
+    @endif
 
     <footer class="vxi-card-foot">
         {{ $record->submitted_at ? 'Submitted ' . $record->submitted_at->timezone($zone)->format($record->submitted_at->isCurrentYear() ? 'M j, g:i A' : 'M j, Y') : 'Not submitted yet' }}

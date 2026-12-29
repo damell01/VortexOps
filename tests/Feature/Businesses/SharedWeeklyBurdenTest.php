@@ -90,6 +90,24 @@ class SharedWeeklyBurdenTest extends TestCase
         foreach (['2026-07-01','2026-07-08','2026-07-15','2026-07-22','2026-07-29'] as $date) {
             $make($b, $channelB, $date);
         }
+        // Report estimates are available before any wage run or allowance
+        // exists, using the identical monthly plan without writing a decision.
+        $payoutService = app(PayoutService::class);
+        $firstEstimate = $payoutService->payForReport($first->streamerLogEntry()->firstOrFail());
+        $secondEstimate = $payoutService->payForReport($second->streamerLogEntry()->firstOrFail());
+        $this->assertSame('estimate', $firstEstimate['state']);
+        $this->assertTrue($firstEstimate['provisional']);
+        $this->assertStringContainsString('projected shared weekly burden', $firstEstimate['notes']);
+        $this->assertEqualsWithDelta(1569.56, $firstEstimate['amount'], .001);
+        $this->assertEqualsWithDelta(1644.56, $secondEstimate['amount'], .001);
+        $cap = Show::whereDate('show_date','2026-07-22')->firstOrFail();
+        $capEstimate = $payoutService->payForReport($cap->streamerLogEntry()->firstOrFail());
+        $this->assertTrue($capEstimate['provisional']);
+        $this->assertEqualsWithDelta(1644.56, $capEstimate['amount'], .001);
+        $this->assertDatabaseCount('shared_weekly_burdens', 0);
+        $this->assertDatabaseCount('weekly_payout_batches', 0);
+        $this->assertDatabaseCount('payouts', 0);
+
         $sync = app(PayRunAutomationService::class);
         if ($syncTip) {
             $run = \App\Models\WeeklyPayoutBatch::create([
@@ -124,6 +142,8 @@ class SharedWeeklyBurdenTest extends TestCase
         // Workbook Ty!P88/O88 exactly: 12503.38 - 8064.50 - 250 - 66 - 216 - 165; 30%.
         $this->assertEqualsWithDelta(3741.88, (float) $share($first)->net_revenue_basis, .001);
         $this->assertEqualsWithDelta(1122.56, (float) $share($first)->calculated_payout, .001);
+        $this->assertEqualsWithDelta($firstEstimate['amount'], $first->payouts()->sum('calculated_payout'), .001);
+        $this->assertEqualsWithDelta($secondEstimate['amount'], $second->payouts()->sum('calculated_payout'), .001);
         $this->assertEqualsWithDelta(250, (float) $share($first)->burden_amount, .001);
         $this->assertEqualsWithDelta(0, (float) $share($first)->owner_fee_deducted, .001);
         $this->assertGreaterThan(0, (float) $share($regular)->owner_fee_deducted);

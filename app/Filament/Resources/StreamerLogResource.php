@@ -705,6 +705,23 @@ class StreamerLogResource extends Resource
         return ($staff || $mine) ? static::payFor($record) : null;
     }
 
+    /** Explain an unavailable estimate without leaking anyone else's pay data. */
+    public static function inboxPayWaitReason(StreamerLogEntry $record): ?string
+    {
+        $user = auth()->user();
+        $staff = $user?->isAdmin() || $user?->isOwner() || $user?->isFulfillmentAdmin() || $user?->isShowSupervisor();
+        $mine = $user?->streamer?->id !== null && $user->streamer->id === $record->streamer_id;
+        if ((! $staff && ! $mine) || static::payFor($record)) return null;
+
+        $show = $record->show;
+        $streamer = $record->streamer;
+        if (! $show || ! $streamer) return 'Show or streamer needs review';
+        if (! app(\App\Services\PayoutService::class)->hasFinancialInputsForPay($show, $streamer)) return 'Waiting for Whatnot financial data';
+        if ($streamer->payout_type === 'shift_share' && $record->product_cost === null) return 'Product cost needed for estimate';
+        if ($streamer->payout_type === 'shift_share' && $show->hasPayrollDateConflict()) return 'Show date needs review';
+        return 'Pay calculation needs review';
+    }
+
     /** The inbox's Sort menu. Blank leaves the table's own default (newest first). */
     public static function applyInboxSort(Builder $query, string $sort): Builder
     {

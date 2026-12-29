@@ -6,7 +6,8 @@
     $note = \App\Filament\Resources\StreamerLogResource::inboxNote($record);
     $payDetails = \App\Filament\Resources\StreamerLogResource::inboxPayDetails($record);
     $pay = $payDetails['amount'] ?? null;
-    $payLabel = match ($payDetails['state'] ?? null) { 'paid' => 'Paid', 'final' => 'On pay run', 'draft' => 'Pay (draft)', default => 'Est. pay' };
+    $payLabel = ($payDetails['provisional'] ?? false) ? 'Est. pay (provisional)' : match ($payDetails['state'] ?? null) { 'paid' => 'Paid', 'final' => 'On pay run', 'draft' => 'Pay (draft)', default => 'Est. pay' };
+    $waitReason = $payDetails === null ? \App\Filament\Resources\StreamerLogResource::inboxPayWaitReason($record) : null;
     $sales = $record->currentReportSales();
     $usd = fn ($v) => $v === null ? '—' : '$'.number_format((float) $v, 2);
     $tones = [
@@ -43,6 +44,11 @@
         <div><small>{{ $payLabel }}</small><b>{{ $usd($pay) }}</b></div>
     </div>
 
+    @if($waitReason)
+        <p class="vxi-rc-note">{{ $waitReason }}</p>
+    @elseif($payDetails['provisional'] ?? false)
+        <p class="vxi-rc-note">Estimate may change as earnings, shipment counts or weekly wages are confirmed.</p>
+    @endif
     @if($note)
         <p @class(['vxi-rc-note', 'is-alert' => $record->hasPendingRevisionRequest()])>{{ $note }}</p>
     @endif

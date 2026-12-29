@@ -136,7 +136,7 @@ class ReportInboxPayTest extends TestCase
         $response->assertFileDownloaded('show-reports-' . now()->format('Y-m-d') . '.csv');
     }
 
-    private function pendingWhatnotReport(float $cost = 200): StreamerLogEntry
+    private function pendingWhatnotReport(float $cost = 200, bool $approve = true): StreamerLogEntry
     {
         $this->owner();
         \Illuminate\Support\Facades\Notification::fake();
@@ -155,11 +155,11 @@ class ReportInboxPayTest extends TestCase
         ]));
         $show->streamers()->attach($member->id,['is_primary'=>true]);
         $report = StreamerLogEntry::create([
-            'show_id'=>$show->id,'streamer_id'=>$member->id,'status'=>'streamer_reviewed',
+            'show_id'=>$show->id,'streamer_id'=>$member->id,'status'=>$approve ? 'streamer_reviewed' : 'pending',
             'gross_revenue'=>0,'product_cost'=>$cost,'hours_streamed'=>0,'number_of_shipments'=>0,
-            'submitted_at'=>now(),
+            'submitted_at'=>$approve ? now() : null,
         ]);
-        $report->approveByAdmin();
+        if ($approve) $report->approveByAdmin();
 
         return $report->fresh();
     }
@@ -330,6 +330,39 @@ class ReportInboxPayTest extends TestCase
         $this->assertNull($unassigned->fresh()->weekly_payout_batch_id);
         $this->assertEquals(95,(float)$run->fresh()->total_payout);
         $this->assertSame(3,Payout::count());
+    }
+
+
+    public function test_shared_arrangement_draft_report_shows_provisional_pay_without_preparing_a_wage_run(): void
+    {
+        $entry = $this->pendingWhatnotReport(approve: false);
+        $member = $entry->streamer;
+        $business = \App\Models\Business::where('short_name','VCX')->firstOrFail();
+        $member->forceFill(['business_id'=>$business->id,'member_type'=>'streamer','streamer_type'=>'in_house'])->save();
+        \App\Support\PaymentStructure::saveOverrides($member, [
+            'payout_type'=>'shift_share','hourly_rate'=>22,'pwe_rate'=>1,'label_rate'=>1.5,
+            'payout_percentage'=>30,'burden_rate_type'=>'flat','burden_rate_value'=>50,'include_tips'=>false,
+        ]);
+        \App\Models\Setting::set(\App\Support\InventoryRepurchaseTransfer::IDS,json_encode([$member->id]));
+        \App\Models\Setting::set('payroll_addback_streamer_'.$member->id,json_encode([
+            'enabled'=>true,'weekly_effective_from'=>now()->subWeeks(2)->toDateString(),
+            'amount'=>250,'monthly_cap'=>1000,'max_per_month'=>4,'payday_offset_days'=>2,
+        ]));
+        // A draft report still gets a preview with entered product cost.
+        $this->importAnalytics($entry,['sales'=>'1200.00']);
+        Livewire::test(ListStreamerLogEntries::class)->set('activeTab','all')->call('loadTable')
+            ->assertSee('Late Analytics Fixture')->assertSee('Waiting for Whatnot financial data');
+        $this->importAnalytics($entry,['estimated_earnings'=>'1000.00']);
+
+        $preview = app(PayoutService::class)->payForReport($entry->fresh());
+        $this->assertSame('estimate',$preview['state']);
+        $this->assertTrue($preview['provisional']);
+        $this->assertEquals(165,$preview['amount']);
+        Livewire::test(ListStreamerLogEntries::class)->set('activeTab','all')->call('loadTable')
+            ->assertSee('Late Analytics Fixture')->assertSee('Est. pay (provisional)')->assertSee('$165.00');
+        $this->assertSame(0,Payout::count());
+        $this->assertDatabaseCount('weekly_payout_batches',0);
+        $this->assertDatabaseCount('shared_weekly_burdens',0);
     }
 
 }

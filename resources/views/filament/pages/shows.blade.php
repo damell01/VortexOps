@@ -487,6 +487,7 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
         <button type="button" class="vx-btn" x-on:click="window.dispatchEvent(new CustomEvent('vx-open-whatnot-sync'))" wire:click="syncTodaysWhatnotShows" wire:loading.attr="disabled" wire:target="syncTodaysWhatnotShows" title="Request fresh Whatnot shows, orders, items, analytics, shipments and finance across enabled channels">
             <x-filament::icon icon="heroicon-o-arrow-path" class="h-4 w-4" /> <span wire:loading.remove wire:target="syncTodaysWhatnotShows">Sync</span><span wire:loading wire:target="syncTodaysWhatnotShows">Syncing…</span>
         </button>
+        <button type="button" class="vx-btn" x-on:click="window.dispatchEvent(new CustomEvent('vx-open-whatnot-sync-details'))" title="View current sync progress without starting a new sync"><x-filament::icon icon="heroicon-o-information-circle" class="h-4 w-4" /><span>Sync details</span></button>
         @endif
         <input class="vx-search" type="search" wire:model.live.debounce.400ms="searchQuery" placeholder="Search shows…" aria-label="Search shows">
         <button type="button" class="vx-btn" wire:click="$toggle('filtersOpen')" aria-expanded="{{ $filtersOpen ? 'true' : 'false' }}"><x-filament::icon icon="heroicon-o-funnel" class="h-4 w-4" />Filters @if($filterCount)<span class="vx-badge">{{ $filterCount }}</span>@endif</button>
@@ -860,8 +861,9 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
 
 @if(auth()->user()?->isOwner())
 <div wire:stream="today-whatnot-sync-progress" x-data x-init="window.addEventListener('vx-open-whatnot-sync', () => { $store.vxSyncProgress.text = 'Connecting to Whatnot…' }); const observer = new MutationObserver(() => { $store.vxSyncProgress.text = $el.textContent }); observer.observe($el, { childList: true, characterData: true, subtree: true });" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)" aria-hidden="true"></div>
-<div x-data="{ open:false, started:false }" x-init="if (!Alpine.store('vxSyncProgress')) Alpine.store('vxSyncProgress', { text: 'Waiting for API response…' })"
+<div x-data="{ open:false, started:false }" x-init="if (!Alpine.store('vxSyncProgress')) Alpine.store('vxSyncProgress', { text: 'Run Sync to fetch the latest available Whatnot data.' })"
      x-on:vx-open-whatnot-sync.window="open=true; started=true"
+     x-on:vx-open-whatnot-sync-details.window="open=true; started=false"
      x-on:keydown.escape.window="if (!started) open=false"
      x-on:livewire:navigating.window="open=false"
      x-cloak>

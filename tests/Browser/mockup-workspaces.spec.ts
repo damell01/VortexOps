@@ -141,6 +141,10 @@ for (const width of [390, 1440]) {
   expect(await results.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
   expect(Math.abs((await controls.boundingBox())!.y-top)).toBeLessThan(2);
   await expect(controls.getByRole('searchbox',{name:'Search shows'})).toBeVisible();
+  await controls.getByRole('button',{name:'Sync details',exact:true}).click();
+  await expect(page.getByRole('dialog',{name:'Whatnot live sync'})).toBeVisible();
+  await page.getByRole('button',{name:'Close sync progress'}).click();
+  await expect(page.getByRole('dialog',{name:'Whatnot live sync'})).toBeHidden();
   await views.getByRole('button',{name:'List',exact:true}).click();
   await expect(results.getByRole('row')).toHaveCount(20);
   await expect(results.getByRole('button',{name:'View Overview row 18'})).toBeVisible();

@@ -174,7 +174,7 @@ final class SharedWeeklyBurden
             $end = $week->addDays(6);
             if ($week->toDateString() >= $policy['effective']) {
                 $shows = Show::query()->where('is_operational', true)
-                    ->whereNotIn('status', ['cancelled'])->inPayrollPeriod($week, $end)
+                    ->whereNotIn('status', ['cancelled'])->whereDate('show_date', '<=', \App\Support\BusinessTime::local()->toDateString())->inPayrollPeriod($week, $end)
                     ->whereHas('streamers', fn ($q) => $q->whereIn('streamers.id', $policy['members']))
                     ->whereHas('streamerLogEntry')->with(['streamers', 'streamerLogEntry'])->get();
                 foreach ($shows as $show) {
@@ -233,6 +233,9 @@ final class SharedWeeklyBurden
         if (!$policy || !in_array((int) $streamer->id, $policy['members'], true)
             || !$show->payrollDate() || $show->payrollDate() < $policy['effective']) return null;
         if (!$countsTowardShare) return 0.0;
+        if ($show->streamers->contains(fn ($s) => !in_array((int) $s->id, $policy['members'], true))) {
+            throw new RuntimeException('Shared burden show has mixed arrangement ownership; review its compensation before finalizing.');
+        }
         $claim = DB::table('shared_weekly_burdens')->where('arrangement_key', self::ARRANGEMENT)
             ->where('period_start', '<=', $show->payrollDate())->where('period_end', '>=', $show->payrollDate())->first();
         if (!$claim) throw new RuntimeException('Prepare the shared arrangement’s weekly wages or combined pay run before recalculating this profit share.');
@@ -327,5 +330,30 @@ final class SharedWeeklyBurden
                 throw new RuntimeException('A shared profit share has not been calculated against its weekly burden. Recalculate this run.');
             }
         }
+    }
+
+    /** Read-only summary from the recorded allocation; never infer payment from a note. */
+    public function summary(WeeklyPayoutBatch $run): ?array
+    {
+        $claim = DB::table('shared_weekly_burdens')->where('weekly_payout_batch_id', $run->id)->first();
+        if (!$claim) return null;
+        $date = CarbonImmutable::parse($claim->payday, 'UTC');
+        $monthClaims = DB::table('shared_weekly_burdens as b')
+            ->join('weekly_payout_batches as r', 'r.id', '=', 'b.weekly_payout_batch_id')
+            ->where('b.arrangement_key', $claim->arrangement_key)
+            ->whereBetween('b.payday', [$date->startOfMonth()->toDateString(), $date->endOfMonth()->toDateString()])
+            ->where('b.amount_cents', '>', 0)->get(['b.amount_cents','r.status']);
+        $recorded = $monthClaims->whereIn('status', ['finalized','submitted_to_adp','paid']);
+        return [
+            'month' => $date->format('F Y'), 'payday' => $date->toDateString(),
+            'current_cents' => (int) $claim->amount_cents,
+            'finalized_cents' => (int) $recorded->sum('amount_cents'), 'finalized_weeks' => $recorded->count(),
+            'allocated_cents' => (int) $monthClaims->sum('amount_cents'), 'allocated_weeks' => $monthClaims->count(),
+            'remaining_cents' => max(0, (int) $claim->monthly_cap_cents - (int) $monthClaims->sum('amount_cents')),
+            'remaining_weeks' => max(0, (int) $claim->monthly_max_weeks - $monthClaims->count()),
+            'cap_cents' => (int) $claim->monthly_cap_cents, 'max_weeks' => (int) $claim->monthly_max_weeks,
+            'draft' => $run->status === 'draft',
+            'show_id' => (int) $claim->show_id, 'recipient_id' => (int) $claim->recipient_id,
+        ];
     }
 }

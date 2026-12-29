@@ -278,3 +278,34 @@ test('desktop navigation keeps both context pickers and every link inside the he
   expect(fits, 'Header at '+width+'px').toBe(true);
  }
 });
+
+for (const width of [390, 1440]) {
+ test(`fulfillment worker onboarding modal at ${width}`, async ({page}) => {
+  await page.setViewportSize({width,height:900});
+  await login(page,'mockup-fulfillment-admin@example.test');
+  await page.goto('/admin/fulfillment');
+  const workspace=page.locator('.pk-work');
+  await workspace.getByRole('button',{name:'Add fulfillment worker',exact:true}).click();
+  const dialog=page.locator('.fi-modal-window').filter({hasText:'Add a fulfillment worker'});
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('input[id$=".name"]')).toBeVisible();
+  await expect(dialog.locator('input[id$=".email"]')).toBeVisible();
+  await expect(dialog.locator('input[id$=".password"]')).toBeVisible();
+  await expect(dialog.locator('[id$=".roles"]')).toHaveCount(0);
+  await expect(dialog.locator('button').filter({hasText:'Create worker'})).toBeVisible();
+  if(width===1440){
+   await dialog.locator('input[id$=".name"]').fill('Browser Worker Fixture');
+   await dialog.locator('input[id$=".email"]').fill('browser-worker-created@example.test');
+   await dialog.locator('input[id$=".password"]').fill('TemporaryFixture123!');
+   const invite=dialog.locator('[role="switch"][id$=".send_invite"]');
+   await expect(invite).toHaveAttribute('aria-checked','true');
+   await invite.click();
+   await expect(invite).toHaveAttribute('aria-checked','false');
+   await dialog.locator('button').filter({hasText:'Create worker'}).click();
+   await expect(page.getByText('Fulfillment worker created',{exact:true})).toBeVisible();
+  } else {
+   await dialog.locator('button').filter({hasText:'Cancel'}).click();
+  }
+  await expect(dialog).toBeHidden();
+ });
+}

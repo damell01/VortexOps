@@ -25,6 +25,19 @@ class FileHubHiddenTracesTest extends TestCase
         $this->enableAdminModules([...\App\Support\AdminModules::enabledSlugs(), 'files']);
     }
 
+    public function test_revoked_folder_disappears_from_open_page_grid_and_search(): void
+    {
+        $folder = $this->folder('Private leadership notes');
+        $this->grant($folder, ['streamer' => ['view' => true]]);
+        $page = Livewire::actingAs($this->streamer)->test(FileHub::class)
+            ->call('openFolder', $folder->id)->assertSee('Private leadership notes');
+        $this->grant($folder, ['admin' => ['view' => true]]);
+        $page->call('$refresh')->assertSet('folder', null)->assertDontSee('Private leadership notes')
+            ->call('setView', 'grid')->assertDontSee('Private leadership notes')
+            ->set('q', 'leadership')->assertDontSee('Private leadership notes')
+            ->call('openFolder', $folder->id)->assertSet('folder', null);
+    }
+
     public function test_a_hidden_parent_leaves_no_trace_anywhere(): void
     {
         $secret = $this->folder('Leadership Vault');

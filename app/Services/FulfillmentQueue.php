@@ -17,8 +17,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Which shows are fulfillment work, and the run record that tracks each one.
  *
- * A show is ready to pack once it has ended and Whatnot data (orders or
- * shipments) or an approved streamer report says there is something to ship.
+ * Assigned shows can start on a confirmed end or report submission,
+ * even before orders arrive or payroll approves the report.
  * Counts come only from that data: a total that is not known stays null and is
  * shown as pending, never guessed.
  */
@@ -27,7 +27,7 @@ final class FulfillmentQueue
     /** How far back the queue looks for shows that still need packing. */
     public const WINDOW_DAYS = 21;
 
-    /** Shows that are fulfillment work: ended, recent, not cancelled, with something to ship. */
+    /** Shows that are fulfillment work: recent, not cancelled, released for packing. */
     public function readyShowsQuery(): Builder
     {
         $approvedReport = fn (Builder $log) => $log
@@ -47,7 +47,12 @@ final class FulfillmentQueue
                     // ...or the streamer's report is approved, which only happens once a show is over
                     // (this is what the old Fulfillment Center list showed).
                     ->orWhereHas('streamerLogEntry', $approvedReport)
-                    ->orWhereNotNull('fulfillment_ended_at');
+                    ->orWhereNotNull('fulfillment_ended_at')
+                    ->orWhere(fn (Builder $assigned) => $assigned->whereHas('fulfillmentUsers')
+                        ->where(fn (Builder $confirmed) => $confirmed
+                            ->where('raw_import_payload->_whatnot_api_state', 'ended')
+                            ->orWhere('raw_import_payload->_seller_hub_state', 'past')
+                            ->orWhereHas('streamerLogEntry', fn (Builder $log) => $log->whereNotNull('submitted_at'))));
             });
 
         if (ChannelContext::isScoped()) {
@@ -153,7 +158,7 @@ final class FulfillmentQueue
     {
         $created = 0;
         $this->readyShowsQuery()->whereDoesntHave('fulfillmentRuns')
-            ->with(['fulfillmentUsers:id,name', 'channel:id,name'])
+            ->with('channel:id,name')
             ->orderBy('show_date')->limit(200)->get()
             ->each(function (Show $show) use (&$created) {
                 $run = $this->ensureRun($show);
@@ -171,11 +176,8 @@ final class FulfillmentQueue
         // Atomically reserve the event so the scheduler and manual completion cannot send it twice.
         if (!FulfillmentRun::query()->whereKey($run->id)->whereNull('ready_notified_at')
             ->where('status', FulfillmentRun::READY)->update(['ready_notified_at'=>now()])) return;
-        // The sync queue already eager-loads assignments; reuse them instead
-        // of issuing another query for every newly ready show.
-        $assigned = $show->relationLoaded('fulfillmentUsers')
-            ? $show->fulfillmentUsers
-            : $show->fulfillmentUsers()->get();
+        // A worker may have claimed or released this show since the sync selected it.
+        $assigned = $show->fulfillmentUsers()->get();
         $packages = $run->expected_packages !== null ? $run->expected_packages . ' packages' : 'package count pending';
         Notifier::send('fulfillment_show_ready', new VortexAlert(
             event: 'fulfillment_show_ready',

@@ -65,7 +65,7 @@ Schedule::job(new WorkerHeartbeat)->everyFiveMinutes()->name('worker-heartbeat')
 // to pack, and tell the assigned packer (or the fulfillment admins).
 Schedule::call(function () {
     if (\App\Support\AdminModules::isEnabled('fulfillment')) app(\App\Services\FulfillmentQueue::class)->sync();
-})->everyTenMinutes()->name('fulfillment-ready-sync')->withoutOverlapping();
+})->everyMinute()->name('fulfillment-ready-sync')->withoutOverlapping();
 Schedule::command('db:backup --prune=7 --keep=4')->dailyAt('02:00')->name('daily-db-backup')->withoutOverlapping();
 // File Hub files and their metadata; the weekly check compares every file and its backup to the stored checksum.
 Schedule::command('file-hub:backup --prune=30')->dailyAt('02:20')->name('file-hub-backup')->withoutOverlapping(120);

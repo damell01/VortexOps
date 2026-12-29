@@ -827,7 +827,7 @@ class FulfillmentCenterWorkflowTest extends TestCase
         $show->fulfillmentUsers()->sync([]);
         $run = app(FulfillmentQueue::class)->ensureRun($show);
         $page = Livewire::actingAs($this->packer)->test(FulfillmentHome::class)
-            ->assertSee('Take this show')->assertDontSee('Packing Stations')
+            ->call('selectPoolDay', 'all')->assertSee('Claim show')->assertDontSee('Packing Stations')
             ->call('claimPoolRun', $run->id)->assertSet('poolTab', 'mine')->assertSee('Start packing');
         $this->assertSame([$this->packer->id], $show->fulfillmentUsers()->pluck('users.id')->all());
         $this->assertNull($run->fresh()->started_at);
@@ -982,8 +982,10 @@ class FulfillmentCenterWorkflowTest extends TestCase
         $page = Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->assertOk()
             ->assertSee('Done packing')->assertSee('Big Giveys Top Hit Tuesday')->assertDontSee('Ready for sign-off');
         $this->assertSame($run->id, $page->instance()->myWork['current']->id);
-        // No station screen in between: packing is started and finished right here.
-        $page->assertDontSee('station?run='.$run->id, false);
+        // Resuming opens the packing details, but completing never requires that detour.
+        $page->assertSee('Resume packing')->assertSee('station?run='.$run->id, false)
+            ->call('finishPoolRun', $run->id)->assertHasNoErrors();
+        $this->assertSame(FulfillmentRun::COMPLETED, $run->fresh()->status);
     }
 
     public function test_the_manager_sees_what_needs_them_now(): void

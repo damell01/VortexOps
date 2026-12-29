@@ -503,7 +503,7 @@ final class FileHubService
         $folderId = $item instanceof FileHubDocument ? (int) $item->folder_id : (int) $item->id;
         $sourceId = $access->permissionSourceFolderId($folderId);
         $inherits = $item instanceof FileHubDocument ? true : ($item->inherits_permissions && $item->parent_id !== null);
-        $source = $sourceId ? ($access->folderTree()[$sourceId]->name ?? null) : null;
+        $source = $sourceId && $access->folder($sourceId)->view ? ($access->folderTree()[$sourceId]->name ?? null) : null;
 
         return [
             'inherits' => $inherits,

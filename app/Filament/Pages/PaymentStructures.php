@@ -41,6 +41,9 @@ class PaymentStructures extends Page
     public bool $member_burden_addback_enabled = false;
     public float $member_burden_addback_amount = 250;
     public int $member_burden_addback_max = 4;
+    public ?string $member_burden_effective_from = null;
+    public float $member_burden_monthly_cap = 1000;
+    public int $member_burden_payday_offset = 2;
     public bool $show_archived = false;
     public int $payroll_week_start_day = 1;
 
@@ -349,6 +352,9 @@ class PaymentStructures extends Page
         $this->member_burden_addback_enabled = (bool) ($addback['enabled'] ?? false);
         $this->member_burden_addback_amount = (float) ($addback['amount'] ?? 250);
         $this->member_burden_addback_max = (int) ($addback['max_per_month'] ?? 4);
+        $this->member_burden_effective_from = $addback['weekly_effective_from'] ?? null;
+        $this->member_burden_monthly_cap = (float) ($addback['monthly_cap'] ?? 1000);
+        $this->member_burden_payday_offset = (int) ($addback['payday_offset_days'] ?? 2);
         $this->member_override_enabled = [];
         $this->member_override_values = [];
         $fields = $member->isFulfillment()
@@ -392,7 +398,30 @@ class PaymentStructures extends Page
             $overrides['payout_cadence'] = 'weekly';
         }
         $this->validate(['member_burden_addback_amount' => 'required|numeric|min:0|max:100000', 'member_burden_addback_max' => 'required|integer|min:1|max:5']);
-        Setting::set('payroll_addback_streamer_' . $member->id, json_encode(['enabled' => $this->member_burden_addback_enabled, 'amount' => $this->member_burden_addback_amount, 'max_per_month' => $this->member_burden_addback_max]));
+        $this->validate([
+            'member_burden_effective_from' => 'nullable|date_format:Y-m-d',
+            'member_burden_monthly_cap' => 'required|numeric|min:0.01|max:500000',
+            'member_burden_payday_offset' => 'required|integer|min:0|max:14',
+        ]);
+        $prior = json_decode((string) Setting::get('payroll_addback_streamer_' . $member->id), true) ?: [];
+        $effectiveFrom = $this->member_burden_effective_from ?: null;
+        if ($effectiveFrom !== null && $effectiveFrom !== ($prior['weekly_effective_from'] ?? null)
+            && $effectiveFrom < \App\Support\BusinessTime::local()->toDateString()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => 'Choose a current or future pay period. Historical pay is not recalculated.']);
+        }
+        if ($this->member_burden_addback_enabled && $effectiveFrom !== null) {
+            if (!in_array((int) $member->id, \App\Support\InventoryRepurchaseTransfer::ids(), true)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => 'Select the shared arrangement members under Settings → Inventory repurchase first.']);
+            }
+            if ($this->member_burden_addback_amount <= 0 || $this->member_burden_addback_amount > $this->member_burden_monthly_cap) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_addback_amount' => 'Weekly amount must be positive and within the monthly cap.']);
+            }
+        }
+        Setting::set('payroll_addback_streamer_' . $member->id, json_encode([
+            'enabled' => $this->member_burden_addback_enabled, 'amount' => $this->member_burden_addback_amount,
+            'max_per_month' => $this->member_burden_addback_max, 'weekly_effective_from' => $effectiveFrom,
+            'monthly_cap' => $this->member_burden_monthly_cap, 'payday_offset_days' => $this->member_burden_payday_offset,
+        ]));
         PaymentStructure::saveOverrides($member, $overrides);
         $this->closeMemberEditor();
         Notification::make()->title('Individual compensation saved')->success()->send();

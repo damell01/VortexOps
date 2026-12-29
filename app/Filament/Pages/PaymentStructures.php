@@ -403,26 +403,51 @@ class PaymentStructures extends Page
             'member_burden_monthly_cap' => 'required|numeric|min:0.01|max:500000',
             'member_burden_payday_offset' => 'required|integer|min:0|max:14',
         ]);
-        $prior = json_decode((string) Setting::get('payroll_addback_streamer_' . $member->id), true) ?: [];
-        $effectiveFrom = $this->member_burden_effective_from ?: null;
-        if ($effectiveFrom !== null && $effectiveFrom !== ($prior['weekly_effective_from'] ?? null)
-            && $effectiveFrom < \App\Support\BusinessTime::local()->toDateString()) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => 'Choose a current or future pay period. Historical pay is not recalculated.']);
-        }
-        if ($this->member_burden_addback_enabled && $effectiveFrom !== null) {
-            if (!in_array((int) $member->id, \App\Support\InventoryRepurchaseTransfer::ids(), true)) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => 'Select the shared arrangement members under Settings → Inventory repurchase first.']);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($member, $overrides) {
+            // The same lock is used by draft preparation and finalization.
+            // Concurrent configuration saves cannot activate two recipients.
+            $group = Setting::query()->where('key', \App\Support\InventoryRepurchaseTransfer::IDS)->lockForUpdate()->first();
+            $prior = json_decode((string) Setting::query()->where('key', 'payroll_addback_streamer_' . $member->id)->value('value'), true) ?: [];
+            $effectiveFrom = $this->member_burden_effective_from ?: null;
+            $activationChanged = $effectiveFrom !== ($prior['weekly_effective_from'] ?? null);
+            if ($effectiveFrom !== null && $activationChanged
+                && $effectiveFrom < \App\Support\BusinessTime::local()->toDateString()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => 'Choose a current or future pay period. Historical pay is not recalculated.']);
             }
-            if ($this->member_burden_addback_amount <= 0 || $this->member_burden_addback_amount > $this->member_burden_monthly_cap) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_addback_amount' => 'Weekly amount must be positive and within the monthly cap.']);
+            if ($this->member_burden_addback_enabled && $effectiveFrom !== null) {
+                $raw = json_decode((string) $group?->value, true);
+                $members = is_array($raw) ? array_values(array_unique(array_filter(array_map('intval', $raw)))) : [];
+                if (!in_array((int) $member->id, $members, true)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => 'Select the shared arrangement members under Settings → Inventory repurchase first.']);
+                }
+                $profiles = Streamer::whereIn('id', $members)->get();
+                $businesses = $profiles->pluck('business_id')->unique();
+                if ($profiles->count() !== count($members) || $businesses->count() !== 1 || !$businesses->first()) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => 'All selected arrangement members must belong to the same payroll business.']);
+                }
+                foreach ($profiles->where('id', '!=', $member->id) as $other) {
+                    $otherConfig = json_decode((string) Setting::query()->where('key', 'payroll_addback_streamer_'.$other->id)->value('value'), true) ?: [];
+                    if (($otherConfig['enabled'] ?? false) && !empty($otherConfig['weekly_effective_from'])) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => $other->name.' is already the shared weekly allowance recipient. Keep one recipient for the entire arrangement.']);
+                    }
+                }
+                if ($activationChanged) {
+                    [$periodStart, $periodEnd] = \App\Support\PayRunSchedules::periodFor('wages', $effectiveFrom, (int) $businesses->first());
+                    if ($periodStart->toDateString() !== $effectiveFrom || $periodStart->copy()->addDays(6)->toDateString() !== $periodEnd->toDateString()) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => 'Choose the start of a complete weekly wages/combined pay period (the selected period starts '.$periodStart->toDateString().').']);
+                    }
+                }
+                if ($this->member_burden_addback_amount <= 0 || $this->member_burden_addback_amount > $this->member_burden_monthly_cap) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_addback_amount' => 'Weekly amount must be positive and within the monthly cap.']);
+                }
             }
-        }
-        Setting::set('payroll_addback_streamer_' . $member->id, json_encode([
-            'enabled' => $this->member_burden_addback_enabled, 'amount' => $this->member_burden_addback_amount,
-            'max_per_month' => $this->member_burden_addback_max, 'weekly_effective_from' => $effectiveFrom,
-            'monthly_cap' => $this->member_burden_monthly_cap, 'payday_offset_days' => $this->member_burden_payday_offset,
-        ]));
-        PaymentStructure::saveOverrides($member, $overrides);
+            PaymentStructure::saveOverrides($member, $overrides);
+            Setting::set('payroll_addback_streamer_' . $member->id, json_encode([
+                'enabled' => $this->member_burden_addback_enabled, 'amount' => $this->member_burden_addback_amount,
+                'max_per_month' => $this->member_burden_addback_max, 'weekly_effective_from' => $effectiveFrom,
+                'monthly_cap' => $this->member_burden_monthly_cap, 'payday_offset_days' => $this->member_burden_payday_offset,
+            ]));
+        });
         $this->closeMemberEditor();
         Notification::make()->title('Individual compensation saved')->success()->send();
     }

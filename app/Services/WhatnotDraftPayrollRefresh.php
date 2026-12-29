@@ -101,8 +101,11 @@ final class WhatnotDraftPayrollRefresh
             if ($runs->isEmpty()) return;
 
             $show = Show::query()->with(['streamers', 'streamerLogEntry', 'channel'])->find($showId);
-            if (! $show || ! $show->is_operational || $show->status === 'cancelled'
-                || (app(ShowWorkflowService::class)->requiresReport($show) && ! in_array($show->streamerLogEntry?->status, ['streamer_reviewed', 'admin_approved'], true))) return;
+            // A saved draft can legitimately include an aired show whose
+            // report is incomplete or exempt. Only its existing formula
+            // lines are refreshed; approval/readiness/finalization are not
+            // changed by this operation.
+            if (! $show || ! $show->is_operational || $show->status === 'cancelled') return;
 
             $drafts = Payout::query()->where('show_id', $showId)->where('status', 'draft')
                 ->whereIn('weekly_payout_batch_id', $runs->modelKeys())

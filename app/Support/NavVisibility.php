@@ -215,6 +215,13 @@ class NavVisibility
             return true;
         }
         if (in_array($class, self::ALWAYS_AVAILABLE, true)) return false;
+        // This is the fulfillment worker's actual landing page. Older saved
+        // allow-lists may predate it; the page still enforces active membership
+        // and the Fulfillment module, and an explicit Hide still wins.
+        if ($class === \App\Filament\Pages\FulfillmentHome::class
+            && $user instanceof \App\Models\User && $user->isFulfillment()
+            && FulfillmentAccess::isMember($user)
+            && ! in_array($class, self::hiddenForRole('fulfillment'), true)) return false;
         if (in_array($class, self::SUPERVISOR_PAGES, true)
             && method_exists($user, 'isShowSupervisor') && $user->isShowSupervisor()) return false;
         // Admins run the floor with the fulfillment team, so every Fulfillment

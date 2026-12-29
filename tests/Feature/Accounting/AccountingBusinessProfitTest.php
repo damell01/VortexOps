@@ -56,6 +56,46 @@ class AccountingBusinessProfitTest extends TestCase
         $this->assertEquals(100,$read()->recorded_compensation);
     }
 
+    public function test_weekly_burden_allowance_is_an_automatic_offset_once_in_pay_period_end_month(): void
+    {
+        $business = Business::create(['name'=>'Burden accounting fixture']);
+        $user = User::factory()->create();
+        $member = \App\Models\Streamer::create(['name'=>'Burden fixture member','business_id'=>$business->id,'status'=>'active']);
+        $batch = \App\Models\WeeklyPayoutBatch::create([
+            'business_id'=>$business->id,'week_start'=>'2026-10-29','week_end'=>'2026-11-04','status'=>'draft',
+        ]);
+        \App\Models\Payout::create([
+            'streamer_id'=>$member->id,'weekly_payout_batch_id'=>$batch->id,
+            'payout_type'=>'weekly_burden_allowance','calculated_payout'=>200,
+            'loan_repayment_deducted'=>30,'ledger_charges_deducted'=>20,'status'=>'draft',
+        ]);
+        $key = ['business_id'=>$business->id,'month'=>'2026-11-01'];
+        DB::table('accounting_monthly_expenses')->insert($key+[
+            'covered_salaries'=>100,'covered_expenses'=>50,'other_salaries'=>200,'other_expenses'=>25,'updated_by'=>$user->id,
+        ]);
+        $rows = collect([(object)['month'=>'2026-11 subtotal','business'=>1000,'burden'=>300]]);
+        $service = app(AccountingBusinessProfit::class);
+        $read = fn () => $service->monthly($business->id,'2026-11-01','2026-11-30',$rows)->first();
+        $this->assertNull($read()->profit);
+        $this->assertEquals(100,$read()->covered_salaries);
+        $batch->update(['status'=>'finalized']);
+        // The gross allowance (before personal deductions) offsets burden
+        // exactly once, irrespective of stale/imported optional mappings.
+        foreach ([[], ['weekly_burden_allowance'=>'external'], ['weekly_burden_allowance'=>'other_salaries'],
+            ['weekly_burden_allowance'=>'covered_salaries']] as $selection) {
+            DB::table('accounting_monthly_expenses')->where($key)->update(['payroll_selection'=>json_encode($selection)]);
+            $result = $read();
+            $this->assertEquals(350,$result->covered_salaries);
+            $this->assertEquals(200,$result->other_salaries);
+            $this->assertEquals(-100,$result->burden_balance);
+            $this->assertEquals(675,$result->profit);
+            $this->assertEquals(250,$result->recorded_compensation);
+            $this->assertSame('Recorded inputs complete',$result->status);
+        }
+        $october = $service->monthly($business->id,'2026-10-01','2026-10-31',collect())->first();
+        $this->assertEquals(0,$october->recorded_compensation);
+    }
+
     public function test_missing_expenses_do_not_hide_complete_revenue_totals(): void
     {
         $business = Business::create(['name'=>'VCX']);

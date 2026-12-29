@@ -9,7 +9,7 @@ final class AccountingBusinessProfit
     public const FORMULAS = [
         'business_revenue'=>['label'=>'Business revenue','rule'=>'The month\'s Bus Rev subtotal on the Totals / Profit worksheet (Net Rev − direct compensation).'],
         'burden'=>['label'=>'Burden collected','rule'=>'The month\'s Burden Rate subtotal on the Totals / Profit worksheet.'],
-        'covered_salaries'=>['label'=>'Salaries included','rule'=>'Salaries Included entered for the month, plus active recurring entries in that category, plus finalized payroll lines whose pay type is mapped to Salaries Included in the month\'s expense settings (pay before loan and ledger deductions, less tips). Shown for full months only.'],
+        'covered_salaries'=>['label'=>'Salaries included','rule'=>'Salaries Included entered for the month, plus active recurring entries in that category, plus finalized payroll lines whose pay type is mapped to Salaries Included in the month\'s expense settings, including weekly burden allowances automatically (pay before loan and ledger deductions, less tips). Shown for full months only.'],
         'other_salaries'=>['label'=>'Other salaries','rule'=>'Other Salaries entered for the month, plus active recurring entries in that category, plus finalized payroll lines whose pay type is mapped to Other Salaries. Shown for full months only.'],
         'covered_expenses'=>['label'=>'Expenses included','rule'=>'Expenses Included entered for the month (itemized or as a total), plus active recurring entries in that category. Shown for full months only.'],
         'other_expenses'=>['label'=>'Other expenses','rule'=>'Other Expenses entered for the month (itemized or as a total), plus active recurring entries in that category. Shown for full months only.'],
@@ -55,7 +55,7 @@ final class AccountingBusinessProfit
             $payComplete = !$pay->contains(fn ($p)=>$p->calculated_payout === null);
             $recordedCompensation = $payComplete ? round($pay->sum(fn ($p)=>(float)$p->calculated_payout+(float)$p->loan_repayment_deducted+(float)$p->ledger_charges_deducted),2) : null;
             $selection = json_decode($expense?->payroll_selection ?? '{}',true) ?: [];
-            $selected = $pay->filter(fn ($p)=>in_array($selection[$p->payout_type] ?? '', ['covered_salaries','other_salaries'],true));
+            // A weekly burden allowance returns a collected burden to the member.\n            // It is always a covered salary offset, never an optional mapping.\n            // Override even a stale/imported selection so it cannot be excluded or counted twice.\n            $selection['weekly_burden_allowance'] = 'covered_salaries';\n            $selected = $pay->filter(fn ($p)=>in_array($selection[$p->payout_type] ?? '', ['covered_salaries','other_salaries'],true));
             $covered = $expense?->covered_salaries;
             $other = $expense?->other_salaries;
             $selectedComplete = !$selected->contains(fn ($p)=>$p->calculated_payout === null);

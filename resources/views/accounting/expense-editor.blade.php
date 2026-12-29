@@ -66,7 +66,7 @@ window.vortexSaveExpense = async function(event) {
             <input type="hidden" name="return_{{ $field }}" value="{{ $returnParams[$field] }}">
         @endforeach
         <input type="hidden" name="mode" value="items">
-        <p class="report-note">Add each monthly expense by label and amount. Choose a category; the four totals update automatically. Do not duplicate recorded payroll.</p>
+        <p class="report-note">Add each monthly expense by label and amount. Choose a category; the four totals update automatically. Do not duplicate recorded payroll. Finalized weekly burden allowances are automatically included in burden-covered salaries; do not enter them again in manual amounts.</p>
         <div class="expense-items">
             <p class="empty-note" x-show="entries.length===0">No expenses entered for this month. Add an expense below, or save to confirm zero.</p>
             <template data-expense-template x-for="(entry,index) in entries" :key="index">
@@ -80,7 +80,7 @@ window.vortexSaveExpense = async function(event) {
             <button type="button" class="secondary" data-add-expense x-bind:disabled="busy" @click="entries.push({category:'',description:'',amount:''})">+ Add monthly expense</button>
         </div>
         {{-- Preserve existing payroll treatment without exposing allocation settings in monthly entry. --}}
-        <details><summary>Automatic payroll expenses</summary><p>Only classify wages not already included in manual totals as automatic salary expenses.</p>
+        <details><summary>Automatic payroll expenses</summary><p>Only classify wages not already included in manual totals as automatic salary expenses. The weekly burden allowance is not configurable here.</p>
 @foreach(['show_hours'=>'Show wages','hourly'=>'Hourly wages','clocked_time'=>'Clocked wages','pwe_labels'=>'Packing / labels','fulfillment_shipments'=>'Fulfillment shipment pay','package'=>'Package pay','flat_rate'=>'Flat rate','run_adjustment'=>'Other pay adjustments'] as $type=>$label)
 @php
 $category = old('payroll_selection.'.$type, $expenseMapping[$type] ?? '');

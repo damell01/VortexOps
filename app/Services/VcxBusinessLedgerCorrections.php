@@ -17,13 +17,19 @@ final class VcxBusinessLedgerCorrections
 
         return $query
             // Current streamer-specific deduction policy wins over channel default.
-            ->whereNotExists(fn (Builder $personal) => $personal->selectRaw('1')
-                ->from('streamers as personal')
-                ->whereColumn('personal.id', 'a.streamer_id')
-                ->where(fn (Builder $policy) => $policy->where('personal.ledger_charge_policy', 'deduct')
-                    ->when($chargedBusiness !== null, fn (Builder $p) => $p->orWhere(fn (Builder $default) => $default
-                        ->where('personal.business_id', $chargedBusiness)
-                        ->where(fn (Builder $mode) => $mode->whereNull('personal.ledger_charge_policy')->orWhere('personal.ledger_charge_policy', 'default'))))))
+            ->whereNotExists(function (Builder $personal) use ($chargedBusiness) {
+                $personal->selectRaw('1')->from('streamers as personal')
+                    ->whereColumn('personal.id', 'a.streamer_id')
+                    ->where(function (Builder $policy) use ($chargedBusiness) {
+                        $policy->where('personal.ledger_charge_policy', 'deduct');
+                        if ($chargedBusiness !== null) {
+                            $policy->orWhere(fn (Builder $default) => $default
+                                ->where('personal.business_id', $chargedBusiness)
+                                ->where(fn (Builder $mode) => $mode->whereNull('personal.ledger_charge_policy')
+                                    ->orWhere('personal.ledger_charge_policy', 'default')));
+                        }
+                    });
+            })
             // A closed personal posting/waiver is historical evidence; a subsequent
             // policy change or reassignment must not count it again as channel loss.
             ->whereNotExists(fn (Builder $history) => $history->selectRaw('1')
@@ -41,7 +47,7 @@ final class VcxBusinessLedgerCorrections
     /** Input query uses the same ledger aliases; does not mutate rows. */
     public static function marketplaceConflicts(Builder $query): Builder
     {
-        return $query->whereExists(self::recordedMarketplace(...)); 
+        return $query->whereExists(self::recordedMarketplace(...));
     }
 
     private static function recordedMarketplace(Builder $marketplace): Builder

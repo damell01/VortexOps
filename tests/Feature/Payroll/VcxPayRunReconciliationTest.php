@@ -83,4 +83,34 @@ class VcxPayRunReconciliationTest extends TestCase
         $this->assertEquals(190, array_sum(array_column($excelRows, 4)));
         $this->assertStringContainsString('Breaks + Cards payout total', view('filament.resources.weekly-payout-batch-resource.pages.partials.vcx-pay-reconciliation',compact('run'))->render());
     }
+
+    public function test_monthly_tip_run_counts_only_its_own_pair_tips_and_hides_zero_breakdown(): void
+    {
+        $this->actingAs(User::factory()->create(['email' => config('app.owner_email')]));
+        $business = Business::where('short_name', 'VCX')->firstOrFail();
+        $member = Streamer::create(['name'=>'VCX monthly fixture','business_id'=>$business->id,'status'=>'active']);
+        $cards = WhatnotChannel::create(['name'=>'Vortex Cards','status'=>'active']);
+        $collects = WhatnotChannel::create(['name'=>'Vortex Collects','status'=>'active']);
+        $wages = WeeklyPayoutBatch::create(['business_id'=>$business->id,'week_start'=>'2026-12-01','week_end'=>'2026-12-07','status'=>'draft','kind'=>'wages']);
+        $run = WeeklyPayoutBatch::create(['business_id'=>$business->id,'week_start'=>'2026-12-01','week_end'=>'2026-12-31','status'=>'draft','kind'=>'tips']);
+        foreach ([[$wages, $cards, 'hourly', 100, 0], [$run, $cards, 'show_tips', 25, 25], [$run, $collects, 'show_tips', 171, 171]] as [$batch,$channel,$type,$pay,$tips]) {
+            (new Payout)->forceFill(['weekly_payout_batch_id'=>$batch->id,'streamer_id'=>$member->id,'payout_type'=>$type,
+                'calculated_payout'=>$pay,'tips_included'=>$tips,'whatnot_channel_id'=>$channel->id,'status'=>'draft'])->save();
+        }
+        $run->recalculateTotal();
+        $service = app(VcxPayRunReconciliation::class);
+        $draft = $service->forRun($run);
+        $this->assertEquals(25, $draft['projection']['groups']['Breaks + Cards']['recorded']);
+        $this->assertEquals(25, $draft['projection']['groups']['Breaks + Cards']['tips']);
+        $this->assertEquals(171, $draft['projection']['groups']['Other channels']['recorded']);
+        $this->assertEquals(196, $draft['projection']['total']);
+        $html = view('filament.resources.weekly-payout-batch-resource.pages.partials.vcx-pay-reconciliation',compact('run'))->render();
+        $this->assertMatchesRegularExpression('/data-vx-pair-payout>\\$25\\.00</', $html);
+        $this->assertStringNotContainsString('Hourly & shipping pay', $html);
+        $this->assertStringNotContainsString('Marketplace earnings (payroll)', $html);
+        $this->assertStringContainsString('Payroll details and full run reconciliation', $html);
+        $this->assertStringContainsString('Vortex Collects', $html);
+        $this->assertStringContainsString('Expected net payout', $html);
+    }
+
 }

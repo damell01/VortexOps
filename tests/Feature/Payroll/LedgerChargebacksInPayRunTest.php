@@ -154,6 +154,65 @@ class LedgerChargebacksInPayRunTest extends TestCase
             ->assertDontSee('Ledger chargebacks start date');
     }
 
+    public function test_vcx_draft_pair_expected_pay_uses_actual_posting_order_and_matches_finalized_lines(): void
+    {
+        $member = $this->member('VCX personal corrections', $this->vcx);
+        $member->forceFill(['ledger_charge_policy' => 'deduct'])->save();
+        $other = WhatnotChannel::create(['name' => 'Vortex Collects fixture', 'status' => 'active']);
+        $cards = WhatnotChannel::create(['name' => 'Vortex Cards', 'status' => 'active']);
+        $run = $this->runWithPay($member, 8);
+        $run->payouts()->firstOrFail()->forceFill(['whatnot_channel_id' => $other->id])->save();
+        foreach ([[$this->channel->id, 50, 10], [$cards->id, 10, 3]] as [$channel, $pay, $tips]) {
+            (new Payout)->forceFill([
+                'weekly_payout_batch_id' => $run->id, 'streamer_id' => $member->id,
+                'whatnot_channel_id' => $channel, 'payout_type' => 'hourly',
+                'calculated_payout' => $pay, 'tips_included' => $tips, 'status' => 'draft',
+            ])->save();
+        }
+        $loan = \App\Models\StreamerLoan::create([
+            'streamer_id' => $member->id, 'label' => 'Fixture advance', 'original_amount' => 100,
+            'remaining_balance' => 100, 'weekly_repayment' => 3, 'deduct_from_payout' => true, 'status' => 'active',
+        ]);
+        $this->ledger(-20, $member, 'shipping');
+        $credit = $this->ledger(5, $member, 'correction');
+        $carried = $this->ledger(-100, $member, 'refunds');
+        $run->recalculateTotal();
+        $this->charges->sync($run);
+
+        $service = app(\App\Services\VcxPayRunReconciliation::class);
+        $draft = $service->forRun($run);
+        $this->assertEquals(60, $draft['groups']['Breaks + Cards']['recorded']);
+        $pair = $draft['projection']['groups']['Breaks + Cards'];
+        $this->assertEquals(50, $pair['recorded']); // $15 net ledger: first $5 on other channel, next $10 on Breaks.
+        $this->assertEquals(13, $pair['tips']);
+        $this->assertEquals(10, $pair['ledger']);
+        $this->assertEquals(0, $pair['loans']); // the $3 loan is posted on other channel
+        $this->assertEquals(0, $draft['projection']['groups']['Other channels']['recorded']);
+        $this->assertEquals(50, $draft['projection']['total']);
+        $this->assertEquals(68, $run->fresh()->total_payout);
+        $this->assertEquals(100, $loan->fresh()->remaining_balance);
+
+        $page = Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])
+            ->assertSee('VCX payroll · Breaks + Cards')->assertSee('Expected net payout')
+            ->assertSee('Recorded before expected withholding: $60.00')
+            ->assertSee('Signed payroll ledger corrections')->assertSee('−$10.00')
+            ->assertSee('Included tips')->assertSee('$13.00');
+        $this->assertMatchesRegularExpression('/data-vx-pair-payout>\\$50\\.00</', $page->html());
+
+        app(PayoutService::class)->finalizeBatch($run, true);
+        $run->refresh();
+        $closed = $service->forRun($run);
+        $this->assertNull($closed['projection']);
+        $this->assertEquals($pair, $closed['groups']['Breaks + Cards']);
+        $this->assertEquals(50, $closed['total']['recorded']);
+        $this->assertEquals(97, $loan->fresh()->remaining_balance);
+        $this->assertDatabaseHas('pay_run_ledger_charges',['whatnot_ledger_entry_id'=>$credit,'status'=>'deducted','deducted_amount'=>-5]);
+        $this->assertDatabaseHas('pay_run_ledger_charges',['whatnot_ledger_entry_id'=>$carried,'status'=>'carried']);
+        $closedPage = Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])
+            ->assertSee('Recorded net payout')->assertDontSee('Recorded before expected withholding');
+        $this->assertMatchesRegularExpression('/data-vx-pair-payout>\\$50\\.00</', $closedPage->html());
+    }
+
     public function test_vcx_chargebacks_come_off_the_channel_not_the_streamer(): void
     {
         $nat = $this->member('Natbat', $this->vcx);

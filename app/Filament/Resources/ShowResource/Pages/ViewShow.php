@@ -6,6 +6,10 @@ use App\Filament\Resources\DeductionRequestResource;
 use App\Filament\Resources\ShipmentResource;
 use App\Filament\Resources\ShowResource;
 use App\Filament\Widgets\ShowActivityWidget;
+use App\Services\ManualWhatnotShowLink;
+use App\Services\WhatnotShowMergePreflight;
+use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\Select;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Notifications\Notification;
@@ -58,6 +62,46 @@ class ViewShow extends ViewRecord
             ->url(fn () => ShipmentResource::getUrl('index', ['show' => $this->record->id]));
 
         return [
+            Action::make('linkWhatnotShow')
+                ->label(fn () => data_get($this->record->raw_import_payload, '_manual_whatnot_review.show_id') ? 'Whatnot match — needs merge review' : 'Link to Whatnot')
+                ->icon('heroicon-o-link')
+                ->visible(fn () => ManualWhatnotShowLink::canStage($this->record))
+                ->modalHeading('Select the matching Whatnot show')
+                ->modalDescription('Choose a show already imported from this channel. If it has not appeared yet, wait for the normal Whatnot sync and reopen this list. A selected match is retained for merge review; no report, payroll or inventory record is moved.')
+                ->fillForm(fn () => ['candidate_id' => data_get($this->record->raw_import_payload, '_manual_whatnot_review.show_id')])
+                ->schema([
+                    Select::make('candidate_id')->label('Imported Whatnot show')->searchable()->required()
+                        ->options(fn () => ManualWhatnotShowLink::options($this->record))
+                        ->getSearchResultsUsing(fn (string $search) => ManualWhatnotShowLink::options($this->record, $search))
+                        ->getOptionLabelUsing(fn ($value) => ManualWhatnotShowLink::optionLabel($this->record, (int) $value)),
+                    Checkbox::make('confirmed')->label('I verified that both records represent the same stream.')->rule('accepted'),
+                ])
+                ->action(function (array $data): void {
+                    app(ManualWhatnotShowLink::class)->stage($this->record, (int) $data['candidate_id'], (bool) ($data['confirmed'] ?? false));
+                    $this->record->refresh();
+                    Notification::make()->title('Whatnot match needs merge review')->body('Both records and all their history are unchanged.')->success()->send();
+                }),
+            Action::make('reviewWhatnotMerge')
+                ->label('Review Whatnot match')
+                ->icon('heroicon-o-shield-check')
+                ->visible(fn () => ManualWhatnotShowLink::canStage($this->record)
+                    && (bool) data_get($this->record->raw_import_payload, '_manual_whatnot_review.show_id'))
+                ->modalHeading('Whatnot match: reconciliation blocked')
+                ->modalDescription(fn () => app(WhatnotShowMergePreflight::class)->description($this->record))
+                ->modalSubmitAction(false)
+                ->modalCancelActionLabel('Close'),
+            Action::make('clearWhatnotMatch')
+                ->label('Clear proposed Whatnot match')
+                ->icon('heroicon-o-x-mark')
+                ->visible(fn () => ManualWhatnotShowLink::canStage($this->record)
+                    && (bool) data_get($this->record->raw_import_payload, '_manual_whatnot_review.show_id'))
+                ->requiresConfirmation()
+                ->modalDescription('Remove only the proposed match. Both shows and all reports, inventory, payroll and imported data remain unchanged.')
+                ->action(function (): void {
+                    app(ManualWhatnotShowLink::class)->clear($this->record);
+                    $this->record->refresh();
+                    Notification::make()->title('Proposed Whatnot match cleared')->success()->send();
+                }),
             Action::make('show_report')
                 ->label(function (): string {
                     $log = $this->record->streamerLogEntry;

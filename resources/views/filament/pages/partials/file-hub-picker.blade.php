@@ -17,6 +17,7 @@
     $modes = array_filter([
         'inherit' => $atTop ? null : ['Same as '.($modalData['inheritName'] ?? 'its folder'), 'Follows that folder, now and when it changes.'],
         'admins' => ['Only admins', 'Admins can see and manage it. Nobody else.'],
+        'everyone' => ['Everyone', 'View only for all current roles, including future members.'],
         'custom' => ['Choose roles and people', 'Pick who can see it and what they can do.'],
     ]);
 @endphp
@@ -30,6 +31,8 @@
 
     @if ($pickMode === 'inherit' && ! $atTop)
         <p class="vxfh-pick-summary">{{ $modalData['inheritSummary'] ?: 'Only admins.' }}</p>
+    @elseif ($pickMode === 'everyone')
+        <p class="vxfh-pick-summary">This replaces custom permissions. The owner and super admins keep full access.</p>
     @elseif ($pickMode === 'custom')
         @php
             $roleInfo = $roles->mapWithKeys(fn ($role) => [$role->id => [

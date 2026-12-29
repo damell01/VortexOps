@@ -37,6 +37,28 @@ class FileHubSharePickerTest extends TestCase
         return $doc;
     }
 
+    public function test_everyone_grants_view_only_to_current_and_future_role_members_and_can_be_revoked(): void
+    {
+        $doc = $this->rootFile('company-guide.txt');
+        $key = 'd:'.$doc->id;
+        $page = Livewire::actingAs($this->admin)->test(FileHub::class)
+            ->call('startAccess', $key)->assertSee('Everyone')
+            ->call('setPickMode', 'everyone')->call('saveAccess')->assertHasNoErrors();
+
+        $new = $this->person('new-member@example.test', 'streamer');
+        FileHubAccess::flush();
+        foreach ([$new, $this->fulfillment, $this->streamer] as $person) {
+            $permissions = FileHubAccess::for($person)->document($doc->fresh());
+            $this->assertTrue($permissions->view);
+            $this->assertFalse($permissions->download);
+            $this->assertFalse($permissions->manage);
+        }
+        $page->call('startAccess', $key)->assertSet('pickMode', 'everyone')
+            ->call('setPickMode', 'admins')->call('saveAccess')->assertHasNoErrors();
+        FileHubAccess::flush();
+        $this->assertFalse($this->sees($new, $doc->fresh()));
+    }
+
     public function test_each_role_lists_everyone_in_it_with_a_checkbox_and_a_level(): void
     {
         $second = $this->person('packer2@example.test', 'fulfillment');

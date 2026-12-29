@@ -416,6 +416,7 @@ class FileHub extends Page
         $this->pickMode = match (true) {
             $matrix['inherits'] && ! $this->isTopLevel($item) => 'inherit',
             $this->isAdminsOnly($matrix['rows'], $matrix['users'] ?? []) => 'admins',
+            ! $this->pickUsers && $this->pickRoles && $this->pickRoles === $this->everyoneLevels() => 'everyone',
             default => 'custom',
         };
         $this->modal = 'access';
@@ -439,7 +440,7 @@ class FileHub extends Page
 
     public function setPickMode(string $mode): void
     {
-        $this->pickMode = in_array($mode, ['inherit', 'admins', 'custom'], true) ? $mode : 'inherit';
+        $this->pickMode = in_array($mode, ['inherit', 'admins', 'everyone', 'custom'], true) ? $mode : 'inherit';
     }
 
     /** Picking someone in "Add a person" adds a row for them at View. */
@@ -858,6 +859,14 @@ class FileHub extends Page
         return $folder && ! $access->folderIsArchived($folder->id) && $access->folder($folder)->manage;
     }
 
+    /** Use role grants so future members of these teams are included. */
+    private function everyoneLevels(): array
+    {
+        return FileHubRoles::assignable()->mapWithKeys(
+            fn ($role) => [$role->id => 'view']
+        )->all();
+    }
+
     /** Defaults: inside a folder, the same as the folder; at the top level, only admins. */
     private function resetPicker(): void
     {
@@ -877,8 +886,14 @@ class FileHub extends Page
     private function pickedChoice(?bool $atTop = null): array
     {
         $atTop ??= $this->folder === null;
-        $mode = in_array($this->pickMode, ['inherit', 'admins', 'custom'], true) ? $this->pickMode : 'inherit';
+        $mode = in_array($this->pickMode, ['inherit', 'admins', 'everyone', 'custom'], true) ? $this->pickMode : 'inherit';
         if ($mode === 'inherit' && $atTop) $mode = 'admins';
+        if ($mode === 'everyone') {
+            $roles = $this->everyoneLevels();
+            if (! $roles) throw new FileHubException('There are no roles to share with.');
+
+            return ['mode' => 'custom', 'roles' => $roles, 'users' => []];
+        }
         if ($mode !== 'custom') return ['mode' => $mode, 'roles' => [], 'users' => []];
 
         $roleIds = FileHubRoles::assignable()->pluck('id')->map(fn ($id) => (int) $id)->all();

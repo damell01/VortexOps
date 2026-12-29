@@ -16,16 +16,13 @@
     $count = $day === 'all' ? $days->sum() : $days->get($day, 0);
     $dates = $days->keys()->push($today)->push($day)->unique()->reject(fn ($date) => $date === 'all')->sort()->values();
 @endphp
-<div class="pk-work pk-worker" data-vx-page="fulfillment-worker" wire:poll.30s data-vx-no-pagination
-     x-data="{ find: @js(trim($packageSearch) !== '') }">
+<div class="pk-work pk-worker" data-vx-page="fulfillment-worker" wire:poll.30s data-vx-no-pagination>
     <header class="pk-bar pk-worker-heading">
         <h1>My Packing Workspace</h1>
         <div class="pk-actions">
             <a class="pk-btn" href="{{ \App\Filament\Pages\FulfillmentMyReport::getUrl() }}" aria-label="My packing report"><x-heroicon-o-chart-bar/> My packing stats</a>
-            <button type="button" class="pk-btn pk-find" x-on:click="find = !find; if(find) $nextTick(() => $refs.lookup.querySelector('input').focus())" :aria-expanded="find"><x-heroicon-o-magnifying-glass/> Find a package</button>
         </div>
     </header>
-    <div x-show="find" x-cloak x-ref="lookup" class="vxf">@include('filament.pages.partials.fulfillment-package-search')</div>
     <div class="pk-metrics" aria-label="My packing summary">
         <a href="#worker-assigned"><b>{{ $assigned->count() }}</b> Assigned</a>
         <a href="#worker-active"><b>{{ $active->count() }}</b> Packing</a>

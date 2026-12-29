@@ -141,6 +141,8 @@ class PayRunAutomationService
                 app(OtherPayService::class)->preserveLegacy($line);
             }
 
+            if ($recalculate) app(SharedWeeklyBurden::class)->prepare($batch);
+
             $warnings = [];
             $showCount = 0;
             $eligibleShowIds = collect();

@@ -40,18 +40,25 @@ class PayoutsExport extends \PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder im
 
     public function map($payout): array
     {
+        // Payouts stores the recorded amount, which already includes tips and
+        // reflects any posted deductions. The old virtual attributes were not
+        // present on the model, exporting misleading zero amounts.
+        $net = (float) $payout->calculated_payout;
+        $tips = (float) $payout->tips_included;
+        $deductions = round((float) $payout->loan_repayment_deducted + (float) $payout->ledger_charges_deducted, 2);
+
         return [
             $payout->show?->show_date?->format('Y-m-d'),
             $payout->show?->title,
             $payout->streamer?->name,
             $payout->payout_type,
-            (float) $payout->base_pay,
-            (float) $payout->tips_pay,
-            (float) $payout->deductions_total,
-            (float) $payout->net_pay,
+            round($net + $deductions - $tips, 2),
+            $tips,
+            $deductions,
+            $net,
             $payout->routing_bank_label,
             $payout->status,
-            $payout->notes,
+            $payout->calculation_notes,
         ];
     }
 

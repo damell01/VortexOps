@@ -202,6 +202,17 @@
 @endphp
 
 <div class="vxw" data-vx-page="pay-run">
+    @if($run->status === 'draft' && !empty($run->auto_refresh_review))
+        <details class="vxw-card" style="padding:12px 16px;border-color:#d97706">
+            <summary style="font-weight:600;cursor:pointer">Automatic payroll refresh: saved payments need review</summary>
+            <p class="mt-2 text-sm">Manual, historical or no-longer-applicable payments remain exactly as saved. Review the source before changing them.</p>
+            <ul class="mt-2 space-y-1 text-sm">
+                @foreach(collect($run->auto_refresh_review)->flatten() as $reason)
+                    <li>{{ $reason }}</li>
+                @endforeach
+            </ul>
+        </details>
+    @endif
 
 
 

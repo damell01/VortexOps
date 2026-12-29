@@ -62,6 +62,21 @@ class TimeEntry extends Model
         'approved_minutes' => 'integer',
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(function (self $entry) {
+            if (! $entry->wasChanged(['show_id', 'status', 'clocked_in_at', 'clocked_out_at', 'approved_minutes'])) return;
+            $ids = array_unique(array_filter([$entry->show_id, $entry->getOriginal('show_id')]));
+            \Illuminate\Support\Facades\DB::afterCommit(function () use ($ids) {
+                foreach ($ids as $id) app(\App\Services\WhatnotDraftPayrollRefresh::class)->onInputsChanged((int) $id);
+            });
+        });
+        static::deleted(function (self $entry) {
+            $id = $entry->show_id;
+            if ($id) \Illuminate\Support\Facades\DB::afterCommit(fn () => app(\App\Services\WhatnotDraftPayrollRefresh::class)->onInputsChanged((int) $id));
+        });
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

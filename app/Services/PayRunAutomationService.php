@@ -94,7 +94,7 @@ class PayRunAutomationService
 
         return [
             'batch' => $batch, 'created' => false, 'shows_scanned' => 0, 'payouts_attached' => 0, 'payouts_detached' => 0,
-            'warnings' => [$reason], 'scheduled_outcome' => $covered ? 'covered' : 'blocked', 'scheduled_notice' => $reason,
+            'warnings' => [$reason], 'conflict_run_ids' => $conflicts->pluck('id')->all(), 'scheduled_outcome' => $covered ? 'covered' : 'blocked', 'scheduled_notice' => $reason,
         ];
     }
 
@@ -203,7 +203,21 @@ class PayRunAutomationService
                 ];
             }
 
+            if ($scheduled && ! $created) {
+                // An existing draft is a saved set of payments, not a fresh
+                // query result. Never detach, regenerate or re-add payments.
+                return [
+                    'batch' => $batch->fresh(), 'created' => false, 'shows_scanned' => 0,
+                    'payouts_attached' => 0, 'payouts_detached' => 0, 'warnings' => [],
+                ];
+            }
+
+            $protectedIds = [];
             foreach ($batch->payouts()->where('status', 'draft')->get() as $line) {
+                if ($line->isManualPayrollAmount()) {
+                    $protectedIds[] = $line->id;
+                    continue;
+                }
                 app(OtherPayService::class)->preserveLegacy($line);
             }
 
@@ -289,6 +303,7 @@ class PayRunAutomationService
             $detached = Payout::query()
                 ->where('weekly_payout_batch_id', $batch->id)
                 ->where('status', 'draft')
+                ->whereNotIn('id', $protectedIds)
                 ->whereNotNull('show_id')
                 ->where('payout_type', '!=', OtherPayService::TYPE)
                 ->tap($ofKind)
@@ -304,6 +319,7 @@ class PayRunAutomationService
             $detached += Payout::query()
                 ->where('weekly_payout_batch_id', $batch->id)
                 ->where('status', 'draft')
+                ->whereNotIn('id', $protectedIds)
                 ->whereNotIn('id', $paysHere)
                 ->where('payout_type', '!=', OtherPayService::TYPE)
                 ->update(['weekly_payout_batch_id' => null]);
@@ -313,6 +329,7 @@ class PayRunAutomationService
                 $detached += Payout::query()
                     ->where('weekly_payout_batch_id', $batch->id)
                     ->where('status', 'draft')
+                ->whereNotIn('id', $protectedIds)
                     ->where('payout_type', '!=', OtherPayService::TYPE)
                     ->whereDoesntHave('streamer', fn ($s) => $s->where('business_id', $businessId))
                     ->update(['weekly_payout_batch_id' => null]);
@@ -326,7 +343,9 @@ class PayRunAutomationService
                     ->whereIn('show_id', $eligibleShowIds)
                     ->tap($ofKind)
                     ->when($businessId !== null, fn ($q) => $q->whereHas('streamer', fn ($s) => $s->where('business_id', $businessId)))
-                    ->update(['weekly_payout_batch_id' => $batch->id]);
+                    ->get()
+                    ->reject(fn (Payout $line) => in_array($line->exclusionIdentity(), $batch->payout_exclusions ?? [], true))
+                    ->pipe(fn ($lines) => Payout::whereKey($lines->modelKeys())->whereNull('weekly_payout_batch_id')->update(['weekly_payout_batch_id' => $batch->id]));
             }
 
             if ($kind === null || $kind === 'wages') {
@@ -363,9 +382,10 @@ class PayRunAutomationService
      * entries that are fine as clocked or an admin approved; flagged time
      * stays out until it is reviewed.
      */
-    private function syncClockedTime(WeeklyPayoutBatch $batch, Carbon $start, Carbon $end, ?int $businessId): void
+    public function syncClockedTime(WeeklyPayoutBatch $batch, Carbon $start, Carbon $end, ?int $businessId, bool $existingOnly = false): array
     {
         $keep = [];
+        $warnings = [];
         $members = Streamer::query()->with('user')->whereNotNull('user_id')
             ->when($businessId !== null, fn ($q) => $q->where('business_id', $businessId))
             ->get();
@@ -397,7 +417,7 @@ class PayRunAutomationService
                         ->whereNotIn('payout_type', ['clocked_time', FulfillmentShipmentPayroll::TYPE])->exists());
                 });
             $minutes = (int) $entries->sum(fn (TimeEntry $e) => $e->payableMinutes());
-            if ($minutes <= 0) {
+            if ($minutes <= 0 && !$existingOnly) {
                 continue;
             }
 
@@ -407,8 +427,14 @@ class PayRunAutomationService
                 'payout_type' => 'clocked_time',
                 'show_id' => null,
             ]);
-            if ($payout->exists && $payout->status !== 'draft') {
+            if ($existingOnly && !$payout->exists) continue;
+            if (in_array("clocked_time:{$member->id}", $batch->payout_exclusions ?? [], true)) continue;
+            if ($payout->exists && ($payout->status !== 'draft' || $payout->isManualPayrollAmount()
+                || ($existingOnly && !$payout->isAutomaticPayrollAmount('clocked_time')))) {
                 $keep[] = $payout->id;
+                if ($existingOnly && $payout->status === 'draft' && round($rate*$minutes/60,2) !== round((float)$payout->calculated_payout,2)) {
+                    $warnings[] = "Payout #{$payout->id}: saved clocked-time amount differs from approved hours; review required.";
+                }
                 continue;
             }
 
@@ -417,6 +443,8 @@ class PayRunAutomationService
                 ->map(fn ($g, $label) => $label . ' ' . TimeEntry::formatMinutes((int) $g->sum(fn ($e) => $e->payableMinutes())))
                 ->join(' · ');
 
+            $hash = hash('sha256', json_encode([$minutes, $breakdown], JSON_THROW_ON_ERROR));
+            if ($existingOnly && !$payout->automaticInputChanged('clocked_time', $hash)) continue;
             $payout->fill([
                 'whatnot_channel_id' => null,
                 'gross_show_revenue' => 0,
@@ -426,12 +454,15 @@ class PayRunAutomationService
                 'calculated_payout' => round($rate * $minutes / 60, 2),
                 'calculation_notes' => "Approved clocked time: \${$rate}/hr × {$hours}hrs ({$breakdown})",
                 'status' => 'draft',
-            ])->save();
+            ]);
+            $payout->saveAutomaticCalculation('clocked_time', $hash);
             $keep[] = $payout->id;
         }
 
-        Payout::where('weekly_payout_batch_id', $batch->id)->where('payout_type', 'clocked_time')
-            ->where('status', 'draft')->whereNotIn('id', $keep ?: [0])->delete();
+        if (!$existingOnly) Payout::where('weekly_payout_batch_id', $batch->id)->where('payout_type', 'clocked_time')
+            ->where('status', 'draft')->whereNotIn('id', $keep ?: [0])->get()
+            ->reject(fn ($line) => $line->isManualPayrollAmount())->each->delete();
+        return $warnings;
     }
 
     /**

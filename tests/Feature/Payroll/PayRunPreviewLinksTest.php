@@ -20,6 +20,8 @@ class PayRunPreviewLinksTest extends TestCase
     public function test_preview_links_to_actual_scoped_show_and_report_without_changing_payouts(): void
     {
         $this->enableAdminModules();
+        // The focused PHP report workflow does not build frontend assets.
+        $this->withoutVite();
         $owner = User::factory()->create(['email' => config('app.owner_email')]);
         $this->actingAs($owner);
         $channel = WhatnotChannel::create(['name' => 'Preview channel', 'status' => 'active']);

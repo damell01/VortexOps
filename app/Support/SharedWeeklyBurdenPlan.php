@@ -48,7 +48,7 @@ final class SharedWeeklyBurdenPlan
             self::validatePeriod($row['period_start'], $row['period_end']);
             $payday = self::date($row['payday']);
             $key = $row['period_start'];
-            if (isset($reserved[$key]) || $row['amount_cents'] <= 0
+            if (isset($reserved[$key]) || $row['amount_cents'] < 0
                 || $row['show_id'] <= 0 || $row['streamer_id'] <= 0) {
                 throw new InvalidArgumentException('Conflicting historical burden allocation.');
             }
@@ -58,8 +58,12 @@ final class SharedWeeklyBurdenPlan
                 }
             }
             $month = $payday->format('Y-m');
-            $weekCount[$month] = ($weekCount[$month] ?? 0) + 1;
-            $monthTotal[$month] = ($monthTotal[$month] ?? 0) + $row['amount_cents'];
+            // An already closed zero-cap decision fixes the period without
+            // spending a future month's monetary or count capacity.
+            if ($row['amount_cents'] > 0) {
+                $weekCount[$month] = ($weekCount[$month] ?? 0) + 1;
+                $monthTotal[$month] = ($monthTotal[$month] ?? 0) + $row['amount_cents'];
+            }
             $reserved[$key] = array_merge($row, ['locked' => true]);
         }
 

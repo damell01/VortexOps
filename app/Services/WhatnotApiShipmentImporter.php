@@ -148,6 +148,9 @@ final class WhatnotApiShipmentImporter
                         'created_at' => now(), 'updated_at' => now(),
                     ]);
                 }
+                if ($changed > 0 || $record->wasRecentlyCreated || $record->wasChanged(['tracking_number','status','carrier','weight_oz','shipping_cost'])) {
+                    \Illuminate\Support\Facades\DB::afterCommit(fn () => app(WhatnotDraftPayrollRefresh::class)->onInputsChanged((int) $showId));
+                }
             }
         }
 

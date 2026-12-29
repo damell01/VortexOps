@@ -59,7 +59,7 @@
     @endif
 
     <dl class="vxi-figs">
-        <div><dt>Sales</dt><dd>{{ $money($record->gross_revenue ?? $show?->gross_revenue) }}</dd></div>
+        <div><dt>Sales</dt><dd>{{ $money($record->currentReportSales()) }}</dd></div>
         <div><dt>Product cost</dt><dd>{{ $money($record->product_cost) }}</dd></div>
         @if ($staff || $mine)
             <div class="vxi-pay {{ ($pay['amount'] ?? 0) < 0 ? 'is-negative' : '' }}" @if ($staff && filled($pay['notes'] ?? null)) title="{{ $pay['notes'] }}" @endif>

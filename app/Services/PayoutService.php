@@ -19,7 +19,7 @@ class PayoutService
     /** Pay lines kept apart from a person's main line for a show: type => key on the computed result. */
     public const SPLIT_LINES = ['show_hours' => 'split_hourly', 'show_tips' => 'split_tips'];
 
-    public function calculateForShow(Show $show): array
+    public function calculateForShow(Show $show, ?array $refreshExistingFor = null): array
     {
         $streamers = $show->streamers;
 
@@ -30,7 +30,7 @@ class PayoutService
         $payouts = [];
 
         $allExisting = Payout::with('batch')->where('show_id', $show->id)
-            ->whereIn('streamer_id', $streamers->pluck('id'))
+            ->whereIn('streamer_id', $refreshExistingFor ?? $streamers->pluck('id'))
             ->where('payout_type', '!=', OtherPayService::TYPE)
             ->get();
         foreach ($allExisting as $line) app(OtherPayService::class)->preserveLegacy($line);
@@ -42,7 +42,12 @@ class PayoutService
         $editable = fn (?Payout $p) => $p && $p->status === 'draft' && (! $p->batch || $p->batch->status === 'draft');
 
         foreach ($streamers as $index => $streamer) {
+            if ($refreshExistingFor !== null && ! in_array((int) $streamer->id, $refreshExistingFor, true)) continue;
             $existing = $existingPayouts->get($streamer->id);
+            // Background financial refresh does not create new payout lines or
+            // move a member to a different compensation type. Normal pay-run
+            // calculation remains responsible for attaching and creating lines.
+            if ($refreshExistingFor !== null && (! $existing || $existing->payout_type !== $streamer->payout_type)) continue;
             // A calculation for a new wage/share run must never rewrite pay
             // already submitted, finalized or paid on another run.
             $protectedMain = $existing && ! $editable($existing);
@@ -76,6 +81,7 @@ class PayoutService
 
             foreach ($splitLines as $type => $line) {
                 $splitPayout = $existingSplits[$type]->get($streamer->id);
+                if ($refreshExistingFor !== null && (! $splitPayout || ! $line)) continue;
                 if ($line) {
                     $splitPayout ??= new Payout(['show_id' => $show->id, 'streamer_id' => $streamer->id]);
                     if (! $splitPayout->exists || $editable($splitPayout)) {
@@ -90,7 +96,7 @@ class PayoutService
                         // Only align an unassigned wage line with a combined run
                         // when the show's canonical payroll date belongs to it.
                         $payrollDate = $show->payrollDate();
-                        if ($type === 'show_hours' && ! $splitPayout->weekly_payout_batch_id
+                        if ($refreshExistingFor === null && $type === 'show_hours' && ! $splitPayout->weekly_payout_batch_id
                             && $payout->batch && $payout->batch->kind === null
                             && $payout->batch->status === 'draft'
                             && $payrollDate !== null
@@ -231,15 +237,17 @@ class PayoutService
             $state = $payouts->every(fn (Payout $p) => $p->status === 'paid') ? 'paid'
                 : ($payouts->every(fn (Payout $p) => $p->status === 'draft') ? 'draft' : 'final');
 
+            $amount = round((float) $payouts->sum('calculated_payout'), 2);
+            if ($state === 'draft' && $amount === 0.0 && ! $this->hasFinancialInputsForPay($show, $streamer)) return null;
             return [
-                'amount' => round((float) $payouts->sum('calculated_payout'), 2),
+                'amount' => $amount,
                 'state' => $state,
                 'notes' => $payouts->pluck('calculation_notes')->filter()->implode(' · '),
             ];
         }
 
-        if (in_array($streamer->payout_type, ['profit_share', 'hybrid'], true)
-            && \App\Support\ProfitShareFormula::earningsForShow($show) === null) return null;
+        if (in_array($streamer->payout_type, ['profit_share', 'hybrid', 'sales_split', 'custom_formula'], true)
+            && ! $this->hasFinancialInputsForPay($show, $streamer)) return null;
 
         $streamers = $show->streamers;
         $hasPrimary = $streamers->contains(fn (Streamer $s) => (bool) ($s->pivot->is_primary ?? false));
@@ -261,9 +269,21 @@ class PayoutService
         ];
     }
 
+    /** Is the revenue input for this member's existing compensation formula recorded? */
+    public function hasFinancialInputsForPay(Show $show, Streamer $streamer): bool
+    {
+        return match ($streamer->payout_type) {
+            'profit_share', 'hybrid', 'shift_share' => ProfitShareFormula::earningsForShow($show) !== null,
+            'sales_split' => $streamer->sales_split_basis === 'gross' ? $show->observedFinancialAmount('gross_revenue') !== null : ProfitShareFormula::earningsForShow($show) !== null,
+            'custom_formula' => (! preg_match('/\b(?:gross_revenue)\b/i', (string) $streamer->custom_payout_formula) || $show->observedFinancialAmount('gross_revenue') !== null)
+                && (! preg_match('/\b(?:whatnot_net|streamer_share_net)\b/i', (string) $streamer->custom_payout_formula) || ProfitShareFormula::earningsForShow($show) !== null),
+            default => true,
+        };
+    }
+
     private function computeStreamerPayout(Streamer $streamer, Show $show, int $streamerCount, bool $isPrimary = false): array
     {
-        $netRevenue    = (float) $show->whatnot_net;
+        $netRevenue    = $show->observedFinancialAmount('whatnot_net') ?? (float) ($show->completed_earnings ?? 0);
         $grossRevenue  = (float) $show->gross_revenue;
         $tips          = $this->showTips($show);
         // On a collab show, the primary streamer keeps the full revenue share
@@ -332,7 +352,7 @@ class PayoutService
                 $showCut   = $show->house_cut_override;
                 $houseCut  = min(100.0, max(0.0, (float) ($showCut ?? $streamer->house_cut_percentage ?? 0)));
                 $calculatedPayout = round($basis * (100 - $houseCut) / 100, 2);
-                $basisLabel = $basisKey === 'gross' ? 'gross sales' : 'estimated net earnings';
+                $basisLabel = $basisKey === 'gross' ? 'gross sales' : ($show->observedFinancialAmount('whatnot_net') !== null ? 'estimated net earnings' : 'net earnings');
                 $calculationNotes = 'Sales split: $' . number_format($basis, 2) . " {$basisLabel} − {$houseCut}% kept by the business"
                     . ($showCut !== null ? ' (this show\'s %)' : '');
                 if ($streamerCount > 1 && ! $isPrimary) {
@@ -731,7 +751,7 @@ class PayoutService
 
         $hourly = round($rate * $hours, 2);
         $shipping = round($pwe * $pweRate + $packages * $packageRate, 2);
-        $netSales = round((float) $show->whatnot_net, 2);
+        $netSales = round($show->observedFinancialAmount('whatnot_net') ?? (float) ($show->completed_earnings ?? 0), 2);
         $recordedCost = $logEntry?->product_cost;
         if ($recordedCost === null && $countsTowardShare) {
             $inventory = $show->profitAndLoss();

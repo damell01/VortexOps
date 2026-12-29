@@ -135,4 +135,145 @@ class ReportInboxPayTest extends TestCase
         $response = Livewire::test(ListStreamerLogEntries::class)->call('loadTable')->callAction('export_csv');
         $response->assertFileDownloaded('show-reports-' . now()->format('Y-m-d') . '.csv');
     }
+
+    private function pendingWhatnotReport(float $cost = 200): StreamerLogEntry
+    {
+        $this->owner();
+        \Illuminate\Support\Facades\Notification::fake();
+        app()->detectEnvironment(fn () => 'production');
+        config()->set('services.whatnot_seller.apply_enabled', true);
+        config()->set('services.whatnot_seller.live_requests_enabled', true);
+        config()->set('services.whatnot_seller.contract_verified', true);
+        $channel = \App\Models\WhatnotChannel::create(['name'=>'Late earnings channel','whatnot_username'=>'late-earnings-fixture','status'=>'active']);
+        $member = Streamer::create(['name'=>'Late Pay Fixture','status'=>'active','payout_type'=>'profit_share','payout_percentage'=>10]);
+        $show = Show::withoutEvents(fn () => Show::create([
+            'title'=>'Late Analytics Fixture','whatnot_channel_id'=>$channel->id,
+            'whatnot_show_id'=>'086df56b-c77d-436d-bff5-5ac154016aac',
+            'show_date'=>now()->subDay()->toDateString(), 'import_source'=>'auto_whatnot',
+            'gross_revenue'=>0,'whatnot_net'=>0,'completed_earnings'=>null,
+            'status'=>'reconciled','is_operational'=>true,
+        ]));
+        $show->streamers()->attach($member->id,['is_primary'=>true]);
+        $report = StreamerLogEntry::create([
+            'show_id'=>$show->id,'streamer_id'=>$member->id,'status'=>'streamer_reviewed',
+            'gross_revenue'=>0,'product_cost'=>$cost,'hours_streamed'=>0,'number_of_shipments'=>0,
+            'submitted_at'=>now(),
+        ]);
+        $report->approveByAdmin();
+
+        return $report->fresh();
+    }
+
+    private function importAnalytics(StreamerLogEntry $entry, array $amounts): array
+    {
+        $show = $entry->show;
+        $analytics = [
+            'show_id'=>$show->whatnot_show_id,'calculation_status'=>'GENERATED',
+            'stream_minutes'=>60,'buyers_count'=>10,'total_views'=>50,
+        ];
+        foreach ($amounts as $name=>$value) $analytics[$name] = ['currency'=>'USD','amount'=>$value];
+        return app(\App\Services\WhatnotApiShowAnalyticsApplier::class)->apply($show->whatnot_channel_id,$analytics,dryRun:false);
+    }
+
+    public function test_approved_report_updates_on_actual_api_import_without_reapproval_or_creating_pay(): void
+    {
+        $entry = $this->pendingWhatnotReport();
+        $locked = $entry->locked_at;
+        $pay = app(PayoutService::class);
+        $this->assertNull($pay->payForReport($entry));
+        $this->assertNull($entry->currentReportSales());
+
+        // Generated gross only is not proof of a zero net figure.
+        $this->importAnalytics($entry, ['sales'=>'1200.00']);
+        $this->assertSame('partial',$entry->show->fresh()->analytics_sync_status);
+        $this->assertNull($pay->payForReport($entry->fresh()));
+        $this->assertEquals(1200,$entry->fresh()->currentReportSales());
+        $this->assertEquals(0, (float) $entry->fresh()->gross_revenue);
+
+        $this->importAnalytics($entry, ['estimated_earnings'=>'1000.00']);
+        $fresh = $entry->fresh();
+        $this->assertSame('complete',$fresh->show->analytics_sync_status);
+        $this->assertSame('admin_approved',$fresh->status);
+        $this->assertSame('approved',$fresh->approval_status);
+        $this->assertEquals($locked,$fresh->locked_at);
+        $this->assertEquals(200,(float)$fresh->product_cost);
+        $this->assertEquals(0,(float)$fresh->gross_revenue);
+        $this->assertEquals(80,$pay->payForReport($fresh)['amount']);
+        $this->assertSame(0,Payout::count());
+
+        Livewire::test(ListStreamerLogEntries::class)->set('activeTab','approved')->call('loadTable')
+            ->assertSee('Late Analytics Fixture')->assertSee('Approved')
+            ->assertSee('$1,200.00')->assertSee('Est. pay')->assertSee('$80.00');
+    }
+
+    public function test_delayed_api_and_settlement_import_refresh_existing_draft_lines_but_not_finalized_pay(): void
+    {
+        $entry = $this->pendingWhatnotReport();
+        $run = \App\Models\WeeklyPayoutBatch::create([
+            'week_start'=>now()->subDays(6)->toDateString(),'week_end'=>now()->toDateString(),'status'=>'draft',
+        ]);
+        $payout = Payout::create([
+            'show_id'=>$entry->show_id,'streamer_id'=>$entry->streamer_id,'payout_type'=>'profit_share',
+            'calculated_payout'=>0,'status'=>'draft','weekly_payout_batch_id'=>$run->id,
+        ]);
+        $this->importAnalytics($entry,['sales'=>'1200.00']);
+        $this->assertEquals(0,(float)$payout->fresh()->calculated_payout);
+        $this->assertNull(app(PayoutService::class)->payForReport($entry->fresh()));
+        $this->importAnalytics($entry,['estimated_earnings'=>'1000.00']);
+
+        $this->assertEquals(80,(float)$payout->fresh()->calculated_payout);
+        $this->assertEquals(80,(float)$run->fresh()->total_payout);
+        $this->assertEquals(1200,(float)$payout->fresh()->gross_show_revenue);
+        $this->assertEquals(80,app(PayoutService::class)->payForReport($entry->fresh())['amount']);
+        $this->assertSame(1,Payout::count());
+        // Repeated import does not add duplicate lines or change approval.
+        $this->importAnalytics($entry,['sales'=>'1200.00','estimated_earnings'=>'1000.00']);
+        $this->assertSame(1,Payout::count());
+
+        // Seller Hub collector subsequently provides actual completed earnings.
+        $show = $entry->show->fresh();
+        $bundle = [
+            'requested_channel_username'=>'late-earnings-fixture','verified_channel_username'=>'late-earnings-fixture',
+            'shows'=>[[
+                'whatnot_show_id'=>$show->whatnot_show_id,'title'=>$show->title,
+                'show_date'=>$show->show_date->toDateString(),'completed_earnings'=>900,
+            ]],
+        ];
+        app(\App\Services\WhatnotDesktopIngestor::class)->ingest($bundle);
+        $this->assertEquals(70,(float)$payout->fresh()->calculated_payout);
+        $this->assertEquals(70,(float)$run->fresh()->total_payout);
+
+        Livewire::test(ListStreamerLogEntries::class)->set('activeTab','approved')->call('loadTable')
+            ->assertSee('Late Analytics Fixture')->assertSee('Pay (draft)')->assertSee('$70.00');
+
+        $payout->fresh()->update(['status'=>'approved']);
+        $run->fresh()->update(['status'=>'finalized']);
+        $bundle['shows'][0]['completed_earnings'] = 800;
+        app(\App\Services\WhatnotDesktopIngestor::class)->ingest($bundle);
+        $this->assertEquals(800,(float)$show->fresh()->completed_earnings);
+        $this->assertEquals(70,(float)$payout->fresh()->calculated_payout);
+        $this->assertEquals(70,(float)$run->fresh()->total_payout);
+        $this->assertEquals(70,app(PayoutService::class)->payForReport($entry->fresh())['amount']);
+        $this->assertSame('admin_approved',$entry->fresh()->status);
+        $this->assertSame(1,Payout::count());
+    }
+
+    public function test_real_zero_earnings_arrives_after_gross_without_becoming_missing_pay(): void
+    {
+        $entry = $this->pendingWhatnotReport(0);
+        $run = \App\Models\WeeklyPayoutBatch::create(['week_start'=>now()->subDays(6),'week_end'=>now(),'status'=>'draft']);
+        $payout = Payout::create(['show_id'=>$entry->show_id,'streamer_id'=>$entry->streamer_id,'payout_type'=>'profit_share',
+            'calculated_payout'=>0,'status'=>'draft','weekly_payout_batch_id'=>$run->id]);
+        $this->importAnalytics($entry,['sales'=>'0.00']);
+        $this->assertNull(app(PayoutService::class)->payForReport($entry->fresh()));
+        $this->assertEquals(0,$entry->fresh()->currentReportSales());
+
+        $this->importAnalytics($entry,['estimated_earnings'=>'0.00']);
+        $fresh = $entry->fresh();
+        $this->assertEquals(0,\App\Support\ProfitShareFormula::earningsForShow($fresh->show));
+        $this->assertEquals(0,app(PayoutService::class)->payForReport($fresh)['amount']);
+        $this->assertSame('draft',app(PayoutService::class)->payForReport($fresh)['state']);
+        $this->assertSame(1,Payout::count());
+    }
+
 }

@@ -799,6 +799,40 @@ class Show extends Model
             && ($this->whatnot_net !== null || $this->completed_earnings !== null);
     }
 
+    /**
+     * Financial columns historically defaulted to zero before Whatnot had
+     * supplied them. Non-zero values and completed earnings are explicit;
+     * for a zero, require actual field evidence or legacy complete analytics.
+     */
+    public function observedFinancialAmount(string $field): ?float
+    {
+        if (! in_array($field, ['gross_revenue', 'whatnot_net', 'completed_earnings'], true)) return null;
+        $value = $this->getAttribute($field);
+        if ($value === null) return null;
+        if ((float) $value !== 0.0 || $field === 'completed_earnings') return (float) $value;
+
+        $rawMeta = array_key_exists('raw_import_payload', $this->getAttributes()) ? $this->raw_import_payload : null;
+        $meta = is_array($rawMeta) ? $rawMeta : [];
+        $apiFields = $meta['_analytics_api_financial_fields'] ?? null;
+        if (is_array($apiFields) && in_array($field, $apiFields, true)) return 0.0;
+
+        // Seller Hub returns normalized top-level keys; recent refresh and
+        // CSV retain the original financial column names as well.
+        $names = $field === 'gross_revenue' ? ['Estimated Sales', 'Est. Sales'] : ['Total Estimated Earnings', 'Estimated Earnings', 'Est. Earnings'];
+        $actual = [$meta[$field] ?? null];
+        foreach (['_analytics_metrics', '_analytics_csv'] as $source) {
+            if (! is_array($meta[$source] ?? null)) continue;
+            foreach ($names as $name) $actual[] = $meta[$source][$name] ?? null;
+        }
+        foreach ($actual as $raw) {
+            if (is_scalar($raw) && preg_match('/^\s*[-+]?\s*\$?\s*\d[\d,]*(?:\.\d+)?\s*$/', (string) $raw)) return 0.0;
+        }
+
+        // A newer API response with a missing field is not proof of zero.
+        if (is_array($apiFields)) return null;
+        return ($this->getAttributes()['analytics_sync_status'] ?? null) === 'complete' ? 0.0 : null;
+    }
+
     public function hasVerifiedAnalyticsField(string $field): bool
     {
         if ($this->getAttribute($field) === null) {

@@ -5,7 +5,7 @@
     [$statusLabel, $statusColor] = \App\Filament\Resources\StreamerLogResource::inboxStatus($record);
     $note = \App\Filament\Resources\StreamerLogResource::inboxNote($record);
     $pay = \App\Filament\Resources\StreamerLogResource::inboxPay($record);
-    $sales = $record->gross_revenue ?? $show?->gross_revenue;
+    $sales = $record->currentReportSales();
     $usd = fn ($v) => $v === null ? '—' : '$'.number_format((float) $v, 2);
     $tones = [
         'success' => 'background:#ecfdf5;color:#047857;border-color:#a7f3d0',

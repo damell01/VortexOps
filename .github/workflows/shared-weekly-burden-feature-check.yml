@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - dot/shared-weekly-burden-planner
+      - dot/payroll-audit-preview-links
 
 permissions:
   contents: read

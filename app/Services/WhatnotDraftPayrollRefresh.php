@@ -36,13 +36,13 @@ final class WhatnotDraftPayrollRefresh
         DB::afterCommit(fn () => $this->onInputsChanged($showId));
     }
 
-    public function onInputsChanged(int $showId, bool $force = false): void
+    public function onInputsChanged(int $showId, bool $force = false, array $excludedRunIds = []): void
     {
         if (!$force && ! \App\Models\Setting::getBool('payroll_auto_recalculate_drafts', true)) return;
         $key = "whatnot-draft-pay-refresh:{$showId}";
 
         try {
-            $this->refresh((int) $showId);
+            $this->refresh((int) $showId, $excludedRunIds);
             Cache::forget($key);
         } catch (WeeklyWagesNotPrepared $e) {
             // Preparing the weekly shared burden belongs to the regular
@@ -57,14 +57,14 @@ final class WhatnotDraftPayrollRefresh
         }
     }
 
-    public function refreshOpenDrafts(): void
+    public function refreshOpenDrafts(array $excludedRunIds = []): void
     {
         // One show at a time; the shared refresh locks all affected runs
         // in a stable order. Existing manual/legacy schedules are untouched.
         Payout::query()->where('status', 'draft')->whereNotNull('show_id')
             ->whereHas('batch', fn ($q) => $q->where('status', 'draft'))
-            ->distinct()->pluck('show_id')->each(fn ($id) => $this->onInputsChanged((int) $id, force: true));
-        WeeklyPayoutBatch::query()->where('status', 'draft')->orderBy('id')->pluck('id')->each(function ($id) {
+            ->whereNotIn('weekly_payout_batch_id', $excludedRunIds)->distinct()->pluck('show_id')->each(fn ($id) => $this->onInputsChanged((int) $id, force: true, excludedRunIds: $excludedRunIds));
+        WeeklyPayoutBatch::query()->where('status', 'draft')->whereNotIn('id', $excludedRunIds)->orderBy('id')->pluck('id')->each(function ($id) {
             DB::transaction(function () use ($id) {
                 $run = WeeklyPayoutBatch::query()->lockForUpdate()->find($id);
                 if (!$run || !$this->payouts->allowsAutomaticFinancialRefresh($run)) return;
@@ -74,6 +74,7 @@ final class WhatnotDraftPayrollRefresh
                     app(PayRunAutomationService::class)->syncClockedTime($run, $run->week_start, $run->week_end, $run->business_id, existingOnly: true);
                 }
                 $warnings = app(MarketplacePayroll::class)->sync($run, existingOnly: true);
+                app(PayRunLedgerChargeService::class)->sync($run);
                 $review = $run->auto_refresh_review ?? [];
                 unset($review['marketplace'], $review['fulfillment']);
                 if ($fulfillmentWarnings !== []) $review['fulfillment'] = $fulfillmentWarnings;
@@ -84,10 +85,10 @@ final class WhatnotDraftPayrollRefresh
         });
     }
 
-    public function refresh(int $showId): void
+    public function refresh(int $showId, array $excludedRunIds = []): void
     {
         $batchIds = Payout::query()->where('show_id', $showId)->where('status', 'draft')
-            ->whereNotNull('weekly_payout_batch_id')->where('payout_type', '!=', OtherPayService::TYPE)
+            ->whereNotNull('weekly_payout_batch_id')->whereNotIn('weekly_payout_batch_id', $excludedRunIds)->where('payout_type', '!=', OtherPayService::TYPE)
             ->whereHas('batch', fn ($q) => $q->where('status', 'draft'))
             ->distinct()->pluck('weekly_payout_batch_id');
         if ($batchIds->isEmpty()) return;
@@ -101,7 +102,7 @@ final class WhatnotDraftPayrollRefresh
 
             $show = Show::query()->with(['streamers', 'streamerLogEntry', 'channel'])->find($showId);
             if (! $show || ! $show->is_operational || $show->status === 'cancelled'
-                || ! in_array($show->streamerLogEntry?->status, ['streamer_reviewed', 'admin_approved'], true)) return;
+                || (app(ShowWorkflowService::class)->requiresReport($show) && ! in_array($show->streamerLogEntry?->status, ['streamer_reviewed', 'admin_approved'], true))) return;
 
             $drafts = Payout::query()->where('show_id', $showId)->where('status', 'draft')
                 ->whereIn('weekly_payout_batch_id', $runs->modelKeys())

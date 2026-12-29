@@ -94,7 +94,7 @@ class PayRunAutomationService
 
         return [
             'batch' => $batch, 'created' => false, 'shows_scanned' => 0, 'payouts_attached' => 0, 'payouts_detached' => 0,
-            'warnings' => [$reason], 'scheduled_outcome' => $covered ? 'covered' : 'blocked', 'scheduled_notice' => $reason,
+            'warnings' => [$reason], 'conflict_run_ids' => $conflicts->pluck('id')->all(), 'scheduled_outcome' => $covered ? 'covered' : 'blocked', 'scheduled_notice' => $reason,
         ];
     }
 

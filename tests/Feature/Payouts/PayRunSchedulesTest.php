@@ -274,7 +274,6 @@ class PayRunSchedulesTest extends TestCase
         // This is the actual hourly scheduler command, not a simulated service call.
         $this->artisan('payroll:sync-pay-runs',['--week'=>'2026-10-15','--force'=>true])
             ->expectsOutputToContain("blocked by overlapping Pay Run #{$manual->id}")
-            ->expectsOutputToContain('2026-10-12 – 2026-10-18')
             ->assertSuccessful();
         $this->assertSame($beforeRun,$manual->fresh()->getAttributes());
         $this->assertSame($beforeLine,$line->fresh()->getAttributes(),'A continuing share schedule cannot modify the blocked manual wage line');
@@ -284,6 +283,7 @@ class PayRunSchedulesTest extends TestCase
         $this->assertSame(4,WeeklyPayoutBatch::count());
         $this->assertSame('',Setting::get('payroll_last_automation_error'));
         $this->assertStringContainsString("Pay Run #{$manual->id}",Setting::get('payroll_last_automation_warning'));
+        $this->assertStringContainsString('2026-10-12 – 2026-10-18',Setting::get('payroll_last_automation_warning'));
         $this->assertNotEmpty(Setting::get('payroll_last_automation_checked_at'));
         Livewire::test(\App\Filament\Pages\PaymentStructures::class)
             ->assertSee('Scheduled pay run notices')->assertSee("Pay Run #{$manual->id}");

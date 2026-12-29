@@ -270,7 +270,11 @@ class PayRunAutomationService
 
                 if ($recalculate) {
                     try {
-                        $this->payouts->calculateForShow($show, scheduledRunId: $scheduled ? (int) $batch->id : null);
+                        if ($scheduled) {
+                            $this->payouts->calculateForShow($show, scheduledRunId: (int) $batch->id);
+                        } else {
+                            $this->payouts->calculateForShow($show);
+                        }
                     } catch (\Throwable $e) {
                         $warnings[] = ($show->title ?: "Show #{$show->id}") . ' — payout calculation failed: ' . $e->getMessage();
                         $eligibleShowIds = $eligibleShowIds->reject(fn ($id) => (int) $id === (int) $show->id)->values();

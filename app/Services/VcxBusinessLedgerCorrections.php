@@ -35,12 +35,23 @@ final class VcxBusinessLedgerCorrections
             // Standalone marketplace payout includes its matched order's ledger
             // corrections in the earnings basis. If an attribution was created
             // later, this conflict requires review, not a second channel debit.
-            ->whereNotExists(fn (Builder $marketplace) => $marketplace->selectRaw('1')
-                ->from('marketplace_orders as market')
-                ->join('payouts as market_pay', 'market_pay.marketplace_order_id', '=', 'market.id')
-                ->whereColumn('market.whatnot_channel_id', 'le.whatnot_channel_id')
-                ->whereColumn('market.whatnot_order_id', 'le.whatnot_order_id')
-                ->where('market_pay.marketplace_component', 'sale'));
+            ->whereNotExists(self::recordedMarketplace(...));
+    }
+
+    /** Input query uses the same ledger aliases; does not mutate rows. */
+    public static function marketplaceConflicts(Builder $query): Builder
+    {
+        return $query->whereExists(self::recordedMarketplace(...)); 
+    }
+
+    private static function recordedMarketplace(Builder $marketplace): Builder
+    {
+        return $marketplace->selectRaw('1')
+            ->from('marketplace_orders as market')
+            ->join('payouts as market_pay', 'market_pay.marketplace_order_id', '=', 'market.id')
+            ->whereColumn('market.whatnot_channel_id', 'le.whatnot_channel_id')
+            ->whereColumn('market.whatnot_order_id', 'le.whatnot_order_id')
+            ->where('market_pay.marketplace_component', 'sale');
     }
 
     /** Stored chargeback convention: positive charge, negative reversal. Display its effect on net. */

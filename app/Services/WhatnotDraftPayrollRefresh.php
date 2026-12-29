@@ -69,14 +69,16 @@ final class WhatnotDraftPayrollRefresh
                 $run = WeeklyPayoutBatch::query()->lockForUpdate()->find($id);
                 if (!$run || !$this->payouts->allowsAutomaticFinancialRefresh($run)) return;
                 $fulfillmentWarnings = [];
+                $clockWarnings = [];
                 if (in_array($run->kind, [null,'wages'], true)) {
                     $fulfillmentWarnings = app(FulfillmentShipmentPayroll::class)->sync($run, existingOnly: true);
-                    app(PayRunAutomationService::class)->syncClockedTime($run, $run->week_start, $run->week_end, $run->business_id, existingOnly: true);
+                    $clockWarnings = app(PayRunAutomationService::class)->syncClockedTime($run, $run->week_start, $run->week_end, $run->business_id, existingOnly: true);
                 }
                 $warnings = app(MarketplacePayroll::class)->sync($run, existingOnly: true);
                 app(PayRunLedgerChargeService::class)->sync($run);
                 $review = $run->auto_refresh_review ?? [];
-                unset($review['marketplace'], $review['fulfillment']);
+                unset($review['marketplace'], $review['fulfillment'], $review['clocked_time']);
+                if ($clockWarnings !== []) $review['clocked_time'] = $clockWarnings;
                 if ($fulfillmentWarnings !== []) $review['fulfillment'] = $fulfillmentWarnings;
                 if ($warnings !== []) $review['marketplace'] = $warnings;
                 if ($review !== ($run->auto_refresh_review ?? [])) $run->update(['auto_refresh_review' => $review]);

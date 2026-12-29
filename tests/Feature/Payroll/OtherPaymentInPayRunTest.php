@@ -163,4 +163,22 @@ class OtherPaymentInPayRunTest extends TestCase
         $this->assertEquals(0,(float)$this->run->fresh()->total_payout);
     }
 
+
+    public function test_automatic_clock_line_recalculates_to_zero_without_deleting_payment(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('streamer_assistant', 'web'));
+        $this->person->update(['user_id'=>$user->id,'member_type'=>'assistant']);
+        $this->payout->delete();
+        $clock = TimeEntry::create(['user_id'=>$user->id,'clocked_in_at'=>'2026-10-20 09:00','clocked_out_at'=>'2026-10-20 11:00','reason'=>'other','status'=>'ok']);
+        app(PayRunAutomationService::class)->syncWeek('2026-10-19',true);
+        $line = $this->run->payouts()->where('payout_type','clocked_time')->sole();
+        $this->assertEquals(100,(float)$line->calculated_payout);
+        $clock->update(['status'=>'flagged']);
+        app(\App\Services\WhatnotDraftPayrollRefresh::class)->refreshOpenDrafts();
+        $this->assertEquals(0,(float)$line->fresh()->calculated_payout);
+        $this->assertEquals(0,(float)$this->run->fresh()->total_payout);
+        $this->assertCount(1,$this->run->fresh()->payouts);
+    }
+
 }

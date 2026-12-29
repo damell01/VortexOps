@@ -382,9 +382,10 @@ class PayRunAutomationService
      * entries that are fine as clocked or an admin approved; flagged time
      * stays out until it is reviewed.
      */
-    public function syncClockedTime(WeeklyPayoutBatch $batch, Carbon $start, Carbon $end, ?int $businessId, bool $existingOnly = false): void
+    public function syncClockedTime(WeeklyPayoutBatch $batch, Carbon $start, Carbon $end, ?int $businessId, bool $existingOnly = false): array
     {
         $keep = [];
+        $warnings = [];
         $members = Streamer::query()->with('user')->whereNotNull('user_id')
             ->when($businessId !== null, fn ($q) => $q->where('business_id', $businessId))
             ->get();
@@ -416,7 +417,7 @@ class PayRunAutomationService
                         ->whereNotIn('payout_type', ['clocked_time', FulfillmentShipmentPayroll::TYPE])->exists());
                 });
             $minutes = (int) $entries->sum(fn (TimeEntry $e) => $e->payableMinutes());
-            if ($minutes <= 0) {
+            if ($minutes <= 0 && !$existingOnly) {
                 continue;
             }
 
@@ -431,6 +432,9 @@ class PayRunAutomationService
             if ($payout->exists && ($payout->status !== 'draft' || $payout->isManualPayrollAmount()
                 || ($existingOnly && !$payout->isAutomaticPayrollAmount('clocked_time')))) {
                 $keep[] = $payout->id;
+                if ($existingOnly && $payout->status === 'draft' && round($rate*$minutes/60,2) !== round((float)$payout->calculated_payout,2)) {
+                    $warnings[] = "Payout #{$payout->id}: saved clocked-time amount differs from approved hours; review required.";
+                }
                 continue;
             }
 
@@ -458,6 +462,7 @@ class PayRunAutomationService
         if (!$existingOnly) Payout::where('weekly_payout_batch_id', $batch->id)->where('payout_type', 'clocked_time')
             ->where('status', 'draft')->whereNotIn('id', $keep ?: [0])->get()
             ->reject(fn ($line) => $line->isManualPayrollAmount())->each->delete();
+        return $warnings;
     }
 
     /**

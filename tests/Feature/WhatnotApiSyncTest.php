@@ -363,6 +363,48 @@ class WhatnotApiSyncTest extends TestCase
         $this->assertDatabaseHas('show_change_logs', ['show_id' => $old->id, 'field_name' => 'whatnot_show_id', 'source' => 'whatnot_api']);
     }
 
+    public function test_api_does_not_replace_a_manager_proposal_with_a_different_show(): void
+    {
+        $uuid = '1b4e28ba-2fa1-11d2-883f-0016d3cca427';
+        $manual = Show::create(['whatnot_channel_id' => $this->channel->id,
+            'title' => 'Reserved show', 'show_date' => '2026-03-01', 'import_source' => 'manual',
+            'raw_import_payload' => ['_manual_whatnot_review' => ['show_id' => $this->show->id, 'uuid' => self::SHOW_UUID]]]);
+        $before = $manual->fresh()->getRawOriginal();
+        $api = ['id' => $uuid, 'title' => 'Reserved show', 'status' => 'scheduled',
+            'scheduled_start_at' => '2026-03-01T20:00:00.000Z'];
+        $service = app(\App\Services\WhatnotApiShowImporter::class);
+        $new = $service->import($this->channel->id, $api, dryRun: false);
+        $this->assertSame('created', $new['outcome']);
+        $this->assertNotEquals($manual->id, $new['show_id']);
+        $this->assertSame($before, $manual->fresh()->getRawOriginal());
+        $this->assertSame($new['show_id'], $service->import($this->channel->id, $api, dryRun: false)['show_id']);
+    }
+
+    public function test_desktop_import_preserves_distinct_show_ids_and_manager_proposals(): void
+    {
+        $uuid = '1b4e28ba-2fa1-11d2-883f-0016d3cca427';
+        $this->show->update(['title' => 'Same title', 'show_date' => '2026-03-01']);
+        $manual = Show::create(['whatnot_channel_id' => $this->channel->id,
+            'title' => 'Same title', 'show_date' => '2026-03-01', 'import_source' => 'manual',
+            'raw_import_payload' => ['_manual_whatnot_review' => ['show_id' => $this->show->id, 'uuid' => self::SHOW_UUID]]]);
+        $before = [$manual->fresh()->getRawOriginal(), $this->show->fresh()->getRawOriginal()];
+        $this->channel->update(['status' => 'active']);
+        $bundle = ['requested_channel_username' => 'vortex', 'verified_channel_username' => 'vortex',
+            'shows' => [['whatnot_live_id' => $uuid, 'title' => 'Same title', 'show_date' => '2026-03-01',
+                'gross_revenue' => 123, '_manual_whatnot_review' => ['show_id' => 999]]]];
+        $service = app(\App\Services\WhatnotDesktopIngestor::class);
+        $service->ingest($bundle);
+        $new = Show::where('whatnot_show_id', $uuid)->sole();
+        $this->assertNotEquals($manual->id, $new->id);
+        $this->assertNotEquals($this->show->id, $new->id);
+        $this->assertSame($before, [$manual->fresh()->getRawOriginal(), $this->show->fresh()->getRawOriginal()]);
+        $this->assertNull(data_get($new->raw_import_payload, '_manual_whatnot_review'));
+        $this->assertNull($new->created_by);
+        $service->ingest($bundle);
+        $this->assertDatabaseCount('shows', 3);
+        $this->assertSame($new->id, Show::where('whatnot_show_id', $uuid)->sole()->id);
+    }
+
     public function test_a_scheduled_show_is_created_ahead_and_a_reschedule_and_rename_are_logged(): void
     {
         $importer = app(\App\Services\WhatnotApiShowImporter::class);

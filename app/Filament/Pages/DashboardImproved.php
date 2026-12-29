@@ -63,6 +63,7 @@ class DashboardImproved extends Dashboard
     public function getHeading(): string|\Illuminate\Contracts\Support\Htmlable|null
     {
         $user = auth()->user();
+        if ($user?->isAdmin() && ! $user->usesStreamerDashboard()) return 'Operations Dashboard';
         return $user?->usesStreamerDashboard() ? null : parent::getHeading();
     }
 
@@ -71,10 +72,15 @@ class DashboardImproved extends Dashboard
         $user = auth()->user();
         if ($user?->isStreamerAssistant()) return 'Clock in, clock out, and view your paid pay runs';
         if (! $user?->usesStreamerDashboard() && ($user?->isFulfillment() || $user?->isFulfillmentAdmin()) && ! $user?->hasAnyRole(['admin', 'super_admin']) && ! $user?->isOwner()) return $user->isFulfillmentAdmin() ? 'Stations, shipments, and team issues' : 'Assigned packing work and shifts';
-        if ($user?->usesStreamerDashboard()) return null;
+        if ($user?->usesStreamerDashboard() || $user?->isAdmin()) return null;
+        return $this->getDashboardContextLabel().' operations center';
+    }
+
+    /** Branded context transferred into the compact admin hero. */
+    public function getDashboardContextLabel(): string
+    {
         $channel = ChannelContext::current();
-        $name = $channel?->display_title ?: $channel?->name ?: 'Vortex Breaks';
-        return "{$name} operations center";
+        return $channel?->display_title ?: $channel?->name ?: 'Vortex Breaks';
     }
 
     /** For a streamer: how many show reports are waiting on them. */

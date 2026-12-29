@@ -62,6 +62,20 @@ class ShipmentTrackingAdminAccessTest extends TestCase
         ]);
     }
 
+    public function test_shipment_sorting_and_paging_follow_the_filtered_results(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        foreach (range(1, 12) as $i) $this->shipment(sprintf('buyer%02d', $i));
+
+        $page = Livewire::actingAs($admin)->test(ShipmentOverview::class)
+            ->set('perPage', 10)->call('sortShipments', 'buyer_username')
+            ->assertSee('View shipment for buyer01')->assertDontSee('View shipment for buyer12')
+            ->set('shipmentPage', 2)->assertSee('View shipment for buyer12')->assertDontSee('View shipment for buyer01');
+        $page->set('search', 'buyer01')->assertSet('shipmentPage', 1)->assertSee('buyer01');
+        $this->assertSame(1, $page->instance()->dashboardData()['matched']);
+    }
+
     public function test_owner_admin_super_admin_and_fulfillment_admin_can_view_imported_shipment_details_before_report_approval(): void
     {
         $shipment = $this->shipment();

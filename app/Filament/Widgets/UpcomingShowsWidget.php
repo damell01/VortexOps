@@ -10,6 +10,7 @@ use Filament\Widgets\Widget;
 class UpcomingShowsWidget extends Widget
 {
     protected static ?int $sort = 1;
+    public bool $compact = false;
     public int $limit = 3;
     protected int | string | array $columnSpan = [
         'default' => 'full',

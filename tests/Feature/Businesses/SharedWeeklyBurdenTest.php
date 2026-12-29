@@ -33,7 +33,12 @@ class SharedWeeklyBurdenTest extends TestCase
         $this->exercise('wages');
     }
 
-    private function exercise(?string $kind): void
+    public function test_tip_sync_keeps_tips_and_defers_draft_pay_until_weekly_preparation(): void
+    {
+        $this->exercise(null, true);
+    }
+
+    private function exercise(?string $kind, bool $syncTip = false): void
     {
         $this->travelTo(now()->setDate(2026, 8, 10));
         $owner = User::factory()->create(['email' => 'dbellcreations@gmail.com']);
@@ -86,6 +91,33 @@ class SharedWeeklyBurdenTest extends TestCase
             $make($b, $channelB, $date);
         }
         $sync = app(PayRunAutomationService::class);
+        if ($syncTip) {
+            $run = \App\Models\WeeklyPayoutBatch::create([
+                'business_id' => $business->id, 'week_start' => '2026-06-24', 'week_end' => '2026-06-30',
+                'status' => 'draft', 'created_by' => $owner->id,
+            ]);
+            $draft = Payout::create([
+                'weekly_payout_batch_id' => $run->id, 'show_id' => $first->id, 'streamer_id' => $a->id,
+                'payout_type' => 'shift_share', 'calculated_payout' => 75, 'status' => 'draft',
+            ]);
+            $tip = \App\Models\WhatnotLedgerEntry::create([
+                'whatnot_channel_id' => $channelA->id, 'amount' => 8, 'transaction_type' => 'Tips',
+                'status' => 'Completed', 'dedup_key' => 'weekly-deferred-tip',
+            ]);
+            DB::table('ledger_attributions')->insert([
+                'whatnot_ledger_entry_id' => $tip->id, 'category' => 'tips', 'target' => 'streamer', 'reason' => 'Matched show',
+                'show_id' => $first->id, 'streamer_id' => $a->id, 'status' => 'approved',
+            ]);
+            \Illuminate\Support\Facades\Exceptions::fake();
+            app(\App\Services\LedgerAttributionService::class)->syncShowTips($tip);
+            \Illuminate\Support\Facades\Exceptions::assertNothingReported();
+            $this->assertSame(8.0, (float) $first->fresh()->tips);
+            $this->assertSame(75.0, (float) $draft->fresh()->calculated_payout);
+            $this->assertDatabaseCount('shared_weekly_burdens', 0);
+            $this->expectException(\App\Exceptions\WeeklyWagesNotPrepared::class);
+            app(PayoutService::class)->calculateForShow($first->fresh());
+            return;
+        }
         $batch = $sync->syncWeek('2026-06-24', true, $business->id, $kind)['batch'];
         $share = fn ($show) => Payout::where('show_id', $show->id)->where('payout_type', 'shift_share')->firstOrFail();
         $allowance = fn ($run) => $run->payouts()->where('payout_type', SharedWeeklyBurden::ALLOWANCE);

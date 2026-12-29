@@ -19,6 +19,7 @@ class SyncPayRuns extends Command
         try {
             // One run per business once people are in businesses.
             $results = $automation->syncAllForWeek($this->option('week') ?: now(), $recalculate, scheduled: true);
+            if ($recalculate) app(\App\Services\WhatnotDraftPayrollRefresh::class)->refreshOpenDrafts();
         } catch (\Throwable $e) {
             Setting::set('payroll_last_automation_checked_at', now()->toISOString());
             Setting::set('payroll_last_automation_error', $e->getMessage());

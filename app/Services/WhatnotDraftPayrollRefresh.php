@@ -20,8 +20,7 @@ final class WhatnotDraftPayrollRefresh
 
     public function onShowUpdated(Show $changed): void
     {
-        if (($changed->import_source !== 'auto_whatnot' && blank($changed->whatnot_show_id))
-            || ! $changed->is_operational || $changed->status === 'cancelled') return;
+        if (! $changed->is_operational || $changed->status === 'cancelled') return;
 
         // A zero may go from pending to explicitly recorded without changing
         // the decimal column. Compare the evidence as well as the values.
@@ -32,16 +31,23 @@ final class WhatnotDraftPayrollRefresh
         );
         $key = "whatnot-draft-pay-refresh:{$changed->id}";
         $importRetry = $changed->wasChanged(['last_analytics_synced_at', 'last_synced_at', 'raw_import_payload']) && Cache::has($key);
-        if (! $financialChange && ! $importRetry) return;
+        if (! $financialChange && ! $importRetry && ! $changed->wasChanged(['tips', 'total_tips', 'units_sold', 'duration_minutes'])) return;
+        $this->onInputsChanged((int) $changed->id);
+    }
+
+    public function onInputsChanged(int $showId): void
+    {
+        if (! \App\Models\Setting::getBool('payroll_auto_recalculate_drafts', true)) return;
+        $key = "whatnot-draft-pay-refresh:{$showId}";
 
         try {
-            $this->refresh((int) $changed->id);
+            $this->refresh((int) $showId);
             Cache::forget($key);
         } catch (WeeklyWagesNotPrepared $e) {
             // Preparing the weekly shared burden belongs to the regular
             // wages/combined run. Do not create or move that claim here.
             Cache::put($key, true, now()->addDays(2));
-            logger()->info('Deferred Whatnot draft pay refresh until weekly wages are prepared.', ['show_id' => $changed->id]);
+            logger()->info('Deferred Whatnot draft pay refresh until weekly wages are prepared.', ['show_id' => $showId]);
         } catch (\Throwable $e) {
             // Analytics remain recorded. Retry on a subsequent import rather
             // than rolling back Whatnot data for a payroll configuration issue.
@@ -50,7 +56,31 @@ final class WhatnotDraftPayrollRefresh
         }
     }
 
-    private function refresh(int $showId): void
+    public function refreshOpenDrafts(): void
+    {
+        // One show at a time; the shared refresh locks all affected runs
+        // in a stable order. Existing manual/legacy schedules are untouched.
+        Payout::query()->where('status', 'draft')->whereNotNull('show_id')
+            ->whereHas('batch', fn ($q) => $q->where('status', 'draft'))
+            ->distinct()->pluck('show_id')->each(fn ($id) => $this->onInputsChanged((int) $id));
+        WeeklyPayoutBatch::query()->where('status', 'draft')->orderBy('id')->pluck('id')->each(function ($id) {
+            DB::transaction(function () use ($id) {
+                $run = WeeklyPayoutBatch::query()->lockForUpdate()->find($id);
+                if (!$run || !$this->payouts->allowsAutomaticFinancialRefresh($run)) return;
+                if (in_array($run->kind, [null,'wages'], true)) {
+                    app(PayRunAutomationService::class)->syncClockedTime($run, $run->week_start, $run->week_end, $run->business_id, existingOnly: true);
+                }
+                $warnings = app(MarketplacePayroll::class)->sync($run, existingOnly: true);
+                $review = $run->auto_refresh_review ?? [];
+                unset($review['marketplace']);
+                if ($warnings !== []) $review['marketplace'] = $warnings;
+                if ($review !== ($run->auto_refresh_review ?? [])) $run->update(['auto_refresh_review' => $review]);
+                $run->recalculateTotal();
+            }, 3);
+        });
+    }
+
+    public function refresh(int $showId): void
     {
         $batchIds = Payout::query()->where('show_id', $showId)->where('status', 'draft')
             ->whereNotNull('weekly_payout_batch_id')->where('payout_type', '!=', OtherPayService::TYPE)
@@ -73,13 +103,15 @@ final class WhatnotDraftPayrollRefresh
                 ->whereIn('weekly_payout_batch_id', $runs->modelKeys())
                 ->where('payout_type', '!=', OtherPayService::TYPE)
                 ->orderBy('id')->lockForUpdate()->get();
-            $members = $show->streamers->filter(fn ($member) => $drafts->contains('streamer_id', $member->id)
-                && $this->payouts->hasFinancialInputsForPay($show, $member));
-            if ($members->isEmpty()) return;
-
-            $this->payouts->calculateForShow($show, $members->pluck('id')->map(fn ($id) => (int) $id)->all(),
-                array_map('intval', $runs->modelKeys()));
-            $runs->each->recalculateTotal();
+            $result = $this->payouts->refreshExistingShowLines($show, $drafts);
+            foreach ($runs as $run) {
+                $review = $run->auto_refresh_review ?? [];
+                $key = 'show_' . $showId;
+                unset($review[$key]);
+                if (!empty($result['reviews'][$run->id])) $review[$key] = $result['reviews'][$run->id];
+                if ($review !== ($run->auto_refresh_review ?? [])) $run->update(['auto_refresh_review' => $review]);
+                $run->recalculateTotal();
+            }
         }, 3);
     }
 }

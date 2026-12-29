@@ -213,22 +213,8 @@ class LedgerAttributionService
             $show->forceFill(['tips' => $tips])->save();
         }
 
-        $drafts = \App\Models\Payout::query()->where('show_id', $show->id)->whereHas('batch', fn ($q) => $q->where('status', 'draft'))->with('batch')->get();
-        if ($drafts->isEmpty()) return;
-        try {
-            // Keep imported tips even if a later pay line cannot be calculated.
-            DB::transaction(function () use ($payouts, $show, $drafts) {
-                $payouts->calculateForShow($show);
-                $drafts->pluck('batch')->filter()->unique('id')->each(fn ($run) => $run->recalculateTotal());
-            });
-        } catch (\App\Exceptions\WeeklyWagesNotPrepared $e) {
-            // The regular wages/combined run prepares the claim before rebuilding pay.
-            logger()->info('Deferred draft tip recalculation until weekly wages are prepared.', [
-                'show_id' => $show->id, 'ledger_entry_id' => $entry->id,
-            ]);
-        } catch (\Throwable $e) {
-            report($e);
-        }
+        $showId = (int) $show->id;
+        DB::afterCommit(fn () => app(WhatnotDraftPayrollRefresh::class)->onInputsChanged($showId));
     }
 
     public function review(WhatnotLedgerEntry $entry, int $actorId, bool $approve): void

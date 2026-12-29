@@ -105,7 +105,7 @@ class PayoutResource extends Resource
      */
     public static function canDelete(\Illuminate\Database\Eloquent\Model $record): bool
     {
-        return (auth()->user()?->canSeeShowMoney() ?? false) && $record->status === 'draft';
+        return (auth()->user()?->canSeeShowMoney() ?? false) && $record->status === 'draft' && (!$record->weekly_payout_batch_id || $record->batch?->status === 'draft');
     }
 
     public static function canDeleteAny(): bool
@@ -411,6 +411,7 @@ class PayoutResource extends Resource
                 ViewAction::make()->iconButton(),
                 DeleteAction::make()
                     ->iconButton()
+                    ->using(fn (Payout $record): bool => $record->removeFromDraft())
                     ->visible(fn (Payout $record) => static::canDelete($record))
                     ->tooltip(fn (Payout $record) => static::canDelete($record) ? null : 'Only a draft payout can be deleted — approve/paid records are kept.'),
             ])
@@ -469,7 +470,7 @@ class PayoutResource extends Resource
                             $deletable = $records->filter(fn (Payout $record) => static::canDelete($record));
                             $blocked   = $records->count() - $deletable->count();
 
-                            $deletable->each->delete();
+                            $deletable->each->removeFromDraft();
 
                             Notification::make()
                                 ->title($deletable->count() . ' draft payout(s) deleted')

@@ -631,6 +631,7 @@ class ViewWeeklyPayoutBatch extends ViewRecord
 
                 $payout->update([
                     'calculated_payout' => $after,
+                    'automatic_calculation' => ['source' => 'manual'],
                     'calculation_notes' => trim(($payout->calculation_notes ? $payout->calculation_notes . "\n\n" : '') . $auditLine),
                 ]);
 

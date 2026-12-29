@@ -1647,3 +1647,27 @@ body:has(.vxsd-printbar) .vx-to-top{display:none!important}
  .pk-worker .pk-more-actions {position:static;}
  .pk-worker .pk-worker-filters>.pk-actions {flex:1 1 100%;width:100%;}
 }
+
+/* Match the worker home mockup without changing global notification delivery. */
+body:has(.pk-worker) .fi-topbar-database-notifications-btn,
+body:has(.pk-worker) .vx-page-back-row {display:none!important;}
+.pk-worker h1 {font-size:clamp(24px,2.4vw,36px);}
+.pk-worker .pk-panel table {font-size:14px;}
+.pk-worker .pk-panel td:last-child,.pk-worker .pk-panel th:last-child {text-align:right;}
+.pk-worker .pk-active-progress progress {appearance:none;-webkit-appearance:none;overflow:hidden;border:0;border-radius:999px;background:#cecadc;}
+.pk-worker .pk-active-progress progress::-webkit-progress-bar {background:#cecadc;border-radius:999px;}
+.pk-worker .pk-active-progress progress::-webkit-progress-value {background:#633bd0;border-radius:999px;}
+.pk-worker .pk-active-progress progress::-moz-progress-bar {background:#633bd0;border-radius:999px;}
+@media(max-width:700px) {
+ .pk-worker .pk-table-wrap {overflow:visible;}
+ .pk-work.pk-worker .pk-panel :is(table,tbody) {display:block;min-width:0!important;width:100%;}
+ .pk-work.pk-worker .pk-panel thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+ .pk-work.pk-worker .pk-panel tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:7px 12px;padding:10px;border-top:1px solid var(--pk-line);}
+ .pk-work.pk-worker .pk-panel tbody tr:first-child {border-top:0;}
+ .pk-work.pk-worker .pk-panel td {display:block;width:auto;min-width:0;padding:0;border:0;text-align:left;font-size:13px;overflow-wrap:anywhere;}
+ .pk-work.pk-worker .pk-panel td:first-child,.pk-work.pk-worker .pk-panel td:last-child {grid-column:1/-1;}
+ .pk-work.pk-worker .pk-panel td:not(:first-child):not(:last-child)::before {content:attr(data-label);display:block;font-size:10px;font-weight:700;color:var(--pk-muted);text-transform:uppercase;}
+ .pk-work.pk-worker .pk-panel td:first-child strong {font-size:15px;}
+ .pk-work.pk-worker .pk-panel td:last-child .pk-actions {justify-content:flex-start;}
+ .pk-work.pk-worker .pk-panel td .pk-btn {min-height:40px;width:auto;flex:0 1 auto;}
+}

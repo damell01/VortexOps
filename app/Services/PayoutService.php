@@ -739,9 +739,13 @@ class PayoutService
         }
         $productCost = round((float) ($recordedCost ?? 0), 2);
         $burdenValue = (float) ($streamer->burden_rate_value ?? 0);
-        $burden = $burdenValue > 0
+        $weeklyBurden = app(SharedWeeklyBurden::class)->amountFor($show, $streamer, $countsTowardShare);
+        if ($weeklyBurden !== null) {
+            $netSales = round(ProfitShareFormula::earningsForShow($show) ?? $netSales, 2);
+        }
+        $burden = $weeklyBurden ?? ($burdenValue > 0
             ? round($streamer->burden_rate_type === 'percentage' ? $netSales * $burdenValue / 100 : $burdenValue, 2)
-            : 0.0;
+            : 0.0);
 
         $left = round($netSales - $productCost - $burden - $hourly - $shipping, 2);
         $share = $countsTowardShare ? max(0.0, round($left * $pct / 100, 2)) : 0.0;
@@ -1235,6 +1239,8 @@ class PayoutService
                 }
             }
 
+            // A shared weekly charge cannot be altered behind the draft preview.
+            app(SharedWeeklyBurden::class)->validate($locked);
             $preserved = $this->preservedPostingDraft($locked);
 
             // Refresh linked marketplace amounts under the same run lock before closing.

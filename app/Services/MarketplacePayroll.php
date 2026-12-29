@@ -8,15 +8,15 @@ use Illuminate\Support\Facades\DB;
 
 final class MarketplacePayroll
 {
-    public function sync(WeeklyPayoutBatch $batch): array
+    public function sync(WeeklyPayoutBatch $batch, bool $existingOnly = false): array
     {
-        return DB::transaction(function () use ($batch) {
+        return DB::transaction(function () use ($batch, $existingOnly) {
             $locked = WeeklyPayoutBatch::query()->lockForUpdate()->findOrFail($batch->id);
-            return $this->syncLocked($locked);
+            return $this->syncLocked($locked, $existingOnly);
         });
     }
 
-    private function syncLocked(WeeklyPayoutBatch $batch): array
+    private function syncLocked(WeeklyPayoutBatch $batch, bool $existingOnly): array
     {
         if ($batch->status !== 'draft' || !$batch->business_id || !in_array($batch->kind,[null,'wages','share','tips'],true)) return [];
         $warnings = [];
@@ -94,6 +94,17 @@ final class MarketplacePayroll
                     $warnings[] = "Marketplace order #{$order->id}: {$component} already belongs to another or closed payout.";
                     continue;
                 }
+                if ($existingOnly && (!$line || (int) $line->weekly_payout_batch_id !== (int) $batch->id)) continue;
+                if ($line && ($line->isManualPayrollAmount() || ($existingOnly && !$line->isAutomaticPayrollAmount('marketplace_formula')))) {
+                    $keep[] = $line->id;
+                    if (round((float)$line->calculated_payout,2) !== round((float)$values['calculated_payout'],2))
+                        $warnings[] = "Marketplace payout #{$line->id}: saved manual or legacy payment kept; review current earnings.";
+                    continue;
+                }
+                $identity = "marketplace:{$order->id}:{$component}";
+                if (in_array($identity, $batch->payout_exclusions ?? [], true)) continue;
+                $hash = hash('sha256', json_encode([$entry, $order->subtotal, $cost, $burden], JSON_THROW_ON_ERROR));
+                if ($existingOnly && !$line->automaticInputChanged('marketplace_formula', $hash)) continue;
                 $line ??= new Payout;
                 $line->forceFill($values+[
                     'marketplace_order_id'=>$order->id,'marketplace_component'=>$component,'weekly_payout_batch_id'=>$batch->id,
@@ -102,12 +113,16 @@ final class MarketplacePayroll
                     'owner_fee_deducted'=>0,'loan_repayment_deducted'=>0,'ledger_charges_deducted'=>0,
                     'calculation_notes'=>"Marketplace order #{$order->id}: matched ledger earnings, {$type}; corrections already included in net.",
                     'status'=>'draft',
-                ])->save();
+                ]);
+                $line->saveAutomaticCalculation('marketplace_formula', $hash);
                 $keep[]=$line->id;
             }
         }
         // Only refresh our own draft rows; finalized payments are immutable.
-        Payout::where('weekly_payout_batch_id',$batch->id)->whereNotNull('marketplace_order_id')->where('status','draft')->whereNotIn('id',$keep ?: [0])->delete();
+        if (!$existingOnly) {
+            Payout::where('weekly_payout_batch_id',$batch->id)->whereNotNull('marketplace_order_id')->where('status','draft')->whereNotIn('id',$keep ?: [0])->get()
+                ->reject(fn ($line) => $line->isManualPayrollAmount())->each->delete();
+        }
         return array_values(array_unique($warnings));
     }
 }

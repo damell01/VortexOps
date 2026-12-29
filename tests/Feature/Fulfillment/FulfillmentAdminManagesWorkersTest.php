@@ -89,13 +89,17 @@ class FulfillmentAdminManagesWorkersTest extends TestCase
         $this->assertSame('active',$worker->streamer->status);
         $this->assertNull($worker->streamer->business_id);
         $this->assertFalse($worker->isAdmin());
-        $this->assertFalse($worker->canSeeBusinessFinancials());
         $this->assertFalse($worker->accountingBusinesses()->exists());
         $this->assertFalse($worker->assistedStreamers()->exists());
         \Illuminate\Support\Facades\Notification::assertNothingSent();
         $this->assertDatabaseHas('activity_log',['description'=>'Fulfillment worker account created','subject_id'=>$worker->id]);
         Livewire::actingAs($worker)->test(\App\Filament\Pages\FulfillmentHome::class)
             ->assertSee('My Packing Workspace')->assertDontSee('Add fulfillment worker');
+        // The financial helper is only a secondary filter; test real resource
+        // access, not its contextual return value for a non-admin account.
+        $this->assertFalse(UserResource::canAccess());
+        $this->assertFalse(\App\Filament\Pages\Businesses::canAccess());
+        $this->get(UserResource::getUrl('create'))->assertForbidden();
     }
 
     public function test_worker_invite_reuses_existing_one_time_invite_workflow(): void

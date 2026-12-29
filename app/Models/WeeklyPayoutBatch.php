@@ -85,6 +85,8 @@ class WeeklyPayoutBatch extends Model
         'status',
         'total_payout',
         'notes',
+        'payout_exclusions',
+        'auto_refresh_review',
         'created_by',
         'finalized_by',
         'finalized_at',
@@ -96,6 +98,8 @@ class WeeklyPayoutBatch extends Model
         'total_payout' => 'decimal:2',
         'finalized_at' => 'datetime',
         'loan_deduction_overrides' => 'array',
+        'payout_exclusions' => 'array',
+        'auto_refresh_review' => 'array',
     ];
 
     public function payouts(): HasMany

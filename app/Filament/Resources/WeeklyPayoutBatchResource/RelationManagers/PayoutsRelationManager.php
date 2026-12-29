@@ -105,6 +105,7 @@ class PayoutsRelationManager extends RelationManager
                     ->visible(fn () => $batch->status === 'draft')
                     ->mutateFormDataUsing(fn (array $data): array => array_merge($data, [
                         'status' => 'draft',
+                        'automatic_calculation' => ['source' => 'manual'],
                         'gross_show_revenue' => $data['gross_show_revenue'] ?? 0,
                         'owner_fee_deducted' => $data['owner_fee_deducted'] ?? 0,
                         'tips_included' => $data['tips_included'] ?? 0,
@@ -113,8 +114,11 @@ class PayoutsRelationManager extends RelationManager
                     ->after(fn () => $batch->recalculateTotal()),
             ])
             ->actions([
-                EditAction::make()->visible(fn () => $batch->status === 'draft')->after(fn () => $batch->recalculateTotal()),
-                DeleteAction::make()->visible(fn () => $batch->status === 'draft')->after(fn () => $batch->recalculateTotal()),
+                EditAction::make()->visible(fn () => $batch->status === 'draft')
+                    ->using(fn (Payout $record, array $data): Payout => $record->saveManualDraftEdit($data))
+                    ->after(fn () => $batch->recalculateTotal()),
+                DeleteAction::make()->visible(fn () => $batch->status === 'draft')
+                    ->using(fn (Payout $record): bool => $record->removeFromDraft())->after(fn () => $batch->recalculateTotal()),
             ])
             ->groups([
                 Group::make('streamer.name')

@@ -82,23 +82,30 @@ for (const width of [390, 1280, 1920]) {
   await expect(workspace.getByRole('link',{name:'Resume packing'})).toBeVisible();
   await expect(workspace.getByRole('table',{name:'My assigned shows'})).toContainText('Assigned packing fixture');
   await expect(workspace.getByRole('table',{name:'Upcoming assignments'})).toContainText('Upcoming packing fixture');
-  const pool=workspace.getByRole('table',{name:'Open packing pool'});
+  const pool=workspace.getByRole('region',{name:'Open packing pool shows'});
   await expect(pool).toContainText('Pool packing fixture');
   await expect(workspace.getByText('Other worker private fixture')).toHaveCount(0);
   await expect(workspace.locator('.pk-slider')).toHaveCount(0);
   await expect(workspace.locator('table.vx-mobile-report-table')).toHaveCount(0);
   await expect(page.locator('.fi-topbar-database-notifications-btn')).toBeHidden();
   if(width===390){
-   const action=pool.getByRole('row').filter({hasText:'Pool packing fixture'}).getByRole('button',{name:'Claim show'});
+   const action=pool.getByRole('listitem').filter({hasText:'Pool packing fixture'}).getByRole('button',{name:'Claim show'});
    const box=await action.boundingBox();
    expect(box!.x+box!.width).toBeLessThanOrEqual(width+1);
+   const rail=pool.locator('.pk-pool-rail');
+   await expect(pool.getByRole('button',{name:'Next pool shows'})).toBeEnabled();
+   await pool.getByRole('button',{name:'Next pool shows'}).click();
+   await expect.poll(()=>rail.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);
+   await pool.getByRole('button',{name:'Previous pool shows'}).click();
+   await expect.poll(()=>rail.evaluate(el=>el.scrollLeft)).toBeLessThan(3);
   }
   await expect(workspace.getByRole('columnheader',{name:'Alerts'})).toHaveCount(0);
+  await expect(pool.getByRole('listitem')).toHaveCount(3);
   await expect(workspace.getByRole('button',{name:'All dates',exact:true})).toHaveAttribute('aria-pressed','true');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);
   await page.screenshot({path:`tests/Browser/output/packing-worker-${width}.png`,fullPage:true});
   if(width===1280){
-   const row=pool.getByRole('row').filter({hasText:'Pool packing fixture'});
+   const row=pool.getByRole('listitem').filter({hasText:'Pool packing fixture'});
    await row.getByRole('button',{name:'Claim show'}).click();
    const assigned=workspace.getByRole('table',{name:'My assigned shows'}).getByRole('row').filter({hasText:'Pool packing fixture'});
    await expect(assigned).toBeVisible();

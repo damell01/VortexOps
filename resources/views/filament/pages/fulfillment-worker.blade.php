@@ -140,26 +140,44 @@
         @if($pool->isEmpty())
             <p class="pk-empty">No open shows for this selection.</p>
         @else
-            <div class="pk-table-wrap" role="region" aria-label="Open packing pool" tabindex="0">
-                <table data-vx-keep-table aria-label="Open packing pool"><thead><tr><th scope="col">Show</th><th scope="col">Streamer</th><th scope="col">Channel</th><th scope="col">Date</th><th scope="col">Packages</th><th scope="col">Action</th></tr></thead>
-                    <tbody>
-                        @foreach($pool as $item)
-                            @php
-                                $run = $item instanceof \App\Models\FulfillmentRun ? $item : null;
-                                $show = $run ? $run->show : $item;
-                                $packages = $run ? $run->expected_packages : ($show->shipments_count > 0 ? $show->shipments_count : null);
-                            @endphp
-                            <tr wire:key="worker-pool-{{ $show->id }}">
-                                <td data-label="Show"><strong>{{ $show->title }}</strong>@if($show->is_slow_pack)<small>Long job</small>@endif@unless($run)<small>{{ $show->scheduleStateAt($now) === 'live' ? 'Live now' : 'Upcoming · claim early' }}</small>@endunless</td>
-                                <td data-label="Streamer">{{ $show->streamers->pluck('name')->join(', ') ?: '—' }}</td>
-                                <td data-label="Channel">{{ $show->channel?->name ?? '—' }}</td>
-                                <td data-label="Date">{{ $show->show_date?->format('D, M j, Y') }}</td>
-                                <td data-label="Packages">{{ $packages ?? 'Pending' }}</td>
-                                <td data-label="Action"><button type="button" class="pk-btn pk-primary" wire:click="{{ $run ? 'claimPoolRun' : 'claimScheduledShow' }}({{ $item->id }})" wire:loading.attr="disabled">Claim show</button></td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
+            <div class="pk-pool-carousel" role="region" aria-label="Open packing pool shows"
+                wire:key="worker-carousel-{{ md5($day.'|'.$poolChannel.'|'.$queueSearch.'|'.$pool->map(fn ($item) => $item instanceof \App\Models\FulfillmentRun ? 'r'.$item->id : 's'.$item->id)->join(',')) }}"
+                x-data="{
+                    canBack: false, canNext: false,
+                    updateRail() { const rail = this.$refs.poolRail; if (!rail) return; this.canBack = rail.scrollLeft > 2; this.canNext = rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 2; },
+                    move(step) { const rail = this.$refs.poolRail; if (!rail) return; const card = rail.querySelector('.pk-pool-card'); const distance = card ? card.getBoundingClientRect().width + 12 : rail.clientWidth; rail.scrollBy({left: step * distance, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'}); }
+                }" x-init="$nextTick(() => updateRail())" x-on:resize.window.debounce="updateRail()">
+                <div class="pk-carousel-controls">
+                    <small>{{ $pool->count() }} of {{ $count }} shows · swipe or browse</small>
+                    <div class="pk-actions" role="group" aria-label="Pool carousel navigation">
+                        <button type="button" class="pk-btn" x-on:click="move(-1)" :disabled="!canBack" aria-label="Previous pool shows"><x-heroicon-o-chevron-left/></button>
+                        <button type="button" class="pk-btn" x-on:click="move(1)" :disabled="!canNext" aria-label="Next pool shows"><x-heroicon-o-chevron-right/></button>
+                    </div>
+                </div>
+                <ul class="pk-pool-rail" x-ref="poolRail" x-on:scroll.passive="updateRail()" tabindex="0" aria-label="Claimable shows">
+                    @foreach($pool as $item)
+                        @php
+                            $run = $item instanceof \App\Models\FulfillmentRun ? $item : null;
+                            $show = $run ? $run->show : $item;
+                            $packages = $run ? $run->expected_packages : ($show->shipments_count > 0 ? $show->shipments_count : null);
+                            $state = $run ? 'ready' : $show->scheduleStateAt($now);
+                        @endphp
+                        <li class="pk-pool-card" wire:key="worker-pool-{{ $show->id }}">
+                            <div class="pk-pool-card-top">
+                                <span class="pk-channel">{{ $show->channel?->name ?? 'No channel' }}</span>
+                                <span class="pk-status pk-{{ $state }}">{{ $run ? 'Ready' : ($state === 'live' ? 'Live now' : 'Upcoming') }}</span>
+                            </div>
+                            <h3>{{ $show->title }}</h3>
+                            <p class="pk-host">{{ $show->streamers->pluck('name')->join(', ') ?: 'Unassigned streamer' }}@if($show->is_slow_pack) <span class="pk-status pk-paused">Long job</span>@endif</p>
+                            <dl class="pk-pool-facts">
+                                <div><dt>Show date</dt><dd>{{ $show->show_date?->format('D, M j') }}</dd></div>
+                                <div><dt>Packages</dt><dd>{{ $packages ?? 'Pending' }}</dd></div>
+                            </dl>
+                            <button type="button" class="pk-btn pk-primary" wire:click="{{ $run ? 'claimPoolRun' : 'claimScheduledShow' }}({{ $item->id }})" wire:loading.attr="disabled"><x-heroicon-o-plus/> Claim show</button>
+                            @unless($run)<small>Reserve now; pack when ready.</small>@endunless
+                        </li>
+                    @endforeach
+                </ul>
             </div>
             @if($count > $pool->count())<button type="button" class="pk-btn" wire:click="loadMorePool">Show more</button>@endif
         @endif

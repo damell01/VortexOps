@@ -1,0 +1,35 @@
+name: VCX payroll reconciliation
+on:
+  pull_request:
+    branches: [Dev, Production]
+    paths:
+      - 'app/Services/VcxPayRunReconciliation.php'
+      - 'app/Support/NavVisibility.php'
+      - 'resources/views/filament/resources/weekly-payout-batch-resource/pages/**'
+      - 'tests/Feature/Payroll/VcxPayRunReconciliationTest.php'
+      - 'tests/Feature/Ui/NavigationMenusTest.php'
+      - '.github/workflows/vcx-payrun-reconciliation.yml'
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath,exif,gd,intl,pdo_sqlite,zip
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci && npm run build
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test tests/Feature/Payroll/VcxPayRunReconciliationTest.php tests/Feature/Payroll/PayrollChecksTest.php tests/Feature/Ui/NavigationMenusTest.php tests/Feature/Reports/MarketplaceEarningsViewTest.php
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ':memory:'
+          SESSION_DRIVER: array
+          CACHE_STORE: array

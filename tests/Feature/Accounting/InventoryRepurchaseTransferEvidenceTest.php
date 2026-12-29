@@ -12,6 +12,7 @@ use App\Models\WeeklyPayoutBatch;
 use App\Models\WhatnotChannel;
 use App\Support\InventoryRepurchaseTransfer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class InventoryRepurchaseTransferEvidenceTest extends TestCase
@@ -169,4 +170,63 @@ class InventoryRepurchaseTransferEvidenceTest extends TestCase
         $this->assertContains('Conflicting evidence — closed payroll cost of zero conflicts with approved inventory cost.', $result['problems']);
     }
 
+
+    public function test_workbook_example_subtracts_burden_once_not_positive_allowance_twice(): void
+    {
+        // Ty worksheet row 88: 12503.38 − 8064.50 − 250 − 66 − 216 − 165.
+        $show = $this->fixture('Workbook row 88', 12503.38, 'admin_approved', 8064.50);
+        $this->run->payouts()->where('show_id', $show->id)->where('streamer_id', $this->primary->id)
+            ->update(['payout_type' => 'shift_share', 'product_cost' => 8064.50, 'burden_amount' => 250, 'calculated_payout' => 1122.56]);
+        $this->run->payouts()->where('show_id', $show->id)->where('streamer_id', $this->partner->id)
+            ->update(['calculated_payout' => 0]);
+        Payout::withoutEvents(fn () => Payout::create([
+            'show_id' => $show->id, 'streamer_id' => $this->primary->id,
+            'weekly_payout_batch_id' => $this->run->id, 'payout_type' => 'show_hours',
+            'status' => 'draft', 'calculated_payout' => 447,
+        ]));
+        Payout::withoutEvents(fn () => Payout::create([
+            'streamer_id' => $this->primary->id, 'weekly_payout_batch_id' => $this->run->id,
+            'payout_type' => 'weekly_burden_allowance', 'status' => 'draft', 'calculated_payout' => 250,
+        ]));
+        $totals = InventoryRepurchaseTransfer::forRun($this->run);
+
+        $this->assertSame([], $totals['problems']);
+        $this->assertSame(250.0, $totals['burden']);
+        $this->assertSame(1569.56, $totals['pay']);
+        $this->assertSame(2619.32, $totals['business_revenue']);
+        $this->assertSame(10683.82, $totals['transfer']);
+    }
+
+    public function test_legacy_embedded_addback_is_not_silently_counted_twice(): void
+    {
+        $show = $this->fixture('Legacy allowance', 600, 'admin_approved', 120);
+        $this->run->payouts()->where('show_id', $show->id)->where('streamer_id', $this->primary->id)
+            ->update(['calculation_notes' => '[BURDEN_ADDBACK:123:2026-07] +$250 monthly burden add-back']);
+        $totals = InventoryRepurchaseTransfer::forRun($this->run);
+        $this->assertNull($totals['transfer']);
+        $this->assertStringContainsString('legacy embedded burden allowance', implode(' ', $totals['problems']));
+    }
+
+    public function test_only_business_attributed_signed_ledger_adjustments_reduce_transfer(): void
+    {
+        $show = $this->fixture('Ledger show', 600, 'admin_approved', 120);
+        DB::table('streamers')->where('id', $this->primary->id)->update(['ledger_charge_policy' => 'deduct']);
+        DB::table('streamers')->where('id', $this->partner->id)->update(['ledger_charge_policy' => 'track']);
+        foreach ([[-30, $this->partner, 'approved'], [10, $this->partner, 'approved'],
+            [-15, $this->primary, 'approved'], [-99, $this->partner, 'pending']] as [$amount, $person, $status]) {
+            $id = DB::table('whatnot_ledger_entries')->insertGetId([
+                'whatnot_channel_id' => $this->channel->id, 'created_date' => now(), 'amount' => $amount,
+                'transaction_type' => 'Shipping charge', 'status' => 'Completed',
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            DB::table('ledger_attributions')->insert([
+                'whatnot_ledger_entry_id' => $id, 'category' => 'shipping', 'target' => 'show',
+                'show_id' => $show->id, 'streamer_id' => $person->id, 'status' => $status,
+                'reason' => 'test', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        $totals = InventoryRepurchaseTransfer::forRun($this->run);
+        $this->assertSame(20.0, $totals['ledger']);
+        $this->assertSame(430.0, $totals['transfer']);
+    }
 }

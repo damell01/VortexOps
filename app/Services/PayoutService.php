@@ -19,7 +19,7 @@ class PayoutService
     /** Pay lines kept apart from a person's main line for a show: type => key on the computed result. */
     public const SPLIT_LINES = ['show_hours' => 'split_hourly', 'show_tips' => 'split_tips'];
 
-    public function calculateForShow(Show $show, ?array $refreshExistingFor = null, array $refreshRunIds = []): array
+    public function calculateForShow(Show $show, ?array $refreshExistingFor = null, array $refreshRunIds = [], ?int $scheduledRunId = null): array
     {
         $streamers = $show->streamers;
 
@@ -41,11 +41,15 @@ class PayoutService
                 $members->get($line->streamer_id)?->payout_type, ...array_keys(self::SPLIT_LINES),
             ], true));
         }
+        // Opted-in scheduled setup must not indirectly recalculate a payout
+        // attached to another (possibly skipped/manual) draft run. Unassigned
+        // estimates and new lines can still be created for the current run.
         $editable = fn (?Payout $p) => $p && $p->status === 'draft' && (! $p->batch || $p->batch->status === 'draft')
+            && ($scheduledRunId === null || ! $p->weekly_payout_batch_id || (int) $p->weekly_payout_batch_id === $scheduledRunId)
             && ($refreshExistingFor === null || (in_array((int) $p->weekly_payout_batch_id, $refreshRunIds, true)
                 && (float) $p->loan_repayment_deducted === 0.0 && (float) $p->ledger_charges_deducted === 0.0));
         foreach ($allExisting as $line) {
-            if ($refreshExistingFor === null || $editable($line)) app(OtherPayService::class)->preserveLegacy($line);
+            if (($refreshExistingFor === null && $scheduledRunId === null) || $editable($line)) app(OtherPayService::class)->preserveLegacy($line);
         }
         // Wages and profit share always remain separate pay lines, and so do
         // tips a business pays monthly. SPLIT_LINES names those extra lines.
@@ -63,7 +67,11 @@ class PayoutService
             // already submitted, finalized or paid on another run.
             $protectedMain = $existing && ! $editable($existing);
             $hasSplit = $existingSplits->contains(fn ($lines) => $lines->has($streamer->id));
-            if ($protectedMain && ! $hasSplit) {
+            // A different, open draft may have a protected main share and
+            // still need a new wage/tip split for this opted-in schedule.
+            $otherDraft = $scheduledRunId !== null && $existing && $existing->status === 'draft'
+                && $existing->batch?->status === 'draft';
+            if ($protectedMain && ! $hasSplit && ! $otherDraft) {
                 $payouts[] = $existing;
                 continue;
             }
@@ -110,6 +118,7 @@ class PayoutService
                         if ($refreshExistingFor === null && $type === 'show_hours' && ! $splitPayout->weekly_payout_batch_id
                             && $payout->batch && $payout->batch->kind === null
                             && $payout->batch->status === 'draft'
+                            && ($scheduledRunId === null || (int) $payout->batch->id === $scheduledRunId)
                             && $payrollDate !== null
                             && $payrollDate >= $payout->batch->week_start->toDateString()
                             && $payrollDate <= $payout->batch->week_end->toDateString()) {

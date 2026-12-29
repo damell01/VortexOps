@@ -250,4 +250,195 @@ class PayRunSchedulesTest extends TestCase
         $this->assertSame('2026-10-31', $run->week_end->toDateString());
     }
 
+
+    public function test_scheduled_partial_overlap_reports_conflict_and_continues_other_businesses_and_kinds(): void
+    {
+        $vcx = Business::where('short_name','VCX')->sole();
+        $estill = Business::where('short_name','Estill')->sole();
+        $this->streamer->update(['business_id'=>$vcx->id]);
+        Streamer::create(['name'=>'Estill scheduler member','status'=>'active','business_id'=>$estill->id,'member_type'=>'streamer']);
+        $wages = PayRunType::where('name','Wages')->sole();
+        $wages->update(['schedule_enabled'=>true,'auto_create'=>true,'frequency'=>'weekly','anchor'=>'2026-10-12']);
+        $share = PayRunType::where('name','Profit share')->sole();
+        $share->update(['schedule_enabled'=>true,'auto_create'=>true,'frequency'=>'monthly','anchor'=>'2026-10-01']);
+        $show = $this->show('2026-10-14');
+        $manual = WeeklyPayoutBatch::create(['business_id'=>$vcx->id,'kind'=>'wages',
+            'week_start'=>'2026-10-13','week_end'=>'2026-10-16','status'=>'draft','notes'=>'Manual special dates']);
+        $line = Payout::create(['show_id'=>$show->id,'streamer_id'=>$this->streamer->id,'weekly_payout_batch_id'=>$manual->id,
+            'payout_type'=>'show_hours','status'=>'draft','calculated_payout'=>64,'calculation_notes'=>'Manually reviewed wage line']);
+        $manual->recalculateTotal();
+        $beforeRun = $manual->fresh()->getAttributes();
+        $beforeLine = $line->fresh()->getAttributes();
+        Setting::set('payroll_last_automation_error','Cannot create this Pay Run because it overlaps Pay Run #86.');
+
+        // This is the actual hourly scheduler command, not a simulated service call.
+        $this->artisan('payroll:sync-pay-runs',['--week'=>'2026-10-15','--force'=>true])
+            ->expectsOutputToContain("blocked by overlapping Pay Run #{$manual->id}")
+            ->assertSuccessful();
+        $this->assertSame($beforeRun,$manual->fresh()->getAttributes());
+        $this->assertSame($beforeLine,$line->fresh()->getAttributes(),'A continuing share schedule cannot modify the blocked manual wage line');
+        $this->assertDatabaseHas('weekly_payout_batches',['business_id'=>$vcx->id,'kind'=>'share','pay_run_type_id'=>$share->id]);
+        $this->assertDatabaseHas('weekly_payout_batches',['business_id'=>$estill->id,'kind'=>'wages','pay_run_type_id'=>$wages->id]);
+        $this->assertDatabaseHas('weekly_payout_batches',['business_id'=>$estill->id,'kind'=>'share','pay_run_type_id'=>$share->id]);
+        $this->assertSame(4,WeeklyPayoutBatch::count());
+        $this->assertSame('',Setting::get('payroll_last_automation_error'));
+        $this->assertStringContainsString("Pay Run #{$manual->id}",Setting::get('payroll_last_automation_warning'));
+        $this->assertStringContainsString('2026-10-12 – 2026-10-18',Setting::get('payroll_last_automation_warning'));
+        $this->assertNotEmpty(Setting::get('payroll_last_automation_checked_at'));
+        Livewire::test(\App\Filament\Pages\PaymentStructures::class)
+            ->assertSee('Scheduled pay run notices')->assertSee("Pay Run #{$manual->id}");
+
+        $this->artisan('payroll:sync-pay-runs',['--week'=>'2026-10-15','--force'=>true])
+            ->expectsOutputToContain("blocked by overlapping Pay Run #{$manual->id}")->assertSuccessful();
+        $this->assertSame(4,WeeklyPayoutBatch::count());
+        $this->assertSame($beforeRun,$manual->fresh()->getAttributes());
+        $this->assertSame($beforeLine,$line->fresh()->getAttributes());
+
+        // The next non-overlapping weekly range proceeds and clears the old notice.
+        $this->artisan('payroll:sync-pay-runs',['--week'=>'2026-10-22','--force'=>true])->assertSuccessful();
+        $this->assertTrue(WeeklyPayoutBatch::where('business_id',$vcx->id)->where('kind','wages')->where('pay_run_type_id',$wages->id)->whereDate('week_start','2026-10-19')->exists());
+        $this->assertSame('',Setting::get('payroll_last_automation_warning'));
+        $this->assertSame($beforeRun,$manual->fresh()->getAttributes());
+    }
+
+    public function test_scheduled_covering_manual_draft_is_left_unchanged(): void
+    {
+        $wages = PayRunType::where('name','Wages')->sole();
+        $wages->update(['schedule_enabled'=>true,'auto_create'=>true,'frequency'=>'weekly','anchor'=>'2026-10-12']);
+        $show = $this->show('2026-10-14');
+        $manual = WeeklyPayoutBatch::create(['kind'=>'wages','week_start'=>'2026-10-10','week_end'=>'2026-10-20','status'=>'draft']);
+        $line = Payout::create(['show_id'=>$show->id,'streamer_id'=>$this->streamer->id,'weekly_payout_batch_id'=>$manual->id,
+            'payout_type'=>'show_hours','status'=>'draft','calculated_payout'=>55]);
+        $manual->recalculateTotal();
+        $before = $manual->fresh()->getAttributes();
+        $beforeLine = $line->fresh()->getAttributes();
+        foreach ([1,2] as $_) $this->artisan('payroll:sync-pay-runs',['--week'=>'2026-10-15','--force'=>true])
+            ->expectsOutputToContain("already covered by Pay Run #{$manual->id}")->assertSuccessful();
+        $this->assertSame(1,WeeklyPayoutBatch::count());
+        $this->assertSame(1,Payout::count());
+        $this->assertSame($before,$manual->fresh()->getAttributes());
+        $this->assertSame($beforeLine,$line->fresh()->getAttributes());
+        $this->assertSame('',Setting::get('payroll_last_automation_error'));
+    }
+
+    public function test_exact_opted_in_closed_run_is_not_recalculated(): void
+    {
+        $wages = PayRunType::where('name','Wages')->sole();
+        $wages->update(['schedule_enabled'=>true,'auto_create'=>true,'frequency'=>'weekly','anchor'=>'2026-10-12']);
+        $show = $this->show('2026-10-14');
+        $run = WeeklyPayoutBatch::create(['kind'=>'wages','pay_run_type_id'=>$wages->id,'pay_run_type_name'=>$wages->name,
+            'week_start'=>'2026-10-12','week_end'=>'2026-10-18','status'=>'finalized','total_payout'=>23]);
+        $line = Payout::create(['show_id'=>$show->id,'streamer_id'=>$this->streamer->id,'weekly_payout_batch_id'=>$run->id,
+            'payout_type'=>'show_hours','status'=>'approved','calculated_payout'=>23]);
+        $before = $run->fresh()->getAttributes();
+        $beforeLine = $line->fresh()->getAttributes();
+        $this->artisan('payroll:sync-pay-runs',['--week'=>'2026-10-15','--force'=>true])
+            ->expectsOutputToContain("Unchanged Pay Run #{$run->id}")->assertSuccessful();
+        $this->assertSame(1,WeeklyPayoutBatch::count());
+        $this->assertSame($before,$run->fresh()->getAttributes());
+        $this->assertSame($beforeLine,$line->fresh()->getAttributes());
+    }
+
+    public function test_legacy_all_business_covering_draft_is_never_split_by_the_scheduler(): void
+    {
+        $vcx = Business::where('short_name','VCX')->sole();
+        $estill = Business::where('short_name','Estill')->sole();
+        $this->streamer->update(['business_id'=>$vcx->id]);
+        Streamer::create(['name'=>'Estill scheduler member','status'=>'active','business_id'=>$estill->id,'member_type'=>'streamer']);
+        PayRunType::create(['name'=>'Scheduled combined','kind'=>null,'active'=>true,'schedule_enabled'=>true,
+            'auto_create'=>true,'frequency'=>'weekly','anchor'=>'2026-10-12']);
+        $show = $this->show('2026-10-14');
+        $legacy = WeeklyPayoutBatch::create(['business_id'=>null,'kind'=>null,'week_start'=>'2026-10-12','week_end'=>'2026-10-18','status'=>'draft']);
+        $line = Payout::create(['show_id'=>$show->id,'streamer_id'=>$this->streamer->id,'weekly_payout_batch_id'=>$legacy->id,
+            'payout_type'=>'profit_share','status'=>'draft','calculated_payout'=>57]);
+        $legacy->recalculateTotal();
+        $before = $legacy->fresh()->getAttributes();
+        $beforeLine = $line->fresh()->getAttributes();
+
+        $this->artisan('payroll:sync-pay-runs',['--week'=>'2026-10-15','--force'=>true])
+            ->expectsOutputToContain("already covered by Pay Run #{$legacy->id}")->assertSuccessful();
+        $this->assertSame(1,WeeklyPayoutBatch::count());
+        $this->assertSame(1,Payout::count());
+        $this->assertSame($before,$legacy->fresh()->getAttributes());
+        $this->assertSame($beforeLine,$line->fresh()->getAttributes());
+        $notice = Setting::get('payroll_last_automation_warning');
+        $this->assertStringContainsString($vcx->name,$notice);
+        $this->assertStringContainsString($estill->name,$notice);
+    }
+
+    public function test_different_named_type_and_combined_conflicts_do_not_retag_existing_runs(): void
+    {
+        $wages = PayRunType::where('name','Wages')->sole();
+        $wages->update(['schedule_enabled'=>true,'auto_create'=>true,'frequency'=>'weekly','anchor'=>'2026-10-12']);
+        $other = PayRunType::create(['name'=>'Special manually named wages','kind'=>'wages']);
+        $combined = PayRunType::create(['name'=>'Scheduled combined','kind'=>null,'active'=>true,'schedule_enabled'=>true,
+            'auto_create'=>true,'frequency'=>'weekly','anchor'=>'2026-10-12']);
+        $tips = PayRunType::create(['name'=>'Scheduled tips fixture','kind'=>'tips','active'=>true,'schedule_enabled'=>true,'auto_create'=>true,'frequency'=>'monthly','anchor'=>'2026-10-01']);
+        $manual = WeeklyPayoutBatch::create(['kind'=>'wages','pay_run_type_id'=>$other->id,'pay_run_type_name'=>$other->name,
+            'week_start'=>'2026-10-12','week_end'=>'2026-10-18','status'=>'draft']);
+        $before = $manual->fresh()->getAttributes();
+
+        $this->artisan('payroll:sync-pay-runs',['--week'=>'2026-10-15'])->assertSuccessful();
+        $this->assertSame($before,$manual->fresh()->getAttributes());
+        $this->assertSame(2,WeeklyPayoutBatch::count());
+        $this->assertDatabaseHas('weekly_payout_batches',['kind'=>'tips','pay_run_type_id'=>$tips->id]);
+        $this->assertDatabaseMissing('weekly_payout_batches',['pay_run_type_id'=>$wages->id]);
+        $this->assertDatabaseMissing('weekly_payout_batches',['pay_run_type_id'=>$combined->id]);
+        $notice = Setting::get('payroll_last_automation_warning');
+        $this->assertStringContainsString('Scheduled Wages',$notice);
+        $this->assertStringContainsString('Scheduled Scheduled combined',$notice);
+        $this->assertStringContainsString("Pay Run #{$manual->id}",$notice);
+    }
+
+    public function test_manual_sync_keeps_overlap_guard_and_unexpected_scheduled_failure_is_not_masked(): void
+    {
+        $wages = PayRunType::where('name','Wages')->sole();
+        $wages->update(['schedule_enabled'=>true,'auto_create'=>true,'frequency'=>'weekly','anchor'=>'2026-10-12']);
+        $manual = WeeklyPayoutBatch::create(['kind'=>'wages','week_start'=>'2026-10-13','week_end'=>'2026-10-16','status'=>'draft']);
+        try {
+            app(PayRunAutomationService::class)->syncWeek('2026-10-15',true,null,'wages',$wages);
+            $this->fail('The manual overlap guard must still throw.');
+        } catch (\App\Exceptions\PayRunOverlap $e) {
+            $this->assertSame($manual->id,$e->conflict->id);
+        }
+        $this->assertSame(1,WeeklyPayoutBatch::count());
+
+        // Unrelated genuine payroll configuration failure still exits nonzero.
+        $vcx = Business::where('short_name','VCX')->sole();
+        $this->streamer->update(['business_id'=>$vcx->id]);
+        Setting::set(\App\Support\InventoryRepurchaseTransfer::IDS,json_encode([$this->streamer->id,999999]));
+        Setting::set('payroll_addback_streamer_'.$this->streamer->id,json_encode([
+            'enabled'=>true,'weekly_effective_from'=>'2026-10-01','amount'=>250,
+            'monthly_cap'=>1000,'max_per_month'=>4,'payday_offset_days'=>2,
+        ]));
+        \Illuminate\Support\Facades\Exceptions::fake();
+        $this->artisan('payroll:sync-pay-runs',['--week'=>'2026-10-22','--force'=>true])
+            ->expectsOutputToContain('Shared burden members must belong to one payroll business')->assertFailed();
+        $this->assertStringContainsString('Shared burden members must belong to one payroll business',Setting::get('payroll_last_automation_error'));
+        $this->assertSame(1,WeeklyPayoutBatch::count(),'The failing new run is rolled back');
+    }
+
+
+    public function test_exact_opted_in_correction_draft_with_posted_signed_deductions_is_not_rewritten(): void
+    {
+        $wages = PayRunType::where('name','Wages')->sole();
+        $wages->update(['schedule_enabled'=>true,'auto_create'=>true,'frequency'=>'weekly','anchor'=>'2026-10-12']);
+        $show = $this->show('2026-10-14');
+        $run = WeeklyPayoutBatch::create(['kind'=>'wages','pay_run_type_id'=>$wages->id,'pay_run_type_name'=>$wages->name,
+            'week_start'=>'2026-10-12','week_end'=>'2026-10-18','status'=>'draft']);
+        $line = Payout::create(['show_id'=>$show->id,'streamer_id'=>$this->streamer->id,'weekly_payout_batch_id'=>$run->id,
+            'payout_type'=>'show_hours','status'=>'draft','calculated_payout'=>26,'loan_repayment_deducted'=>5,'ledger_charges_deducted'=>-1]);
+        $run->recalculateTotal();
+        activity('pay_run')->performedOn($run)->withProperties(['pay_run_id'=>$run->id,'lines'=>$run->payouts()->get()->toArray()])
+            ->log('Pay run correction draft opened with preserved postings');
+        $before = $run->fresh()->getAttributes();
+        $beforeLine = $line->fresh()->getAttributes();
+
+        $this->artisan('payroll:sync-pay-runs',['--week'=>'2026-10-15','--force'=>true])
+            ->expectsOutputToContain("Pay Run #{$run->id} contains preserved payroll postings")->assertSuccessful();
+        $this->assertSame($before,$run->fresh()->getAttributes());
+        $this->assertSame($beforeLine,$line->fresh()->getAttributes());
+        $this->assertSame(1,WeeklyPayoutBatch::count());
+    }
+
 }

@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-<div class="vxf pk-work" data-native-select>
+<div class="vxf pk-work">
     <header class="pk-bar">
         <h1>Assignment Schedule</h1>
         <div class="pk-actions">

@@ -89,7 +89,7 @@ class FulfillmentDashboardHeaderOnceTest extends TestCase
         $home = \App\Filament\Pages\FulfillmentHome::getUrl();
         $this->get('/admin')->assertRedirect($home);
         $this->get($home)->assertOk()->assertSee('data-vx-page="fulfillment-worker"', false)
-            ->assertSee('My assigned shows')->assertSee('Ready to pack');
+            ->assertSee('My assigned shows')->assertSee('Open packing pool');
 
         // Deliberate restrictions still take precedence.
         \App\Support\NavVisibility::setHiddenForRole('fulfillment', [\App\Filament\Pages\FulfillmentHome::class]);

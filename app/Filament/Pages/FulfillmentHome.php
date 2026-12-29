@@ -993,6 +993,8 @@ class FulfillmentHome extends Page
     {
         unset($this->stats, $this->activity, $this->poolRows, $this->needsYou);
         foreach (['signoff', 'side', 'feed'] as $island) $this->renderIsland($island);
+        // The review lives in an island; refresh the outer queue/count too.
+        $this->dispatch('fulfillment-signoff-saved');
     }
 
     public function statusPill(string $state): string

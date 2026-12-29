@@ -41,8 +41,10 @@ function openCompactPicker(select, trigger) {
         check.textContent = option.selected ? '✓' : '';
         check.setAttribute('aria-hidden', 'true');
         button.append(text, check);
+        const value = option.value, label = option.label;
         button.onclick = () => {
-            if (!select.isConnected || select.disabled) return close(false);
+            if (!select.isConnected || !trigger.isConnected || select.disabled || option.closest('select') !== select
+                || option.value !== value || option.label !== label || option.disabled || option.closest('optgroup')?.disabled) return close(false);
             select.selectedIndex = option.index;
             select.dispatchEvent(new Event('input', { bubbles: true }));
             select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -170,7 +172,10 @@ function openPicker(select, trigger) {
             const text = document.createElement('span'); text.textContent = option.text;
             const check = document.createElement('span'); check.textContent = chosen.has(option.value) ? '✓' : '';
             check.setAttribute('aria-hidden', 'true'); button.append(text, check);
+            const value = option.value, label = option.label;
             button.onclick = () => {
+                if (!select.isConnected || !trigger.isConnected || select.disabled || option.closest('select') !== select
+                    || option.value !== value || option.label !== label || option.disabled || option.closest('optgroup')?.disabled) return close();
                 if (select.multiple) {
                     chosen.has(option.value) ? chosen.delete(option.value) : chosen.add(option.value);
                     render();

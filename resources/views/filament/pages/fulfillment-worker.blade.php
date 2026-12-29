@@ -16,7 +16,7 @@
     $count = $day === 'all' ? $days->sum() : $days->get($day, 0);
     $dates = $days->keys()->push($today)->push($day)->unique()->reject(fn ($date) => $date === 'all')->sort()->values();
 @endphp
-<div class="pk-work pk-worker" data-vx-page="fulfillment-worker" wire:poll.30s data-native-select data-vx-no-pagination
+<div class="pk-work pk-worker" data-vx-page="fulfillment-worker" wire:poll.30s data-vx-no-pagination
      x-data="{ find: @js(trim($packageSearch) !== '') }">
     <header class="pk-bar pk-worker-heading">
         <h1>My Packing Workspace</h1>

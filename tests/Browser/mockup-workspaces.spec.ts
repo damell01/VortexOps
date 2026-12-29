@@ -176,3 +176,64 @@ for (const width of [390, 1440]) {
   await page.screenshot({path:`tests/Browser/output/shows-overview-${width}.png`});
  });
 }
+
+for (const width of [390, 1440]) {
+ test(`fulfillment manager styled assignment and sign-off at ${width}`, async ({page}) => {
+  await page.setViewportSize({width,height:900});
+  await login(page,fs.readFileSync('storage/mockup-owner.txt','utf8').trim());
+  await page.goto('/admin/fulfillment');
+  const workspace=page.locator('.pk-work');
+  const review=workspace.getByRole('button',{name:/Review sign-offs/});
+  await expect(review).toBeVisible();
+  await review.click();
+  const queue=workspace.getByRole('region',{name:'Completed shows awaiting review'});
+  await expect(queue).toBeVisible();
+  if(width===390){
+   const row=queue.locator('.pk-signoff-row').filter({hasText:'Finished sign-off fixture'});
+   await row.getByRole('button',{name:'Review & sign off'}).click();
+   const dialog=page.getByRole('dialog',{name:'Finished sign-off fixture'});
+   await expect(dialog).toBeVisible();
+   await dialog.getByRole('button',{name:'Sign off show',exact:true}).click();
+   await expect(dialog.getByText(/Signed off by/)).toBeVisible();
+   await dialog.getByRole('button',{name:'Done',exact:true}).click();
+   await expect(review).toContainText('0');
+  } else {
+   await expect(queue.getByText('No finished shows are waiting for sign-off.')).toBeVisible();
+  }
+  await workspace.getByRole('navigation',{name:'Show queue'}).getByRole('button',{name:'Open pool',exact:true}).click();
+  const date=workspace.locator('[aria-label="Show date"]');
+  const dateTrigger=width===390?workspace.getByRole('button',{name:/^Show date:/}):date;
+  await dateTrigger.click();
+  const datePicker=page.getByRole('group',{name:'Show date',exact:true});
+  const dateDialog=page.getByRole('dialog',{name:'Show date',exact:true});
+  const dateMenu=datePicker.or(dateDialog);
+  await expect(dateMenu).toBeVisible();
+  await dateMenu.getByRole('button',{name:/All dates/}).click();
+  await workspace.getByRole('searchbox',{name:'Search open shows or streamers'}).fill('Pool packing fixture');
+  const pool=workspace.locator('#packing-open');
+  const row=pool.getByRole('row').filter({hasText:'Pool packing fixture'});
+  await expect(row).toBeVisible();
+  const label='Give to a worker · Pool packing fixture';
+  const trigger=width===390?row.getByRole('button',{name:label+': Assign worker',exact:true}):row.getByRole('combobox',{name:label,exact:true});
+  await trigger.click();
+  const menu=page.getByRole('group',{name:label,exact:true});
+  await expect(menu).toBeVisible();
+  const rect=await menu.boundingBox();
+  expect(rect!.x).toBeGreaterThanOrEqual(0);
+  expect(rect!.x+rect!.width).toBeLessThanOrEqual(width+1);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await menu.getByRole('button',{name:'Packing Test',exact:true}).click();
+  await workspace.getByRole('navigation',{name:'Show queue'}).getByRole('button',{name:'Assigned',exact:true}).click();
+  const assigned=workspace.locator('#packing-assigned').getByRole('row').filter({hasText:'Pool packing fixture'});
+  await expect(assigned).toBeVisible();
+  const assignedTrigger=width===390?assigned.getByRole('button',{name:label+': Packing Test',exact:true}):assigned.getByRole('combobox',{name:label,exact:true});
+  await assignedTrigger.click();
+  await menu.getByRole('button',{name:'Return to pool',exact:true}).click();
+  await workspace.getByRole('navigation',{name:'Show queue'}).getByRole('button',{name:'Open pool',exact:true}).click();
+  await expect(row).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);
+ });
+}

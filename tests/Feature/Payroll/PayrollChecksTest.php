@@ -134,8 +134,9 @@ class PayrollChecksTest extends TestCase
 
         $run = WeeklyPayoutBatch::create(['business_id' => $this->vcx->id, 'week_start' => now()->subDays(6)->toDateString(), 'week_end' => now()->toDateString(), 'status' => 'draft']);
         Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])
-            ->assertSee('VCX Transfer Amount')->assertSee('Vortex Breaks + Vortex Cards')->assertSee('$950.50')->assertSee('$1,050.50')
-            ->assertSee('VCX net streams · Breaks + Cards')->assertSee('Breaks + Cards total')->assertDontSee('Business account transfer');
+            ->assertDontSee('VCX Transfer Amount')->assertSee('VCX payroll · Breaks + Cards')->assertSee('No Breaks or Cards payout lines on this run.')
+            ->assertSee('VCX net streams · Breaks + Cards')->assertSee('Breaks + Cards total')->assertSee('$950.50')
+            ->assertSee('Other channels and all-channel reconciliation')->assertSee('$1,050.50')->assertDontSee('Business account transfer');
 
         // VCX's Breaks + Cards net (not Vortex Shop) belongs to VCX runs only, not Estill's.
         $estillRun = WeeklyPayoutBatch::create(['business_id' => $this->estill->id, 'week_start' => now()->subDays(6)->toDateString(), 'week_end' => now()->toDateString(), 'status' => 'draft']);
@@ -417,14 +418,14 @@ class PayrollChecksTest extends TestCase
         $this->assertFalse(\App\Filament\Pages\ProfitLoss::canAccess());
         $this->get(\App\Filament\Pages\ProfitLoss::getUrl())->assertForbidden();
         $this->get(\App\Filament\Pages\ReportsOverview::getUrl())->assertOk()->assertDontSee('Finalized Business Profit');
-        Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])->assertDontSee('VCX Transfer Amount')->assertDontSee('VCX net streams · Breaks + Cards')->assertDontSee('Business account transfer');
+        Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])->assertDontSee('VCX Transfer Amount')->assertDontSee('VCX payroll · Breaks + Cards')->assertDontSee('VCX net streams · Breaks + Cards')->assertDontSee('Business account transfer');
 
         // An admin (or a fulfillment admin who is also an admin) sees them.
         $fa->assignRole('admin');
         $this->assertTrue($fa->fresh()->canSeeBusinessFinancials());
         $this->actingAs($this->owner);
         $this->assertTrue(\App\Filament\Pages\ProfitLoss::canAccess());
-        Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])->assertSee('VCX Transfer Amount')->assertDontSee('Business account transfer');
+        Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->getRouteKey()])->assertSee('VCX payroll · Breaks + Cards')->assertSee('VCX net streams · Breaks + Cards')->assertDontSee('VCX Transfer Amount')->assertDontSee('Business account transfer');
     }
 
     public function test_regular_admins_open_every_fulfillment_page_whatever_their_saved_role_list_says(): void

@@ -25,10 +25,13 @@ class ShipmentOverview extends Page
     /** A channel picked on this page, on top of the header's channel switcher. */
     #[\Livewire\Attributes\Url(except: 'all')]
     public string $channel = 'all';
-    public int $limit = 150;
+    public int $perPage = 25;
+    public int $shipmentPage = 1;
+    public string $sortField = 'updated_at';
+    public bool $descending = true;
     public ?int $selectedShipmentId = null;
 
-    public const PAGE = 150;
+    private const SORTABLE = ['buyer_username', 'tracking_number', 'status', 'updated_at'];
 
     /**
      * Shipment history is visible before packing/report approval. The query
@@ -59,15 +62,18 @@ class ShipmentOverview extends Page
     /** Any filter change starts the list from the top again. */
     public function updated(string $property): void
     {
-        if (in_array($property, ['search', 'status', 'days', 'showId', 'channel'], true)) $this->limit = self::PAGE;
+        if (in_array($property, ['search', 'status', 'days', 'showId', 'channel', 'perPage'], true)) $this->shipmentPage = 1;
         // A show from another channel would leave an empty list.
         if ($property === 'channel' && $this->showId !== 'all'
             && ! $this->recentShows()->contains('id', (int) $this->showId)) $this->showId = 'all';
     }
 
-    public function loadMore(): void
+    public function sortShipments(string $field): void
     {
-        $this->limit = min($this->limit + self::PAGE, 1500);
+        if (! in_array($field, self::SORTABLE, true)) return;
+        $this->descending = $field === $this->sortField && ! $this->descending;
+        $this->sortField = $field;
+        $this->shipmentPage = 1;
     }
 
     public function clearFilters(): void
@@ -77,7 +83,7 @@ class ShipmentOverview extends Page
         $this->showId = 'all';
         $this->channel = 'all';
         $this->days = 30;
-        $this->limit = self::PAGE;
+        $this->shipmentPage = 1;
     }
 
     /**
@@ -253,11 +259,15 @@ class ShipmentOverview extends Page
                 $q->whereIn('status', array_values(array_filter($wanted, fn ($v) => $v !== null)) ?: ['__none__']);
                 if (in_array(null, $wanted, true)) $q->orWhereNull('status');
             }))
-            ->latest('updated_at')->limit($this->limit + 1)->get();
-        $more = $rows->count() > $this->limit;
-        $rows = $rows->take($this->limit);
+            ->orderBy(in_array($this->sortField, self::SORTABLE, true) ? $this->sortField : 'updated_at',
+                $this->descending ? 'desc' : 'asc')->latest('id');
         $all = array_sum($totals);
+        $matched = trim($this->search) === '' ? ($totals[$this->status] ?? $all) : (clone $rows)->count();
+        $size = in_array($this->perPage, [10, 25, 50, 100], true) ? $this->perPage : 25;
+        $last = max(1, (int) ceil($matched / $size));
+        $page = max(1, min($this->shipmentPage, $last));
+        $rows = $rows->forPage($page, $size)->get();
 
-        return compact('rows', 'totals', 'more', 'all');
+        return compact('rows', 'totals', 'all', 'matched', 'size', 'page', 'last');
     }
 }

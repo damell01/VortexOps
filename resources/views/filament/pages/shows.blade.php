@@ -384,8 +384,8 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
 .vx-overview .vx-cards-wrap{overflow:visible;max-height:none;padding:8px 12px 16px}
 .vx-overview .vx-cards-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .vx-overview .vx-scard{border-radius:12px;box-shadow:0 2px 10px rgba(15,23,42,.04)}
-.vx-overview .vx-scard-cover{aspect-ratio:16/8}
-.vx-overview .vx-scard-body{padding:9px;gap:5px}
+.vx-overview .vx-scard-cover{aspect-ratio:3/1}
+.vx-overview .vx-scard-body{padding:6px 9px;gap:3px}
 .vx-overview .vx-scard-title{font-size:.82rem;min-height:auto}
 .vx-overview .vx-scard-footer{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:.68rem;color:var(--vx-p);font-weight:700;border-top:1px solid var(--vx-line2);padding-top:6px}
 .vx-overview .vx-scard-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}

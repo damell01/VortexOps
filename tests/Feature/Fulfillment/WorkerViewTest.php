@@ -118,7 +118,8 @@ class WorkerViewTest extends TestCase
             ->assertSeeHtml('data-vx-page="fulfillment-worker"')
             ->assertSee('My Packing Workspace')->assertSee('My assigned compact row')
             ->assertSee('Upcoming compact row')->assertSee('Claimable compact row')
-            ->assertSee('Find a package')->assertDontSee('Other worker private row')
+            ->assertSee('My packing stats')->assertDontSee('Find a package')->assertDontSeeHtml('id="vxf-findpkg-input"')
+            ->assertDontSee('Other worker private row')
             ->assertDontSeeHtml('class="pk-slider"')->assertDontSeeHtml('<th scope="col">Alerts</th>')
             ->assertDontSee('Give to a worker');
     }
@@ -279,7 +280,8 @@ class WorkerViewTest extends TestCase
         // Managers get the same screen with who is packing what, a way to give
         // a show to someone, and the show schedule one link away.
         $manager = Livewire::actingAs($this->manager)->test(FulfillmentHome::class)->assertOk()
-            ->assertSee('Being packed')->assertSee('Give to a worker')->assertSee('Show schedule');
+            ->assertSee('Being packed')->assertSee('Give to a worker')->assertSee('Show schedule')
+            ->assertSee('Find a package')->assertSeeHtml('id="vxf-findpkg-input"');
         $this->assertSame(['ready', 'mine', 'upcoming', 'completed', 'issues'], array_keys($manager->instance()->poolTabs()));
     }
 

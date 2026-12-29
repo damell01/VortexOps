@@ -196,26 +196,39 @@ class WhatnotDesktopIngestor
                 continue;
             }
 
-            $show = null;
-            if ($liveId) {
-                $show = Show::query()
-                    ->where('whatnot_channel_id', $channel->id)
-                    ->where(function ($query) use ($liveId, $detailUrl) {
-                        $query->where('whatnot_show_id', $liveId);
-                        if ($detailUrl) {
-                            $query->orWhere('detail_url', $detailUrl);
-                        }
-                    })
-                    ->first();
-            }
+            $show = $liveId ? $this->findShowByLiveId($channel, $liveId) : null;
 
             if (! $show && $title && $date) {
-                $show = Show::query()
+                $sameTitle = Show::query()
                     ->where('whatnot_channel_id', $channel->id)
                     ->where('title', $title)
-                    ->whereDate('show_date', $date)
-                    ->first();
+                    ->whereDate('show_date', $date);
+                // A manager's proposal is not an identity grant. With a live
+                // ID, never overwrite another imported show's identity either.
+                $matches = (clone $sameTitle)
+                    ->whereNull('raw_import_payload->_manual_whatnot_review')
+                    ->when($liveId, fn ($q) => $q->where(fn ($empty) =>
+                        $empty->whereNull('whatnot_show_id')->orWhere('whatnot_show_id', ''))
+                        ->where(fn ($url) => $url->whereNull('detail_url')->orWhere('detail_url', '')))
+                    ->limit(2)->get();
+                $show = $matches->count() === 1 ? $matches->first() : null;
+
+                if (! $liveId && ($matches->count() > 1 || (! $show && $sameTitle->exists()))) {
+                    $skipped++;
+                    ShowIngestionLog::create([
+                        'whatnot_channel_id' => $channel->id,
+                        'source' => 'whatnot_desktop',
+                        'status' => 'failed',
+                        'error_message' => 'Desktop collector row has an ambiguous show identity; a livestream ID is required.',
+                        'raw_payload' => $row,
+                    ]);
+                    continue;
+                }
             }
+
+            // Internal matching metadata may only be written by the manager
+            // workflow, never supplied by an external collector payload.
+            unset($row['_manual_whatnot_review']);
 
             $payload = array_filter([
                 'whatnot_channel_id' => $channel->id,
@@ -304,7 +317,8 @@ class WhatnotDesktopIngestor
 
                 $show = Show::create(array_merge($payload, [
                     'status' => ((int) ($payload['units_sold'] ?? 0)) > 0 ? 'mapping' : 'draft',
-                    'created_by' => 1,
+                    // System ingestion does not impersonate an assumed local user.
+                    'created_by' => null,
                 ]));
                 $created++;
             }
@@ -351,13 +365,15 @@ class WhatnotDesktopIngestor
             return null;
         }
 
-        return Show::query()
-            ->where('whatnot_channel_id', $channel->id)
-            ->where(function ($query) use ($liveId) {
-                $query->where('whatnot_show_id', $liveId)
-                    ->orWhere('detail_url', 'like', '%' . $liveId . '%');
-            })
-            ->first();
+        $base = Show::query()->where('whatnot_channel_id', $channel->id);
+        $exact = (clone $base)->whereRaw('LOWER(whatnot_show_id) = ?', [strtolower($liveId)])->first();
+        if ($exact) return $exact;
+
+        $matches = $base
+            ->where(fn ($q) => $q->whereNull('whatnot_show_id')->orWhere('whatnot_show_id', ''))
+            ->whereNull('raw_import_payload->_manual_whatnot_review')
+            ->where('detail_url', 'like', '%' . $liveId . '%')->limit(2)->get();
+        return $matches->count() === 1 ? $matches->first() : null;
     }
 
     private function persistLedgerRow(WhatnotChannel $channel, array $row): bool

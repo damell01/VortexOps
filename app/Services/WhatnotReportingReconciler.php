@@ -46,6 +46,8 @@ class WhatnotReportingReconciler
                 if ($liveId === '') { $skipped++; continue; }
                 $seenIds[$liveId] = true;
 
+                // A collector payload cannot author or replace manager review metadata.
+                unset($raw['_manual_whatnot_review']);
                 $normalized = $this->normalizer->normalizeShow($raw);
                 $title = trim((string) ($normalized['title'] ?? $raw['title'] ?? ''));
                 $date = $normalized['show_date'] ?? $raw['show_date'] ?? null;
@@ -59,13 +61,14 @@ class WhatnotReportingReconciler
                 // wrong (UTC) gets a second, corrected copy beside it instead
                 // of being corrected.
                 $show ??= Show::query()->whereNull('whatnot_show_id')
+                    ->whereNull('raw_import_payload->_manual_whatnot_review')
                     ->where('detail_url', 'like', '%'.$liveId.'%')
                     ->orderBy('id')->first();
                 // CSV exports contain no UUID. Attach a uniquely matching CSV
                 // shell instead of creating another copy during later discovery.
                 if (! $show) {
                     $csvMatches = Show::where('whatnot_channel_id', $channel->id)
-                        ->whereNull('whatnot_show_id')->whereDate('show_date', $date)->get()
+                        ->whereNull('whatnot_show_id')->whereNull('raw_import_payload->_manual_whatnot_review')->whereDate('show_date', $date)->get()
                         ->filter(function (Show $candidate) use ($title) {
                             $payload = is_array($candidate->raw_import_payload) ? $candidate->raw_import_payload : [];
                             $normalize = fn ($value) => (string) \Illuminate\Support\Str::of((string) $value)->lower()->squish()->replaceMatches('/[^\\pL\\pN]+/u', '');
@@ -110,7 +113,7 @@ class WhatnotReportingReconciler
                     $updated++;
                 } else {
                     $fields['status'] = 'draft';
-                    $fields['created_by'] = 1;
+                    $fields['created_by'] = null;
                     $show = Show::create($fields);
                     $show->detectStreamers();
                     $created++;

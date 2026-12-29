@@ -90,4 +90,22 @@ class SharedWeeklyBurdenPlanTest extends TestCase
             $this->show('2026-07-07', '2026-07-13', '2026-07-07', 2, 2),
         ]);
     }
+
+    public function test_finalized_zero_cap_decision_cannot_consume_a_newly_increased_cap(): void
+    {
+        $locked = [
+            ['period_start'=>'2026-07-01','period_end'=>'2026-07-07','payday'=>'2026-07-09',
+                'show_id'=>10,'streamer_id'=>1,'amount_cents'=>25000],
+            ['period_start'=>'2026-07-08','period_end'=>'2026-07-14','payday'=>'2026-07-16',
+                'show_id'=>20,'streamer_id'=>2,'amount_cents'=>0],
+        ];
+        $shows = [
+            $this->show('2026-07-08','2026-07-14','2026-07-08',19,1),
+            $this->show('2026-07-15','2026-07-21','2026-07-15',30,2),
+        ];
+        $plan = $this->plan($shows, $locked, 25000, 2, 50000);
+        $this->assertSame([10,20,30], array_column($plan,'show_id'));
+        $this->assertSame([25000,0,25000], array_column($plan,'amount_cents'));
+        $this->assertSame([true,true,false],array_column($plan,'locked'));
+    }
 }

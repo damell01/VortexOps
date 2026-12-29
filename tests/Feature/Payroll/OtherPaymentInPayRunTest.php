@@ -116,4 +116,30 @@ class OtherPaymentInPayRunTest extends TestCase
         $this->assertDatabaseCount('payouts', 1);
         $this->assertStringContainsString('[OTHER_PAYMENT]', $this->payout->fresh()->calculation_notes);
     }
+
+    public function test_custom_override_and_other_payment_actions_survive_hourly_clock_refresh(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('streamer_assistant', 'web'));
+        $this->person->update(['user_id'=>$user->id,'member_type'=>'assistant']);
+        $this->payout->delete();
+        $clock = TimeEntry::create(['user_id'=>$user->id,'clocked_in_at'=>'2026-10-20 09:00','clocked_out_at'=>'2026-10-20 11:00','reason'=>'other','status'=>'ok']);
+        app(PayRunAutomationService::class)->syncWeek('2026-10-19', true);
+        $line = $this->run->payouts()->where('payout_type','clocked_time')->sole();
+        $this->assertTrue($line->isAutomaticPayrollAmount('clocked_time'));
+        $clock->update(['clocked_out_at'=>'2026-10-20 12:00']);
+        app(\App\Services\WhatnotDraftPayrollRefresh::class)->refreshOpenDrafts();
+        $this->assertEquals(150,(float)$line->fresh()->calculated_payout);
+        Livewire::test(ViewWeeklyPayoutBatch::class,['record'=>$this->run->id])
+            ->callAction('other_payment',['streamer_id'=>$this->person->id,'assign_show'=>false,'amount'=>25.50,'description'=>'Keep manually added bonus'])
+            ->assertHasNoActionErrors()
+            ->callAction('override_payout',['payout_id'=>$line->id,'amount'=>125,'reason'=>'Agreed manual rate'])
+            ->assertHasNoActionErrors();
+        $clock->update(['clocked_out_at'=>'2026-10-20 13:00']);
+        $this->artisan('payroll:sync-pay-runs',['--week'=>'2026-10-20','--force'=>true])->assertSuccessful();
+        $this->assertEquals(125,(float)$line->fresh()->calculated_payout);
+        $this->assertTrue($line->fresh()->isManualPayrollAmount());
+        $this->assertEquals(150.50,(float)$this->run->fresh()->total_payout);
+    }
+
 }

@@ -212,7 +212,12 @@ class PayRunAutomationService
                 ];
             }
 
+            $protectedIds = [];
             foreach ($batch->payouts()->where('status', 'draft')->get() as $line) {
+                if ($line->isManualPayrollAmount()) {
+                    $protectedIds[] = $line->id;
+                    continue;
+                }
                 app(OtherPayService::class)->preserveLegacy($line);
             }
 
@@ -298,6 +303,7 @@ class PayRunAutomationService
             $detached = Payout::query()
                 ->where('weekly_payout_batch_id', $batch->id)
                 ->where('status', 'draft')
+                ->whereNotIn('id', $protectedIds)
                 ->whereNotNull('show_id')
                 ->where('payout_type', '!=', OtherPayService::TYPE)
                 ->tap($ofKind)
@@ -313,6 +319,7 @@ class PayRunAutomationService
             $detached += Payout::query()
                 ->where('weekly_payout_batch_id', $batch->id)
                 ->where('status', 'draft')
+                ->whereNotIn('id', $protectedIds)
                 ->whereNotIn('id', $paysHere)
                 ->where('payout_type', '!=', OtherPayService::TYPE)
                 ->update(['weekly_payout_batch_id' => null]);
@@ -322,6 +329,7 @@ class PayRunAutomationService
                 $detached += Payout::query()
                     ->where('weekly_payout_batch_id', $batch->id)
                     ->where('status', 'draft')
+                ->whereNotIn('id', $protectedIds)
                     ->where('payout_type', '!=', OtherPayService::TYPE)
                     ->whereDoesntHave('streamer', fn ($s) => $s->where('business_id', $businessId))
                     ->update(['weekly_payout_batch_id' => null]);

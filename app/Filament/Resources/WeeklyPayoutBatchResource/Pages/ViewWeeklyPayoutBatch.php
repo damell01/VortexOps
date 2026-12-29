@@ -587,7 +587,7 @@ class ViewWeeklyPayoutBatch extends ViewRecord
             ->color('gray')
             ->visible(fn () => $this->record->status === 'draft' && $this->record->payouts()->exists())
             ->modalHeading('Override a payout')
-            ->modalDescription('Use this only for a one-off adjustment. Recalculate the Pay Run first, then apply the override so the recalculation does not replace it.')
+            ->modalDescription('Use this for a one-off adjustment. Automatic refreshes will preserve your saved override.')
             ->modalSubmitActionLabel('Apply Override')
             ->schema([
                 Select::make('payout_id')
@@ -776,7 +776,7 @@ class ViewWeeklyPayoutBatch extends ViewRecord
                 ->modalWidth('md')
                 ->modalIcon('heroicon-o-arrow-path')
                 ->modalSubmitActionLabel('Recalculate')
-                ->modalDescription('Recalculates every show in this run’s date range that has already aired, including shows that still have warnings (missing reports, unconfirmed costs), so you can check the numbers. Finalize waits until the warnings are cleared, or use Finalize Anyway. Apply any Custom Override after recalculating.')
+                ->modalDescription('Recalculates every show in this run’s date range that has already aired, including shows that still have warnings (missing reports, unconfirmed costs), so you can check the numbers. Finalize waits until the warnings are cleared, or use Finalize Anyway. Manual overrides and explicitly removed payments stay protected. Older unmarked formula amounts can be recalculated by this explicit action.')
                 ->action(function () {
                     $result = app(PayRunAutomationService::class)->syncWeek($this->record->week_start, true, $this->record->business_id, $this->record->kind); $this->record->refresh();
                     $parts = [$result['shows_scanned'] . ' eligible show(s)', $result['payouts_attached'] . ' payout(s) added'];

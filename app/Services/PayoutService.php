@@ -202,6 +202,11 @@ class PayoutService
                     if ($differs) $reviews[$runId][] = "Payout #{$line->id}: manual, legacy or posted amount differs from the current formula; saved payment kept.";
                     continue;
                 }
+                $savedCompensation = $line->compensation_snapshot['effective'] ?? null;
+                if ($savedCompensation !== null && $savedCompensation != $member->effectiveCompensation()['effective']) {
+                    if ($differs) $reviews[$runId][] = "Payout #{$line->id}: compensation settings changed; saved payment kept until review.";
+                    continue;
+                }
                 if (! $line->automaticInputChanged('show_formula', $inputHash)) {
                     if ($differs) $reviews[$runId][] = "Payout #{$line->id}: formula differs but source data did not change; review saved compensation.";
                     continue;

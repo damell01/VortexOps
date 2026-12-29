@@ -3,6 +3,8 @@
 namespace App\Console\Commands;
 
 use App\Models\Show;
+use App\Services\ManualWhatnotShowLink;
+use Illuminate\Support\Facades\DB;
 use App\Models\WhatnotChannel;
 use App\Services\WhatnotScraper;
 use App\Support\WhatnotPipelineLock;
@@ -249,7 +251,23 @@ class ReconcileWhatnotShows extends Command
 
                 $showId = $show->id;
                 $showTitle = $show->title;
-                $show->delete();
+                $deleted = DB::transaction(function () use ($show) {
+                    $fresh = Show::query()->whereKey($show->id)->lockForUpdate()->first();
+                    if (! $fresh || $fresh->getRawOriginal('updated_at') !== $show->getRawOriginal('updated_at')
+                        || $fresh->whatnot_show_id !== $show->whatnot_show_id
+                        || $fresh->detail_url !== $show->detail_url
+                        || ManualWhatnotShowLink::hasOutstandingProposal($fresh, true)
+                        || $this->protectedDependencies($fresh) !== []) {
+                        return false;
+                    }
+                    $fresh->delete();
+                    return true;
+                }, 3);
+                if (! $deleted) {
+                    $protected++;
+                    $this->warn('    protected: record or dependencies changed during verification.');
+                    continue;
+                }
                 $removed++;
                 $this->warn("    removed: #{$showId} {$showTitle} — {$reason}.");
                 Log::info('Whatnot reconciliation removed verified phantom show', [
@@ -335,6 +353,9 @@ class ReconcileWhatnotShows extends Command
     private function protectedDependencies(Show $show): array
     {
         $dependencies = [];
+        if (ManualWhatnotShowLink::hasOutstandingProposal($show)) {
+            $dependencies[] = 'proposed Whatnot match';
+        }
 
         if ($show->orders()->exists()) {
             $dependencies[] = 'orders';

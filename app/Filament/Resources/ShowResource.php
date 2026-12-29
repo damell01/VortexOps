@@ -8,6 +8,7 @@ use App\Filament\Resources\ShowResource\RelationManagers\OrdersRelationManager;
 use App\Filament\Resources\ShowResource\RelationManagers\ChangeLogsRelationManager;
 use App\Models\DeductionRequest;
 use App\Models\Show;
+use App\Services\AdminShowDeletion;
 use App\Models\Streamer;
 use App\Models\User;
 use App\Filament\Resources\WhatnotChannelResource;
@@ -117,17 +118,7 @@ class ShowResource extends Resource
      */
     public static function canDelete($r): bool
     {
-        if (! (auth()->user()?->isAdmin() ?? false)) {
-            return false;
-        }
-
-        return ! $r->orders()->exists()
-            && ! $r->deductionRequests()->exists()
-            && ! $r->payouts()->exists()
-            && ! $r->shippingSurcharges()->exists()
-            && ! $r->streamers()->exists()
-            && ! $r->streamerLogEntry()->exists()
-            && ! $r->fulfillmentUsers()->exists();
+        return AdminShowDeletion::canDelete($r);
     }
 
     public static function getEloquentQuery(): Builder
@@ -1243,10 +1234,12 @@ class ShowResource extends Resource
 
                 EditAction::make(),
                 DeleteAction::make()
+                    ->using(fn (Show $record): bool => app(AdminShowDeletion::class)->delete($record))
+                    ->failureNotificationTitle('Show not deleted: it has linked records or a proposed Whatnot match.')
                     ->visible(fn (Show $record) => static::canDelete($record))
                     ->tooltip(fn (Show $record) => static::canDelete($record)
                         ? null
-                        : 'Has orders, deduction requests, payouts, or streamers attached — only an empty draft show can be deleted.'),
+                        : 'Has linked records or a proposed Whatnot match — only empty, unreserved shows can be deleted.'),
                 ]),
 
                 ViewAction::make()->iconButton(),
@@ -1323,19 +1316,22 @@ class ShowResource extends Resource
                     DeleteBulkAction::make()
                         ->visible(fn () => auth()->user()?->isAdmin())
                         ->action(function (Collection $records): void {
-                            $deletable = $records->filter(fn (Show $record) => static::canDelete($record));
-                            $blocked   = $records->count() - $deletable->count();
-
-                            $deletable->each->delete();
+                            $deleted = 0;
+                            foreach ($records as $record) {
+                                if (app(AdminShowDeletion::class)->delete($record)) {
+                                    $deleted++;
+                                }
+                            }
+                            $blocked = $records->count() - $deleted;
 
                             if ($blocked > 0) {
                                 Notification::make()
-                                    ->title($deletable->count() . ' show(s) deleted')
-                                    ->body("{$blocked} skipped — not an empty draft show.")
+                                    ->title($deleted . ' show(s) deleted')
+                                    ->body("{$blocked} skipped — linked records, a proposed Whatnot match, or no longer available.")
                                     ->warning()
                                     ->send();
                             } else {
-                                Notification::make()->title($deletable->count() . ' show(s) deleted')->success()->send();
+                                Notification::make()->title($deleted . ' show(s) deleted')->success()->send();
                             }
                         })
                         ->deselectRecordsAfterCompletion(),

@@ -162,6 +162,72 @@ class WhatnotScraperTest extends TestCase
 
     // ── importShows ───────────────────────────────────────────────────────────
 
+    public function test_legacy_scrape_prioritizes_canonical_uuid_and_never_adopts_manual_detail_url(): void
+    {
+        $this->enableAdminModules();
+        \Spatie\Permission\Models\Role::findOrCreate('admin', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('admin'));
+        $selected = '12345678-1234-1234-1234-123456789abc';
+        $different = '12345678-1234-1234-1234-123456789abd';
+        $newId = '12345678-1234-1234-1234-123456789abe';
+        $base = ['whatnot_channel_id' => $this->channel->id, 'show_date' => '2026-06-15',
+            'title' => 'Test Break Show', 'status' => 'draft'];
+        $manual = Show::create($base + ['import_source' => 'manual', 'detail_url' => "https://www.whatnot.com/show/{$selected}",
+            'gross_revenue' => 11]);
+        $other = Show::create($base + ['import_source' => 'auto_whatnot', 'whatnot_show_id' => $different,
+            'detail_url' => "https://www.whatnot.com/show/{$newId}", 'gross_revenue' => 22]);
+        $candidate = Show::create($base + ['import_source' => 'auto_whatnot', 'whatnot_show_id' => $selected,
+            'gross_revenue' => 33]);
+        app(\App\Services\ManualWhatnotShowLink::class)->stage($manual, $candidate->id, true);
+        $manualBefore = $manual->fresh()->getRawOriginal();
+        $otherBefore = $other->fresh()->getRawOriginal();
+
+        $rows = [
+            $this->showRow(['whatnot_live_id' => $selected, 'detail_url' => "https://www.whatnot.com/show/{$selected}", 'gross_revenue' => 150]),
+            $this->showRow(['whatnot_live_id' => $newId, 'detail_url' => "https://www.whatnot.com/show/{$newId}", 'gross_revenue' => 250]),
+            $this->showRow(['whatnot_live_id' => $different, 'detail_url' => "https://www.whatnot.com/show/{$selected}", 'gross_revenue' => 999]),
+        ];
+        $scraper = $this->mockScraper(0, json_encode($rows));
+        $first = $scraper->importShows($this->channel, withOrders: false);
+        $this->assertSame(1, $first['created']);
+        $this->assertSame(1, $first['updated']);
+        $this->assertSame(1, $first['skipped']);
+        $this->assertEquals(150, (float) $candidate->fresh()->gross_revenue);
+        $this->assertEquals(250, (float) Show::where('whatnot_show_id', $newId)->sole()->gross_revenue);
+        $this->assertSame($manualBefore, $manual->fresh()->getRawOriginal());
+        $this->assertSame($otherBefore, $other->fresh()->getRawOriginal());
+        $this->assertDatabaseCount('shows', 4);
+
+        $repeat = $scraper->importShows($this->channel, withOrders: false);
+        $this->assertSame(0, $repeat['created']);
+        $this->assertSame(0, $repeat['updated']);
+        $this->assertSame(3, $repeat['skipped']);
+        $this->assertSame($manualBefore, $manual->fresh()->getRawOriginal());
+        $this->assertDatabaseCount('shows', 4);
+    }
+
+    public function test_legacy_scrape_recovers_only_unambiguous_imported_idless_detail_url(): void
+    {
+        $liveId = '12345678-1234-1234-1234-123456789abf';
+        $url = "https://www.whatnot.com/show/{$liveId}";
+        $manual = Show::create(['whatnot_channel_id' => $this->channel->id, 'title' => 'Manual URL',
+            'show_date' => '2026-06-15', 'import_source' => 'manual', 'status' => 'draft', 'detail_url' => $url]);
+        $imported = Show::create(['whatnot_channel_id' => $this->channel->id, 'title' => 'Old imported title',
+            'show_date' => '2026-06-15', 'import_source' => 'auto_whatnot', 'status' => 'draft', 'detail_url' => $url]);
+        $before = $manual->fresh()->getRawOriginal();
+        $scraper = $this->mockScraper(0, json_encode([$this->showRow(['detail_url' => $url])]));
+
+        $result = $scraper->importShows($this->channel, withOrders: false);
+        $this->assertSame(0, $result['created']);
+        $this->assertSame(1, $result['updated']);
+        $this->assertSame($liveId, $imported->fresh()->whatnot_show_id);
+        $this->assertSame($before, $manual->fresh()->getRawOriginal());
+        $this->assertDatabaseCount('shows', 2);
+        $repeat = $scraper->importShows($this->channel, withOrders: false);
+        $this->assertSame(1, $repeat['skipped']);
+        $this->assertDatabaseCount('shows', 2);
+    }
+
     public function test_import_creates_new_show(): void
     {
         $scraper = $this->mockScraper(0, json_encode([$this->showRow()]));

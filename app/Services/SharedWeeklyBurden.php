@@ -8,6 +8,7 @@ use App\Models\Show;
 use App\Models\Streamer;
 use App\Models\WeeklyPayoutBatch;
 use App\Support\InventoryRepurchaseTransfer;
+use App\Support\ProfitShareFormula;
 use App\Support\SharedWeeklyBurdenPlan;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -182,6 +183,7 @@ final class SharedWeeklyBurden
                         ?? ($show->streamers->count() === 1 ? $show->streamers->first() : null);
                     if (!$primary || !in_array((int) $primary->id, $policy['members'], true)
                         || $primary->payout_type !== 'shift_share' || $show->hasPayrollDateConflict()
+                        || ProfitShareFormula::earningsForShow($show) === null || $show->streamerLogEntry?->product_cost === null
                         || $show->streamers->contains(fn ($s) => !in_array((int) $s->id, $policy['members'], true))) continue;
                     $candidates[] = [
                         'period_start' => $week->toDateString(), 'period_end' => $end->toDateString(),
@@ -279,6 +281,12 @@ final class SharedWeeklyBurden
             ? Payout::whereIn('streamer_id', $policy['members'])->where('payout_type', 'shift_share')
                 ->whereHas('show', fn ($q) => $q->inPayrollPeriod($run->week_start, $run->week_end))->get()
             : $run->payouts()->whereIn('streamer_id', $policy['members'])->where('payout_type', 'shift_share')->get();
+        $lines->loadMissing('show.streamerLogEntry');
+        foreach ($lines as $line) {
+            if ($line->show?->completed_earnings === null || $line->show?->streamerLogEntry?->product_cost === null) {
+                throw new RuntimeException('Shared weekly burden requires completed Whatnot earnings and recorded product cost before finalizing.');
+            }
+        }
         $charged = $lines->filter(fn ($p) => (float) $p->burden_amount !== 0.0);
         $allowances = $run->payouts()->where('payout_type', self::ALLOWANCE)->get();
         if (!$claim || (int) $claim->amount_cents === 0) {
@@ -312,12 +320,15 @@ final class SharedWeeklyBurden
         $shows = Show::query()->where('is_operational', true)->whereNotIn('status', ['cancelled'])
             ->inPayrollPeriod($run->week_start, $run->week_end)->whereHas('streamerLogEntry')
             ->whereHas('streamers', fn ($q) => $q->whereIn('streamers.id', $policy['members']))
-            ->with('streamers')->get();
+            ->with(['streamers','streamerLogEntry'])->get();
         foreach ($shows as $show) {
             if ($show->payrollDate() < $policy['effective']) continue;
             $primary = $show->streamers->firstWhere('pivot.is_primary', true)
                 ?? ($show->streamers->count() === 1 ? $show->streamers->first() : null);
             if (!$primary || !in_array((int) $primary->id, $policy['members'], true) || $primary->payout_type !== 'shift_share') continue;
+            if ($show->completed_earnings === null || $show->streamerLogEntry?->product_cost === null) {
+                throw new RuntimeException('Shared profit share requires completed Whatnot earnings and recorded product cost before finalizing.');
+            }
             $claim = DB::table('shared_weekly_burdens')->where('arrangement_key', self::ARRANGEMENT)
                 ->where('period_start','<=',$show->payrollDate())->where('period_end','>=',$show->payrollDate())->first();
             if (!$claim || !WeeklyPayoutBatch::whereKey($claim->weekly_payout_batch_id)->where('status','!=','draft')->exists()) {

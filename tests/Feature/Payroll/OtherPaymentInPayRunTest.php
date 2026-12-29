@@ -142,4 +142,25 @@ class OtherPaymentInPayRunTest extends TestCase
         $this->assertEquals(150.50,(float)$this->run->fresh()->total_payout);
     }
 
+
+    public function test_deleted_clock_payment_from_actual_payout_table_is_not_recreated(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('streamer_assistant', 'web'));
+        $this->person->update(['user_id'=>$user->id,'member_type'=>'assistant']);
+        $this->payout->delete();
+        $clock = TimeEntry::create(['user_id'=>$user->id,'clocked_in_at'=>'2026-10-20 09:00','clocked_out_at'=>'2026-10-20 11:00','reason'=>'other','status'=>'ok']);
+        app(PayRunAutomationService::class)->syncWeek('2026-10-19',true);
+        $line = $this->run->payouts()->where('payout_type','clocked_time')->sole();
+        Livewire::test(\App\Filament\Resources\PayoutResource\Pages\ListPayouts::class)
+            ->callTableAction('delete',$line)->assertHasNoErrors();
+        $this->assertNull($line->fresh());
+        $this->assertContains("clocked_time:{$this->person->id}",$this->run->fresh()->payout_exclusions);
+        $clock->update(['clocked_out_at'=>'2026-10-20 12:00']);
+        app(\App\Services\WhatnotDraftPayrollRefresh::class)->refreshOpenDrafts();
+        app(PayRunAutomationService::class)->syncWeek('2026-10-19',true);
+        $this->assertSame(0,$this->run->fresh()->payouts()->count());
+        $this->assertEquals(0,(float)$this->run->fresh()->total_payout);
+    }
+
 }

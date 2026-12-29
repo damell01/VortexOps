@@ -71,7 +71,7 @@ class AccountingBusinessProfitTest extends TestCase
         ]);
         $key = ['business_id'=>$business->id,'month'=>'2026-11-01'];
         DB::table('accounting_monthly_expenses')->insert($key+[
-            'covered_salaries'=>100,'covered_expenses'=>50,'other_salaries'=>200,'other_expenses'=>25,'updated_by'=>$user->id,
+            'covered_salaries'=>100,'covered_expenses'=>50,'other_salaries'=>200,'other_expenses'=>25,'notes'=>'Fixture','updated_by'=>$user->id,
         ]);
         $rows = collect([(object)['month'=>'2026-11 subtotal','business'=>1000,'burden'=>300]]);
         $service = app(AccountingBusinessProfit::class);

@@ -63,6 +63,9 @@
                                     <span>{{ \App\Models\Streamer::payoutTypeLabels()[$line->payout_type] ?? $line->payout_type }}</span>
                                     <strong>{{ $money($line->calculated_payout) }}</strong>
                                 </div>
+                                @if($line->burden_amount !== null && (float)$line->burden_amount !== 0.0)
+                                    <p class="vxw-meta">Burden in share basis: {{ $money($line->burden_amount) }}</p>
+                                @endif
                             </div>
                         @endforeach
                         <p class="vxw-meta mt-1">Recorded pay lines before new finalization deductions.</p>

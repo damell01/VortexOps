@@ -431,7 +431,7 @@
                             <div class="col-span-full overflow-x-auto">
                                 <h4 class="font-semibold mb-2">Payout breakdown · {{ $rows->count() }} lines</h4>
                                 <table class="vx-pay-table">
-                                    <thead><tr>@foreach(['Date','Show / order','Channel','Pay category','Revenue basis','Product cost','Hours','Tips','Payout'] as $heading)<th scope="col">{{ $heading }}</th>@endforeach</tr></thead>
+                                    <thead><tr>@foreach(['Date','Show / order','Channel','Pay category','Revenue basis','Product cost','Burden in share basis','Hours','Tips','Payout'] as $heading)<th scope="col">{{ $heading }}</th>@endforeach</tr></thead>
                                     <tbody>
                                     @foreach($rows as $line)
                                         <tr>
@@ -441,6 +441,7 @@
                                             <td>{{ \App\Models\Streamer::payoutTypeLabels()[$line->payout_type] ?? $line->payout_type }}</td>
                                             <td class="num">{{ $line->net_revenue_basis === null ? '—' : $money($line->net_revenue_basis) }}</td>
                                             <td class="num">{{ $line->product_cost === null ? '—' : $money($line->product_cost) }}</td>
+                                            <td class="num">{{ $line->burden_amount === null ? '—' : $money($line->burden_amount) }}</td>
                                             <td class="num">{{ number_format((float)$line->hours_worked,2) }}</td>
                                             <td class="num">{{ $money($line->tips_included) }}</td>
                                             <td class="num"><strong>{{ $money($line->calculated_payout) }}</strong></td>

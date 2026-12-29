@@ -409,11 +409,8 @@ class PaymentStructures extends Page
             $group = Setting::query()->where('key', \App\Support\InventoryRepurchaseTransfer::IDS)->lockForUpdate()->first();
             $prior = json_decode((string) Setting::query()->where('key', 'payroll_addback_streamer_' . $member->id)->value('value'), true) ?: [];
             $effectiveFrom = $this->member_burden_effective_from ?: null;
-            $activationChanged = $effectiveFrom !== ($prior['weekly_effective_from'] ?? null);
-            if ($effectiveFrom !== null && $activationChanged
-                && $effectiveFrom < \App\Support\BusinessTime::local()->toDateString()) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => 'Choose a current or future pay period. Historical pay is not recalculated.']);
-            }
+            $activationChanged = $effectiveFrom !== ($prior['weekly_effective_from'] ?? null)
+                || ($this->member_burden_addback_enabled && !($prior['enabled'] ?? false));
             if ($this->member_burden_addback_enabled && $effectiveFrom !== null) {
                 $raw = json_decode((string) $group?->value, true);
                 $members = is_array($raw) ? array_values(array_unique(array_filter(array_map('intval', $raw)))) : [];
@@ -435,6 +432,20 @@ class PaymentStructures extends Page
                     [$periodStart, $periodEnd] = \App\Support\PayRunSchedules::periodFor('wages', $effectiveFrom, (int) $businesses->first());
                     if ($periodStart->toDateString() !== $effectiveFrom || $periodStart->copy()->addDays(6)->toDateString() !== $periodEnd->toDateString()) {
                         throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => 'Choose the start of a complete weekly wages/combined pay period (the selected period starts '.$periodStart->toDateString().').']);
+                    }
+                    if ($periodEnd->toDateString() < \App\Support\BusinessTime::local()->toDateString()) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => 'Choose the current open pay period or a future one. Earlier pay periods cannot be activated.']);
+                    }
+                    // The current week's first day may have passed, but this
+                    // is still a draft calculation until a member's wages or
+                    // share has been posted. Never retrofit such a posting.
+                    if (\App\Models\WeeklyPayoutBatch::query()
+                        ->where('status','!=','draft')
+                        ->whereDate('week_start','<=',$periodEnd->toDateString())
+                        ->whereDate('week_end','>=',$periodStart->toDateString())
+                        ->whereHas('payouts', fn ($q) => $q->whereIn('streamer_id',$members))
+                        ->exists()) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => 'A finalized wage or share payment already intersects that period. Choose the next open weekly period.']);
                     }
                 }
                 if ($this->member_burden_addback_amount <= 0 || $this->member_burden_addback_amount > $this->member_burden_monthly_cap) {

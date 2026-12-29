@@ -17,5 +17,8 @@
     @if($personal['combined'] != 0)
         <p class="vxw-meta">Combined pay includes lines without a verified saved hourly/shipping split; no amounts have been estimated or counted twice.</p>
     @endif
+    @if($personal['basis_burden'] != 0)
+        <p class="vxw-meta"><strong>Burden in recorded share basis: {{ $adjusted($personal['basis_burden']) }}</strong> (informational; not subtracted again from net pay).</p>
+    @endif
     <p class="vxw-meta">Weekly burden reduces the selected show's share basis. The equal allowance is a separately recorded personal pay line. Business repurchase totals do not form part of personal payroll.</p>
 </section>

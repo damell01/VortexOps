@@ -60,7 +60,7 @@ class PayRunPreviewLinksTest extends TestCase
     {
         $wages = new Payout(['payout_type' => 'show_hours', 'calculated_payout' => 437, 'hours_worked' => 7.5, 'pwe_count' => 66, 'label_count' => 144, 'loan_repayment_deducted' => 0, 'ledger_charges_deducted' => 10]);
         $wages->forceFill(['compensation_snapshot' => ['effective' => ['payout_type'=>'shift_share','hourly_rate'=>22,'pwe_rate'=>1,'label_rate'=>1.5]]]);
-        $share = new Payout(['payout_type'=>'shift_share','calculated_payout'=>1152.56,'tips_included'=>30]);
+        $share = new Payout(['payout_type'=>'shift_share','calculated_payout'=>1152.56,'tips_included'=>30,'burden_amount'=>250]);
         $allowance = new Payout(['payout_type'=>'weekly_burden_allowance','calculated_payout'=>250]);
         $legacy = new Payout(['payout_type'=>'show_hours','calculated_payout'=>20]);
         $totals = \App\Support\PayRunPersonalBreakdown::forLines(collect([$wages,$share,$allowance,$legacy]));
@@ -68,6 +68,7 @@ class PayRunPreviewLinksTest extends TestCase
         $this->assertEqualsWithDelta(282, $totals['shipping'], .001);
         $this->assertEqualsWithDelta(1122.56, $totals['share'], .001);
         $this->assertEqualsWithDelta(250, $totals['allowance'], .001);
+        $this->assertEqualsWithDelta(250, $totals['basis_burden'], .001);
         $this->assertEqualsWithDelta(30, $totals['tips'], .001);
         $this->assertEqualsWithDelta(10, $totals['ledger'], .001);
         $this->assertEqualsWithDelta(20, $totals['combined'], .001);

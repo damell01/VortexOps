@@ -13,7 +13,7 @@ final class PayRunPersonalBreakdown
 {
     public static function forLines(Collection $lines): array
     {
-        $totals = array_fill_keys(['hourly','shipping','share','allowance','marketplace','combined','tips','recorded','loans','ledger'], 0);
+        $totals = array_fill_keys(['hourly','shipping','share','allowance','marketplace','combined','tips','recorded','loans','ledger','basis_burden'], 0);
         $cents = fn ($value) => (int) round((float) $value * 100);
 
         foreach ($lines as $line) {
@@ -26,6 +26,9 @@ final class PayRunPersonalBreakdown
             $totals['loans'] += $loan;
             $totals['ledger'] += $ledger;
             $totals['recorded'] += $pay;
+            if (in_array($line->payout_type, ['profit_share','shift_share'], true) && $line->marketplace_order_id === null) {
+                $totals['basis_burden'] += $cents($line->burden_amount);
+            }
 
             if ($line->marketplace_order_id !== null) $totals['marketplace'] += $gross;
             elseif ($line->payout_type === 'weekly_burden_allowance') $totals['allowance'] += $gross;

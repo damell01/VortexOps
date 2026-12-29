@@ -43,7 +43,7 @@ final class VcxPayRunReconciliation
             $category = match (true) {
                 $row->marketplace_order_id !== null => 'marketplace',
                 in_array($row->payout_type, PayRunSchedules::SHARE_TYPES, true) => 'share',
-                in_array($row->payout_type, ['hourly', 'show_hours', 'clocked_time', 'pwe_labels', 'fulfillment_shipment'], true) => 'wages',
+                in_array($row->payout_type, ['hourly', 'show_hours', 'clocked_time', 'pwe_labels', FulfillmentShipmentPayroll::TYPE], true) => 'wages',
                 default => 'other',
             };
             $line = $empty;

@@ -93,6 +93,8 @@ class FulfillmentAdminManagesWorkersTest extends TestCase
         $this->assertFalse($worker->assistedStreamers()->exists());
         \Illuminate\Support\Facades\Notification::assertNothingSent();
         $this->assertDatabaseHas('activity_log',['description'=>'Fulfillment worker account created','subject_id'=>$worker->id]);
+        // The worker has completed the mandatory password change.
+        $worker->forceFill(['must_change_password'=>false])->save();
         Livewire::actingAs($worker)->test(\App\Filament\Pages\FulfillmentHome::class)
             ->assertSee('My Packing Workspace')->assertDontSee('Add fulfillment worker');
         // The financial helper is only a secondary filter; test real resource

@@ -146,8 +146,17 @@ final class WhatnotApiShowAnalyticsApplier
             }
         }
 
+        // GENERATED is upstream status, not evidence that each money field was
+        // actually present. A gross-only response must not turn the database's
+        // pending zero-earnings default into confirmed pay.
+        $financialFields = array_values(array_unique(array_merge(
+            is_array($meta['_analytics_api_financial_fields'] ?? null) ? $meta['_analytics_api_financial_fields'] : [],
+            array_intersect(array_keys($values), ['gross_revenue', 'whatnot_net']),
+        )));
+        $hasGross = in_array('gross_revenue', $financialFields, true) || (float) $show->gross_revenue !== 0.0;
+        $hasNet = in_array('whatnot_net', $financialFields, true) || (float) $show->whatnot_net !== 0.0;
         $stamp = array_filter([
-            'analytics_sync_status' => self::hasShowColumn('analytics_sync_status') ? 'complete' : null,
+            'analytics_sync_status' => self::hasShowColumn('analytics_sync_status') ? ($hasGross && $hasNet ? 'complete' : 'partial') : null,
             'last_analytics_synced_at' => self::hasShowColumn('last_analytics_synced_at') ? now() : null,
         ]);
 
@@ -169,6 +178,7 @@ final class WhatnotApiShowAnalyticsApplier
             $meta = is_array($show->raw_import_payload) ? $show->raw_import_payload : [];
             $meta['_analytics_api_generated_at'] = now()->toIso8601String();
             $meta['_analytics_api_calculation_status'] = 'GENERATED';
+            $meta['_analytics_api_financial_fields'] = $financialFields;
             $meta['_analytics_api_checked_at'] = $meta['_analytics_api_generated_at'];
             $show->forceFill($changes + $stamp + ['raw_import_payload' => $meta])->save();
         }

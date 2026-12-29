@@ -1,0 +1,41 @@
+name: Whatnot report payroll refresh
+on:
+  pull_request:
+    branches: [Dev, Production]
+    paths:
+      - 'app/Observers/ShowObserver.php'
+      - 'app/Models/Show.php'
+      - 'app/Models/StreamerLogEntry.php'
+      - 'app/Support/ProfitShareFormula.php'
+      - 'app/Services/PayoutService.php'
+      - 'app/Services/WhatnotDraftPayrollRefresh.php'
+      - 'app/Services/WhatnotApiShowAnalyticsApplier.php'
+      - 'app/Filament/Resources/StreamerLogResource**'
+      - 'resources/views/filament/tables/report-inbox/**'
+      - 'resources/views/filament/resources/streamer-log-resource/**'
+      - 'tests/Feature/Reliability/ReportInboxPayTest.php'
+      - '.github/workflows/whatnot-report-pay-refresh.yml'
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath,exif,gd,intl,pdo_sqlite,zip
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci && npm run build
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test tests/Feature/Reliability/ReportInboxPayTest.php tests/Feature/Reliability/ReportInboxTest.php tests/Feature/WhatnotApiSyncTest.php tests/Feature/Shows/InboxTabsKeepScopeTest.php tests/Feature/Shows/ShowSupervisorRoleTest.php tests/Feature/Businesses/SharedWeeklyBurdenTest.php tests/Feature/Businesses/EstillPayrollTest.php tests/Feature/Payouts/PayoutServiceTest.php
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ':memory:'
+          SESSION_DRIVER: array
+          CACHE_STORE: array

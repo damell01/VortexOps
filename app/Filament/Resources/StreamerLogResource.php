@@ -199,7 +199,10 @@ class StreamerLogResource extends Resource
                         ->label('Gross Revenue')
                         ->numeric()
                         ->prefix('$')
-                        ->helperText('Auto-filled from show data — update if you need to correct it')
+                        ->helperText(fn (?StreamerLogEntry $record) => $record && ($record->show?->import_source === 'auto_whatnot' || filled($record->show?->whatnot_show_id))
+                            && $record->currentReportSales() !== null && (float) $record->currentReportSales() !== (float) $record->gross_revenue
+                            ? 'Current Whatnot sales: $'.number_format($record->currentReportSales(), 2).'. This field is the report’s filed amount.'
+                            : 'Auto-filled from show data — update if you need to correct it')
                         ->extraAttributes(['data-validation' => json_encode(['min' => 0, 'minMessage' => 'Revenue must be at least 0'])]),
                     TextInput::make('product_cost')
                         ->label('Product Cost Total')
@@ -648,6 +651,7 @@ class StreamerLogResource extends Resource
             ->paginated([10, 15, 25, 50])
             ->defaultPaginationPageOption(15)
             ->deferLoading()
+            ->poll('30s')
             ->persistFiltersInSession();
     }
 
@@ -689,12 +693,30 @@ class StreamerLogResource extends Resource
     /** Estimated pay, for staff and for the streamer whose report it is; null for anyone else. */
     public static function inboxPay(StreamerLogEntry $record): ?float
     {
+        $amount = static::inboxPayDetails($record)['amount'] ?? null;
+        return $amount === null ? null : (float) $amount;
+    }
+
+    public static function inboxPayDetails(StreamerLogEntry $record): ?array
+    {
         $user = auth()->user();
         $staff = $user?->isAdmin() || $user?->isOwner() || $user?->isFulfillmentAdmin() || $user?->isShowSupervisor();
         $mine = $user?->streamer?->id !== null && $user->streamer->id === $record->streamer_id;
-        $amount = ($staff || $mine) ? (static::payFor($record)['amount'] ?? null) : null;
+        return ($staff || $mine) ? static::payFor($record) : null;
+    }
 
-        return $amount === null ? null : (float) $amount;
+    /** Explain an unavailable estimate without leaking anyone else's pay data. */
+    public static function inboxPayWaitReason(StreamerLogEntry $record): ?string
+    {
+        $user = auth()->user();
+        $staff = $user?->isAdmin() || $user?->isOwner() || $user?->isFulfillmentAdmin() || $user?->isShowSupervisor();
+        $mine = $user?->streamer?->id !== null && $user->streamer->id === $record->streamer_id;
+        if ((! $staff && ! $mine) || static::payFor($record)) return null;
+
+        $show = $record->show;
+        $streamer = $record->streamer;
+        if (! $show || ! $streamer) return 'Show or streamer needs review';
+        return app(\App\Services\PayoutService::class)->estimateWaitReason($show, $streamer, $record);
     }
 
     /** The inbox's Sort menu. Blank leaves the table's own default (newest first). */
@@ -752,7 +774,8 @@ class StreamerLogResource extends Resource
             $missing[] = $uncosted === 1 ? '1 item has no cost' : "{$uncosted} items have no cost";
         }
 
-        if ($record->streamer_id && ! $pay && $record->streamer) {
+        if ($record->streamer_id && ! $pay && $record->streamer && $show
+            && app(\App\Services\PayoutService::class)->hasFinancialInputsForPay($show, $record->streamer)) {
             $missing[] = 'Pay could not be worked out — check the streamer\'s pay setup';
         }
 

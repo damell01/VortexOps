@@ -112,6 +112,25 @@ class StreamerLogEntry extends Model
     public function reviewedBy(): BelongsTo { return $this->belongsTo(User::class, 'reviewed_by'); }
     public function fulfillmentReviewedBy(): BelongsTo { return $this->belongsTo(User::class, 'fulfillment_reviewed_by'); }
 
+    /**
+     * Current Whatnot sales for the report inbox, without editing its filed
+     * revenue/cost snapshot. Manual shows retain their entered report sales.
+     */
+    public function currentReportSales(): ?float
+    {
+        $show = $this->show;
+        if ($show && ($show->import_source === 'auto_whatnot' || filled($show->whatnot_show_id))) {
+            $imported = $show->observedFinancialAmount('gross_revenue');
+            if ($imported !== null) return $imported;
+            // A non-zero amount entered by the streamer is still useful
+            // before Whatnot publishes sales; a default zero is not evidence.
+            return $this->gross_revenue !== null && (float) $this->gross_revenue !== 0.0
+                ? (float) $this->gross_revenue : null;
+        }
+        $sales = $this->gross_revenue ?? $show?->gross_revenue;
+        return $sales === null ? null : (float) $sales;
+    }
+
     public function needsFulfillmentReview(): bool
     {
         return $this->status === 'admin_approved'

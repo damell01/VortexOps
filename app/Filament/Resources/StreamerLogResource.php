@@ -716,10 +716,7 @@ class StreamerLogResource extends Resource
         $show = $record->show;
         $streamer = $record->streamer;
         if (! $show || ! $streamer) return 'Show or streamer needs review';
-        if (! app(\App\Services\PayoutService::class)->hasFinancialInputsForPay($show, $streamer)) return 'Waiting for Whatnot financial data';
-        if ($streamer->payout_type === 'shift_share' && $record->product_cost === null) return 'Product cost needed for estimate';
-        if ($streamer->payout_type === 'shift_share' && $show->hasPayrollDateConflict()) return 'Show date needs review';
-        return 'Pay calculation needs review';
+        return app(\App\Services\PayoutService::class)->estimateWaitReason($show, $streamer, $record);
     }
 
     /** The inbox's Sort menu. Blank leaves the table's own default (newest first). */

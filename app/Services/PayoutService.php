@@ -307,6 +307,29 @@ class PayoutService
         ];
     }
 
+    /** A safe explanation when a requested report pay preview is unavailable. */
+    public function estimateWaitReason(Show $show, Streamer $streamer, StreamerLogEntry $report): string
+    {
+        if (! $this->hasFinancialInputsForPay($show, $streamer)) return 'Waiting for Whatnot financial data';
+        if ($streamer->payout_type !== 'shift_share') return 'Pay calculation needs review';
+        if ($report->product_cost === null) return 'Product cost needed for estimate';
+        if ($show->hasPayrollDateConflict()) return 'Show date needs review';
+        $members = $show->streamers;
+        $index = $members->search(fn ($member) => (int) $member->id === (int) $streamer->id);
+        if ($index === false) return 'Streamer assignment needs review';
+        try {
+            app(SharedWeeklyBurden::class)->amountForEstimate($show, $streamer,
+                $this->isPrimaryOnShow($members, $streamer, $index) || $members->count() <= 1);
+        } catch (\App\Exceptions\WeeklyWagesNotPrepared $e) {
+            // These are explicit, user-facing validation messages, not raw
+            // database errors or internal diagnostics.
+            return $e->getMessage();
+        } catch (\Throwable) {
+            return 'Shared weekly wage setup needs review';
+        }
+        return 'Pay calculation needs review';
+    }
+
     /** Historical correction drafts must use their dedicated posting workflow. */
     public function allowsAutomaticFinancialRefresh(WeeklyPayoutBatch $run): bool
     {

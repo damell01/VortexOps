@@ -363,6 +363,30 @@ class ReportInboxPayTest extends TestCase
         $this->assertSame(0,Payout::count());
         $this->assertDatabaseCount('weekly_payout_batches',0);
         $this->assertDatabaseCount('shared_weekly_burdens',0);
+
+        // Two genuinely conflicting wage types with no prior typed run
+        // should explain ambiguity rather than inventing which one is due.
+        $correctType = \App\Models\PayRunType::create(['name'=>'Conflicting one','kind'=>'wages','active'=>true,'frequency'=>'weekly','anchor'=>now()->subDay()->toDateString()]);
+        \App\Models\PayRunType::create(['name'=>'Conflicting two','kind'=>'wages','active'=>true,'frequency'=>'weekly','anchor'=>now()->subDays(2)->toDateString()]);
+        $this->assertNull(app(PayoutService::class)->payForReport($entry->fresh()));
+        Livewire::test(ListStreamerLogEntries::class)->set('activeTab','all')->call('loadTable')
+            ->assertSee('Shared weekly wage schedules differ; choose the wage period before estimating the burden.');
+        $this->assertDatabaseCount('shared_weekly_burdens',0);
+        $this->assertSame(0,Payout::count());
+
+        // The business's own last wage run now establishes the correct
+        // global type; an unrelated active schedule must not suppress pay.
+        $date = $entry->show->show_date->copy();
+        \App\Models\WeeklyPayoutBatch::create([
+            'business_id'=>$business->id,'kind'=>'wages','pay_run_type_id'=>$correctType->id,
+            'week_start'=>$date->copy()->subDays(7),'week_end'=>$date->copy()->subDay(),'status'=>'finalized',
+        ]);
+        $resolved = app(PayoutService::class)->payForReport($entry->fresh());
+        $this->assertEquals(165,$resolved['amount']);
+        $this->assertTrue($resolved['provisional']);
+        $this->assertDatabaseCount('weekly_payout_batches',1);
+        $this->assertDatabaseCount('shared_weekly_burdens',0);
+        $this->assertSame(0,Payout::count());
     }
 
 }

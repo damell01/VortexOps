@@ -317,6 +317,12 @@ final class SharedWeeklyBurden
             // Use an existing covering wage/combined draft when present.
             // Otherwise project a regular wage period, respecting a uniquely
             // configured schedule anchor, without creating the actual run.
+            // A recorded claim for different membership is not a missing
+            // reservation we are allowed to hypothetically replace.
+            if (DB::table('shared_weekly_burdens')->where('arrangement_key', self::ARRANGEMENT)
+                ->where('period_start', '<=', $date)->where('period_end', '>=', $date)->exists()) {
+                throw new \App\Exceptions\WeeklyWagesNotPrepared('Recorded weekly burden membership needs review before estimating pay.');
+            }
             $covering = WeeklyPayoutBatch::query()->sharingPeopleWith($policy['business'])->sharingKindWith('wages')
                 ->whereDate('week_start', '<=', $date)->whereDate('week_end', '>=', $date)->get();
             if ($covering->count() > 1) {
@@ -326,6 +332,18 @@ final class SharedWeeklyBurden
             if (!$run) {
                 $types = \App\Models\PayRunType::query()->where('active', true)
                     ->where(fn ($q) => $q->where('kind', 'wages')->orWhereNull('kind'))->get();
+                // Pay-run types are global, not business-specific. Prefer the
+                // business's own last typed wage/combined run. With no such
+                // evidence, dedicated wage types take priority over combined
+                // types that may serve a different business.
+                $priorType = WeeklyPayoutBatch::query()->where('business_id', $policy['business'])
+                    ->sharingKindWith('wages')->whereDate('week_end', '<', $date)
+                    ->whereNotNull('pay_run_type_id')->orderByDesc('week_end')->orderByDesc('id')->value('pay_run_type_id');
+                if ($priorType && $types->contains('id', $priorType)) {
+                    $types = $types->where('id', $priorType);
+                } elseif ($types->where('kind', 'wages')->isNotEmpty()) {
+                    $types = $types->where('kind', 'wages');
+                }
                 $periods = $types->map(fn ($type) => \App\Support\PayRunSchedules::standardPeriod($type->kind ?? 'wages', $date, $type->scheduleConfig()))
                     ->unique(fn ($period) => $period[0]->toDateString().'|'.$period[1]->toDateString())->values();
                 if ($periods->count() > 1) {

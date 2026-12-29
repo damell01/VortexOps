@@ -47,6 +47,10 @@ class SharedWeeklyBurdenTest extends TestCase
         $channelA = WhatnotChannel::create(['name' => 'Weekly Breaks', 'status' => 'active']);
         $channelB = WhatnotChannel::create(['name' => 'Weekly Cards', 'status' => 'active']);
         Setting::set('payroll_week_start_day', '3');
+        // A global combined type for another team has a different anchor.
+        // It must not make this business's weekly wage estimate ambiguous.
+        \App\Models\PayRunType::create(['name'=>'Fixture weekly wages','kind'=>'wages','active'=>true,'frequency'=>'weekly','anchor'=>'2026-06-24']);
+        \App\Models\PayRunType::create(['name'=>'Fixture unrelated combined','kind'=>null,'active'=>true,'frequency'=>'weekly','anchor'=>'2026-06-26']);
         Setting::set('default_owner_fee_type', 'percentage');
         Setting::set('default_owner_fee_value', '3.5');
         Setting::set('default_owner_fee_deduct_from_payout', '1');

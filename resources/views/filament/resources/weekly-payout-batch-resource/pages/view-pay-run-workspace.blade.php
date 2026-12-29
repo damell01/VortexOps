@@ -606,13 +606,14 @@
             @endif
             @php
                 $bizNet = $this->businessNet();
-                $isVcx = in_array(strtolower(trim($run->business?->short_name ?? '')), ['vcx'], true)
-                    || strtolower(trim($run->business?->name ?? '')) === 'vortex collects';
+                $isVcx = $vcxId && (int) $run->business_id === $vcxId;
             @endphp
-            <?php if ($bizNet['business'] && auth()->user()?->canSeeBusinessFinancials()): ?>
+            <?php if ($isVcx && $bizNet['business'] && auth()->user()?->canSeeBusinessFinancials()): ?>
+                @include('filament.resources.weekly-payout-batch-resource.pages.partials.vcx-whatnot-net', ['bizNet' => $bizNet, 'run' => $run])
+            <?php elseif ($bizNet['business'] && auth()->user()?->canSeeBusinessFinancials()): ?>
                 <section class="vxw-card" data-vx-business-net>
                     <div class="vxw-card-head">
-                        <h3 class="vxw-h2">{{ $isVcx ? 'VCX Transfer Amount' : $bizNet['business'] . ' streams · Whatnot net' }}</h3>
+                        <h3 class="vxw-h2">{{ $bizNet['business'] . ' streams · Whatnot net' }}</h3>
                         <span class="vxw-pill vxw-pill--accent">{{ $money($bizNet['total']) }}</span>
                     </div>
                     <div class="vxw-card-body">
@@ -654,32 +655,6 @@
                     </div>
                 </section>
             <?php endif; ?>
-            @php
-                $vcxPair = (auth()->user()?->canSeeBusinessFinancials() && $vcxId && ($isVcx || (int) $run->business_id === $vcxId)) ? $this->vcxPairNet() : null;
-            @endphp
-            @if($vcxPair)
-                <section class="vxw-card" data-vx-vcx-pair-net>
-                    <div class="vxw-card-head">
-                        <h3 class="vxw-h2">VCX net streams · Breaks + Cards</h3>
-                        <span class="vxw-pill vxw-pill--accent">{{ $money($vcxPair['pair']['net']) }}</span>
-                    </div>
-                    <div class="vxw-card-body">
-                        <dl class="vxw-dl">
-                            @forelse($vcxPair['channels'] as $c)
-                                <div><dt>{{ $c['channel'] }} <span class="vxw-meta">({{ $c['shows'] }} {{ \Illuminate\Support\Str::plural('show', $c['shows']) }})</span></dt><dd>{{ $money($c['net']) }}</dd></div>
-                            @empty
-                                <div><dt class="vxw-meta">No VCX shows on Breaks or Cards in this period.</dt><dd></dd></div>
-                            @endforelse
-                            <div><dt><strong>Breaks + Cards total</strong></dt><dd><strong>{{ $money($vcxPair['pair']['net']) }}</strong></dd></div>
-                            @if(($vcxPair['pair']['chargebacks'] ?? 0) != 0)
-                                <div><dt>Ledger chargebacks (charged to the channel)</dt><dd style="white-space:nowrap">{{ \App\Services\VcxBusinessLedgerCorrections::signedImpact((float) $vcxPair['pair']['chargebacks']) }}</dd></div>
-                                <div><dt><strong>Net after chargebacks</strong></dt><dd><strong>{{ $money($vcxPair['pair']['after_chargebacks']) }}</strong></dd></div>
-                            @endif
-                        </dl>
-                        <p class="vxw-meta mt-2">Whatnot net on Vortex Breaks and Vortex Cards shows hosted by VCX streamers, {{ $run->week_start?->format('M j') }} – {{ $run->week_end?->format('M j') }}. Other channels are left out.</p>
-                    </div>
-                </section>
-            @endif
             <section class="vxw-card" data-vx-tip-streamers>
                 <div class="vxw-card-head">
                     <h3 class="vxw-h2">Verified tips by streamer</h3>

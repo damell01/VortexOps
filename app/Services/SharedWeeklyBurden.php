@@ -290,7 +290,7 @@ final class SharedWeeklyBurden
         // basis, even if a separate share run is still open.
         if (!$claim && $this->closedWithoutClaimForShow($show, $policy['members'], $policy['business'])) return null;
         if (!$countsTowardShare) return 0.0;
-        throw new RuntimeException('Prepare the shared arrangement’s weekly wages or combined pay run before recalculating this profit share.');
+        throw new \App\Exceptions\WeeklyWagesNotPrepared('Prepare the shared arrangement’s weekly wages or combined pay run before recalculating this profit share.');
     }
 
     /** At finalization, never create/change a burden behind the preview. */

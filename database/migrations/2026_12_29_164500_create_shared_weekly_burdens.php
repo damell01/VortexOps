@@ -19,6 +19,7 @@ return new class extends Migration
             $table->unsignedBigInteger('show_id');
             $table->unsignedBigInteger('streamer_id');
             $table->unsignedBigInteger('recipient_id');
+            $table->json('member_ids');
             $table->unsignedBigInteger('amount_cents');
             $table->unsignedBigInteger('monthly_cap_cents');
             $table->unsignedTinyInteger('monthly_max_weeks');

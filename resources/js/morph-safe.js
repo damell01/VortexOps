@@ -17,6 +17,7 @@ function hook() {
     if (hooked || ! window.Livewire?.hook) return;
     hooked = true;
     window.Livewire.hook('morph', ({ el }) => {
+        document.dispatchEvent(new CustomEvent('vx:before-morph', {detail: {root: el}}));
         el.querySelectorAll('[data-vx-injected]').forEach((node) => node.remove());
     });
 }

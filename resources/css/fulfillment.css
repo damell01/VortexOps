@@ -1706,3 +1706,15 @@ body:has(.pk-worker) .vx-page-back-row {display:none!important;}
  .pk-signoff-row{grid-template-columns:minmax(0,1fr) auto;}
  .pk-signoff-row .pk-btn{grid-column:1/-1;}
 }
+
+/* Desktop uses a wrapping pool grid; the swipe rail is only for phones. */
+@media(min-width:768px){
+ .pk-worker .pk-pool-rail{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));overflow:visible;padding-bottom:2px;scroll-snap-type:none;align-items:stretch;}
+ .pk-worker .pk-pool-card{scroll-snap-align:none;}
+ .pk-worker .pk-carousel-controls .pk-actions,.pk-worker .pk-pool-swipe-hint{display:none;}
+}
+@media(max-width:767px){
+ .pk-worker .pk-date-group{flex-wrap:wrap;}
+ .pk-worker .pk-date-strip{flex:1 1 64px;}
+ .pk-worker .pk-date-group>.pk-btn{min-height:40px;}
+}

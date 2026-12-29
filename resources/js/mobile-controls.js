@@ -15,6 +15,42 @@ function labelFor(select) {
     }
     return 'Choose an option';
 }
+// Livewire removes injected triggers before morphing. Recover the same
+// control on Escape, even if a polling/search update replaced the button.
+let pendingPickerFocus = null;
+function rememberPickerFocus(select, trigger) {
+    if (!(select instanceof HTMLSelectElement)) return;
+    pendingPickerFocus = {select, trigger, key: select.getAttribute('wire:key'), id: select.id, label: labelFor(select)};
+    schedule();
+}
+function restorePickerFocus(select, trigger) {
+    if (trigger.isConnected && trigger.getClientRects().length && !trigger.disabled) {
+        trigger.focus({preventScroll: true});
+    } else {
+        rememberPickerFocus(select, trigger);
+    }
+}
+function restorePendingPickerFocus() {
+    const saved = pendingPickerFocus;
+    pendingPickerFocus = null;
+    if (!saved || (document.activeElement !== document.body && document.activeElement !== saved.trigger
+        && document.activeElement !== saved.select && document.activeElement !== document.documentElement)) return;
+    let current = saved.select.isConnected ? saved.select : null;
+    if (!current) {
+        const candidates = [...controls.keys()].filter(s => s.isConnected && (
+            saved.key ? s.getAttribute('wire:key') === saved.key : saved.id ? s.id === saved.id : labelFor(s) === saved.label
+        ));
+        if (candidates.length === 1) current = candidates[0];
+    }
+    if (!current || current.disabled) return;
+    const trigger = phone.matches ? controls.get(current) : current;
+    if (trigger?.isConnected && trigger.getClientRects().length && !trigger.disabled) trigger.focus({preventScroll:true});
+}
+document.addEventListener('vx:before-morph', event => {
+    const focused = document.activeElement;
+    if (!focused?.matches('.vx-picker-trigger') || !event.detail?.root?.contains(focused)) return;
+    rememberPickerFocus(focused.previousElementSibling, focused);
+});
 // Small, single-choice lists are non-modal anchored popovers.
 function useCompactPicker(select) {
     return !select.multiple && [...select.options].filter(o => !o.hidden).length <= 12
@@ -57,7 +93,7 @@ function openCompactPicker(select, trigger) {
     const host = trigger.closest('.fi-modal-window, .vx-mobile-menu-sheet') || document.body;
     host.append(panel);
     const position = () => {
-        if (!trigger.isConnected || !select.isConnected || !trigger.getClientRects().length) return close(false);
+        if (!trigger.isConnected || !select.isConnected || !trigger.getClientRects().length) return close(panel.contains(document.activeElement));
         const rect = trigger.getBoundingClientRect();
         const viewport = window.visualViewport;
         const left = viewport?.offsetLeft || 0, top = viewport?.offsetTop || 0;
@@ -84,7 +120,7 @@ function openCompactPicker(select, trigger) {
         window.visualViewport?.removeEventListener('resize', position);
         window.visualViewport?.removeEventListener('scroll', position);
         if (dismiss === close) dismiss = null;
-        if (restoreFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
+        if (restoreFocus) restorePickerFocus(select, trigger);
     };
     const outside = event => {
         if (!panel.contains(event.target) && !trigger.contains(event.target)) close(false);
@@ -151,7 +187,7 @@ function openPicker(select, trigger) {
     const close = () => {
         overlay.remove(); document.body.style.overflow = previousOverflow;
         trigger.setAttribute('aria-expanded', 'false');
-        if (trigger.isConnected) trigger.focus();
+        restorePickerFocus(select, trigger);
         if (dismiss === close) dismiss = null;
         document.removeEventListener('keydown', keyboard, true);
     };
@@ -347,7 +383,7 @@ let scheduled = false;
 function schedule() {
     if (scheduled) return;
     scheduled = true;
-    requestAnimationFrame(() => { scheduled = false; decorateControls(); paginate(); });
+    requestAnimationFrame(() => { scheduled = false; decorateControls(); paginate(); restorePendingPickerFocus(); });
 }
 // Livewire navigation can replace the observed panel root. Rebind its
 // observer on navigation so subsequent morphs also regenerate injected controls.

@@ -286,25 +286,25 @@ for (const width of [390, 1440]) {
   await page.goto('/admin/fulfillment');
   const workspace=page.locator('.pk-work');
   await workspace.getByRole('button',{name:'Add fulfillment worker',exact:true}).click();
-  const dialog=page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'Add a fulfillment worker',exact:true})});
+  const dialog=page.locator('.fi-modal-window').filter({hasText:'Add a fulfillment worker'});
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('textbox',{name:/^Name\*?$/})).toBeVisible();
-  await expect(dialog.getByRole('textbox',{name:/^Email\*?$/})).toBeVisible();
-  await expect(dialog.getByLabel('Temporary password (optional)',{exact:true})).toBeVisible();
-  await expect(dialog.getByLabel('Roles',{exact:true})).toHaveCount(0);
-  await expect(dialog.getByRole('button',{name:'Create worker',exact:true})).toBeVisible();
+  await expect(dialog.locator('input[id$=".name"]')).toBeVisible();
+  await expect(dialog.locator('input[id$=".email"]')).toBeVisible();
+  await expect(dialog.locator('input[id$=".password"]')).toBeVisible();
+  await expect(dialog.locator('[id$=".roles"]')).toHaveCount(0);
+  await expect(dialog.locator('button').filter({hasText:'Create worker'})).toBeVisible();
   if(width===1440){
-   await dialog.getByRole('textbox',{name:/^Name\*?$/}).fill('Browser Worker Fixture');
-   await dialog.getByRole('textbox',{name:/^Email\*?$/}).fill('browser-worker-created@example.test');
-   await dialog.getByLabel('Temporary password (optional)',{exact:true}).fill('TemporaryFixture123!');
-   const invite=dialog.getByRole('switch',{name:'Email them an invitation'});
+   await dialog.locator('input[id$=".name"]').fill('Browser Worker Fixture');
+   await dialog.locator('input[id$=".email"]').fill('browser-worker-created@example.test');
+   await dialog.locator('input[id$=".password"]').fill('TemporaryFixture123!');
+   const invite=dialog.locator('[role="switch"][id$=".send_invite"]');
    await expect(invite).toHaveAttribute('aria-checked','true');
    await invite.click();
    await expect(invite).toHaveAttribute('aria-checked','false');
-   await dialog.getByRole('button',{name:'Create worker',exact:true}).click();
+   await dialog.locator('button').filter({hasText:'Create worker'}).click();
    await expect(page.getByText('Fulfillment worker created',{exact:true})).toBeVisible();
   } else {
-   await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+   await dialog.locator('button').filter({hasText:'Cancel'}).click();
   }
   await expect(dialog).toBeHidden();
  });

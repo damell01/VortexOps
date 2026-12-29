@@ -27,7 +27,7 @@ final class SharedWeeklyBurden
 
     /**
      * Existing add-back settings remain dormant until an administrator actually
-     * chooses a forward effective date. One enabled recipient, shared group
+     * chooses an effective date for open payroll. One enabled recipient, shared group
      * membership, and a single payroll business are required.
      */
     private function policy(?int $businessId = null, ?int $memberId = null): ?array
@@ -92,8 +92,11 @@ final class SharedWeeklyBurden
         if (!in_array($run->kind, [null, 'wages'], true) || $run->week_start->toDateString() < $policy['effective']) return;
         if (!$this->hasArrangementActivity($run, $policy)) return;
         $this->assertSupportedRun($run, $policy);
-        $expected = $this->expected($run, $policy);
         $claim = DB::table('shared_weekly_burdens')->where('weekly_payout_batch_id', $run->id)->first();
+        if (!$claim && self::hasClosedPayrollForPeriod($policy['members'], $policy['business'], $run->week_start->toDateString(), $run->week_end->toDateString())) {
+            throw new RuntimeException('This weekly period has finalized payroll. A new shared burden cannot be applied.');
+        }
+        $expected = $this->expected($run, $policy);
         if ($claim && Payout::where('show_id', $claim->show_id)->where('streamer_id', $claim->streamer_id)
             ->where('payout_type', 'shift_share')->whereHas('batch', fn ($q) => $q->where('status', '!=', 'draft'))->exists()
             && (!$expected || (int) $claim->amount_cents !== $expected['amount_cents'] || (int) $claim->show_id !== $expected['show_id']
@@ -164,6 +167,28 @@ final class SharedWeeklyBurden
         }
     }
 
+    /** A historical week cannot acquire a new allowance once payroll for it has closed. */
+    public static function hasClosedPayrollForPeriod(array $members, int $businessId, string $start, string $end): bool
+    {
+        return WeeklyPayoutBatch::query()
+            ->where('status', '!=', 'draft')
+            ->whereDate('week_start', '<=', $end)->whereDate('week_end', '>=', $start)
+            ->where(fn ($q) => $q->whereHas('payouts', fn ($pay) => $pay->whereIn('streamer_id', $members))
+                ->orWhere(fn ($weekly) => $weekly->where(fn ($business) => $business->where('business_id', $businessId)->orWhereNull('business_id'))
+                    ->where(fn ($kind) => $kind->whereNull('kind')->orWhere('kind', 'wages'))))
+            ->exists()
+            || Payout::query()->whereIn('streamer_id', $members)
+                ->whereIn('status', ['approved', 'paid'])
+                ->whereHas('show', fn ($show) => $show->inPayrollPeriod($start, $end))
+                ->exists();
+    }
+
+    private function closedWithoutClaimForShow(Show $show, array $members, int $businessId): bool
+    {
+        [$start, $end] = \App\Support\PayRunSchedules::periodFor('wages', $show->payrollDate(), $businessId);
+        return self::hasClosedPayrollForPeriod($members, $businessId, $start->toDateString(), $end->toDateString());
+    }
+
     private function lockArrangement(): void
     {
         Setting::query()->where('key', InventoryRepurchaseTransfer::IDS)->lockForUpdate()->firstOrFail();
@@ -184,7 +209,10 @@ final class SharedWeeklyBurden
         $candidates = [];
         while ($week->addDays(6 + $policy['offset'])->lte($monthEnd)) {
             $end = $week->addDays(6);
-            if ($week->toDateString() >= $policy['effective']) {
+            // Closed historical weeks without a claim neither acquire a new
+            // allowance nor consume a theoretical slot in the monthly cap.
+            if ($week->toDateString() >= $policy['effective']
+                && ($week->equalTo($start) || !self::hasClosedPayrollForPeriod($policy['members'], $policy['business'], $week->toDateString(), $end->toDateString()))) {
                 $shows = Show::query()->where('is_operational', true)
                     ->whereNotIn('status', ['cancelled'])->whereDate('show_date', '<=', \App\Support\BusinessTime::local()->toDateString())->inPayrollPeriod($week, $end)
                     ->whereHas('streamers', fn ($q) => $q->whereIn('streamers.id', $policy['members']))
@@ -258,6 +286,9 @@ final class SharedWeeklyBurden
         }
         $policy = $this->policy(null, (int) $streamer->id);
         if (!$policy || $show->payrollDate() < $policy['effective']) return null;
+        // A previously closed week without a shared claim keeps its legacy
+        // basis, even if a separate share run is still open.
+        if (!$claim && $this->closedWithoutClaimForShow($show, $policy['members'], $policy['business'])) return null;
         if (!$countsTowardShare) return 0.0;
         throw new RuntimeException('Prepare the shared arrangement’s weekly wages or combined pay run before recalculating this profit share.');
     }
@@ -297,6 +328,9 @@ final class SharedWeeklyBurden
         if (!$this->activeForRun($run, $policy)) throw new RuntimeException('Shared burden configuration changed; recalculate the draft.');
         if (!$this->hasArrangementActivity($run, $policy)) return;
         $this->assertSupportedRun($run, $policy);
+        if (!$claim && self::hasClosedPayrollForPeriod($policy['members'], $policy['business'], $run->week_start->toDateString(), $run->week_end->toDateString())) {
+            throw new RuntimeException('This weekly period has finalized payroll. A new shared burden cannot be applied.');
+        }
         $expected = $this->expected($run, $policy);
         if (($expected === null) !== ($claim === null)
             || ($claim && ((int) $claim->show_id !== $expected['show_id']
@@ -357,11 +391,12 @@ final class SharedWeeklyBurden
             $primary = $show->streamers->firstWhere('pivot.is_primary', true)
                 ?? ($show->streamers->count() === 1 ? $show->streamers->first() : null);
             if (!$primary || !in_array((int) $primary->id, $policy['members'], true) || $primary->payout_type !== 'shift_share') continue;
+            $claim = DB::table('shared_weekly_burdens')->where('arrangement_key', self::ARRANGEMENT)
+                ->where('period_start','<=',$show->payrollDate())->where('period_end','>=',$show->payrollDate())->first();
+            if (!$claim && $this->closedWithoutClaimForShow($show, $policy['members'], (int) $primary->business_id)) continue;
             if ($show->completed_earnings === null || $show->streamerLogEntry?->product_cost === null) {
                 throw new RuntimeException('Shared profit share requires completed Whatnot earnings and recorded product cost before finalizing.');
             }
-            $claim = DB::table('shared_weekly_burdens')->where('arrangement_key', self::ARRANGEMENT)
-                ->where('period_start','<=',$show->payrollDate())->where('period_end','>=',$show->payrollDate())->first();
             if (!$claim || !WeeklyPayoutBatch::whereKey($claim->weekly_payout_batch_id)->where('status','!=','draft')->exists()) {
                 throw new RuntimeException('Finalize the shared arrangement’s weekly wage settlement before its profit share.');
             }

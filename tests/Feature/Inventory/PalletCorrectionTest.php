@@ -143,6 +143,42 @@ class PalletCorrectionTest extends TestCase
         $this->service->correctUnitCost($this->receivedLine(), -5);
     }
 
+    public function test_audited_correction_rejection_leaves_no_false_cost_history(): void
+    {
+        $line = $this->receivedLine();
+        $before = \App\Models\PalletLineCost::where('pallet_line_id', $line->id)->count();
+        $movements = InventoryMovement::count();
+
+        try {
+            app(\App\Services\InventoryCostService::class)->recordCostChange($line, -5);
+            $this->fail('Negative correction should be rejected.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('cannot be negative', $e->getMessage());
+        }
+
+        $this->assertSame($before, \App\Models\PalletLineCost::where('pallet_line_id', $line->id)->count());
+        $this->assertEquals(100.0, (float) $line->fresh()->unit_cost);
+        $this->assertEquals(100.0, (float) $line->inventoryItem->fresh()->average_cost);
+        $this->assertSame($movements, InventoryMovement::count());
+    }
+
+    public function test_audited_correction_uses_current_receipt_cost_even_with_stale_editor(): void
+    {
+        $line = $this->receivedLine();
+        $stale = $line->fresh();
+        $movements = InventoryMovement::count();
+        $service = app(\App\Services\InventoryCostService::class);
+
+        $first = $service->recordCostChange($line, 80, 'First correction');
+        $second = $service->recordCostChange($stale, 65, 'Second correction');
+
+        $this->assertEquals(100.0, (float) $first->previous_unit_cost);
+        $this->assertEquals(80.0, (float) $second->previous_unit_cost);
+        $this->assertEquals(65.0, (float) $line->fresh()->unit_cost);
+        $this->assertEquals(65.0, (float) $line->inventoryItem->fresh()->average_cost);
+        $this->assertSame($movements, InventoryMovement::count());
+    }
+
     public function test_correcting_a_cost_writes_no_stock_movement(): void
     {
         // Nothing moved. A cost correction that logged a movement would put an

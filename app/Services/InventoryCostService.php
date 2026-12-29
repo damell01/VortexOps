@@ -31,20 +31,23 @@ class InventoryCostService
         ?string $notes = null,
         ?int $userId = null
     ): PalletLineCost {
-        $previousCost = $line->unit_cost;
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($line, $newCost, $notes, $userId) {
+            // Serialize audited corrections and read the actual previous receipt
+            // cost, not a stale model held by an open editor.
+            $lockedLine = PalletLine::query()->lockForUpdate()->findOrFail($line->getKey());
+            $previousCost = $lockedLine->unit_cost;
 
-        $costRecord = PalletLineCost::create([
-            'pallet_line_id' => $line->id,
-            'inventory_item_id' => $line->inventory_item_id,
-            'unit_cost' => $newCost,
-            'previous_unit_cost' => $previousCost,
-            'notes' => $notes,
-            'updated_by' => $userId,
-        ]);
+            app(PalletCorrectionService::class)->correctUnitCost($lockedLine, $newCost);
 
-        app(PalletCorrectionService::class)->correctUnitCost($line, $newCost);
-
-        return $costRecord;
+            return PalletLineCost::create([
+                'pallet_line_id' => $lockedLine->id,
+                'inventory_item_id' => $lockedLine->inventory_item_id,
+                'unit_cost' => $newCost,
+                'previous_unit_cost' => $previousCost,
+                'notes' => $notes,
+                'updated_by' => $userId,
+            ]);
+        });
     }
 
     /**

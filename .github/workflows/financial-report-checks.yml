@@ -5,6 +5,9 @@ on:
     paths:
       - 'app/Services/Accounting*.php'
       - 'app/Services/Marketplace*.php'
+      - 'app/Services/SharedWeeklyBurden.php'
+      - 'tests/Feature/Payroll/SharedWeeklyBurdenActivationTest.php'
+      - 'tests/Feature/Businesses/SharedWeeklyBurdenTest.php'
       - 'app/Http/Controllers/Accounting*.php'
       - 'app/Filament/Pages/MarketplaceReconciliation.php'
       - 'resources/views/accounting/**'
@@ -18,6 +21,9 @@ on:
     paths:
       - 'app/Services/Accounting*.php'
       - 'app/Services/Marketplace*.php'
+      - 'app/Services/SharedWeeklyBurden.php'
+      - 'tests/Feature/Payroll/SharedWeeklyBurdenActivationTest.php'
+      - 'tests/Feature/Businesses/SharedWeeklyBurdenTest.php'
       - 'app/Http/Controllers/Accounting*.php'
       - 'app/Filament/Pages/MarketplaceReconciliation.php'
       - 'resources/views/accounting/**'
@@ -54,7 +60,7 @@ jobs:
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: cp .env.example .env && php artisan key:generate
       - run: php artisan view:cache
-      - run: php artisan test tests/Feature/Accounting tests/Feature/Reports/MarketplaceEarningsViewTest.php tests/Feature/Reports/PayRunReportTest.php tests/Feature/Reports/ProfitLossReportTest.php tests/Unit/VisitorCastTest.php tests/Feature/Payroll/PayRunPreviewLinksTest.php
+      - run: php artisan test tests/Feature/Accounting tests/Feature/Reports/MarketplaceEarningsViewTest.php tests/Feature/Reports/PayRunReportTest.php tests/Feature/Reports/ProfitLossReportTest.php tests/Unit/VisitorCastTest.php tests/Feature/Payroll/PayRunPreviewLinksTest.php tests/Feature/Payroll/SharedWeeklyBurdenActivationTest.php tests/Feature/Businesses/SharedWeeklyBurdenTest.php tests/Unit/SharedWeeklyBurdenPlanTest.php
         env:
           APP_ENV: testing
           DB_CONNECTION: sqlite

@@ -138,4 +138,70 @@ class SharedWeeklyBurdenTest extends TestCase
         $this->expectExceptionMessage('Weekly burden charge and allowance do not reconcile');
         DB::transaction(fn () => app(SharedWeeklyBurden::class)->validate($repeat));
     }
+    public function test_old_drafts_can_be_regenerated_without_charging_intervening_closed_week(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 29)->setTime(12, 0));
+        config(['app.owner_email' => 'owner@test.com']);
+        $owner = User::factory()->create(['email' => 'owner@test.com']);
+        $this->actingAs($owner);
+        $business = Business::where('short_name', 'VCX')->firstOrFail();
+        $channel = WhatnotChannel::create(['name' => 'Historical draft channel', 'status' => 'active']);
+        Setting::set('payroll_week_start_day', '3');
+        $member = Streamer::create([
+            'name' => 'Historical draft member', 'member_type' => 'streamer', 'streamer_type' => 'in_house', 'status' => 'active',
+            'business_id' => $business->id, 'compensation_override_fields' => [],
+        ]);
+        PaymentStructure::saveOverrides($member, [
+            'payout_type' => 'shift_share', 'hourly_rate' => 22, 'pwe_rate' => 1, 'label_rate' => 1.5,
+            'payout_percentage' => 30, 'burden_rate_type' => 'flat', 'burden_rate_value' => 50, 'include_tips' => false,
+        ]);
+        Setting::set(InventoryRepurchaseTransfer::IDS, json_encode([$member->id]));
+        $runs = [];
+        $shows = [];
+        foreach (['2026-12-02', '2026-12-09', '2026-12-16'] as $i => $date) {
+            $run = \App\Models\WeeklyPayoutBatch::create([
+                'business_id' => $business->id, 'week_start' => $date,
+                'week_end' => \Carbon\Carbon::parse($date)->addDays(6)->toDateString(),
+                'status' => $i === 1 ? 'finalized' : 'draft', 'created_by' => $owner->id,
+            ]);
+            $show = Show::create([
+                'whatnot_channel_id' => $channel->id, 'title' => 'Historical show '.$date, 'show_date' => $date,
+                'gross_revenue' => 14323, 'whatnot_net' => 12000, 'completed_earnings' => 12503.38,
+                'tips' => 0, 'status' => 'reconciled', 'created_by' => $owner->id,
+            ]);
+            $show->streamers()->attach($member->id, ['is_primary' => true]);
+            StreamerLogEntry::create([
+                'show_id' => $show->id, 'streamer_id' => $member->id, 'status' => 'admin_approved',
+                'hours_streamed' => 7.5, 'product_cost' => 8064.50,
+                'pwe_count' => 66, 'label_count' => 144, 'number_of_shipments' => 210,
+            ]);
+            $runs[] = $run;
+            $shows[] = $show;
+        }
+        $historical = Payout::create([
+            'weekly_payout_batch_id' => $runs[1]->id, 'streamer_id' => $member->id, 'show_id' => $shows[1]->id,
+            'payout_type' => 'shift_share', 'calculated_payout' => 333.33, 'burden_amount' => 0, 'status' => 'approved',
+        ]);
+        \Livewire\Livewire::test(\App\Filament\Pages\PaymentStructures::class)
+            ->call('editMember', $member->id)->set('member_burden_addback_enabled', true)
+            ->set('member_burden_effective_from', '2026-12-02')->set('member_burden_addback_amount', 250)
+            ->set('member_burden_monthly_cap', 500)->set('member_burden_addback_max', 2)
+            ->set('member_burden_payday_offset', 2)->call('saveMemberOverrides')->assertHasNoErrors();
+
+        $sync = app(PayRunAutomationService::class);
+        foreach ([0, 2] as $i) {
+            $date = $runs[$i]->week_start->toDateString();
+            $run = $sync->syncWeek($date, true, $business->id)['batch'];
+            $this->assertSame($runs[$i]->id, $run->id);
+            $this->assertEqualsWithDelta(250, (float)$run->payouts()->where('payout_type', SharedWeeklyBurden::ALLOWANCE)->sole()->calculated_payout, .001);
+            $this->assertEqualsWithDelta(250, (float)Payout::where('show_id', $shows[$i]->id)->where('payout_type', 'shift_share')->sole()->burden_amount, .001);
+        }
+        $this->assertSame(2, DB::table('shared_weekly_burdens')->count());
+        $this->assertSame(50000, (int)DB::table('shared_weekly_burdens')->sum('amount_cents'));
+        $this->assertFalse(DB::table('shared_weekly_burdens')->where('weekly_payout_batch_id', $runs[1]->id)->exists());
+        $this->assertEqualsWithDelta(333.33, (float)$historical->fresh()->calculated_payout, .001);
+        $this->assertSame('finalized', $runs[1]->fresh()->status);
+        $this->assertSame('approved', $historical->fresh()->status);
+    }
+
 }

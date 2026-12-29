@@ -207,7 +207,7 @@ final class SharedWeeklyBurden
         // Keep all other allocations fixed, including other existing drafts.
         // A late backdated report may not displace a selected or paid week.
         $reservations = DB::table('shared_weekly_burdens')->where('arrangement_key', self::ARRANGEMENT)
-            ->whereBetween('payday', [$monthStart->toDateString(), $monthEnd->toDateString()])->where('amount_cents', '>', 0)
+            ->whereBetween('payday', [$monthStart->toDateString(), $monthEnd->toDateString()])
             ->where('weekly_payout_batch_id', '!=', $run->id)->get();
         $locked = $reservations->map(fn ($row) => [
             'period_start' => $row->period_start, 'period_end' => $row->period_end, 'payday' => $row->payday,

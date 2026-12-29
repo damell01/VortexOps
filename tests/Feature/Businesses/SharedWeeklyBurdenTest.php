@@ -57,7 +57,7 @@ class SharedWeeklyBurdenTest extends TestCase
                 'whatnot_channel_id' => $channel->id, 'title' => 'Weekly show '.$date.' '.$member->name,
                 'show_date' => $date, 'gross_revenue' => 14323, 'whatnot_net' => 12503.38,
                 'completed_earnings' => 12503.38, 'tips' => 0, 'status' => 'reconciled',
-                'is_operational' => true, 'created_by' => $owner->id,
+                'created_by' => $owner->id,
             ]);
             $show->streamers()->attach($member->id, ['is_primary' => true]);
             StreamerLogEntry::create([
@@ -93,9 +93,11 @@ class SharedWeeklyBurdenTest extends TestCase
         foreach (['2026-07-01','2026-07-08','2026-07-15','2026-07-22','2026-07-29'] as $date) {
             $sync->syncWeek($date, true, $business->id);
         }
-        $this->assertSame(4, DB::table('shared_weekly_burdens')->whereBetween('payday',['2026-07-01','2026-07-31'])->count());
+        $this->assertSame(4, DB::table('shared_weekly_burdens')->whereBetween('payday',['2026-07-01','2026-07-31'])->where('amount_cents','>',0)->count());
         $this->assertSame(100000, (int) DB::table('shared_weekly_burdens')->whereBetween('payday',['2026-07-01','2026-07-31'])->sum('amount_cents'));
-        $this->assertSame(1, DB::table('shared_weekly_burdens')->where('payday','2026-08-06')->count());
+        $this->assertSame(1, DB::table('shared_weekly_burdens')->where('payday','2026-08-06')->where('amount_cents','>',0)->count());
+        $this->assertSame(1, DB::table('shared_weekly_burdens')->where('payday','2026-07-30')->where('amount_cents',0)->count());
+        $this->assertSame(0, app(SharedWeeklyBurden::class)->summary($repeat)['remaining_cents']);
         // Validate through the same transaction gate used by finalization.
         DB::transaction(fn () => app(SharedWeeklyBurden::class)->validate($repeat));
         $allowance($repeat)->firstOrFail()->update(['calculated_payout' => 251]);

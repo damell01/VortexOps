@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Shows;
 
+use App\Filament\Resources\ShowResource\Pages\ViewShow;
 use App\Models\Show;
 use App\Models\Streamer;
 use App\Models\StreamerLogEntry;
@@ -12,6 +13,7 @@ use App\Services\WhatnotShowMergePreflight;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class ManualWhatnotShowLinkTest extends TestCase
@@ -88,7 +90,11 @@ class ManualWhatnotShowLinkTest extends TestCase
         $copy = Show::create(array_merge($base, ['title' => 'Imported', 'import_source' => 'auto_whatnot',
             'whatnot_show_id' => '12345678-1234-1234-1234-123456789abc']));
         $service = app(ManualWhatnotShowLink::class);
-        $service->stage($first, $copy->id, true);
+        Livewire::test(ViewShow::class, ['record' => $first->id])
+            ->assertActionVisible('linkWhatnotShow')
+            ->callAction('linkWhatnotShow', data: ['candidate_id' => $copy->id, 'confirmed' => true])
+            ->assertHasNoErrors();
+        $this->assertEquals($copy->id, data_get($first->fresh()->raw_import_payload, '_manual_whatnot_review.show_id'));
         try {
             $service->stage($second, $copy->id, true);
             $this->fail('Competing proposal must be denied.');
@@ -98,7 +104,11 @@ class ManualWhatnotShowLinkTest extends TestCase
         $this->assertNull(data_get($second->fresh()->raw_import_payload, '_manual_whatnot_review'));
         $copyBefore = $copy->fresh()->getRawOriginal();
 
-        $service->clear($first);
+        Livewire::test(ViewShow::class, ['record' => $first->id])
+            ->assertActionVisible('reviewWhatnotMerge')
+            ->assertActionVisible('clearWhatnotMatch')
+            ->callAction('clearWhatnotMatch')
+            ->assertHasNoErrors();
         $service->clear($first);
         $this->assertSame(['preserved' => true], $first->fresh()->raw_import_payload);
         $service->stage($second, $copy->id, true);

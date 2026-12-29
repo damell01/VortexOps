@@ -76,7 +76,7 @@
     <section class="vx-dashboard-hero relative flex min-h-[200px] items-center overflow-hidden rounded-2xl p-5 text-white shadow-lg sm:px-7" style="background-image:linear-gradient(90deg,rgba(23,12,58,.94) 0%,rgba(46,16,101,.78) 45%,rgba(76,29,149,.25) 100%),url('{{ asset('images/dashboard-banner.webp') }}');background-size:cover;background-position:center right;">
         <div class="relative min-w-0 max-w-xl">
             <h2 class="text-xl font-bold">Operations overview</h2>
-            <p class="text-sm text-indigo-100">{{ $overview['period'] }} · <span data-vx-dashboard-context>{{ $this->getDashboardContextLabel() }}</span>@unless(\App\Support\ChannelContext::currentId()) · All channels@endunless</p>
+            <p class="text-sm text-indigo-100">{{ $overview['period'] }} · <span data-vx-dashboard-context>{{ $this->getDashboardContextLabel() }}</span>{{ \App\Support\ChannelContext::currentId() ? '' : ' · All channels' }}</p>
             <div class="ops-links">
                 @foreach($destinations as [$page, $label, $icon])
                     @if($page::canAccess())

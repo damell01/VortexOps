@@ -90,6 +90,7 @@ final class SharedWeeklyBurden
         // The weekly wages (or combined) run owns the allowance. Share/tips
         // runs consume the existing claim, never create another allowance.
         if (!in_array($run->kind, [null, 'wages'], true) || $run->week_start->toDateString() < $policy['effective']) return;
+        if (!$this->hasArrangementActivity($run, $policy)) return;
         $this->assertSupportedRun($run, $policy);
         $expected = $this->expected($run, $policy);
         $claim = DB::table('shared_weekly_burdens')->where('weekly_payout_batch_id', $run->id)->first();
@@ -143,6 +144,16 @@ final class SharedWeeklyBurden
         ];
         if ($claim) DB::table('shared_weekly_burdens')->where('id', $claim->id)->update($values);
         else DB::table('shared_weekly_burdens')->insert($values + ['created_at' => now()]);
+    }
+
+    private function hasArrangementActivity(WeeklyPayoutBatch $run, array $policy): bool
+    {
+        return DB::table('shared_weekly_burdens')->where('weekly_payout_batch_id', $run->id)->exists()
+            || $run->payouts()->whereIn('streamer_id', $policy['members'])->exists()
+            || Show::query()->where('is_operational', true)->where('status','!=','cancelled')
+                ->inPayrollPeriod($run->week_start, $run->week_end)
+                ->whereHas('streamers', fn ($q) => $q->whereIn('streamers.id', $policy['members'])->where('streamers.payout_type','shift_share'))
+                ->whereHas('streamerLogEntry')->exists();
     }
 
     private function assertSupportedRun(WeeklyPayoutBatch $run, array $policy): void
@@ -284,6 +295,7 @@ final class SharedWeeklyBurden
         $this->lockArrangement();
         $policy = $this->policy($run->business_id);
         if (!$this->activeForRun($run, $policy)) throw new RuntimeException('Shared burden configuration changed; recalculate the draft.');
+        if (!$this->hasArrangementActivity($run, $policy)) return;
         $this->assertSupportedRun($run, $policy);
         $expected = $this->expected($run, $policy);
         if (($expected === null) !== ($claim === null)

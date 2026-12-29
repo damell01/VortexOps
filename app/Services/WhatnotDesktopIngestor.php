@@ -317,7 +317,8 @@ class WhatnotDesktopIngestor
 
                 $show = Show::create(array_merge($payload, [
                     'status' => ((int) ($payload['units_sold'] ?? 0)) > 0 ? 'mapping' : 'draft',
-                    'created_by' => 1,
+                    // System ingestion does not impersonate an assumed local user.
+                    'created_by' => null,
                 ]));
                 $created++;
             }

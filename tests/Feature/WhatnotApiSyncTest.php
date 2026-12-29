@@ -399,6 +399,7 @@ class WhatnotApiSyncTest extends TestCase
         $this->assertNotEquals($this->show->id, $new->id);
         $this->assertSame($before, [$manual->fresh()->getRawOriginal(), $this->show->fresh()->getRawOriginal()]);
         $this->assertNull(data_get($new->raw_import_payload, '_manual_whatnot_review'));
+        $this->assertNull($new->created_by);
         $service->ingest($bundle);
         $this->assertDatabaseCount('shows', 3);
         $this->assertSame($new->id, Show::where('whatnot_show_id', $uuid)->sole()->id);

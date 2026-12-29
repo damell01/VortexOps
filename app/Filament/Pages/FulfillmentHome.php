@@ -326,7 +326,9 @@ class FulfillmentHome extends Page
     public function getView(): string
     {
         // One simple screen for packing. The manager's show calendar keeps its own view.
-        return $this->poolTab === 'upcoming' && $this->isManager()
+        if (! $this->isManager()) return 'filament.pages.fulfillment-worker';
+
+        return $this->poolTab === 'upcoming'
             ? 'filament.pages.fulfillment-pool'
             : 'filament.pages.fulfillment-simple';
     }
@@ -416,7 +418,7 @@ class FulfillmentHome extends Page
             ->where('is_operational', true)->where('status', '!=', 'cancelled')
             ->whereNull('fulfillment_ended_at')->whereDoesntHave('fulfillmentRuns')
             ->whereDoesntHave('fulfillmentUsers')->whereDate('show_date', '>=', $now->copy()->subDay()->toDateString())
-            ->with(['channel:id,name', 'streamers:id,name'])->orderBy('show_date')->orderBy('start_time')
+            ->with(['channel:id,name', 'streamers:id,name'])->withCount('shipments')->orderBy('show_date')->orderBy('start_time')
             ->get()->filter(fn ($show) => in_array($show->scheduleStateAt($now), ['upcoming', 'live'], true));
     }
 
@@ -440,7 +442,7 @@ class FulfillmentHome extends Page
         if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $this->poolDay, $parts)
             && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) return $this->poolDay;
 
-        return BusinessTime::local()->toDateString();
+        return $this->isManager() ? BusinessTime::local()->toDateString() : 'all';
     }
 
     public function claimScheduledShow(int $showId, bool $release = false): void
@@ -523,7 +525,7 @@ class FulfillmentHome extends Page
             ->where('status', '!=', 'cancelled')->whereDoesntHave('fulfillmentRuns')
             ->whereDate('show_date', '>=', FulfillmentQueue::earliestShowDate())
             ->whereHas('fulfillmentUsers', fn ($q) => $q->when(! $this->isManager(), fn ($p) => $p->where('users.id', auth()->id())))
-            ->with(['channel:id,name','streamers:id,name','fulfillmentUsers:id,name'])
+            ->with(['channel:id,name','streamers:id,name','fulfillmentUsers:id,name'])->withCount('shipments')
             ->orderBy('show_date')->orderBy('start_time')->get();
     }
 

@@ -71,3 +71,35 @@ for (const width of [390, 1280, 1920]) {
   await expect(modal).toBeHidden();
  });
 }
+
+for (const width of [390, 1280, 1920]) {
+ test(`packing worker workspace at ${width}`, async ({page}) => {
+  await page.setViewportSize({width,height:1000});
+  await login(page,'mockup-packer@example.test');
+  const workspace=page.locator('[data-vx-page=fulfillment-worker]');
+  await expect(workspace).toBeVisible();
+  await expect(workspace.getByRole('heading',{name:'My Packing Workspace'})).toBeVisible();
+  await expect(workspace.getByRole('link',{name:'Resume packing'})).toBeVisible();
+  await expect(workspace.getByRole('table',{name:'My assigned shows'})).toContainText('Assigned packing fixture');
+  await expect(workspace.getByRole('table',{name:'Upcoming assignments'})).toContainText('Upcoming packing fixture');
+  const pool=workspace.getByRole('table',{name:'Open packing pool'});
+  await expect(pool).toContainText('Pool packing fixture');
+  await expect(workspace.getByText('Other worker private fixture')).toHaveCount(0);
+  await expect(workspace.locator('.pk-slider')).toHaveCount(0);
+  await expect(workspace.getByRole('columnheader',{name:'Alerts'})).toHaveCount(0);
+  await expect(workspace.getByRole('button',{name:'All dates',exact:true})).toHaveAttribute('aria-pressed','true');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);
+  await page.screenshot({path:`tests/Browser/output/packing-worker-${width}.png`,fullPage:true});
+  if(width===1280){
+   const row=pool.getByRole('row').filter({hasText:'Pool packing fixture'});
+   await row.getByRole('button',{name:'Claim show'}).click();
+   const assigned=workspace.getByRole('table',{name:'My assigned shows'}).getByRole('row').filter({hasText:'Pool packing fixture'});
+   await expect(assigned).toBeVisible();
+   await expect(assigned.getByRole('button',{name:'Start packing'})).toBeVisible();
+   await expect(pool.getByText('Pool packing fixture')).toHaveCount(0);
+   page.once('dialog',dialog=>dialog.accept());
+   await assigned.getByRole('button',{name:'Back to pool'}).click();
+   await expect(pool.getByText('Pool packing fixture')).toBeVisible();
+  }
+ });
+}

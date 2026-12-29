@@ -58,7 +58,9 @@ for (const width of [390, 1280, 1920]) {
     expect(overlap).toBe(false);
    }
   }
-  const show=page.getByRole('button').filter({hasText:'Claims w/ Brandon'}).first();
+  await page.getByRole('group',{name:'Calendar view'}).getByRole('button',{name:'Cards',exact:true}).click();
+  await page.getByRole('button',{name:'Today',exact:true}).click();
+  const show=page.locator('[data-vx-shows-results]').getByRole('button').filter({hasText:'Claims w/ Brandon'}).first();
   await show.click();
   const modal=page.locator('.vx-drawer');
   await expect(modal).toBeVisible();
@@ -110,5 +112,56 @@ for (const width of [390, 1280, 1920]) {
    await confirm.getByRole('button',{name:'Confirm',exact:true}).click();
    await expect(pool.getByText('Pool packing fixture')).toBeVisible();
   }
+ });
+}
+
+for (const width of [390, 1440]) {
+ test(`Shows Overview daily results and persistent controls at ${width}`, async ({page}) => {
+  await page.setViewportSize({width,height:900});
+  await login(page,fs.readFileSync('storage/mockup-owner.txt','utf8').trim());
+  await page.goto('/admin/shows-overview');
+  const controls=page.locator('[data-vx-shows-controls]');
+  const results=page.locator('[data-vx-shows-results]');
+  const views=controls.getByRole('group',{name:'Calendar view'});
+  await views.getByRole('button',{name:'Cards',exact:true}).click();
+  await controls.getByRole('button',{name:'Today',exact:true}).click();
+  await expect(results.locator('.vx-scard')).toHaveCount(19);
+  await expect(results.getByText('Overview selected other day')).toHaveCount(0);
+  const totals=await controls.locator('.vx-kstrip').innerText();
+  if(width===1440)expect(await results.locator('.vx-cards-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(4);
+  const top=(await controls.boundingBox())!.y;
+  await results.evaluate(el=>el.scrollTop=el.scrollHeight);
+  expect(await results.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+  expect(Math.abs((await controls.boundingBox())!.y-top)).toBeLessThan(2);
+  await expect(controls.getByRole('searchbox',{name:'Search shows'})).toBeVisible();
+  await views.getByRole('button',{name:'List',exact:true}).click();
+  await expect(results.getByRole('row')).toHaveCount(20);
+  await expect(results.getByRole('button',{name:'View Overview row 18'})).toBeVisible();
+  const selected=fs.readFileSync('storage/mockup-overview-date.txt','utf8').trim();
+  await controls.getByLabel('Jump to show date').fill(selected);
+  await expect(results.getByText('Overview selected other day')).toBeVisible();
+  await expect(results.getByText('Overview row 18')).toHaveCount(0);
+  await expect(controls.locator('.vx-kstrip')).toHaveText(totals);
+  await results.getByRole('button',{name:'View Overview selected other day'}).click();
+  await expect(page.locator('.vx-drawer')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.vx-drawer')).toBeHidden();
+  await page.goto('/admin/shows-overview');
+  await expect(views.getByRole('button',{name:'List',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(results.getByText('Overview row 18')).toBeVisible();
+  await controls.getByRole('searchbox',{name:'Search shows'}).fill('Overview row 18');
+  await expect(results.getByRole('row')).toHaveCount(2);
+  await page.goto('/admin/shows-overview');
+  await expect(controls.getByRole('searchbox',{name:'Search shows'})).toHaveValue('Overview row 18');
+  await controls.getByRole('searchbox',{name:'Search shows'}).fill('');
+  await expect(results.getByRole('row')).toHaveCount(20);
+  await views.getByRole('button',{name:'Cards',exact:true}).click();
+  await expect(results.locator('.vx-scard')).toHaveCount(19);
+  await controls.getByRole('button',{name:'Next',exact:true}).click();
+  await expect(results.getByText('No shows on')).toBeVisible();
+  await controls.getByRole('button',{name:'Today',exact:true}).click();
+  await expect(results.locator('.vx-scard')).toHaveCount(19);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);
+  await page.screenshot({path:`tests/Browser/output/shows-overview-${width}.png`});
  });
 }

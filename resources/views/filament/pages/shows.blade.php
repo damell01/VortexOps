@@ -9,68 +9,22 @@
     $hourPx = 52;
 @endphp
 {{--
-    One data set, four renderings. Desktop (≥768px) renders Month / Week / List /
-    Day server-side; the phone layout and the show drawer render from the same
-    presented shows as JSON, so opening a show or swiping days is instant.
-    wire:key carries a hash of that JSON: when the data changes, Alpine starts
-    over from the new payload rather than holding stale shows.
+    The shared controls stay mounted while the results region refreshes. The
+    show drawer and calendar use the same presented payload; the results key
+    resets Alpine on date, filter or view changes without replacing the search.
 --}}
-<div class="vx-cal"
-     wire:key="vx-cal-{{ md5(json_encode($payload)) }}"
-     x-data="{
-        d: @js($payload),
-        by: {}, sel: null, openId: null, full: false, filters: false, slide: '', packingDrag: null, packingTarget: null,
-        async dropPacking(id) { const worker = this.packingDrag; this.packingDrag = null; this.packingTarget = null; if (worker === null || !this.d.shows[id]?.canReservePacking) return; await $wire.dropPackingAssignment(id, worker === 0 ? null : worker) },
-        mview: window.__vxShowsMview || 'cards', tx: 0, ty: 0, sy: 0,
-        init() {
-            const by = {};
-            Object.values(this.d.shows).forEach(s => (by[s.date] ||= []).push(s));
-            Object.values(by).forEach(a => a.sort((x, y) => x.sort - y.sort));
-            this.by = by;
-            this.sel = this.d.anchor;
-            this.$watch('mview', v => window.__vxShowsMview = v);
-        },
-        get show() { return this.openId ? this.d.shows[this.openId] : null },
-        open(id) { this.openId = id; this.full = false },
-        close() { this.openId = null; this.full = false },
-        day(s) { return this.by[s] || [] },
-        pick(s) { this.sel = s },
-        dayLine(s) { const n = this.day(s).length; const live = this.day(s).filter(p => p.state === 'live').length; return n + (n === 1 ? ' show' : ' shows') + (live ? ' · ' + live + ' live now' : '') },
-        dt(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) },
-        iso(x) { return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0') },
-        add(s, n) { const x = this.dt(s); x.setDate(x.getDate() + n); return this.iso(x) },
-        fmt(s, o) { return this.dt(s).toLocaleDateString('en-US', o) },
-        select(s, dir = 0) {
-            if (s < this.d.from || s > this.d.to) { $wire.goToDate(s); return }
-            this.slide = dir > 0 ? 'vx-in-right' : (dir < 0 ? 'vx-in-left' : '');
-            this.sel = s;
-            $wire.anchor = s;
-        },
-        weekDays() {
-            const start = this.add(this.sel, -this.dt(this.sel).getDay());
-            return [0, 1, 2, 3, 4, 5, 6].map(i => { const s = this.add(start, i); return { s, wd: this.fmt(s, { weekday: 'short' }), n: this.dt(s).getDate(), count: this.day(s).length } });
-        },
-        monthCells() {
-            const x = this.dt(this.sel), first = new Date(x.getFullYear(), x.getMonth(), 1), last = new Date(x.getFullYear(), x.getMonth() + 1, 0);
-            const start = this.add(this.iso(first), -first.getDay()), total = Math.ceil((first.getDay() + last.getDate()) / 7) * 7;
-            return Array.from({ length: total }, (_, i) => { const s = this.add(start, i); return { s, n: this.dt(s).getDate(), out: this.dt(s).getMonth() !== x.getMonth(), count: this.day(s).length } });
-        },
-        step(n) {
-            if (this.mview === 'month') { const x = this.dt(this.sel); this.select(this.iso(new Date(x.getFullYear(), x.getMonth() + n, 1)), n) }
-            else this.select(this.add(this.sel, 7 * n), n);
-        },
-        ts(e) { this.tx = e.touches[0].clientX; this.ty = e.touches[0].clientY },
-        te(e, fn) { const dx = e.changedTouches[0].clientX - this.tx, dy = e.changedTouches[0].clientY - this.ty; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) fn(dx < 0 ? 1 : -1) },
-        addOn(date, time = null) { if (this.d.canAdd) $wire.mountAction('addShow', time ? { date, time } : { date }) },
-        addAt(date, e, first) {
-            const m = first * 60 + Math.floor(e.offsetY / {{ $hourPx }} * 2) * 30;
-            this.addOn(date, String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'));
-        },
-        ds(e) { this.sy = e.touches[0].clientY },
-        de(e) { const dy = e.changedTouches[0].clientY - this.sy; if (dy < -50) this.full = true; else if (dy > 70) { if (this.full) this.full = false; else this.close() } },
-     }"
-     x-on:keydown.escape.window="close()">
-
+<div class="vx-cal vx-overview" x-data="{
+    observer: null,
+    fit() {
+        const top = this.$el.getBoundingClientRect().top;
+        const controls = this.$refs.controls.offsetHeight;
+        this.$el.style.setProperty('--vx-overview-h', Math.max(controls + 145, window.innerHeight - Math.max(top, 0) - 12) + 'px');
+    },
+    init() {
+        this.$nextTick(() => { this.fit(); this.observer = new ResizeObserver(() => this.fit()); this.observer.observe(this.$refs.controls); });
+    },
+    destroy() { this.observer?.disconnect(); }
+}" @resize.window.debounce.100ms="fit()">
 <style>
 /* Shows Overview: compact operational gallery, preserving the light app theme. */
 .vx-packing-tray{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--vx-line);font-size:.75rem}.vx-packing-chip{cursor:grab;border:1px solid var(--vx-line);border-radius:8px;padding:5px 9px;background:var(--vx-soft);color:var(--vx-text);font-weight:650}.vx-packing-chip:active{cursor:grabbing}.vx-packing-target{outline:2px solid var(--vx-p)!important;outline-offset:-2px}.vx-packing-name{font-size:.67rem;font-weight:650;color:var(--vx-muted)}
@@ -396,15 +350,110 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
 .vx-drawer-scroll .vx-drawer-hero{flex-shrink:0}
 .vx-drawer.vx-drawer-off{transform:translate(-50%,-48%);opacity:0}.vx-handle{display:none!important}.vx-drawer-hero{display:block;height:110px}.vx-drawer-x{width:42px;height:42px}.vx-drawer-scroll{min-height:0}.vx-drawer .vx-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.vx-drawer .vx-stats>div:nth-child(4){display:block}
 @media(max-width:640px){.vx-drawer,.vx-drawer.full{width:calc(100vw - 24px);max-height:calc(100dvh - 24px);border-radius:16px}.vx-drawer>div{max-height:calc(100dvh - 24px)}.vx-drawer .vx-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Shared overview layout. Only the show region scrolls at ordinary viewport sizes. */
+.vx-overview{height:var(--vx-overview-h,calc(100dvh - 180px));display:flex;flex-direction:column;min-width:0}
+.vx-overview-controls{flex:none;min-width:0;background:var(--vx-bg)}
+.vx-overview-content{flex:1;min-height:0;min-width:0;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin;border:1px solid var(--vx-line);border-radius:0 0 14px 14px;background:var(--vx-bg)}
+.vx-overview-content:focus-visible{outline:2px solid var(--vx-p);outline-offset:2px}
+.vx-overview .vx-kstrip{margin-bottom:8px}
+.vx-overview .vx-kcell{padding:8px 14px}
+.vx-overview .vx-kcell .v{font-size:1.2rem}
+.vx-overview .vx-bar{padding:8px 12px;gap:7px}
+.vx-overview .vx-legend{padding:6px 12px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+.vx-overview .vx-ctog{flex:none}
+.vx-overview .vx-legend-hint{display:none}
+.vx-overview .vx-filters{padding:8px 12px}
+.vx-overview .vx-filters input,.vx-overview .vx-filters select{min-height:32px}
+.vx-overview .vx-filters input[type=checkbox]{min-height:auto}
+.vx-overview .vx-search{min-width:130px;flex:1 1 160px;max-width:420px;border:1px solid var(--vx-line);border-radius:9px;background:var(--vx-bg);color:var(--vx-text);font-size:.8rem;padding:6px 10px;height:36px}
+.vx-overview .vx-toolbar-views{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vx-overview .vx-seg{max-width:100%;overflow-x:auto;scrollbar-width:thin}
+.vx-overview .vx-seg button{white-space:nowrap;padding:0 10px}
+.vx-overview .vx-date-nav{display:flex;align-items:center;gap:7px;padding:7px 12px;border-bottom:1px solid var(--vx-line);min-width:0}
+.vx-overview .vx-date-picker{width:130px;border:1px solid var(--vx-line);border-radius:9px;padding:5px 8px;background:var(--vx-bg);color:var(--vx-text);font-size:.75rem}
+.vx-overview .vx-date-carousel{display:flex;align-items:stretch;gap:5px;overflow-x:auto;scrollbar-width:thin;flex:1;min-width:0;padding:3px;scroll-padding:4px}
+.vx-overview .vx-date-chip{flex:0 0 52px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid var(--vx-line);border-radius:9px;min-height:48px;color:var(--vx-muted);font-size:.7rem;line-height:1.2}
+.vx-overview .vx-date-chip b{font-size:.88rem;color:var(--vx-text)}
+.vx-overview .vx-date-chip.on{background:var(--vx-p);color:#fff;border-color:var(--vx-p)}
+.vx-overview .vx-date-chip.on b{color:#fff}
+.vx-overview .vx-date-chip.today:not(.on){border-color:var(--vx-p)}
+.vx-overview .vx-date-chip .count{font-size:.65rem}
+.vx-overview .vx-cards-wrap{overflow:visible;max-height:none;padding:8px 12px 16px}
+.vx-overview .vx-cards-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.vx-overview .vx-scard{border-radius:12px}
+.vx-overview .vx-scard-cover{aspect-ratio:16/8}
+.vx-overview .vx-scard-body{padding:9px;gap:5px}
+.vx-overview .vx-scard-title{font-size:.82rem;min-height:auto}
+.vx-overview .vx-scard-footer{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:.68rem;color:var(--vx-p);font-weight:700;border-top:1px solid var(--vx-line2);padding-top:6px}
+.vx-overview .vx-scard-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.vx-overview .vx-scard-nums span{display:flex;flex-direction:column}
+.vx-overview .vx-daily-header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px;color:var(--vx-text);border-bottom:1px solid var(--vx-line)}
+.vx-overview .vx-daily-header h2{font-weight:800;font-size:1rem}
+.vx-overview .vx-daily-header span{font-size:.78rem;color:var(--vx-muted)}
+.vx-overview .vx-show-table-scroll{overflow-x:auto}
+.vx-overview .vx-show-table{border-collapse:collapse;width:100%;font-size:.77rem;text-align:left}
+.vx-overview .vx-show-table th{background:var(--vx-soft);color:var(--vx-muted);font-size:.68rem;font-weight:750;white-space:nowrap;text-transform:uppercase}
+.vx-overview .vx-show-table td,.vx-overview .vx-show-table th{padding:9px 10px;border-bottom:1px solid var(--vx-line2)}
+.vx-overview .vx-show-table .number{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:650}
+.vx-overview .vx-show-table .show-title{display:flex;align-items:center;gap:9px;min-width:175px}
+.vx-overview .vx-show-thumb{width:50px;height:40px;object-fit:cover;border-radius:6px;background:var(--vx-soft);flex:none;display:grid;place-items:center;font-weight:800}
+.vx-overview .vx-show-table .sub{display:block;color:var(--vx-muted);font-size:.68rem}
+.vx-overview .vx-show-table .show-title strong{display:block;line-height:1.3}
+.vx-overview .vx-report-status{font-size:.72rem;font-weight:650;white-space:nowrap;color:var(--vx-muted)}
+.vx-overview .vx-report-status.complete{color:#15803d}.dark .vx-overview .vx-report-status.complete{color:#86efac}
+.vx-overview .vx-view-link{color:var(--vx-p);font-weight:750;white-space:nowrap;min-height:32px;padding:4px}
+.vx-overview .vx-week-h,.vx-overview .vx-week-u,.vx-overview .vx-week-b{min-width:850px}
+.vx-overview .vx-dayp-in{top:0}
+.vx-overview .vx-sync-progress{margin:0;padding:0}
+@media(max-width:1200px){.vx-overview .vx-cards-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:950px){.vx-overview .vx-cards-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:767px){
+ .vx-overview .vx-kstrip{gap:4px;margin-bottom:5px}
+ .vx-overview .vx-kcell{padding:5px 8px;gap:1px}
+ .vx-overview .vx-kcell .v{font-size:1rem}
+ .vx-overview .vx-kcell .s{font-size:.6rem}
+ .vx-overview .vx-kcell .l{font-size:.67rem}
+ .vx-overview .vx-kbar{margin-top:3px;height:4px}
+ .vx-overview .vx-bar{padding:5px 7px;gap:5px}
+ .vx-overview .vx-bar .vx-btn{min-height:34px;padding:0 8px}
+ .vx-overview .vx-toolbar-views{width:100%;gap:5px}
+ .vx-overview .vx-seg{flex:1;min-width:0}
+ .vx-overview .vx-seg button{font-size:.7rem;padding:0 8px}
+ .vx-overview .vx-title{font-size:1rem}
+ .vx-overview .vx-date-nav{padding:5px 7px;gap:4px}
+ .vx-overview .vx-date-picker{width:112px;padding:4px;font-size:.7rem}
+ .vx-overview .vx-date-chip{flex-basis:43px;min-height:41px}
+ .vx-overview .vx-legend{padding:4px 7px}
+ .vx-overview .vx-filters{padding:6px;gap:4px;grid-template-columns:1fr 1fr}
+ .vx-overview .vx-cards-wrap{padding:7px}
+ .vx-overview .vx-cards-grid{gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .vx-overview .vx-scard-body{padding:6px}
+ .vx-overview .vx-scard-nums{font-size:.62rem}
+ .vx-overview .vx-scard-footer{flex-wrap:wrap}
+ .vx-overview .vx-show-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .vx-overview .vx-show-table tbody,.vx-overview .vx-show-table tr{display:block}
+ .vx-overview .vx-show-table tr{border-bottom:1px solid var(--vx-line);padding:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+ .vx-overview .vx-show-table td{display:flex;justify-content:space-between;gap:4px;align-items:center;border:0;padding:3px 0;min-width:0;text-align:left;white-space:normal}
+ .vx-overview .vx-show-table td:not(.show-name):not(.view-action)::before{content:attr(data-label);font-size:.64rem;color:var(--vx-muted);font-weight:500}
+ .vx-overview .vx-show-table .show-name{grid-column:1/-1}
+ .vx-overview .vx-show-table .show-title{min-width:0}
+ .vx-overview .vx-show-table .view-action{grid-column:1/-1;justify-content:flex-end}
+ .vx-overview .vx-show-table .vx-chan{max-width:100%;white-space:normal}
+ .vx-overview .vx-report-status{white-space:normal}
+ .vx-overview .vx-month-main{min-width:640px}
+ .vx-overview .vx-month-wrap{overflow-x:auto}
+}
 </style>
 
+<div class="vx-overview-controls" x-ref="controls" data-vx-shows-controls>
 @if(auth()->user()->isStreamer() && ! $isAdmin && auth()->user()->streamer)
     <div class="mb-4">@livewire('create-manual-show', ['streamer' => auth()->user()->streamer])</div>
 @endif
 
 {{-- ── KPIs: one slim strip on desktop, a swipeable row on phones ─── --}}
 @php $netPct = $stats['gross'] > 0 ? (int) round($stats['net'] / $stats['gross'] * 100) : null; $unassignedCount = $isAdmin ? $this->unassignedShows->count() : 0; @endphp
-<section class="vx-kstrip" aria-label="{{ $this->anchorDate()->format('F') }} at a glance">
+<section class="vx-kstrip" aria-label="{{ $this->anchorDate()->format('F') }} monthly totals">
     <div class="vx-kcell"><span class="l">Total shows</span><span class="v">{{ number_format($stats['total']) }}</span><span class="s">{{ $stats['label'] }}</span></div>
     <div class="vx-kcell"><span class="l">Reports done</span><span class="v">{{ number_format($stats['completed']) }} <small>of {{ number_format($stats['total']) }}</small></span>
         <span class="vx-kbar" role="img" aria-label="{{ $stats['completedPct'] }}% of reports done"><i style="width:{{ max($stats['completedPct'], $stats['completed'] ? 2 : 0) }}%"></i></span></div>
@@ -423,34 +472,77 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
 {{-- ── Filters (shared by both layouts) ──────────────────────────── --}}
 @php $filterCount = $this->activeFilterCount(); @endphp
 
-{{-- ── Desktop calendar ──────────────────────────────────────────── --}}
-<div class="vx-ops-intro vx-d">
-    <div><div class="vx-ops-eyebrow">WHATNOT OPERATIONS</div><h1>Shows Overview</h1><p>Manage, sync, and review your shows across all channels.</p></div>
-    <div class="vx-ops-intro-actions"><span class="vx-ops-live-dot"></span> Live operations dashboard</div>
-</div>
-<section class="vx-d vx-card" style="overflow:clip">
+<div class="vx-card" style="border-radius:14px 14px 0 0">
     <div class="vx-bar">
         <button type="button" class="vx-btn ic" wire:click="goPrevious" wire:loading.attr="disabled" wire:target="goPrevious,goNext,goToToday" aria-label="Previous"><x-filament::icon icon="heroicon-m-chevron-left" class="h-4 w-4" /></button>
-        <button type="button" class="vx-btn" wire:click="goToToday" wire:loading.attr="disabled" wire:target="goPrevious,goNext,goToToday">Today</button>
+        <h2 class="vx-title">{{ $this->calendarTitle() }}</h2>
+        <button type="button" class="vx-btn ic" wire:click="goNext" wire:loading.attr="disabled" wire:target="goPrevious,goNext,goToToday" aria-label="Next"><x-filament::icon icon="heroicon-m-chevron-right" class="h-4 w-4" /></button>
+        <button type="button" class="vx-btn" wire:click="goToToday">Today</button>
         @if(auth()->user()?->isOwner())
         <button type="button" class="vx-btn" x-on:click="window.dispatchEvent(new CustomEvent('vx-open-whatnot-sync'))" wire:click="syncTodaysWhatnotShows" wire:loading.attr="disabled" wire:target="syncTodaysWhatnotShows" title="Request fresh Whatnot shows, orders, items, analytics, shipments and finance across enabled channels">
-            <x-filament::icon icon="heroicon-o-arrow-path" class="h-4 w-4" /> <span wire:loading.remove wire:target="syncTodaysWhatnotShows">Sync today's shows</span><span wire:loading wire:target="syncTodaysWhatnotShows">Syncing…</span>
+            <x-filament::icon icon="heroicon-o-arrow-path" class="h-4 w-4" /> <span wire:loading.remove wire:target="syncTodaysWhatnotShows">Sync</span><span wire:loading wire:target="syncTodaysWhatnotShows">Syncing…</span>
         </button>
         @endif
-        <button type="button" class="vx-btn ic" wire:click="goNext" wire:loading.attr="disabled" wire:target="goPrevious,goNext,goToToday" aria-label="Next"><x-filament::icon icon="heroicon-m-chevron-right" class="h-4 w-4" /></button>
-        <h2 class="vx-title">{{ $this->calendarTitle() }}</h2>
+        <input class="vx-search" type="search" wire:model.live.debounce.400ms="searchQuery" placeholder="Search shows…" aria-label="Search shows">
+        <button type="button" class="vx-btn" wire:click="$toggle('filtersOpen')" aria-expanded="{{ $filtersOpen ? 'true' : 'false' }}"><x-filament::icon icon="heroicon-o-funnel" class="h-4 w-4" />Filters @if($filterCount)<span class="vx-badge">{{ $filterCount }}</span>@endif</button>
         <div wire:loading.delay class="text-xs" style="color:var(--vx-faint)">Loading…</div>
-        <div class="ml-auto flex items-center gap-2">
+        <div class="vx-toolbar-views">
             <div class="vx-seg" role="group" aria-label="Calendar view">
                 @foreach(['cards' => 'Cards', 'month' => 'Month', 'week' => 'Week', 'channels' => 'By channel', 'list' => 'List'] as $v => $label)
                     <button type="button" wire:click="setView('{{ $v }}')" @class(['on' => $viewMode === $v]) aria-pressed="{{ $viewMode === $v ? 'true' : 'false' }}">{{ $label }}</button>
                 @endforeach
             </div>
-            <button type="button" class="vx-btn" :class="filters && 'on'" @click="filters = !filters" :aria-expanded="filters.toString()"><x-filament::icon icon="heroicon-o-funnel" class="h-4 w-4" />Filters @if($filterCount)<span class="vx-badge">{{ $filterCount }}</span>@endif</button>
         </div>
     </div>
-    @include('filament.pages.partials.shows-filters')
+    @if($filtersOpen) @include('filament.pages.partials.shows-filters', ['overview' => true]) @endif
     @include('filament.pages.partials.shows-channel-toggles')
+    <div class="vx-date-nav">
+        <input class="vx-date-picker" wire:key="date-picker-{{ $anchor }}" type="date" value="{{ $this->anchorDate()->toDateString() }}" aria-label="Jump to show date" wire:change="goToDate($event.target.value)">
+        <div class="vx-date-carousel" role="group" aria-label="Dates in {{ $this->anchorDate()->format('F Y') }}" wire:key="dates-{{ $this->anchorDate()->format('Y-m-d') }}" x-data x-init="$nextTick(() => { const selected = $el.querySelector('[aria-pressed=true]'); if (selected) $el.scrollLeft = $el.scrollLeft + selected.getBoundingClientRect().left - $el.getBoundingClientRect().left - ($el.clientWidth - selected.offsetWidth) / 2; })">
+            @foreach($this->dateCarousel() as $item)
+                @php $iso = $item['date']->toDateString(); $active = $iso === $this->anchorDate()->toDateString(); @endphp
+                <button type="button" @class(['vx-date-chip', 'on' => $active, 'today' => $iso === $todayIso]) aria-label="{{ $item['date']->format('l, F j, Y') }}, {{ $item['count'] }} {{ Str::plural('show', $item['count']) }}" aria-pressed="{{ $active ? 'true' : 'false' }}" wire:click="goToDate('{{ $iso }}')">
+                    <span>{{ $item['date']->format('D') }}</span><b>{{ $item['date']->day }}</b><span class="count">{{ $item['count'] ?: '–' }}</span>
+                </button>
+            @endforeach
+        </div>
+    </div>
+</div>
+</div>
+<div class="vx-overview-content"
+     wire:key="vx-cal-{{ $viewMode }}-{{ md5(json_encode($payload)) }}" role="region" aria-label="Shows results" tabindex="0" data-vx-shows-results
+     x-data="{
+        d: @js($payload),
+        by: {}, sel: null, openId: null, full: false, packingDrag: null, packingTarget: null,
+        async dropPacking(id) { const worker = this.packingDrag; this.packingDrag = null; this.packingTarget = null; if (worker === null || !this.d.shows[id]?.canReservePacking) return; await $wire.dropPackingAssignment(id, worker === 0 ? null : worker) },
+        sy: 0,
+        init() {
+            const by = {};
+            Object.values(this.d.shows).forEach(s => (by[s.date] ||= []).push(s));
+            Object.values(by).forEach(a => a.sort((x, y) => x.sort - y.sort));
+            this.by = by;
+            this.sel = this.d.anchor;
+        },
+        get show() { return this.openId ? this.d.shows[this.openId] : null },
+        open(id) { this.openId = id; this.full = false },
+        close() { this.openId = null; this.full = false },
+        day(s) { return this.by[s] || [] },
+        pick(s) { this.sel = s },
+        dayLine(s) { const n = this.day(s).length; const live = this.day(s).filter(p => p.state === 'live').length; return n + (n === 1 ? ' show' : ' shows') + (live ? ' · ' + live + ' live now' : '') },
+        dt(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) },
+        iso(x) { return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0') },
+        add(s, n) { const x = this.dt(s); x.setDate(x.getDate() + n); return this.iso(x) },
+        fmt(s, o) { return this.dt(s).toLocaleDateString('en-US', o) },
+        addOn(date, time = null) { if (this.d.canAdd) $wire.mountAction('addShow', time ? { date, time } : { date }) },
+        addAt(date, e, first) {
+            const m = first * 60 + Math.floor(e.offsetY / {{ $hourPx }} * 2) * 30;
+            this.addOn(date, String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'));
+        },
+        ds(e) { this.sy = e.touches[0].clientY },
+        de(e) { const dy = e.changedTouches[0].clientY - this.sy; if (dy < -50) this.full = true; else if (dy > 70) { if (this.full) this.full = false; else this.close() } },
+     }"
+     x-on:keydown.escape.window="close()">
+
     @if(in_array($viewMode,['week','channels'],true) && count($this->packingAssignmentOptions))
         <section class="vx-packing-tray" aria-label="Fulfillment assignment shortcuts">
             <strong>Assign fulfillment</strong><span style="color:var(--vx-muted)">Drag a worker onto an upcoming show, or open the show to assign.</span>
@@ -462,32 +554,10 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
     @endif
 
     @if($viewMode === 'cards')
-        @php
-            $overviewDays = $this->agendaDays();
-            $overviewShows = collect($overviewDays)->flatMap(fn ($day) => collect($day));
-            $overviewWithSales = $overviewShows->filter(fn ($p) => ($p['gross'] ?? null) !== null);
-            $overviewLive = $overviewShows->where('state', 'live')->count();
-            $overviewEnded = $overviewShows->where('state', 'done')->count();
-        @endphp
-        @if(auth()->user()?->isOwner())
-            <div class="vx-ops-sync-panel" x-data="{ expanded: false }">
-                <button type="button" @click="expanded = !expanded" :aria-expanded="expanded.toString()" class="vx-ops-sync-toggle"><x-filament::icon icon="heroicon-o-arrow-path" class="h-4 w-4" /> Sync progress &amp; details <span wire:loading wire:target="syncTodaysWhatnotShows"> · Sync running…</span><x-filament::icon icon="heroicon-m-chevron-down" class="h-4 w-4" /></button>
-                <div x-show="expanded" x-cloak class="vx-ops-sync-details"><pre wire:stream="today-whatnot-sync-progress" aria-live="polite">Run “Sync today's shows” to fetch the latest available Whatnot data.</pre></div>
-            </div>
-        @endif
-        <div class="vx-ops-summary" aria-label="Overview of shows in the displayed period">
-            <div class="vx-ops-kpi"><span>Shows in view</span><strong>{{ $overviewShows->count() }}</strong><small>Across visible dates</small></div>
-            <div class="vx-ops-kpi"><span>Live now</span><strong>{{ $overviewLive }}</strong><small>Currently streaming</small></div>
-            <div class="vx-ops-kpi"><span>Ended</span><strong>{{ $overviewEnded }}</strong><small>Completed shows</small></div>
-            <div class="vx-ops-kpi"><span>Sales data</span><strong>{{ $overviewWithSales->count() }} / {{ $overviewShows->count() }}</strong><small>Shows with sales available</small></div>
-        </div>
-        <div class="vx-ops-section-title"><strong>Show gallery</strong><span>Choose a show to view details and actions</span></div>
-        {{-- Cards: the month's shows by day, each with its Whatnot cover. Today's day scrolls into view. --}}
+        @php $shows = $this->dayShows(); $a = $this->anchorDate(); @endphp
+        <div class="vx-daily-header"><h2>{{ $a->format('l, M j') }}@if($anchor === $todayIso) · Today @endif</h2><span>{{ $shows->count() }} {{ Str::plural('show', $shows->count()) }}</span></div>
         <div class="vx-cards-wrap">
-        @forelse($this->agendaDays() as $iso => $shows)
-            @php $date = \Carbon\Carbon::parse($iso); @endphp
-            <section class="vx-cards-day" wire:key="cards-{{ $iso }}" @if($iso === $todayIso) x-init="$nextTick(() => $el.scrollIntoView({ block: 'start', behavior: 'instant' }))" @endif>
-                <h3 class="vx-cards-h"><button type="button" wire:click="openDay('{{ $iso }}')" @if($iso === $todayIso) style="color:var(--vx-p)" @endif>{{ $date->format('l, M j') }}@if($iso === $todayIso) · Today @endif</button><span>{{ $shows->count() }} {{ Str::plural('show', $shows->count()) }}</span></h3>
+            @if($shows->isNotEmpty())
                 <div class="vx-cards-grid">
                     @foreach($shows as $p)
                         <button type="button" class="vx-scard {{ $p['state'] }}" style="--c:{{ $p['color'] }}" @click="open({{ $p['id'] }})" title="{{ $p['title'] }}">
@@ -505,15 +575,14 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
                                 @elseif($p['state'] === 'done')
                                     <span class="vx-ops-sync-pending">Analytics pending · Check sync status</span>
                                 @endif
-                                <span class="vx-scard-footer"><span>View show details</span><x-filament::icon icon="heroicon-m-arrow-right" /></span>
+                                <span class="vx-scard-footer"><span @class(['vx-report-status', 'complete' => $p['workflow'] === 'Completed'])>{{ $p['workflow'] }}</span><span>View →</span></span>
                             </span>
                         </button>
                     @endforeach
                 </div>
-            </section>
-        @empty
-            <div class="vx-empty">No shows in {{ $this->anchorDate()->format('F Y') }}{{ $filterCount ? ' match these filters' : '' }}.@if($canAddShow) <button type="button" class="vx-btn primary" style="margin-left:8px" @click="addOn('{{ $todayIso }}')">Add a show</button>@endif</div>
-        @endforelse
+            @else
+                <div class="vx-empty">No shows on {{ $a->format('l, M j') }}{{ $filterCount ? ' match these filters' : '' }}.@if($canAddShow) <button type="button" class="vx-btn primary" @click="addOn('{{ $anchor }}')">Add a show</button>@endif</div>
+            @endif
         </div>
 
     @elseif($viewMode === 'month')
@@ -647,23 +716,34 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
         @endif
 
     @elseif($viewMode === 'list')
-        @forelse($this->agendaDays() as $iso => $shows)
-            @php $date = \Carbon\Carbon::parse($iso); @endphp
-            <div class="vx-agenda-day" wire:key="agenda-{{ $iso }}">
-                <div class="vx-agenda-h"><button type="button" wire:click="openDay('{{ $iso }}')" class="hover:underline" @if($iso === $todayIso) style="color:var(--vx-p)" @endif>{{ $date->format('D, M j') }}@if($iso === $todayIso) · Today @endif</button><span>{{ $shows->count() }} {{ Str::plural('show', $shows->count()) }}</span></div>
-                @foreach($shows->take(4) as $p)
-                    <button type="button" class="vx-arow" @click="open({{ $p['id'] }})">
-                        <span class="tm">{{ $p['time'] }}</span>
-                        <span class="tt"><span class="vx-chan {{ $p['channel'] ? '' : 'none' }}" style="--c:{{ $p['color'] }}" title="Channel">{{ $p['channel'] ?? 'No channel' }}</span><span>{{ $p['title'] }}@if(auth()->user()?->isOwner())<small class="block text-xs font-normal text-gray-500">{{ $p['analytics'] }}</small>@endif</span></span>
-                        <span class="who"><span class="vx-av">{{ $p['streamers'] ? $p['initial'] : '?' }}</span><span class="truncate">{{ $p['streamers'] ?? 'Unassigned' }}</span></span>
-                        <span class="vx-pill {{ $p['state'] }}">{{ $p['stateLabel'] }}</span>
-                    </button>
-                @endforeach
-                @if($shows->count() > 4)<button type="button" class="vx-more" style="margin-left:96px" wire:click="openDay('{{ $iso }}')">+{{ $shows->count() - 4 }} more</button>@endif
-            </div>
-        @empty
-            <div class="vx-empty">No shows in {{ $this->anchorDate()->format('F Y') }}{{ $filterCount ? ' match these filters' : '' }}.</div>
-        @endforelse
+        @php $shows = $this->dayShows(); $a = $this->anchorDate(); @endphp
+        <div class="vx-daily-header"><h2>{{ $a->format('l, M j') }}@if($anchor === $todayIso) · Today @endif</h2><span>{{ $shows->count() }} {{ Str::plural('show', $shows->count()) }}</span></div>
+        @if($shows->isNotEmpty())
+        <div class="vx-show-table-scroll">
+            <table class="vx-show-table" aria-label="Shows on {{ $a->format('F j, Y') }}">
+                <thead><tr><th scope="col">Show / streamer</th><th scope="col">Channel</th><th scope="col">Start</th><th scope="col">Status</th>@if($this->showsMoney())<th scope="col" class="number">Sales</th><th scope="col" class="number">Net</th>@endif<th scope="col" class="number">Units</th><th scope="col">Report</th><th scope="col">Action</th></tr></thead>
+                <tbody>
+                    @foreach($shows as $p)
+                    <tr wire:key="list-show-{{ $p['id'] }}">
+                        <td class="show-name"><div class="show-title">@if($p['cover'])<img src="{{ $p['cover'] }}" class="vx-show-thumb" alt="" loading="lazy">@else<span class="vx-show-thumb" aria-hidden="true">{{ mb_strtoupper(mb_substr($p['title'], 0, 1)) }}</span>@endif<div><strong>{{ $p['title'] }}</strong><span class="sub">{{ $p['streamers'] ?? 'Unassigned' }}</span></div></div></td>
+                        <td data-label="Channel"><span class="vx-chan" style="--c:{{ $p['color'] }}">{{ $p['channel'] ?? 'No channel' }}</span></td>
+                        <td data-label="Start">{{ $p['time'] }}</td>
+                        <td data-label="Status"><span class="vx-pill {{ $p['state'] }}">{{ $p['stateLabel'] }}</span></td>
+                        @if($this->showsMoney())
+                        <td class="number" data-label="Sales">{{ $p['state'] === 'upcoming' ? '—' : ($p['gross'] ?? '—') }}</td>
+                        <td class="number" data-label="Net">{{ $p['state'] === 'upcoming' ? '—' : ($p['net'] ?? '—') }}</td>
+                        @endif
+                        <td class="number" data-label="Units">{{ $p['state'] === 'upcoming' ? '—' : $p['units'] }}</td>
+                        <td data-label="Report"><span @class(['vx-report-status', 'complete' => $p['workflow'] === 'Completed'])>{{ $p['workflow'] }}</span></td>
+                        <td class="view-action"><button type="button" class="vx-view-link" @click="open({{ $p['id'] }})" aria-label="View {{ $p['title'] }}">View →</button></td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        @else
+            <div class="vx-empty">No shows on {{ $a->format('l, M j') }}{{ $filterCount ? ' match these filters' : '' }}.@if($canAddShow) <button type="button" class="vx-btn primary" @click="addOn('{{ $anchor }}')">Add a show</button>@endif</div>
+        @endif
 
     @else
         @php $shows = $this->dayShows(); $a = $this->anchorDate(); @endphp
@@ -689,109 +769,6 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
             @endforelse
         </div>
     @endif
-</section>
-
-{{-- ── Phone: date swiper + vertical agenda ──────────────────────── --}}
-<section class="vx-m">
-    <div class="vx-m-head">
-        <button type="button" class="vx-btn ic" @click="step(-1)" aria-label="Previous"><x-filament::icon icon="heroicon-m-chevron-left" class="h-4 w-4" /></button>
-        <h2 x-text="sel && fmt(sel, { month: 'long', year: 'numeric' })"></h2>
-        <button type="button" class="vx-btn ic" @click="step(1)" aria-label="Next"><x-filament::icon icon="heroicon-m-chevron-right" class="h-4 w-4" /></button>
-    </div>
-    <div class="flex items-center gap-2">
-        <div class="vx-seg flex-1" role="group" aria-label="Calendar view">
-            <button type="button" :class="mview === 'cards' && 'on'" @click="mview = 'cards'">Cards</button>
-            <button type="button" :class="mview === 'month' && 'on'" @click="mview = 'month'">Month</button>
-            <button type="button" :class="mview === 'week' && 'on'" @click="mview = 'week'">Week</button>
-            <button type="button" :class="mview === 'list' && 'on'" @click="mview = 'list'">List</button>
-        </div>
-        <button type="button" class="vx-btn" @click="select(d.today)" x-show="sel !== d.today">Today</button>
-        <button type="button" class="vx-btn ic" :class="filters && 'on'" @click="filters = !filters" :aria-expanded="filters.toString()" aria-label="Filters" style="position:relative"><x-filament::icon icon="heroicon-o-funnel" class="h-4 w-4" />@if($filterCount)<span class="vx-badge" style="position:absolute;top:-6px;right:-6px">{{ $filterCount }}</span>@endif</button>
-    </div>
-    <div class="mt-3 vx-card" x-show="filters" x-cloak style="overflow:hidden">@include('filament.pages.partials.shows-filters', ['mobile' => true])</div>
-    @include('filament.pages.partials.shows-channel-toggles')
-
-    <template x-if="mview !== 'month'">
-        <div class="vx-strip" @touchstart.passive="ts($event)" @touchend="te($event, n => select(add(sel, 7 * n), n))">
-            <template x-for="w in weekDays()" :key="w.s">
-                <button type="button" class="vx-sday" :class="{ on: w.s === sel, today: w.s === d.today }" @click="select(w.s, w.s > sel ? 1 : -1); mview === 'cards' && $nextTick(() => document.getElementById('vx-mcards-' + w.s)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))" :aria-label="fmt(w.s, { weekday: 'long', month: 'long', day: 'numeric' }) + ', ' + w.count + ' shows'">
-                    <span class="wd" x-text="w.wd"></span><span class="n" x-text="w.n"></span><span class="c" x-text="w.count ? w.count : ''"></span>
-                </button>
-            </template>
-        </div>
-    </template>
-    <template x-if="mview === 'month'">
-        <div class="vx-mgrid" @touchstart.passive="ts($event)" @touchend="te($event, n => step(n))">
-            <template x-for="h in ['S','M','T','W','T','F','S']"><div class="h" x-text="h"></div></template>
-            <template x-for="c in monthCells()" :key="c.s">
-                <button type="button" class="vx-mcell" :class="{ out: c.out, on: c.s === sel, today: c.s === d.today }" @click="select(c.s)"><span x-text="c.n"></span><i :style="c.count ? '' : 'visibility:hidden'"></i></button>
-            </template>
-        </div>
-    </template>
-
-    {{-- Cards: the picked week, one swipeable row of cover cards per day. --}}
-    <template x-if="mview === 'cards'">
-        <div class="vx-mcards" style="min-height:40vh">
-            <template x-for="w in weekDays().filter(w => w.count)" :key="w.s">
-                <section class="vx-mcards-day" :id="'vx-mcards-' + w.s" x-init="w.s === sel && $nextTick(() => $el.scrollIntoView({ block: 'nearest' }))">
-                    <div class="vx-mday-h"><b x-text="fmt(w.s, { weekday: 'long', month: 'short', day: 'numeric' })" :style="w.s === d.today ? 'color:var(--vx-p)' : ''"></b><span x-text="w.count + (w.count === 1 ? ' show' : ' shows')"></span></div>
-                    <div class="vx-mcards-row" tabindex="0" :aria-label="'Shows on ' + fmt(w.s, { weekday: 'long', month: 'long', day: 'numeric' })">
-                        <template x-for="p in day(w.s)" :key="p.id">
-                            <button type="button" class="vx-scard" :class="p.state" :style="'--c:' + p.color" @click="open(p.id)">
-                                <span class="vx-scard-cover">
-                                    <template x-if="p.cover"><img :src="p.cover" alt="" loading="lazy" decoding="async"></template>
-                                    <template x-if="!p.cover"><span class="vx-scard-ph" aria-hidden="true" x-text="(p.title || '?').charAt(0).toUpperCase()"></span></template>
-                                    <span class="vx-pill" :class="p.state" x-text="p.stateLabel"></span>
-                                    <span class="vx-scard-time" x-text="p.time"></span>
-                                </span>
-                                <span class="vx-scard-body">
-                                    <span class="vx-scard-title" x-text="p.title"></span>
-                                    <span class="vx-scard-meta"><span class="vx-cdot" aria-hidden="true"></span><span class="truncate" x-text="p.channel || 'No channel'"></span></span>
-                                    <span class="vx-scard-meta"><span class="vx-av" x-text="p.streamers ? p.initial : '?'"></span><span class="truncate" x-text="p.streamers || 'Unassigned'"></span></span>
-                                    <template x-if="p.state !== 'upcoming' && p.gross !== null">
-                                        <span class="vx-scard-nums"><span><b x-text="p.gross"></b> sales</span><span><b x-text="p.net"></b> net</span></span>
-                                    </template>
-                                </span>
-                            </button>
-                        </template>
-                    </div>
-                </section>
-            </template>
-            <div x-show="!weekDays().some(w => w.count)" class="vx-card vx-empty" style="margin-top:14px;padding:28px 16px">
-                No shows this week.
-                <template x-if="d.canAdd"><div class="mt-3"><button type="button" class="vx-btn primary" @click="addOn(sel)">Add a show</button></div></template>
-            </div>
-        </div>
-    </template>
-
-    <div x-show="mview !== 'cards'" @touchstart.passive="ts($event)" @touchend="te($event, n => select(add(sel, mview === 'week' ? 7 * n : n), n))" style="min-height:40vh">
-        <template x-for="k in [sel + mview]" :key="k">
-            <div :class="slide">
-                <template x-for="s in (mview === 'week' ? weekDays().map(w => w.s) : [sel])" :key="s">
-                    <div x-show="mview !== 'week' || day(s).length">
-                        <div class="vx-mday-h"><b x-text="fmt(s, { weekday: 'long', month: 'long', day: 'numeric' })"></b><span x-text="day(s).length + (day(s).length === 1 ? ' show' : ' shows')"></span></div>
-                        <template x-for="p in day(s)" :key="p.id">
-                            <button type="button" class="vx-acard" :style="'--c:' + p.color" @click="open(p.id)">
-                                <span class="min-w-0 flex-1">
-                                    <span class="flex items-center justify-between gap-2"><span class="flex min-w-0 items-center gap-2"><span class="tm" x-text="p.timeRange"></span><span class="vx-chan" :class="!p.channel && 'none'" x-text="p.channel || 'No channel'"></span></span><span class="vx-pill" :class="p.state" x-text="p.stateLabel"></span></span>
-                                    <span class="tt"><span><span x-text="p.title"></span>@if(auth()->user()?->isOwner())<small class="block text-xs text-gray-500" x-text="p.analytics"></small>@endif</span></span>
-                                    <span class="who"><span class="vx-av" x-text="p.streamers ? p.initial : '?'"></span><span x-text="p.streamers || 'Unassigned'"></span></span>
-                                </span>
-                                <x-filament::icon icon="heroicon-m-chevron-right" class="h-5 w-5" style="color:var(--vx-faint)" />
-                            </button>
-                        </template>
-                        <div x-show="!day(s).length" class="vx-card vx-empty" style="padding:28px 16px">
-                            No shows this day.
-                            <template x-if="d.canAdd"><div class="mt-3"><button type="button" class="vx-btn primary" @click="addOn(s)">Add a show</button></div></template>
-                        </div>
-                    </div>
-                </template>
-                <div x-show="mview === 'week' && !weekDays().some(w => w.count)" class="vx-card vx-empty" style="margin-top:14px">No shows this week.</div>
-            </div>
-        </template>
-    </div>
-</section>
-
 {{-- Teleport the dialog out of Filament's scroll/transform containers so fixed positioning is viewport-relative. --}}
 <template x-teleport="body">
 <div class="vx-cal vx-show-dialog-portal">
@@ -871,6 +848,7 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
 </aside>
 </div>
 </template>
+</div>
 </div>
 
 @if(auth()->user()?->isOwner())

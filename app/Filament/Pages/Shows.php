@@ -28,12 +28,10 @@ use Livewire\Attributes\Url;
 /**
  * Shows Overview: a scheduling calendar, not a report.
  *
- * Month, Week, List and Day are four renderings of one data set — the shows in
- * the month grid around $anchor — so switching views or clicking a show never
- * refetches. Each show is reduced once by present() into the array that both
- * the Blade views and the drawer/mobile agenda (Alpine, from JSON) read.
- * Performance reporting stays on Reports; this page answers what is happening,
- * when, and who is responsible.
+ * The daily Cards/List/Day views load only the selected date; calendar views
+ * load their surrounding month grid. The drawer and each visible view read the
+ * same presented show summary. Scoped monthly totals and date counts are
+ * independent of the selected day.
  */
 class Shows extends Page
 {
@@ -46,7 +44,7 @@ class Shows extends Page
     use \App\Filament\Concerns\HasAdminNavVisibility;
 
     protected static string $moduleSlug = 'streams';
-    protected static ?string $title = 'Shows';
+    protected static ?string $title = 'Shows Overview';
 
     public const VIEWS = ['cards', 'month', 'week', 'channels', 'list', 'day'];
 
@@ -65,8 +63,38 @@ class Shows extends Page
     /** Channels switched off with the pills above the calendar: ids, and "none" for shows with no channel. */
     #[Url(as: 'hide')] public string $hiddenChannels = '';
 
+    public bool $filtersOpen = false;
+
+    /** Preferences survive navigation within the signed-in session, never across accounts. */
+    private function preferenceKey(): string
+    {
+        return 'shows-overview.preferences.'.auth()->id();
+    }
+
+    private const PREFERENCES = [
+        'viewMode' => 'view', 'filterStatus' => 'status', 'filterStreamer' => 'streamer',
+        'filterChannel' => 'channel', 'searchQuery' => 'q', 'filterHasTips' => 'tips',
+        'hiddenChannels' => 'hide',
+    ];
+
+    private function rememberPreferences(): void
+    {
+        if (auth()->id() === null) return;
+        session()->put($this->preferenceKey(), collect(self::PREFERENCES)->keys()
+            ->mapWithKeys(fn ($key) => [$key => $this->{$key}])->all());
+    }
+
     public function mount(): void
     {
+        if (auth()->id() !== null) {
+            $saved = session()->get($this->preferenceKey(), []);
+            foreach (self::PREFERENCES as $property => $parameter) {
+                // Explicit shared/bookmarked URL parameters always win.
+                if (! request()->query->has($parameter) && array_key_exists($property, $saved)) {
+                    $this->{$property} = $saved[$property];
+                }
+            }
+        }
         // Older links (Streams overview, bookmarks) pass a from/to period.
         if ($this->anchor === '' && ($from = request()->query('from'))) $this->anchor = (string) $from;
         $this->anchor = $this->anchorDate()->toDateString();
@@ -233,7 +261,10 @@ class Shows extends Page
 
     public function setView(string $view): void
     {
-        if (in_array($view, self::VIEWS, true)) $this->viewMode = $view;
+        if (in_array($view, self::VIEWS, true)) {
+            $this->viewMode = $view;
+            $this->rememberPreferences();
+        }
     }
 
     public function openDay(string $date): void
@@ -272,7 +303,7 @@ class Shows extends Page
     private function parseDate(?string $value): ?Carbon
     {
         if (! is_string($value) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) return null;
-        try { return Carbon::createFromFormat('!Y-m-d', $value); } catch (\Throwable) { return null; }
+        try { return ($date = Carbon::createFromFormat('!Y-m-d', $value)) && $date->toDateString() === $value ? $date : null; } catch (\Throwable) { return null; }
     }
 
     /** First/last day of the 6-row-or-fewer Sunday-first grid around the anchor's month. */
@@ -306,14 +337,15 @@ class Shows extends Page
 
     // ── Filters ─────────────────────────────────────────────────────────────
 
-    public function updatedFilterStatus(): void { $this->resetData(); }
-    public function updatedFilterStreamer(): void { $this->resetData(); }
-    public function updatedFilterChannel(): void { $this->resetData(); }
-    public function updatedSearchQuery(): void { $this->resetData(); }
+    public function updatedFilterStatus(): void { $this->resetData(); $this->rememberPreferences(); }
+    public function updatedFilterStreamer(): void { $this->resetData(); $this->rememberPreferences(); }
+    public function updatedFilterChannel(): void { $this->resetData(); $this->rememberPreferences(); }
+    public function updatedSearchQuery(): void { $this->resetData(); $this->rememberPreferences(); }
+    public function updatedFilterHasTips(): void { $this->resetData(); $this->rememberPreferences(); }
 
     public function activeFilterCount(): int
     {
-        return (int) ($this->filterStatus !== 'all') + (int) ($this->filterStreamer !== '') + (int) ($this->filterChannel !== '') + (int) (trim($this->searchQuery) !== '') + (int) $this->filterHasTips;
+        return (int) ($this->filterStatus !== 'all') + (int) ($this->filterStreamer !== '') + (int) ($this->filterChannel !== '') + (int) (trim($this->searchQuery) !== '') + (int) $this->filterHasTips + (int) ($this->hiddenChannels !== '');
     }
 
     public function clearFilters(): void
@@ -323,7 +355,9 @@ class Shows extends Page
         $this->filterChannel = '';
         $this->searchQuery = '';
         $this->filterHasTips = false;
+        $this->hiddenChannels = '';
         $this->resetData();
+        $this->rememberPreferences();
     }
 
     /** @return list<string> */
@@ -340,6 +374,7 @@ class Shows extends Page
         $hidden = $hidden->contains($key) ? $hidden->reject(fn ($k) => $k === $key) : $hidden->push($key);
         $this->hiddenChannels = $hidden->unique()->implode(',');
         $this->resetData();
+        $this->rememberPreferences();
     }
 
     /** Show only this channel, or everything again if it already is the only one. */
@@ -351,12 +386,14 @@ class Shows extends Page
             ? ''
             : $others->implode(',');
         $this->resetData();
+        $this->rememberPreferences();
     }
 
     public function showAllChannels(): void
     {
         $this->hiddenChannels = '';
         $this->resetData();
+        $this->rememberPreferences();
     }
 
     public static function channelColor(?int $channelId): string
@@ -366,7 +403,7 @@ class Shows extends Page
 
     private function resetData(): void
     {
-        unset($this->shows, $this->presented, $this->unassignedShows, $this->monthStats, $this->channelsInRange);
+        unset($this->shows, $this->presented, $this->selectedDayPresented, $this->unassignedShows, $this->monthStats, $this->channelsInRange);
     }
 
     // ── Data ────────────────────────────────────────────────────────────────
@@ -395,11 +432,10 @@ class Shows extends Page
         return $q;
     }
 
-    /** Every show in the visible month grid, filters applied. */
-    #[Computed] public function shows(): Collection
+    /** The same scoped filters apply to the visible shows and monthly totals. */
+    private function filteredQuery(Carbon $from, Carbon $to)
     {
-        [$from, $to] = $this->gridRange();
-        $q = $this->scopedQuery()->whereBetween('show_date', [$from->toDateString(), $to->toDateString()]);
+        $q = $this->scopedQuery()->whereBetween('show_date', [$from->toDateString(), $to->copy()->endOfDay()->toDateTimeString()]);
         if ($this->filterStatus !== 'all') $q->where('status', $this->filterStatus);
         if ($this->filterStreamer !== '' && auth()->user()?->canManageShows()) $q->whereHas('streamers', fn ($x) => $x->where('streamers.id', (int) $this->filterStreamer));
         if ($this->filterChannel !== '') $q->where('whatnot_channel_id', (int) $this->filterChannel);
@@ -416,10 +452,21 @@ class Shows extends Page
             $q->where(fn ($x) => $x->where('title', 'like', "%{$n}%")->orWhere('notes', 'like', "%{$n}%")->orWhere('whatnot_show_id', 'like', "%{$n}%"));
         }
 
+        return $q;
+    }
+
+    /** Every show in the visible month grid, filters applied. */
+    #[Computed] public function shows(): Collection
+    {
+        [$from, $to] = $this->gridRange();
+        return $this->withCalendarRelations($this->filteredQuery($from, $to))->limit(500)->get();
+    }
+
+    private function withCalendarRelations($q)
+    {
         return $q->with(['streamers:id,name', 'streamerLogEntry.streamer:id,payout_type', 'channel:id,name,display_title', 'fulfillmentUsers:id,name'])
             ->withCount(['orders', 'deductionRequests', 'fulfillmentRuns'])
-            ->orderBy('show_date')->orderBy('start_time')
-            ->limit(500)->get();
+            ->orderBy('show_date')->orderBy('start_time');
     }
 
     /** @return Collection<int, array> presented shows, in calendar order */
@@ -624,23 +671,48 @@ class Shows extends Page
         return ['first' => $first, 'last' => $last, 'columns' => $columns, 'hasUntimed' => $columns->contains(fn ($c) => $c['untimed']->isNotEmpty())];
     }
 
-    /** List view: the anchor's month, as an agenda grouped by day. */
+    /** Month dates for the date carousel, including days with no shows. */
+    public function dateCarousel(): Collection
+    {
+        $a = $this->anchorDate();
+        $counts = $this->filteredQuery($a->copy()->startOfMonth(), $a->copy()->endOfMonth())
+            ->selectRaw('DATE(show_date) as calendar_date, count(*) as aggregate')->groupByRaw('DATE(show_date)')
+            ->pluck('aggregate', 'calendar_date');
+        return collect(range(1, $a->daysInMonth))->map(function (int $day) use ($a, $counts) {
+            $date = $a->copy()->day($day);
+            return ['date' => $date, 'count' => (int) $counts->get($date->toDateString(), 0)];
+        });
+    }
+
+    /** The anchor's month, as an agenda grouped by day. */
     public function agendaDays(): Collection
     {
         $a = $this->anchorDate();
         return $this->byDate()->filter(fn ($shows, $date) => str_starts_with($date, $a->format('Y-m')));
     }
 
+    /** Daily views fetch their selected day directly, not the whole month payload. */
+    #[Computed] public function selectedDayPresented(): Collection
+    {
+        $date = $this->anchorDate();
+        $now = now(auth()->user()?->timezone ?: config('app.timezone'));
+        return $this->withCalendarRelations($this->filteredQuery($date, $date))->get()
+            ->map(fn (Show $s) => $this->present($s, $now))
+            ->sortBy('sort')->values();
+    }
+
     public function dayShows(): Collection
     {
-        return $this->byDate()->get($this->anchorDate()->toDateString(), collect());
+        return $this->selectedDayPresented;
     }
 
     /** Desktop KPI cards for the anchor's month. */
     #[Computed] public function monthStats(): array
     {
         $a = $this->anchorDate();
-        $month = $this->shows->filter(fn (Show $s) => $s->show_date?->isSameMonth($a));
+        // Do not derive totals from a day view or the calendar's 500-row display cap.
+        $month = $this->filteredQuery($a->copy()->startOfMonth(), $a->copy()->endOfMonth())
+            ->with('streamerLogEntry.streamer:id,payout_type')->get();
         $total = $month->count();
         $completed = $month->filter(fn (Show $s) => $this->workflowLabel($s) === 'Completed')->count();
         return [
@@ -663,7 +735,7 @@ class Shows extends Page
             'today' => today()->toDateString(),
             'anchor' => $this->anchorDate()->toDateString(),
             'canAdd' => $this->canAddShow(),
-            'shows' => $this->presented->keyBy('id'),
+            'shows' => (in_array($this->viewMode, ['cards', 'list', 'day'], true) ? $this->selectedDayPresented : $this->presented)->keyBy('id'),
         ];
     }
 

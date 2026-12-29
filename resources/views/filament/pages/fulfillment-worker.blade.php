@@ -40,7 +40,7 @@
                 $percent = $expected > 0 && $packed !== null ? min(100, max(0, (int) round(100 * $packed / $expected))) : null;
             @endphp
             <div class="pk-active" wire:key="worker-active-{{ $run->id }}">
-                <div class="pk-active-name"><strong>{{ $run->show->title }}</strong><span>{{ $run->show->channel?->name ?? '—' }}</span></div>
+                <div class="pk-active-name"><strong>{{ $run->show->title }}</strong>@if($run->show->is_slow_pack)<span class="pk-status pk-paused">Long job</span>@endif<span>{{ $run->show->channel?->name ?? '—' }}</span></div>
                 <div class="pk-active-progress">
                     @if($percent !== null)
                         <span><strong>{{ $packed }} / {{ $expected }}</strong> packages</span>
@@ -77,7 +77,7 @@
                     <tbody>
                         @foreach($assigned as $run)
                             <tr wire:key="worker-assigned-{{ $run->id }}">
-                                <td data-label="Show / streamer"><strong>{{ $run->show->title }}</strong><small>{{ $run->show->streamers->pluck('name')->join(', ') }}</small></td>
+                                <td data-label="Show / streamer"><strong>{{ $run->show->title }}</strong><small>{{ $run->show->streamers->pluck('name')->join(', ') }}</small>@if($run->show->is_slow_pack)<small>Long job</small>@endif</td>
                                 <td data-label="Channel">{{ $run->show->channel?->name ?? '—' }}</td>
                                 <td data-label="Date">{{ $run->show->show_date?->format('D, M j, Y') }}</td>
                                 <td data-label="Packages">{{ $run->expected_packages ?? 'Pending' }}</td>
@@ -102,7 +102,7 @@
                     <tbody>
                         @foreach($waiting as $show)
                             <tr wire:key="worker-upcoming-{{ $show->id }}">
-                                <td data-label="Show / streamer"><strong>{{ $show->title }}</strong><small>{{ $show->streamers->pluck('name')->join(', ') }}</small></td>
+                                <td data-label="Show / streamer"><strong>{{ $show->title }}</strong><small>{{ $show->streamers->pluck('name')->join(', ') }}</small>@if($show->is_slow_pack)<small>Long job</small>@endif</td>
                                 <td data-label="Channel">{{ $show->channel?->name ?? '—' }}</td>
                                 <td data-label="Scheduled date">{{ $show->show_date?->format('D, M j, Y') }}</td>
                                 <td data-label="Streamer time">{{ $show->start_time?->format('g:i A') ?? 'TBD' }}@if($show->end_time) – {{ $show->end_time->format('g:i A') }}@endif</td>
@@ -150,7 +150,7 @@
                                 $packages = $run ? $run->expected_packages : ($show->shipments_count > 0 ? $show->shipments_count : null);
                             @endphp
                             <tr wire:key="worker-pool-{{ $show->id }}">
-                                <td data-label="Show"><strong>{{ $show->title }}</strong>@unless($run)<small>{{ $show->scheduleStateAt($now) === 'live' ? 'Live now' : 'Upcoming · claim early' }}</small>@endunless</td>
+                                <td data-label="Show"><strong>{{ $show->title }}</strong>@if($show->is_slow_pack)<small>Long job</small>@endif@unless($run)<small>{{ $show->scheduleStateAt($now) === 'live' ? 'Live now' : 'Upcoming · claim early' }}</small>@endunless</td>
                                 <td data-label="Streamer">{{ $show->streamers->pluck('name')->join(', ') ?: '—' }}</td>
                                 <td data-label="Channel">{{ $show->channel?->name ?? '—' }}</td>
                                 <td data-label="Date">{{ $show->show_date?->format('D, M j, Y') }}</td>

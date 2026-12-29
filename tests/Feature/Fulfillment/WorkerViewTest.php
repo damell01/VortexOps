@@ -419,6 +419,6 @@ class WorkerViewTest extends TestCase
         $this->actingAs($this->packer)->get(FulfillmentReports::getUrl())->assertRedirect(FulfillmentMyReport::getUrl());
         $finished = $this->packAlone($this->packer, 'Dennis Finished Show', 5, ['ann']);
         Livewire::actingAs($this->packer)->test(FulfillmentStationBoard::class, ['runId' => $finished->id])
-            ->assertSee('My packing stats')->assertDontSee('Open show log');
+            ->assertSee('My packing report')->assertDontSee('Open show log');
     }
 }

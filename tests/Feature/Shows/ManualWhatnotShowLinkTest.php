@@ -2,7 +2,11 @@
 
 namespace Tests\Feature\Shows;
 
+use App\Filament\Resources\ShowResource;
+use App\Filament\Resources\ShowResource\Pages\EditShow;
+use App\Filament\Resources\ShowResource\Pages\ListShows;
 use App\Filament\Resources\ShowResource\Pages\ViewShow;
+use App\Services\AdminShowDeletion;
 use App\Models\Show;
 use App\Models\Streamer;
 use App\Models\StreamerLogEntry;
@@ -174,6 +178,51 @@ class ManualWhatnotShowLinkTest extends TestCase
         $this->assertSame($proposal, data_get($manual->fresh()->raw_import_payload, '_manual_whatnot_review'));
         $service->clear($manual);
         $cleanup->delete($copy->fresh());
+        $this->assertDatabaseMissing('shows', ['id' => $copy->id]);
+        $this->assertDatabaseHas('shows', ['id' => $manual->id]);
+    }
+
+    public function test_admin_deletion_rechecks_both_proposed_shows_and_bulk_skips_them(): void
+    {
+        $this->enableAdminModules();
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create()->assignRole('admin');
+        $this->actingAs($admin);
+        $channel = WhatnotChannel::create(['name' => 'Deletion channel', 'status' => 'active']);
+        $base = ['show_date' => today()->toDateString(), 'whatnot_channel_id' => $channel->id,
+            'status' => 'draft', 'import_source' => 'manual', 'created_by' => $admin->id];
+        $manual = Show::create($base + ['title' => 'Manual deletion guard']);
+        $copy = Show::create(array_merge($base, ['title' => 'Imported deletion guard', 'import_source' => 'auto_whatnot',
+            'whatnot_show_id' => '12345678-1234-1234-1234-123456789fac']));
+        $empty = Show::create($base + ['title' => 'Empty deletion guard']);
+        $staleManual = $manual->fresh();
+        $staleCopy = $copy->fresh();
+        $this->assertTrue(ShowResource::canDelete($staleManual));
+        $this->assertTrue(ShowResource::canDelete($staleCopy));
+
+        $link = app(ManualWhatnotShowLink::class);
+        $link->stage($manual, $copy->id, true);
+        $deleter = app(AdminShowDeletion::class);
+        $this->assertFalse($deleter->delete($staleManual));
+        $this->assertFalse($deleter->delete($staleCopy));
+        $this->assertFalse(ShowResource::canDelete($manual->fresh()));
+        $this->assertFalse(ShowResource::canDelete($copy->fresh()));
+        Livewire::test(EditShow::class, ['record' => $manual->id])
+            ->assertActionHidden('delete');
+        Livewire::test(ListShows::class)
+            ->set('activeTab', 'all')
+            ->callTableBulkAction('delete', [$manual->id, $copy->id, $empty->id])
+            ->assertHasNoErrors();
+        $this->assertDatabaseMissing('shows', ['id' => $empty->id]);
+        $this->assertDatabaseHas('shows', ['id' => $manual->id]);
+        $this->assertDatabaseHas('shows', ['id' => $copy->id]);
+        $this->assertEquals($copy->id, data_get($manual->fresh()->raw_import_payload, '_manual_whatnot_review.show_id'));
+
+        $link->clear($manual);
+        Livewire::test(EditShow::class, ['record' => $copy->id])
+            ->assertActionVisible('delete')
+            ->callAction('delete')
+            ->assertHasNoErrors();
         $this->assertDatabaseMissing('shows', ['id' => $copy->id]);
         $this->assertDatabaseHas('shows', ['id' => $manual->id]);
     }

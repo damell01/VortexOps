@@ -37,7 +37,13 @@ class PayRunPreviewLinksTest extends TestCase
 
         $page = Livewire::test(ViewWeeklyPayoutBatch::class, ['record' => $run->id]);
         $page->assertSee('Review this exact show')->assertSeeHtml('data-vx-pay-run-show-link')->assertSeeHtml('data-vx-pay-run-report-link');
-        $page->mountAction('preview')->assertSee('Pay breakdown')->assertSee('Review this exact show');
+        // Livewire 4 transmits the action modal as a partial (not in the main page HTML).
+        $page->call('mountAction', 'preview')->assertActionMounted('preview');
+        $modal = implode('', $page->effects['partials'] ?? []);
+        $this->assertStringContainsString('Pay breakdown', $modal);
+        $this->assertStringContainsString('Review this exact show', $modal);
+        $this->assertStringContainsString(e($showUrl), $modal);
+        $this->assertStringContainsString(e($reportUrl), $modal);
         $lines = $run->payouts()->with('show.streamerLogEntry')->get();
         $preview = view('filament.payout-preview', ['preview' => app(PayoutService::class)->previewFinalization($run), 'payoutLines' => $lines])->render();
         $this->assertStringContainsString(e($showUrl), $preview);

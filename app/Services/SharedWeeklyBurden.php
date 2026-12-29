@@ -67,7 +67,7 @@ final class SharedWeeklyBurden
 
     private function activeForRun(WeeklyPayoutBatch $run, ?array $policy): bool
     {
-        return $policy !== null && $run->week_start->toDateString() >= $policy['effective']
+        return $policy !== null && $run->week_end->toDateString() >= $policy['effective']
             && ($run->business_id === null || (int) $run->business_id === $policy['business']);
     }
 
@@ -86,12 +86,18 @@ final class SharedWeeklyBurden
         if (!$this->activeForRun($run, $policy)) {
             throw new RuntimeException('Shared burden configuration changed; recalculate the pay run.');
         }
-        // Separate wage/share/tips schedules remain unchanged for all other people.
-        // The corresponding arrangement cannot be activated on split schedules yet.
-        if ($run->kind !== null) return;
+        // The weekly wages (or combined) run owns the allowance. Share/tips
+        // runs consume the existing claim, never create another allowance.
+        if (!in_array($run->kind, [null, 'wages'], true) || $run->week_start->toDateString() < $policy['effective']) return;
         $this->assertSupportedRun($run, $policy);
         $expected = $this->expected($run, $policy);
         $claim = DB::table('shared_weekly_burdens')->where('weekly_payout_batch_id', $run->id)->first();
+        if ($claim && Payout::where('show_id', $claim->show_id)->where('streamer_id', $claim->streamer_id)
+            ->where('payout_type', 'shift_share')->whereHas('batch', fn ($q) => $q->where('status', '!=', 'draft'))->exists()
+            && (!$expected || (int) $claim->amount_cents !== $expected['amount_cents'] || (int) $claim->show_id !== $expected['show_id']
+                || (int) $claim->streamer_id !== $expected['streamer_id'] || (int) $claim->recipient_id !== $policy['recipient'])) {
+            throw new RuntimeException('A finalized profit share references this weekly burden. Reconcile without changing historical pay.');
+        }
         if ($expected === null) {
             if ($claim && $claim->allowance_payout_id) {
                 DB::table('shared_weekly_burdens')->where('id', $claim->id)->update(['allowance_payout_id' => null]);
@@ -140,9 +146,9 @@ final class SharedWeeklyBurden
 
     private function assertSupportedRun(WeeklyPayoutBatch $run, array $policy): void
     {
-        if ($run->kind !== null || $run->week_start->copy()->addDays(6)->toDateString() !== $run->week_end->toDateString()
+        if (!in_array($run->kind, [null, 'wages'], true) || $run->week_start->copy()->addDays(6)->toDateString() !== $run->week_end->toDateString()
             || (int) $run->business_id !== $policy['business']) {
-            throw new RuntimeException('Shared weekly burden requires its business’s combined seven-day payroll run.');
+            throw new RuntimeException('Shared weekly burden requires its business’s seven-day wages or combined payroll run.');
         }
     }
 
@@ -229,7 +235,7 @@ final class SharedWeeklyBurden
         if (!$countsTowardShare) return 0.0;
         $claim = DB::table('shared_weekly_burdens')->where('arrangement_key', self::ARRANGEMENT)
             ->where('period_start', '<=', $show->payrollDate())->where('period_end', '>=', $show->payrollDate())->first();
-        if (!$claim) throw new RuntimeException('Prepare the shared arrangement’s combined weekly pay run before recalculating this profit share.');
+        if (!$claim) throw new RuntimeException('Prepare the shared arrangement’s weekly wages or combined pay run before recalculating this profit share.');
         return (int) $claim->show_id === (int) $show->id && (int) $claim->streamer_id === (int) $streamer->id
             ? ((int) $claim->amount_cents) / 100 : 0.0;
     }
@@ -245,12 +251,12 @@ final class SharedWeeklyBurden
             }
             return;
         }
-        if ($run->kind !== null) {
-            if ($run->payouts()->whereIn('streamer_id', $policy['members'])->exists()) {
-                throw new RuntimeException('Shared weekly burden requires a combined weekly payroll for the configured members, not separate run types.');
-            }
+        if ($run->kind === 'share') {
+            $this->lockArrangement();
+            $this->validateShareRun($run, $policy);
             return;
         }
+        if (!in_array($run->kind, [null, 'wages'], true) || $run->week_start->toDateString() < $policy['effective']) return;
         $this->lockArrangement();
         $policy = $this->policy($run->business_id);
         if (!$this->activeForRun($run, $policy)) throw new RuntimeException('Shared burden configuration changed; recalculate the draft.');
@@ -264,7 +270,12 @@ final class SharedWeeklyBurden
                 || $claim->payday !== $expected['payday']))) {
             throw new RuntimeException('Weekly burden plan is stale; recalculate the entire draft pay run.');
         }
-        $lines = $run->payouts()->whereIn('streamer_id', $policy['members'])->where('payout_type', 'shift_share')->get();
+        // Wage runs own the allowance but their corresponding profit share
+        // may be waiting unattached or already assigned to a separate run.
+        $lines = $run->kind === 'wages'
+            ? Payout::whereIn('streamer_id', $policy['members'])->where('payout_type', 'shift_share')
+                ->whereHas('show', fn ($q) => $q->inPayrollPeriod($run->week_start, $run->week_end))->get()
+            : $run->payouts()->whereIn('streamer_id', $policy['members'])->where('payout_type', 'shift_share')->get();
         $charged = $lines->filter(fn ($p) => (float) $p->burden_amount !== 0.0);
         $allowances = $run->payouts()->where('payout_type', self::ALLOWANCE)->get();
         if (!$claim || (int) $claim->amount_cents === 0) {
@@ -282,6 +293,39 @@ final class SharedWeeklyBurden
             || (int) $allowance->streamer_id !== (int) $claim->recipient_id
             || (int) round($allowance->calculated_payout * 100) !== (int) $claim->amount_cents) {
             throw new RuntimeException('Weekly burden charge and allowance do not reconcile; recalculate the draft.');
+        }
+    }
+
+    /**
+     * A split share run may span several weekly wage settlements. Every
+     * arrangement show in it requires an actual prepared weekly decision,
+     * and charged weeks must already be finalized on the wage side.
+     */
+    private function validateShareRun(WeeklyPayoutBatch $run, array $policy): void
+    {
+        if ($run->payouts()->where('payout_type', self::ALLOWANCE)->exists()) {
+            throw new RuntimeException('Weekly burden allowances belong on weekly wages, not profit-share runs.');
+        }
+        $shows = Show::query()->where('is_operational', true)->whereNotIn('status', ['cancelled'])
+            ->inPayrollPeriod($run->week_start, $run->week_end)->whereHas('streamerLogEntry')
+            ->whereHas('streamers', fn ($q) => $q->whereIn('streamers.id', $policy['members']))
+            ->with('streamers')->get();
+        foreach ($shows as $show) {
+            if ($show->payrollDate() < $policy['effective']) continue;
+            $primary = $show->streamers->firstWhere('pivot.is_primary', true)
+                ?? ($show->streamers->count() === 1 ? $show->streamers->first() : null);
+            if (!$primary || !in_array((int) $primary->id, $policy['members'], true) || $primary->payout_type !== 'shift_share') continue;
+            $claim = DB::table('shared_weekly_burdens')->where('arrangement_key', self::ARRANGEMENT)
+                ->where('period_start','<=',$show->payrollDate())->where('period_end','>=',$show->payrollDate())->first();
+            if (!$claim || !WeeklyPayoutBatch::whereKey($claim->weekly_payout_batch_id)->where('status','!=','draft')->exists()) {
+                throw new RuntimeException('Finalize the shared arrangement’s weekly wage settlement before its profit share.');
+            }
+            $pay = $run->payouts()->where('show_id', $show->id)->where('streamer_id', $primary->id)->where('payout_type', 'shift_share')->get();
+            $expected = (int) $claim->show_id === (int) $show->id && (int) $claim->streamer_id === (int) $primary->id
+                ? (int) $claim->amount_cents : 0;
+            if ($pay->count() !== 1 || (int) round($pay->first()->burden_amount * 100) !== $expected) {
+                throw new RuntimeException('A shared profit share has not been calculated against its weekly burden. Recalculate this run.');
+            }
         }
     }
 }

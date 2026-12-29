@@ -418,7 +418,9 @@ class ShowFulfillmentReleaseTest extends TestCase
 
         app(ShowFulfillmentCompletion::class)->complete($this->show->id, $this->streamerUser);
 
-        $this->assertReleasedOnce($this->show);
+        $this->assertNotNull($this->show->fresh()->fulfillment_ended_at);
+        $this->assertSame(FulfillmentRun::READY, $this->show->fulfillmentRuns()->sole()->status);
+        Notification::assertNotSentTo($this->worker, VortexAlert::class); // another worker's assigned show is private
         Notification::assertSentToTimes($assigned, VortexAlert::class, 1);
         Notification::assertNotSentTo($muted, VortexAlert::class);
         Notification::assertNotSentTo($this->streamerUser, VortexAlert::class);

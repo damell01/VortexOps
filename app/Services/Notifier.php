@@ -28,7 +28,7 @@ class Notifier
     /** Set while generating demo data so building it never emails or notifies anyone. */
     public static bool $muted = false;
 
-    public static function send(string $event, Notification $notification, iterable $involved = []): int
+    public static function send(string $event, Notification $notification, iterable $involved = [], ?callable $recipientFilter = null): int
     {
         if (self::$muted) return 0;
 
@@ -36,6 +36,7 @@ class Notifier
         $sent = 0;
 
         foreach ($router->recipientsFor($event, $involved) as $user) {
+            if ($recipientFilter !== null && ! $recipientFilter($user)) continue;
             try {
                 $user->notify($notification);
                 $sent++;
@@ -47,7 +48,8 @@ class Notifier
 
         // Addresses with no login: email only, and only when the rule allows email.
         $rule = $router->rule($event);
-        if ($rule['enabled'] && $rule['email'] && NotificationRouter::emailIsEnabled()) {
+        // A scoped event must not disclose private show details to an address with no user identity.
+        if ($recipientFilter === null && $rule['enabled'] && $rule['email'] && NotificationRouter::emailIsEnabled()) {
             foreach ($rule['emails'] as $address) {
                 try {
                     NotificationFacade::route('mail', $address)->notify($notification);

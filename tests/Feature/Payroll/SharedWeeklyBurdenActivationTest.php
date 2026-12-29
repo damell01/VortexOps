@@ -77,7 +77,7 @@ class SharedWeeklyBurdenActivationTest extends TestCase
         $this->assertNull(Setting::get('payroll_addback_streamer_'.$a->id));
     }
 
-    public function test_current_complete_open_week_can_be_activated_but_prior_week_cannot(): void
+    public function test_current_complete_open_week_can_be_activated_but_missing_prior_draft_cannot(): void
     {
         [$a] = $this->group();
         $this->save($a, '2026-12-16')->assertHasErrors(['member_burden_effective_from']);
@@ -85,6 +85,51 @@ class SharedWeeklyBurdenActivationTest extends TestCase
         $this->save($a, '2026-12-23')->assertHasNoErrors();
         $stored = json_decode((string) Setting::get('payroll_addback_streamer_'.$a->id), true);
         $this->assertSame('2026-12-23', $stored['weekly_effective_from']);
+    }
+
+    public function test_earlier_existing_weekly_draft_can_be_activated(): void
+    {
+        [$a] = $this->group();
+        $draft = \App\Models\WeeklyPayoutBatch::create([
+            'business_id' => $a->business_id, 'week_start' => '2026-12-16', 'week_end' => '2026-12-22',
+            'status' => 'draft', 'created_by' => auth()->id(),
+        ]);
+        $this->save($a, '2026-12-16')->assertHasNoErrors();
+        $stored = json_decode((string) Setting::get('payroll_addback_streamer_'.$a->id), true);
+        $this->assertSame('2026-12-16', $stored['weekly_effective_from']);
+        $this->assertSame('draft', $draft->fresh()->status);
+    }
+
+    public function test_earlier_closed_week_is_not_eligible_even_without_payouts(): void
+    {
+        [$a] = $this->group();
+        $run = \App\Models\WeeklyPayoutBatch::create([
+            'business_id' => $a->business_id, 'week_start' => '2026-12-16', 'week_end' => '2026-12-22',
+            'status' => 'paid', 'created_by' => auth()->id(),
+        ]);
+        $this->save($a, '2026-12-16')->assertHasErrors(['member_burden_effective_from']);
+        $this->assertNull(Setting::get('payroll_addback_streamer_'.$a->id));
+        $this->assertSame('paid', $run->fresh()->status);
+    }
+
+    public function test_earlier_draft_with_finalized_group_share_is_rejected(): void
+    {
+        [$a] = $this->group();
+        \App\Models\WeeklyPayoutBatch::create([
+            'business_id' => $a->business_id, 'kind' => 'wages',
+            'week_start' => '2026-12-16', 'week_end' => '2026-12-22', 'status' => 'draft', 'created_by' => auth()->id(),
+        ]);
+        $share = \App\Models\WeeklyPayoutBatch::create([
+            'business_id' => $a->business_id, 'kind' => 'share',
+            'week_start' => '2026-12-16', 'week_end' => '2026-12-22', 'status' => 'finalized', 'created_by' => auth()->id(),
+        ]);
+        \App\Models\Payout::create([
+            'weekly_payout_batch_id' => $share->id, 'streamer_id' => $a->id,
+            'payout_type' => 'shift_share', 'calculated_payout' => 100, 'status' => 'approved',
+        ]);
+        $this->save($a, '2026-12-16')->assertHasErrors(['member_burden_effective_from']);
+        $this->assertNull(Setting::get('payroll_addback_streamer_'.$a->id));
+        $this->assertSame('finalized', $share->fresh()->status);
     }
 
     public function test_current_week_with_closed_group_payment_cannot_be_activated(): void

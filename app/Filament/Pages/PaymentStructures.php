@@ -433,19 +433,19 @@ class PaymentStructures extends Page
                     if ($periodStart->toDateString() !== $effectiveFrom || $periodStart->copy()->addDays(6)->toDateString() !== $periodEnd->toDateString()) {
                         throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => 'Choose the start of a complete weekly wages/combined pay period (the selected period starts '.$periodStart->toDateString().').']);
                     }
-                    if ($periodEnd->toDateString() < \App\Support\BusinessTime::local()->toDateString()) {
-                        throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => 'Choose the current open pay period or a future one. Earlier pay periods cannot be activated.']);
+                    $businessId = (int) $businesses->first();
+                    if ($periodEnd->toDateString() < \App\Support\BusinessTime::local()->toDateString()
+                        && !\App\Models\WeeklyPayoutBatch::query()
+                            ->where('business_id', $businessId)->where('status', 'draft')
+                            ->whereDate('week_start', $periodStart->toDateString())
+                            ->whereDate('week_end', $periodEnd->toDateString())
+                            ->where(fn ($q) => $q->whereNull('kind')->orWhere('kind', 'wages'))->exists()) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => 'For an earlier period, choose the start of an existing draft weekly wages or combined pay run for this business.']);
                     }
-                    // The current week's first day may have passed, but this
-                    // is still a draft calculation until a member's wages or
-                    // share has been posted. Never retrofit such a posting.
-                    if (\App\Models\WeeklyPayoutBatch::query()
-                        ->where('status','!=','draft')
-                        ->whereDate('week_start','<=',$periodEnd->toDateString())
-                        ->whereDate('week_end','>=',$periodStart->toDateString())
-                        ->whereHas('payouts', fn ($q) => $q->whereIn('streamer_id',$members))
-                        ->exists()) {
-                        throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => 'A finalized wage or share payment already intersects that period. Choose the next open weekly period.']);
+                    // Earlier drafts can be recalculated, but never retrofit a
+                    // finalized wage/share payment or a closed weekly run.
+                    if (\App\Services\SharedWeeklyBurden::hasClosedPayrollForPeriod($members, $businessId, $periodStart->toDateString(), $periodEnd->toDateString())) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['member_burden_effective_from' => 'A finalized wage or share payment already intersects that period. Choose an open draft weekly period.']);
                     }
                 }
                 if ($this->member_burden_addback_amount <= 0 || $this->member_burden_addback_amount > $this->member_burden_monthly_cap) {

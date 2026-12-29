@@ -48,10 +48,10 @@ class WeeklyPayoutBatch extends Model
                 ->sharingKindWith($batch->kind)
                 ->whereDate('week_start', '<=', $end)
                 ->whereDate('week_end', '>=', $start)
-                ->first(['id', 'business_id', 'kind', 'week_start', 'week_end', 'status']);
+                ->first(['id', 'business_id', 'kind', 'pay_run_type_id', 'pay_run_type_name', 'week_start', 'week_end', 'status']);
 
             if ($overlap) {
-                throw new \RuntimeException(
+                throw new \App\Exceptions\PayRunOverlap($overlap,
                     'This Pay Run overlaps ' . ($overlap->kind !== $batch->kind ? \App\Support\PayRunSchedules::label($overlap->kind) . ' ' : '') . 'Pay Run #' . $overlap->id
                     . ' (' . $overlap->week_start->format('M j') . '–' . $overlap->week_end->format('M j, Y')
                     . ', ' . (static::statusLabels()[$overlap->status] ?? $overlap->status) . ').'
@@ -85,6 +85,8 @@ class WeeklyPayoutBatch extends Model
         'status',
         'total_payout',
         'notes',
+        'payout_exclusions',
+        'auto_refresh_review',
         'created_by',
         'finalized_by',
         'finalized_at',
@@ -96,6 +98,8 @@ class WeeklyPayoutBatch extends Model
         'total_payout' => 'decimal:2',
         'finalized_at' => 'datetime',
         'loan_deduction_overrides' => 'array',
+        'payout_exclusions' => 'array',
+        'auto_refresh_review' => 'array',
     ];
 
     public function payouts(): HasMany

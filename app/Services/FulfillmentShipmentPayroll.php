@@ -12,9 +12,9 @@ final class FulfillmentShipmentPayroll
 {
     public const TYPE = 'fulfillment_shipments';
 
-    public function sync(WeeklyPayoutBatch $batch, bool $checkOnly = false): array
+    public function sync(WeeklyPayoutBatch $batch, bool $checkOnly = false, bool $existingOnly = false): array
     {
-        return DB::transaction(function () use ($batch, $checkOnly) {
+        return DB::transaction(function () use ($batch, $checkOnly, $existingOnly) {
             $batch = WeeklyPayoutBatch::query()->lockForUpdate()->findOrFail($batch->id);
             if ($batch->status !== 'draft' || !in_array($batch->kind,[null,'wages'],true)) return [];
             $warnings = [];
@@ -95,6 +95,20 @@ final class FulfillmentShipmentPayroll
                         }
                         continue;
                     }
+                    $identity = "show:{$run->show_id}:{$member->id}:".self::TYPE;
+                    if (in_array($identity, $batch->payout_exclusions ?? [], true)) continue;
+                    if ($existingOnly && (!$line || (int)$line->weekly_payout_batch_id !== (int)$batch->id)) continue;
+                    if ($line && ($line->isManualPayrollAmount() || ($existingOnly && !$line->isAutomaticPayrollAmount('fulfillment_formula')))) {
+                        $keep[] = $line->id;
+                        if (round((float)$line->calculated_payout, 2) !== round($amount, 2))
+                            $warnings[] = "$title — {$member->name}'s saved manual or historical shipment payout differs; review required.";
+                        continue;
+                    }
+                    $hash = hash('sha256',json_encode([$run->id,$a,$method],JSON_THROW_ON_ERROR));
+                    if ($existingOnly && !$line->automaticInputChanged('fulfillment_formula',$hash)) {
+                        $keep[] = $line->id;
+                        continue;
+                    }
                     $line ??= new Payout;
                     $line->fill([
                         'show_id'=>$run->show_id,'streamer_id'=>$member->id,'weekly_payout_batch_id'=>$batch->id,
@@ -104,7 +118,8 @@ final class FulfillmentShipmentPayroll
                         'calculated_payout'=>$amount,
                         'calculation_notes'=>"Fulfillment run #{$run->id}: Whatnot counts; {$method} allocation; {$a['pwe']} PWE × {$pweRate} + {$a['labels']} labels × {$labelRate}. Clock wages are separate.",
                         'status'=>'draft',
-                    ])->save();
+                    ]);
+                    $line->saveAutomaticCalculation('fulfillment_formula',$hash);
                     $keep[]=$line->id;
                 }
             }

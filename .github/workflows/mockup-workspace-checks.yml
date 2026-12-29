@@ -32,7 +32,7 @@ jobs:
       - run: npm ci && npm run build
       - run: cp .env.example .env && php artisan key:generate
       - name: Compile views and verify streamer access
-        run: php artisan test tests/Feature/Ui/BladeViewsCompileTest.php tests/Feature/Admin/DashboardSubheadingTest.php tests/Feature/Admin/StreamerAssistantDashboardTest.php tests/Feature/Admin/StreamerDashboardScopingTest.php tests/Feature/Admin/StreamerAnalyticsTest.php tests/Feature/Reports/StreamerAnalyticsScopeTest.php tests/Feature/Timekeeping/TimekeepingTest.php tests/Feature/Shows/ShowsCalendarTest.php tests/Feature/Shows/ShowsCalendarChannelsTest.php
+        run: php artisan test tests/Feature/Ui/BladeViewsCompileTest.php tests/Feature/Admin/DashboardSubheadingTest.php tests/Feature/Admin/StreamerAssistantDashboardTest.php tests/Feature/Admin/StreamerDashboardScopingTest.php tests/Feature/Admin/StreamerAnalyticsTest.php tests/Feature/Reports/StreamerAnalyticsScopeTest.php tests/Feature/Timekeeping/TimekeepingTest.php tests/Feature/Shows/ShowsCalendarTest.php tests/Feature/Shows/ShowsCalendarChannelsTest.php tests/Feature/Fulfillment/FulfillmentAdminManagesWorkersTest.php tests/Feature/Fulfillment/WorkerViewTest.php
         env:
           APP_ENV: testing
           DB_CONNECTION: sqlite
@@ -48,10 +48,21 @@ jobs:
           DB_CONNECTION: sqlite
           DB_DATABASE: /tmp/vortex-mockup.sqlite
           APP_DEBUG: false
+      - name: Browser fulfillment-admin onboarding
+        run: |
+          php artisan serve --host=127.0.0.1 --port=8000 > /tmp/mockup-onboarding-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          npx playwright test --config=playwright.mockup.config.ts --grep 'fulfillment worker onboarding modal' || { cat /tmp/mockup-onboarding-server.log; tail -n 100 storage/logs/laravel.log; exit 1; }
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: /tmp/vortex-mockup.sqlite
+          APP_DEBUG: false
       - name: Browser layout checks
+        if: always()
         run: |
           php artisan serve --host=127.0.0.1 --port=8000 > /tmp/mockup-server.log 2>&1 &
-          npx playwright test --config=playwright.mockup.config.ts || { cat /tmp/mockup-server.log; tail -n 100 storage/logs/laravel.log; exit 1; }
+          npx playwright test --config=playwright.mockup.config.ts --grep-invert 'fulfillment worker onboarding modal' || { cat /tmp/mockup-server.log; tail -n 100 storage/logs/laravel.log; exit 1; }
         env:
           DB_CONNECTION: sqlite
           DB_DATABASE: /tmp/vortex-mockup.sqlite

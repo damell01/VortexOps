@@ -72,3 +72,13 @@ foreach (range(1, 18) as $i) {
 }
 \App\Models\Show::create(['title'=>'Overview selected other day', 'show_date'=>$overviewDate, 'status'=>'draft', 'created_by'=>$owner->id, 'whatnot_channel_id'=>$channel->id])->forceFill(['is_operational'=>false])->saveQuietly();
 file_put_contents(__DIR__.'/../../storage/mockup-overview-date.txt', $overviewDate->toDateString());
+
+
+// Actual fulfillment-manager account for the scoped onboarding browser checks.
+$packingManager = \App\Models\User::factory()->create([
+    'name'=>'Packing Manager Fixture',
+    'email'=>'mockup-fulfillment-admin@example.test',
+    'password'=>\Illuminate\Support\Facades\Hash::make('MockupTest123!'),
+    'must_change_password'=>false,
+]);
+$packingManager->assignRole(\Spatie\Permission\Models\Role::findOrCreate('fulfillment_admin','web'));

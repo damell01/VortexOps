@@ -34,6 +34,43 @@ class FulfillmentHome extends Page
     protected static ?string $slug = 'fulfillment';
     protected static bool $shouldRegisterNavigation = false;
 
+    /** Dedicated onboarding: no general-purpose Users or role editor grant. */
+    public function addFulfillmentWorkerAction(): \Filament\Actions\Action
+    {
+        return \Filament\Actions\Action::make('addFulfillmentWorker')
+            ->label('Add fulfillment worker')
+            ->icon('heroicon-o-user-plus')
+            ->color('gray')
+            ->visible(fn () => FulfillmentAccess::canCreateWorker(auth()->user()))
+            ->modalHeading('Add a fulfillment worker')
+            ->modalDescription('Creates an account with only the Fulfillment role. They can see their assigned shows and the shared packing pool. Payroll business and rates are set separately by authorized payroll admins.')
+            ->modalSubmitActionLabel('Create worker')
+            ->schema([
+                \Filament\Forms\Components\TextInput::make('name')->required()->maxLength(255),
+                \Filament\Forms\Components\TextInput::make('email')->email()->required()->maxLength(255)->unique(User::class, 'email'),
+                \Filament\Forms\Components\TextInput::make('password')->password()->revealable()->minLength(8)->maxLength(255)
+                    ->label('Temporary password (optional)')
+                    ->helperText('Leave blank to let the worker choose a password from their invite. A temporary password must be changed at first sign-in.'),
+                \Filament\Forms\Components\Toggle::make('send_invite')->label('Email them an invitation')->default(true),
+            ])
+            ->action(function (array $data): void {
+                abort_unless(static::canAccess() && FulfillmentAccess::canCreateWorker(auth()->user()), 403);
+                $worker = app(\App\Services\FulfillmentWorkerAccounts::class)->create(auth()->user(), $data);
+
+                if ($data['send_invite'] ?? true) {
+                    \App\Filament\Resources\UserResource::notifyInviteResult(
+                        \App\Support\AccountInvite::send($worker, auth()->user()), $worker
+                    );
+                } elseif (!filled($data['password'] ?? null)) {
+                    Notification::make()->title('Worker created; sign-in not set up yet')
+                        ->body('Send an invite from Team & Members so the worker can set a password.')->warning()->persistent()->send();
+                } else {
+                    Notification::make()->title('Fulfillment worker created')->success()->send();
+                }
+                unset($this->teamOptions);
+            });
+    }
+
     /** Ready queue: all shows, long jobs (slow-pack) or the quick ones. */
     #[\Livewire\Attributes\Url(as: 'length')]
     public string $jobs = 'all';

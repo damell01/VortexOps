@@ -45,11 +45,18 @@ class PayRunAutomationService
                 ->where('schedule_enabled', true)->where('auto_create', true)->orderBy('id')->get();
             foreach ($businesses as $businessId) {
                 foreach ($types as $type) {
-                    [$start] = PayRunSchedules::standardPeriod($type->kind ?? 'wages', $weekStart, $type->scheduleConfig());
+                    [$start, $end] = PayRunSchedules::standardPeriod($type->kind ?? 'wages', $weekStart, $type->scheduleConfig());
                     if ($type->anchor && Carbon::parse($weekStart)->startOfDay()->lt($type->anchor)) {
                         continue;
                     }
-                    $results[] = $this->syncWeek($start, $recalculate, $businessId, $type->kind, $type);
+                    try {
+                        $results[] = $this->syncWeek($start, $recalculate, $businessId, $type->kind, $type, scheduled: true);
+                    } catch (\App\Exceptions\PayRunOverlap $e) {
+                        // A manual run may have appeared since the preflight.
+                        // Only the known overlap is recoverable; other exceptions
+                        // remain real failures and are handled by the command.
+                        $results[] = $this->scheduledConflict($type, $businessId, $start, $end, collect([$e->conflict]), forceBlocked: true);
+                    }
                 }
             }
         } else {
@@ -64,12 +71,40 @@ class PayRunAutomationService
     }
 
     /**
+     * Record expected schedule conflicts without changing any saved dates or
+     * payouts. Coverage requires one compatible same-kind run for the same
+     * people (or a legacy all-business run covering that business).
+     */
+    private function scheduledConflict(\App\Models\PayRunType $type, ?int $businessId, Carbon $start, Carbon $end, \Illuminate\Support\Collection $conflicts, bool $forceBlocked = false): array
+    {
+        $batch = $conflicts->first();
+        $covered = ! $forceBlocked && $conflicts->count() === 1
+            && (($batch->business_id === null ? null : (int) $batch->business_id) === $businessId || ($businessId !== null && $batch->business_id === null))
+            && $batch->kind === $type->kind
+            && ($batch->pay_run_type_id === null || (int) $batch->pay_run_type_id === (int) $type->id)
+            && $batch->week_start->toDateString() <= $start->toDateString()
+            && $batch->week_end->toDateString() >= $end->toDateString();
+        $business = $businessId === null ? 'All businesses' : (Business::find($businessId)?->name ?? "Business #{$businessId}");
+        $label = "Scheduled {$type->name} ({$business}), {$start->toDateString()} – {$end->toDateString()}";
+        $existing = $conflicts->map(fn ($run) => "Pay Run #{$run->id} ({$run->businessLabel()}, {$run->kindLabel()}, {$run->status}; "
+            .$run->week_start->toDateString().' – '.$run->week_end->toDateString().')')->implode('; ');
+        $reason = $covered
+            ? "{$label} is already covered by {$existing}. Existing run left unchanged."
+            : "{$label} is blocked by overlapping {$existing}. Review the schedule and existing dates/type; existing runs left unchanged.";
+
+        return [
+            'batch' => $batch, 'created' => false, 'shows_scanned' => 0, 'payouts_attached' => 0, 'payouts_detached' => 0,
+            'warnings' => [$reason], 'conflict_run_ids' => $conflicts->pluck('id')->all(), 'scheduled_outcome' => $covered ? 'covered' : 'blocked', 'scheduled_notice' => $reason,
+        ];
+    }
+
+    /**
      * The week's run for one business, or for everyone when $businessId is
      * null (how payroll worked before businesses).
      *
      * @return array{batch:WeeklyPayoutBatch,created:bool,shows_scanned:int,payouts_attached:int,payouts_detached:int,warnings:array<int,string>}
      */
-    public function syncWeek(string|Carbon $weekStart, bool $recalculate = true, ?int $businessId = null, ?string $kind = null, ?\App\Models\PayRunType $type = null): array
+    public function syncWeek(string|Carbon $weekStart, bool $recalculate = true, ?int $businessId = null, ?string $kind = null, ?\App\Models\PayRunType $type = null, bool $scheduled = false): array
     {
         $ofKind = fn ($q) => PayRunSchedules::scopeToKind($q, $kind);
 
@@ -79,7 +114,34 @@ class PayRunAutomationService
             ? PayRunSchedules::standardPeriod($kind ?? 'wages', $weekStart, $type->scheduleConfig())
             : PayRunSchedules::periodFor($kind, $weekStart, $businessId);
 
-        return DB::transaction(function () use ($start, $end, $recalculate, $businessId, $kind, $ofKind, $type) {
+        return DB::transaction(function () use ($start, $end, $recalculate, $businessId, $kind, $ofKind, $type, $scheduled) {
+            if ($scheduled && $type) {
+                $conflicts = WeeklyPayoutBatch::query()->sharingPeopleWith($businessId)->sharingKindWith($kind)
+                    ->whereDate('week_start', '<=', $end->toDateString())->whereDate('week_end', '>=', $start->toDateString())
+                    ->orderBy('id')->lockForUpdate()->get();
+                if ($conflicts->isNotEmpty()) {
+                    $only = $conflicts->first();
+                    // Auto-recalculate only the exact run belonging to this
+                    // opted-in type. Never split, extend, retag, or change a
+                    // manually saved run or a legacy overlap automatically.
+                    $exact = $conflicts->count() === 1 && ($only->business_id === null ? null : (int) $only->business_id) === $businessId
+                        && $only->kind === $kind && (int) $only->pay_run_type_id === (int) $type->id
+                        && $only->week_start->toDateString() === $start->toDateString()
+                        && $only->week_end->toDateString() === $end->toDateString();
+                    if (! $exact) return $this->scheduledConflict($type, $businessId, $start, $end, $conflicts);
+                    if ($only->status === 'draft' && ! $this->payouts->allowsAutomaticFinancialRefresh($only)) {
+                        // Reopened drafts may contain preserved posted loan or
+                        // ledger corrections. Only the operator's correction
+                        // workflow may regenerate those amounts.
+                        $result = $this->scheduledConflict($type, $businessId, $start, $end, $conflicts, forceBlocked: true);
+                        $notice = "Scheduled {$type->name}: Pay Run #{$only->id} contains preserved payroll postings; existing run left unchanged. Use its correction workflow.";
+                        $result['warnings'] = [$notice];
+                        $result['scheduled_notice'] = $notice;
+                        return $result;
+                    }
+                }
+            }
+
             $batch = WeeklyPayoutBatch::whereDate('week_start', $start->toDateString())
                 ->whereDate('week_end', $end->toDateString())
                 ->where(fn ($q) => $businessId === null ? $q->whereNull('business_id') : $q->where('business_id', $businessId))
@@ -88,7 +150,11 @@ class PayRunAutomationService
                 ->orderBy('id')
                 ->first();
 
-            if (! $batch && $businessId !== null && $kind === null) {
+            if ($scheduled && $type && $batch && (int) $batch->pay_run_type_id !== (int) $type->id) {
+                return $this->scheduledConflict($type, $businessId, $start, $end, collect([$batch]));
+            }
+
+            if (! $scheduled && ! $batch && $businessId !== null && $kind === null) {
                 $legacy = WeeklyPayoutBatch::whereDate('week_start', $start->toDateString())
                     ->whereDate('week_end', $end->toDateString())
                     ->whereNull('business_id')
@@ -104,7 +170,7 @@ class PayRunAutomationService
             if (! $batch) {
                 $overlap = WeeklyPayoutBatch::overlapping($start->toDateString(), $end->toDateString(), null, $businessId, $kind);
                 if ($overlap) {
-                    throw new \RuntimeException(
+                    throw new \App\Exceptions\PayRunOverlap($overlap,
                         'Cannot create this Pay Run because it overlaps Pay Run #' . $overlap->id
                         . ($overlap->business_id === null && $businessId !== null ? ' (a run for all businesses — finalize or split it first)' : '') . '.'
                     );
@@ -137,7 +203,21 @@ class PayRunAutomationService
                 ];
             }
 
+            if ($scheduled && ! $created) {
+                // An existing draft is a saved set of payments, not a fresh
+                // query result. Never detach, regenerate or re-add payments.
+                return [
+                    'batch' => $batch->fresh(), 'created' => false, 'shows_scanned' => 0,
+                    'payouts_attached' => 0, 'payouts_detached' => 0, 'warnings' => [],
+                ];
+            }
+
+            $protectedIds = [];
             foreach ($batch->payouts()->where('status', 'draft')->get() as $line) {
+                if ($line->isManualPayrollAmount()) {
+                    $protectedIds[] = $line->id;
+                    continue;
+                }
                 app(OtherPayService::class)->preserveLegacy($line);
             }
 
@@ -204,7 +284,11 @@ class PayRunAutomationService
 
                 if ($recalculate) {
                     try {
-                        $this->payouts->calculateForShow($show);
+                        if ($scheduled) {
+                            $this->payouts->calculateForShow($show, scheduledRunId: (int) $batch->id);
+                        } else {
+                            $this->payouts->calculateForShow($show);
+                        }
                     } catch (\Throwable $e) {
                         $warnings[] = ($show->title ?: "Show #{$show->id}") . ' — payout calculation failed: ' . $e->getMessage();
                         $eligibleShowIds = $eligibleShowIds->reject(fn ($id) => (int) $id === (int) $show->id)->values();
@@ -219,6 +303,7 @@ class PayRunAutomationService
             $detached = Payout::query()
                 ->where('weekly_payout_batch_id', $batch->id)
                 ->where('status', 'draft')
+                ->whereNotIn('id', $protectedIds)
                 ->whereNotNull('show_id')
                 ->where('payout_type', '!=', OtherPayService::TYPE)
                 ->tap($ofKind)
@@ -234,6 +319,7 @@ class PayRunAutomationService
             $detached += Payout::query()
                 ->where('weekly_payout_batch_id', $batch->id)
                 ->where('status', 'draft')
+                ->whereNotIn('id', $protectedIds)
                 ->whereNotIn('id', $paysHere)
                 ->where('payout_type', '!=', OtherPayService::TYPE)
                 ->update(['weekly_payout_batch_id' => null]);
@@ -243,6 +329,7 @@ class PayRunAutomationService
                 $detached += Payout::query()
                     ->where('weekly_payout_batch_id', $batch->id)
                     ->where('status', 'draft')
+                ->whereNotIn('id', $protectedIds)
                     ->where('payout_type', '!=', OtherPayService::TYPE)
                     ->whereDoesntHave('streamer', fn ($s) => $s->where('business_id', $businessId))
                     ->update(['weekly_payout_batch_id' => null]);
@@ -256,7 +343,9 @@ class PayRunAutomationService
                     ->whereIn('show_id', $eligibleShowIds)
                     ->tap($ofKind)
                     ->when($businessId !== null, fn ($q) => $q->whereHas('streamer', fn ($s) => $s->where('business_id', $businessId)))
-                    ->update(['weekly_payout_batch_id' => $batch->id]);
+                    ->get()
+                    ->reject(fn (Payout $line) => in_array($line->exclusionIdentity(), $batch->payout_exclusions ?? [], true))
+                    ->pipe(fn ($lines) => Payout::whereKey($lines->modelKeys())->whereNull('weekly_payout_batch_id')->update(['weekly_payout_batch_id' => $batch->id]));
             }
 
             if ($kind === null || $kind === 'wages') {
@@ -293,9 +382,10 @@ class PayRunAutomationService
      * entries that are fine as clocked or an admin approved; flagged time
      * stays out until it is reviewed.
      */
-    private function syncClockedTime(WeeklyPayoutBatch $batch, Carbon $start, Carbon $end, ?int $businessId): void
+    public function syncClockedTime(WeeklyPayoutBatch $batch, Carbon $start, Carbon $end, ?int $businessId, bool $existingOnly = false): array
     {
         $keep = [];
+        $warnings = [];
         $members = Streamer::query()->with('user')->whereNotNull('user_id')
             ->when($businessId !== null, fn ($q) => $q->where('business_id', $businessId))
             ->get();
@@ -327,7 +417,7 @@ class PayRunAutomationService
                         ->whereNotIn('payout_type', ['clocked_time', FulfillmentShipmentPayroll::TYPE])->exists());
                 });
             $minutes = (int) $entries->sum(fn (TimeEntry $e) => $e->payableMinutes());
-            if ($minutes <= 0) {
+            if ($minutes <= 0 && !$existingOnly) {
                 continue;
             }
 
@@ -337,8 +427,14 @@ class PayRunAutomationService
                 'payout_type' => 'clocked_time',
                 'show_id' => null,
             ]);
-            if ($payout->exists && $payout->status !== 'draft') {
+            if ($existingOnly && !$payout->exists) continue;
+            if (in_array("clocked_time:{$member->id}", $batch->payout_exclusions ?? [], true)) continue;
+            if ($payout->exists && ($payout->status !== 'draft' || $payout->isManualPayrollAmount()
+                || ($existingOnly && !$payout->isAutomaticPayrollAmount('clocked_time')))) {
                 $keep[] = $payout->id;
+                if ($existingOnly && $payout->status === 'draft' && round($rate*$minutes/60,2) !== round((float)$payout->calculated_payout,2)) {
+                    $warnings[] = "Payout #{$payout->id}: saved clocked-time amount differs from approved hours; review required.";
+                }
                 continue;
             }
 
@@ -347,6 +443,8 @@ class PayRunAutomationService
                 ->map(fn ($g, $label) => $label . ' ' . TimeEntry::formatMinutes((int) $g->sum(fn ($e) => $e->payableMinutes())))
                 ->join(' · ');
 
+            $hash = hash('sha256', json_encode([$minutes, $breakdown], JSON_THROW_ON_ERROR));
+            if ($existingOnly && !$payout->automaticInputChanged('clocked_time', $hash)) continue;
             $payout->fill([
                 'whatnot_channel_id' => null,
                 'gross_show_revenue' => 0,
@@ -356,12 +454,15 @@ class PayRunAutomationService
                 'calculated_payout' => round($rate * $minutes / 60, 2),
                 'calculation_notes' => "Approved clocked time: \${$rate}/hr × {$hours}hrs ({$breakdown})",
                 'status' => 'draft',
-            ])->save();
+            ]);
+            $payout->saveAutomaticCalculation('clocked_time', $hash);
             $keep[] = $payout->id;
         }
 
-        Payout::where('weekly_payout_batch_id', $batch->id)->where('payout_type', 'clocked_time')
-            ->where('status', 'draft')->whereNotIn('id', $keep ?: [0])->delete();
+        if (!$existingOnly) Payout::where('weekly_payout_batch_id', $batch->id)->where('payout_type', 'clocked_time')
+            ->where('status', 'draft')->whereNotIn('id', $keep ?: [0])->get()
+            ->reject(fn ($line) => $line->isManualPayrollAmount())->each->delete();
+        return $warnings;
     }
 
     /**

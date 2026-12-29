@@ -19,7 +19,7 @@ class PayoutService
     /** Pay lines kept apart from a person's main line for a show: type => key on the computed result. */
     public const SPLIT_LINES = ['show_hours' => 'split_hourly', 'show_tips' => 'split_tips'];
 
-    public function calculateForShow(Show $show, ?array $refreshExistingFor = null, array $refreshRunIds = []): array
+    public function calculateForShow(Show $show, ?array $refreshExistingFor = null, array $refreshRunIds = [], ?int $scheduledRunId = null): array
     {
         $streamers = $show->streamers;
 
@@ -41,11 +41,15 @@ class PayoutService
                 $members->get($line->streamer_id)?->payout_type, ...array_keys(self::SPLIT_LINES),
             ], true));
         }
-        $editable = fn (?Payout $p) => $p && $p->status === 'draft' && (! $p->batch || $p->batch->status === 'draft')
+        // Opted-in scheduled setup must not indirectly recalculate a payout
+        // attached to another (possibly skipped/manual) draft run. Unassigned
+        // estimates and new lines can still be created for the current run.
+        $editable = fn (?Payout $p) => $p && ! $p->isManualPayrollAmount() && $p->status === 'draft' && (! $p->batch || $p->batch->status === 'draft')
+            && ($scheduledRunId === null || ! $p->weekly_payout_batch_id || (int) $p->weekly_payout_batch_id === $scheduledRunId)
             && ($refreshExistingFor === null || (in_array((int) $p->weekly_payout_batch_id, $refreshRunIds, true)
                 && (float) $p->loan_repayment_deducted === 0.0 && (float) $p->ledger_charges_deducted === 0.0));
         foreach ($allExisting as $line) {
-            if ($refreshExistingFor === null || $editable($line)) app(OtherPayService::class)->preserveLegacy($line);
+            if (! $line->isManualPayrollAmount() && (($refreshExistingFor === null && $scheduledRunId === null) || $editable($line))) app(OtherPayService::class)->preserveLegacy($line);
         }
         // Wages and profit share always remain separate pay lines, and so do
         // tips a business pays monthly. SPLIT_LINES names those extra lines.
@@ -63,7 +67,11 @@ class PayoutService
             // already submitted, finalized or paid on another run.
             $protectedMain = $existing && ! $editable($existing);
             $hasSplit = $existingSplits->contains(fn ($lines) => $lines->has($streamer->id));
-            if ($protectedMain && ! $hasSplit) {
+            // A different, open draft may have a protected main share and
+            // still need a new wage/tip split for this opted-in schedule.
+            $otherDraft = $scheduledRunId !== null && $existing && $existing->status === 'draft'
+                && $existing->batch?->status === 'draft';
+            if ($protectedMain && ! $hasSplit && ! $otherDraft) {
                 $payouts[] = $existing;
                 continue;
             }
@@ -71,6 +79,7 @@ class PayoutService
             $isPrimary = $this->isPrimaryOnShow($streamers, $streamer, $index);
 
             $result = $this->computeStreamerPayout($streamer, $show, $streamers->count(), $isPrimary);
+            $inputHash = $this->showInputFingerprint($show, $streamer);
             $splitLines = [];
             foreach (self::SPLIT_LINES as $type => $key) {
                 $splitLines[$type] = $result[$key] ?? null;
@@ -86,7 +95,7 @@ class PayoutService
 
             if (! $protectedMain) {
                 $this->retainCorrectionDeductions($payout);
-                $payout->save();
+                $payout->saveAutomaticCalculation('show_formula', $inputHash);
             }
             $payouts[] = $payout;
 
@@ -110,13 +119,14 @@ class PayoutService
                         if ($refreshExistingFor === null && $type === 'show_hours' && ! $splitPayout->weekly_payout_batch_id
                             && $payout->batch && $payout->batch->kind === null
                             && $payout->batch->status === 'draft'
+                            && ($scheduledRunId === null || (int) $payout->batch->id === $scheduledRunId)
                             && $payrollDate !== null
                             && $payrollDate >= $payout->batch->week_start->toDateString()
                             && $payrollDate <= $payout->batch->week_end->toDateString()) {
                             $splitPayout->weekly_payout_batch_id = $payout->weekly_payout_batch_id;
                         }
                         $this->retainCorrectionDeductions($splitPayout);
-                        $splitPayout->save();
+                        $splitPayout->saveAutomaticCalculation('show_formula', $inputHash);
                     }
                     $payouts[] = $splitPayout;
                 } elseif ($editable($splitPayout)) {
@@ -126,6 +136,87 @@ class PayoutService
         }
 
         return $payouts;
+    }
+
+    /** Rate-independent fingerprint of the actual source inputs, not the saved payout amount. */
+    public function showInputFingerprint(Show $show, Streamer $member): string
+    {
+        $report = $show->relationLoaded('streamerLogEntry') ? $show->streamerLogEntry : $show->streamerLogEntry()->first();
+        return hash('sha256', json_encode([
+            'gross' => $show->observedFinancialAmount('gross_revenue'),
+            'net' => $show->observedFinancialAmount('whatnot_net'),
+            'completed' => $show->completed_earnings === null ? null : (float) $show->completed_earnings,
+            'tips' => $this->showTips($show), 'units' => $show->units_sold, 'duration' => $show->show_duration,
+            'cost' => $report?->product_cost === null ? null : (float) $report->product_cost,
+            'hours' => $this->workedHours($member, $show, $report),
+            'shipments' => $report?->number_of_shipments ?? $show->shipments()->count(),
+            'pwe' => $report?->pwe_count, 'labels' => $report?->label_count,
+            'split' => $this->confirmedShipmentSplit($show, $report),
+            'date' => $show->payrollDate(), 'channel' => $show->whatnot_channel_id,
+            'members' => $show->streamers->map(fn ($s) => [(int) $s->id, (bool) ($s->pivot->is_primary ?? false)])->sortBy(fn ($v) => $v[0])->values()->all(),
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Recalculate only positively identified, existing automatic lines whose
+     * source changed. Caller holds the draft-run/payout locks. No row, amount
+     * adjustment, manual override or deleted payout is created or removed.
+     *
+     * @return array{updated:int,reviews:array<int,list<string>>}
+     */
+    public function refreshExistingShowLines(Show $show, \Illuminate\Support\Collection $lines): array
+    {
+        $members = $show->streamers->values();
+        $updated = 0;
+        $reviews = [];
+        foreach ($members as $index => $member) {
+            $mine = $lines->where('streamer_id', $member->id);
+            if ($mine->isEmpty()) continue;
+            if (! $this->hasFinancialInputsForPay($show, $member)) continue;
+            $inputHash = $this->showInputFingerprint($show, $member);
+            $result = $this->computeStreamerPayout($member, $show, $members->count(), $this->isPrimaryOnShow($members, $member, $index));
+            $candidates = [];
+            foreach (self::SPLIT_LINES as $type => $key) {
+                if ($result[$key] ?? null) $candidates[$type] = $result[$key] + [
+                    'payout_type' => $type, 'gross_show_revenue' => 0, 'owner_fee_deducted' => 0,
+                    'tips_included' => 0, 'routing_bank_label' => $result['routing_bank_label'] ?? null, 'status' => 'draft',
+                ];
+                unset($result[$key]);
+            }
+            $candidates[$member->payout_type] = $result;
+
+            foreach ($mine as $line) {
+                if ($line->status !== 'draft' || ! $line->weekly_payout_batch_id || $line->marketplace_order_id
+                    || in_array($line->payout_type, [OtherPayService::TYPE, 'other_payment', FulfillmentShipmentPayroll::TYPE], true)) continue;
+                $runId = (int) $line->weekly_payout_batch_id;
+                $candidate = $candidates[$line->payout_type] ?? null;
+                if (!$candidate) {
+                    // A now-inapplicable calculation must not delete the saved
+                    // payment or reinterpret a different pay type automatically.
+                    $reviews[$runId][] = "Payout #{$line->id}: current source no longer supplies this line; saved payment kept.";
+                    continue;
+                }
+                $differs = round((float) $candidate['calculated_payout'], 2) !== round((float) $line->calculated_payout, 2);
+                if (! $line->isAutomaticPayrollAmount('show_formula')
+                    || (float) $line->loan_repayment_deducted !== 0.0 || (float) $line->ledger_charges_deducted !== 0.0) {
+                    if ($differs) $reviews[$runId][] = "Payout #{$line->id}: manual, legacy or posted amount differs from the current formula; saved payment kept.";
+                    continue;
+                }
+                $savedCompensation = $line->compensation_snapshot['effective'] ?? null;
+                if ($savedCompensation !== null && $savedCompensation != $member->effectiveCompensation()['effective']) {
+                    if ($differs) $reviews[$runId][] = "Payout #{$line->id}: compensation settings changed; saved payment kept until review.";
+                    continue;
+                }
+                if (! $line->automaticInputChanged('show_formula', $inputHash)) {
+                    if ($differs) $reviews[$runId][] = "Payout #{$line->id}: formula differs but source data did not change; review saved compensation.";
+                    continue;
+                }
+                $line->fill($candidate);
+                $line->saveAutomaticCalculation('show_formula', $inputHash);
+                $updated++;
+            }
+        }
+        return ['updated' => $updated, 'reviews' => $reviews];
     }
 
     /**

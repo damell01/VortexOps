@@ -23,6 +23,9 @@
         <h1>{{ $manager ? 'Fulfillment Center' : 'My Packing Workspace' }}</h1>
         <div class="pk-actions">
             @if($manager)
+                @if(\App\Support\FulfillmentAccess::canCreateWorker(auth()->user()))
+                    {{ $this->addFulfillmentWorkerAction }}
+                @endif
                 <button type="button" class="pk-btn pk-primary pk-signoff-button" x-on:click="tab = 'completed'" :aria-pressed="tab === 'completed'" aria-controls="packing-signoffs">
                     <x-heroicon-o-check-badge/> Review sign-offs <span class="pk-signoff-count">{{ $signoffs->count() }}</span>
                 </button>

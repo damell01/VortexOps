@@ -149,6 +149,7 @@ final class WhatnotApiOrderApplier
                     ->whereNotNull('whatnot_order_id')
                     ->get(['raw_data'])
                     ->contains(fn ($row) => ($row->raw_data['_source'] ?? null) !== 'seller_api');
+                $before = $counts['created'] + $counts['updated'];
                 foreach ($orders as $order) {
                     if ($hasScraperOrders && ! WhatnotShowOrder::query()
                         ->where('show_id', $show->id)
@@ -158,6 +159,10 @@ final class WhatnotApiOrderApplier
                         continue;
                     }
                     $this->applyOne($show, $order, $dryRun, $counts);
+                }
+                if (!$dryRun && $before !== $counts['created'] + $counts['updated']) {
+                    $showId = (int) $show->id;
+                    DB::afterCommit(fn () => app(WhatnotDraftPayrollRefresh::class)->onInputsChanged($showId));
                 }
             }
         };

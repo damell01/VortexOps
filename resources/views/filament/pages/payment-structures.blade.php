@@ -439,6 +439,16 @@
             <div class="rounded-[10px] border border-[var(--vx-border)] p-4 text-sm"><div class="text-xs font-semibold text-gray-500">Current pay period</div><div class="mt-2 font-bold">{{ $schedule['current'] }}</div></div>
             <div class="rounded-[10px] border border-[var(--vx-border)] p-4 text-sm"><div class="text-xs font-semibold text-gray-500">Next pay period</div><div class="mt-2 font-bold">{{ $schedule['next'] }}</div></div>
         </div>
+        @php $scheduledNotice = (string) \App\Models\Setting::get('payroll_last_automation_warning', ''); @endphp
+        @if($scheduledNotice !== '')
+            <div class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200" role="status">
+                <p class="font-semibold">Scheduled pay run notices</p>
+                <p class="mt-1">Existing pay runs were left unchanged. Review any blocked schedule before creating another run.</p>
+                <ul class="mt-2 list-disc space-y-1 pl-5">
+                    @foreach(explode("\n", $scheduledNotice) as $notice)<li>{{ $notice }}</li>@endforeach
+                </ul>
+            </div>
+        @endif
         @if($schedule['changed'])
             <p class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">Save to apply. The next new Pay Run starts the day after the current one ends, so no days are skipped; that one may be shorter than a week, then every run is {{ \App\Support\PaySchedule::dayOptions()[(int) $payroll_week_start_day] }} to {{ \App\Support\PaySchedule::dayOptions()[((int) $payroll_week_start_day + 6) % 7] }}.</p>
         @endif

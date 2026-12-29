@@ -47,7 +47,8 @@ class DashboardImproved extends Dashboard
         $user = auth()->user();
         $fulfillmentOnly = $user && ($user->isFulfillment() || $user->isFulfillmentAdmin())
             && ! $user->hasAnyRole(['admin', 'super_admin']) && ! $user->isOwner() && ! $user->usesStreamerDashboard();
-        if ($fulfillmentOnly && \App\Filament\Pages\FulfillmentHome::canAccess()) {
+        if ($fulfillmentOnly && \App\Filament\Pages\FulfillmentHome::canAccess()
+            && ! \App\Support\NavVisibility::isHiddenForUser(FulfillmentHome::class, $user)) {
             $this->redirect(\App\Filament\Pages\FulfillmentHome::getUrl());
         }
     }
@@ -250,6 +251,17 @@ class DashboardImproved extends Dashboard
                     ->sum('quantity'),
             ];
         } elseif (! $user?->usesStreamerDashboard() && ($user?->isFulfillment() || $user?->isFulfillmentAdmin()) && ! $user?->hasAnyRole(['admin', 'super_admin']) && ! $user?->isOwner()) {
+            // Workers who cannot access the dedicated workspace must not see the
+            // obsolete fallback dashboard or links that lead straight to a 403.
+            if (! $user->isFulfillmentAdmin() && (! FulfillmentHome::canAccess()
+                || \App\Support\NavVisibility::isHiddenForUser(FulfillmentHome::class, $user))) {
+                $reason = match (true) {
+                    ! \App\Support\FulfillmentAccess::moduleEnabled() => 'The Fulfillment Center is disabled.',
+                    ! \App\Support\FulfillmentAccess::isMember($user) => 'Your fulfillment worker profile is not active.',
+                    default => 'Your role does not currently have access to the Fulfillment Center.',
+                };
+                return ['roleMode' => 'fulfillment-unavailable', 'fulfillmentUnavailableReason' => $reason];
+            }
             $data['roleMode'] = 'fulfillment';
             // Match the fulfillment resource's approved-report visibility gate.
             $showsQuery = \App\Filament\Resources\FulfillmentResource::getEloquentQuery()

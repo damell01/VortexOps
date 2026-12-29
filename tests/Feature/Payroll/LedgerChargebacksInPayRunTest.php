@@ -199,6 +199,62 @@ class LedgerChargebacksInPayRunTest extends TestCase
         $this->assertStringContainsString('All channels', $html);
     }
 
+    public function test_vcx_channel_corrections_exclude_personal_postings_and_marketplace_conflicts_and_show_signed_credit(): void
+    {
+        $host = $this->member('Channel default', $this->vcx);
+        $personal = $this->member('Personal deductions', $this->vcx);
+        $personal->forceFill(['ledger_charge_policy' => 'deduct'])->save();
+        $old = $this->member('Previously charged', $this->vcx);
+        $old->forceFill(['ledger_charge_policy' => 'track'])->save();
+        $show = Show::create(['whatnot_channel_id'=>$this->channel->id, 'title'=>'VCX mixed correction fixture',
+            'show_date'=>now()->toDateString(), 'whatnot_net'=>500, 'status'=>'reconciled','created_by'=>$this->owner->id]);
+        $show->streamers()->attach($host->id,['is_primary'=>true]);
+
+        $debit = $this->ledger(-15, $host, 'shipping', 'approved', null, $show);
+        $credit = $this->ledger(25, $host, 'correction', 'approved', null, $show);
+        $personalId = $this->ledger(-7, $personal, 'shipping', 'approved', null, $show);
+        $posted = $this->ledger(-9, $old, 'shipping', 'approved', null, $show);
+        $marketId = $this->ledger(-11, $host, 'refunds', 'approved', null, $show);
+
+        $run = WeeklyPayoutBatch::create(['business_id'=>$this->vcx->id,
+            'week_start'=>now()->subDays(6)->toDateString(), 'week_end'=>now()->toDateString(), 'status'=>'draft']);
+        PayRunLedgerCharge::create(['weekly_payout_batch_id'=>$run->id,'streamer_id'=>$old->id,
+            'whatnot_ledger_entry_id'=>$posted,'show_id'=>$show->id,'category'=>'shipping',
+            'ledger_amount'=>-9,'amount'=>9,'status'=>'deducted','deducted_amount'=>9]);
+
+        $marketOrder = DB::table('marketplace_orders')->insertGetId([
+            'whatnot_channel_id'=>$this->channel->id,
+            'whatnot_order_id'=>DB::table('whatnot_ledger_entries')->where('id',$marketId)->value('whatnot_order_id'),
+            'snapshot_id'=>1,'status'=>'completed',
+        ]);
+        (new Payout)->forceFill(['weekly_payout_batch_id'=>$run->id,'streamer_id'=>$host->id,
+            'marketplace_order_id'=>$marketOrder,'marketplace_component'=>'sale','payout_type'=>'profit_share',
+            'calculated_payout'=>12,'status'=>'draft'])->save();
+        $run->recalculateTotal();
+        $run->update(['status'=>'finalized']);
+
+        $report = app(\App\Services\BusinessChannelNet::class);
+        $from = now()->subDays(6)->toDateString();
+        $until = now()->toDateString();
+        $result = $report->between($this->vcx->id,$from,$until);
+        $this->assertEquals(-10,$result['chargebacks']); // debit 15 less reversal 25
+        $this->assertEquals(510,$result['total_after_chargebacks']);
+        $this->assertEquals(1,$result['marketplace_conflicts']);
+        $lines = collect($report->chargebackLines($this->vcx->id,$from,$until))->keyBy('id');
+        $this->assertCount(2,$lines);
+        $this->assertEquals(15,$lines[$debit]['amount']);
+        $this->assertEquals(-25,$lines[$credit]['amount']);
+        $this->assertFalse($lines->has($personalId));
+        $this->assertFalse($lines->has($posted));
+        $this->assertFalse($lines->has($marketId));
+        $this->assertEquals(-10,\App\Support\BusinessTransfer::chargebacksForShows([$show->id]));
+        $this->assertSame('+$10.00',\App\Services\VcxBusinessLedgerCorrections::signedImpact(-10));
+        $this->assertSame('−$15.00',\App\Services\VcxBusinessLedgerCorrections::signedImpact(15));
+        $this->assertSame('$0.00',\App\Services\VcxBusinessLedgerCorrections::signedImpact(0));
+        $this->assertEquals(12,$run->fresh()->total_payout);
+        $this->assertDatabaseHas('pay_run_ledger_charges',['whatnot_ledger_entry_id'=>$posted,'status'=>'deducted','deducted_amount'=>9]);
+    }
+
     public function test_estill_chargebacks_do_not_also_come_off_the_business(): void
     {
         $ed = $this->member('Estill Ed', $this->estill);

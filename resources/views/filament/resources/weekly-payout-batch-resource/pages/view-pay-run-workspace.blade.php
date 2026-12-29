@@ -126,6 +126,7 @@
     $run = $this->record;
     $run->loadMissing(['payouts.streamer','payouts.show.streamerLogEntry','payouts.show.channel','payouts.channel','createdBy','finalizedBy']);
     $payouts = $run->payouts;
+    $payRunLinks = \App\Support\PayRunRecordLinks::forLines($payouts);
     $marketplaceRows = $payouts->whereNotNull('marketplace_order_id');
     $marketplaceCount = $marketplaceRows->pluck('marketplace_order_id')->unique()->count();
     $marketplaceOrders = \Illuminate\Support\Facades\DB::table('marketplace_orders')->whereIn('id',$marketplaceRows->pluck('marketplace_order_id')->unique())->get(['id','item_name','ordered_at','whatnot_order_id'])->keyBy('id');
@@ -371,7 +372,7 @@
                         $personCarried = $loanPreview !== null ? ($ledgerPlan[$streamerId]['carried'] ?? []) : $personCharges->where('status', 'carried')->pluck('id')->all();
                         $personGross = $loanPreview !== null ? (float) ($previewRow['gross'] ?? $personTotal) : $personTotal + $personLoan + $personLedger;
                         $personNet = $loanPreview !== null ? (float) ($previewRow['net'] ?? max(0,round($personTotal-$personLoan-$personLedger,2))) : $personTotal;
-                        $personDeducts = $personLoan > 0 || $personLedger > 0;
+                        $personDeducts = $personLoan > 0 || $personLedger != 0;
                         $personTips = (float)$rows->sum('tips_included');
                         // Shift-share and its wage line describe the same physical show.
                         // Count each recorded shipment split once per person and show.
@@ -406,7 +407,7 @@
                                     @if($hours > 0)<span>{{ number_format($hours, 2) }} hrs</span>@endif
                                     @if($personTips != 0)<span>Tips: {{ $money($personTips) }}</span>@endif
                                     @if($personLoan > 0)<span class="vxw-pill vxw-pill--warn" title="{{ $loanPreview !== null ? 'Expected deduction at finalization' : 'Actual loan deduction' }}">Loan −{{ $money($personLoan) }}</span>@endif
-                                    @if($personLedger > 0)<span class="vxw-pill vxw-pill--bad" title="{{ $loanPreview !== null ? 'Ledger chargebacks to withhold at finalization' : 'Ledger chargebacks withheld' }}">Chargebacks −{{ $money($personLedger) }}</span>@endif
+                                    @if($personLedger != 0)<span class="vxw-pill vxw-pill--bad" title="{{ $loanPreview !== null ? 'Ledger chargebacks to withhold at finalization' : 'Ledger chargebacks withheld' }}">Chargebacks {{ \App\Services\VcxBusinessLedgerCorrections::signedImpact((float) $personLedger) }}</span>@endif
                                     @if($personCarried !== [])<span class="vxw-pill" title="Chargebacks that do not fit this week's pay; they come up again on the next run">{{ count($personCarried) }} chargeback{{ count($personCarried) === 1 ? '' : 's' }} → next run</span>@endif
                                     <?php if ($labels || $pwe): ?><span>{{ $labels }} labels · {{ $pwe }} PWE</span><?php endif; ?>
                                     <?php if ($assistantHours): ?><span>{{ number_format($assistantHours['hours'], 2) }} h clocked <?php if ($assistantHours['pending_review']): ?><span class="text-amber-600">· {{ $assistantHours['pending_review'] }} to review</span><?php endif; ?></span><?php endif; ?>
@@ -424,19 +425,23 @@
                                 @endforeach
                                 <div class="vx-person-kpi"><div class="vxw-fig-label">Paid hours</div><strong>{{ number_format($hours,2) }}</strong></div>
                             </div>
+                            @if(auth()->user()?->canSeeBusinessFinancials() && in_array((int)$streamerId, \App\Support\InventoryRepurchaseTransfer::ids(), true))
+                                @include('filament.resources.weekly-payout-batch-resource.pages.partials.arrangement-personal-breakdown')
+                            @endif
                             <div class="col-span-full overflow-x-auto">
                                 <h4 class="font-semibold mb-2">Payout breakdown · {{ $rows->count() }} lines</h4>
                                 <table class="vx-pay-table">
-                                    <thead><tr>@foreach(['Date','Show / order','Channel','Pay category','Revenue basis','Product cost','Hours','Tips','Payout'] as $heading)<th scope="col">{{ $heading }}</th>@endforeach</tr></thead>
+                                    <thead><tr>@foreach(['Date','Show / order','Channel','Pay category','Revenue basis','Product cost','Burden in share basis','Hours','Tips','Payout'] as $heading)<th scope="col">{{ $heading }}</th>@endforeach</tr></thead>
                                     <tbody>
                                     @foreach($rows as $line)
                                         <tr>
                                             <td>{{ $line->show?->show_date?->format('M j') ?? ($line->marketplace_order_id ? substr((string)$marketplaceOrders->get($line->marketplace_order_id)?->ordered_at,0,10) : '—') }}</td>
-                                            <td>{{ $line->show?->title ?? ($line->marketplace_order_id ? 'Marketplace #'.$line->marketplace_order_id : 'General payroll') }}</td>
+                                            <td>@include('filament.resources.weekly-payout-batch-resource.pages.partials.pay-run-record-links', ['line' => $line, 'payRunLinks' => $payRunLinks])</td>
                                             <td><span class="vx-channel-tag">{{ $line->channel?->name ?? $line->show?->channel?->name ?? '—' }}</span></td>
                                             <td>{{ \App\Models\Streamer::payoutTypeLabels()[$line->payout_type] ?? $line->payout_type }}</td>
                                             <td class="num">{{ $line->net_revenue_basis === null ? '—' : $money($line->net_revenue_basis) }}</td>
                                             <td class="num">{{ $line->product_cost === null ? '—' : $money($line->product_cost) }}</td>
+                                            <td class="num">{{ $line->burden_amount === null ? '—' : $money($line->burden_amount) }}</td>
                                             <td class="num">{{ number_format((float)$line->hours_worked,2) }}</td>
                                             <td class="num">{{ $money($line->tips_included) }}</td>
                                             <td class="num"><strong>{{ $money($line->calculated_payout) }}</strong></td>
@@ -449,7 +454,7 @@
                                 <div class="flex flex-wrap gap-x-6 gap-y-2 rounded-lg border border-gray-200 px-3 py-2 text-sm dark:border-gray-700">
                                     <span>Gross <strong>{{ $money($personGross) }}</strong></span>
                                     @if($personLoan > 0)<span>{{ $loanPreview !== null ? 'Expected loan' : 'Loan withheld' }} <strong>−{{ $money($personLoan) }}</strong></span>@endif
-                                    @if($personLedger > 0)<span>{{ $loanPreview !== null ? 'Chargebacks' : 'Chargebacks withheld' }} <strong>−{{ $money($personLedger) }}</strong></span>@endif
+                                    @if($personLedger != 0)<span>{{ $loanPreview !== null ? 'Chargebacks' : 'Chargebacks withheld' }} <strong>{{ \App\Services\VcxBusinessLedgerCorrections::signedImpact((float) $personLedger) }}</strong></span>@endif
                                     <span>Net <strong>{{ $money($personNet) }}</strong></span>
                                 </div>
                             @endif
@@ -593,33 +598,11 @@
                 $approvedTipNet = $streamerTips->sum('net');
                 $importedTipNet = array_sum(array_column($tipChannels, 'net'));
             @endphp
-            @php
-                $vcxId = \App\Services\BusinessChannelNet::vcxId();
-                $vcxRows = $vcxId && (int) $run->business_id === $vcxId
-                    ? collect(app(\App\Services\CrossChannelPayoutReport::class)->forCollects($run->week_start->toDateString(), $run->week_end->toDateString(), $run->status))->where('run_id', $run->id)
-                    : collect();
-                $pairRows = $vcxRows->filter(fn ($row) => \App\Services\BusinessChannelNet::isPairChannel($row['channel']));
-            @endphp
-            @if($vcxId && (int) $run->business_id === $vcxId && auth()->user()?->canSeeBusinessFinancials())
-                <section class="vxw-card" data-vx-collects-payouts>
-                    <div class="vxw-card-head">
-                        <h3 class="vxw-h2">Collects payouts · Breaks + Cards</h3>
-                        <span class="vxw-pill vxw-pill--accent">{{ $money($pairRows->sum('recorded_payout')) }}</span>
-                    </div>
-                    <div class="vxw-card-body">
-                        <dl class="vxw-dl">
-                            @foreach($vcxRows->groupBy('channel') as $channel => $rows)
-                                <div><dt><strong>{{ $channel }}</strong></dt><dd><strong>{{ $money($rows->sum('recorded_payout')) }}</strong></dd></div>
-                                <div><dt>Tips included in payout</dt><dd>{{ $money($rows->sum('included_tips')) }}</dd></div>
-                                <div><dt>Recorded payroll ledger deductions</dt><dd>{{ $money($rows->sum('recorded_ledger_deductions')) }}</dd></div>
-                            @endforeach
-                            <div><dt><strong>Breaks + Cards payout total</strong></dt><dd><strong>{{ $money($pairRows->sum('recorded_payout')) }}</strong></dd></div>
-                            <div><dt>Included tips</dt><dd>{{ $money($pairRows->sum('included_tips')) }}</dd></div>
-                            <div><dt>Recorded payroll ledger deductions</dt><dd>{{ $money($pairRows->sum('recorded_ledger_deductions')) }}</dd></div>
-                        </dl>
-                        <p class="vxw-meta mt-2">{{ $run->status === 'draft' ? 'Draft recorded payouts, before finalization deductions.' : 'Recorded payouts on this pay run.' }} Tips already included are not added again. Business-absorbed ledger corrections are shown in the channel net summary below, not deducted again from streamer pay. Other channels and unallocated payouts are excluded from the Breaks + Cards total.</p>
-                    </div>
-                </section>
+            @php $vcxId = \App\Services\BusinessChannelNet::vcxId(); @endphp
+            @include('filament.resources.weekly-payout-batch-resource.pages.partials.vcx-pay-reconciliation', ['run' => $run])
+            @if(auth()->user()?->canSeeBusinessFinancials())
+                @include('accounting.inventory-repurchase-transfer', ['repurchase' => \App\Support\InventoryRepurchaseTransfer::forRun($run)])
+                @include('filament.resources.weekly-payout-batch-resource.pages.partials.shared-weekly-burden', ['run' => $run])
             @endif
             @php
                 $bizNet = $this->businessNet();
@@ -639,19 +622,19 @@
                                 <strong style="font-size:24px;font-variant-numeric:tabular-nums">{{ $money($bizNet['pair']['net']) }}</strong>
                                 <p class="vxw-meta" style="margin:0">{{ $bizNet['pair']['shows'] }} {{ \Illuminate\Support\Str::plural('show', $bizNet['pair']['shows']) }} · Whatnot net, this run's dates</p>
                                 @if(($bizNet['pair']['chargebacks'] ?? 0) != 0)
-                                    <p class="vxw-meta" style="margin:4px 0 0">Ledger chargebacks −{{ $money($bizNet['pair']['chargebacks']) }} · <strong>{{ $money($bizNet['pair']['after_chargebacks']) }}</strong> after</p>
+                                    <p class="vxw-meta" style="margin:4px 0 0">Ledger chargebacks {{ \App\Services\VcxBusinessLedgerCorrections::signedImpact((float) $bizNet['pair']['chargebacks']) }} · <strong>{{ $money($bizNet['pair']['after_chargebacks']) }}</strong> after</p>
                                 @endif
                             </div>
                             <dl class="vxw-dl">
                                 @foreach($bizNet['channels'] as $c)
                                     <div><dt>{{ $c['channel'] }} <span class="vxw-meta">({{ $c['shows'] }} {{ \Illuminate\Support\Str::plural('show', $c['shows']) }})</span></dt><dd>{{ $money($c['net']) }}</dd></div>
                                     @if(($c['chargebacks'] ?? 0) != 0)
-                                        <div data-vx-channel-chargebacks><dt style="padding-left:12px"><button type="button" class="vx-cb-link" wire:click="mountAction('channelChargebacks', { channel: @js($c['channel']) })">− Ledger chargebacks <span class="vxw-meta">({{ $c['chargeback_entries'] }})</span></button></dt><dd class="text-danger-600" style="white-space:nowrap">−{{ $money($c['chargebacks']) }}</dd></div>
+                                        <div data-vx-channel-chargebacks><dt style="padding-left:12px"><button type="button" class="vx-cb-link" wire:click="mountAction('channelChargebacks', { channel: @js($c['channel']) })">Ledger chargebacks <span class="vxw-meta">({{ $c['chargeback_entries'] }})</span></button></dt><dd class="text-danger-600" style="white-space:nowrap">{{ \App\Services\VcxBusinessLedgerCorrections::signedImpact((float) $c['chargebacks']) }}</dd></div>
                                     @endif
                                 @endforeach
                                 <div><dt><strong>Total</strong></dt><dd><strong>{{ $money($bizNet['total']) }}</strong></dd></div>
                                 @if(($bizNet['chargebacks'] ?? 0) != 0)
-                                    <div><dt>− Ledger chargebacks (charged to the channel)</dt><dd style="white-space:nowrap">−{{ $money($bizNet['chargebacks']) }}</dd></div>
+                                    <div><dt>Ledger chargebacks (charged to the channel)</dt><dd style="white-space:nowrap">{{ \App\Services\VcxBusinessLedgerCorrections::signedImpact((float) $bizNet['chargebacks']) }}</dd></div>
                                     <div><dt><strong>Net after chargebacks</strong></dt><dd><strong>{{ $money($bizNet['total_after_chargebacks']) }}</strong></dd></div>
                                 @endif
                             </dl>
@@ -664,6 +647,9 @@
                         <?php else: ?>
                             <p class="vxw-meta">No {{ $bizNet['business'] }} shows in this period.</p>
                         <?php endif; ?>
+                        @if(($bizNet['marketplace_conflicts'] ?? 0) > 0)
+                            <p class="vxw-meta text-amber-600">{{ $bizNet['marketplace_conflicts'] }} marketplace ledger attribution {{ \Illuminate\Support\Str::plural('conflict', $bizNet['marketplace_conflicts']) }} excluded from channel corrections. Review Marketplace Sales before using transfer totals.</p>
+                        @endif
                         <p class="vxw-meta mt-2">Shows hosted by {{ $bizNet['business'] }} streamers, {{ $run->week_start?->format('M j') }} – {{ $run->week_end?->format('M j') }}.</p>
                     </div>
                 </section>
@@ -686,7 +672,7 @@
                             @endforelse
                             <div><dt><strong>Breaks + Cards total</strong></dt><dd><strong>{{ $money($vcxPair['pair']['net']) }}</strong></dd></div>
                             @if(($vcxPair['pair']['chargebacks'] ?? 0) != 0)
-                                <div><dt>− Ledger chargebacks (charged to the channel)</dt><dd style="white-space:nowrap">−{{ $money($vcxPair['pair']['chargebacks']) }}</dd></div>
+                                <div><dt>Ledger chargebacks (charged to the channel)</dt><dd style="white-space:nowrap">{{ \App\Services\VcxBusinessLedgerCorrections::signedImpact((float) $vcxPair['pair']['chargebacks']) }}</dd></div>
                                 <div><dt><strong>Net after chargebacks</strong></dt><dd><strong>{{ $money($vcxPair['pair']['after_chargebacks']) }}</strong></dd></div>
                             @endif
                         </dl>

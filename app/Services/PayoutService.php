@@ -523,7 +523,9 @@ class PayoutService
             : $this->defaultOwnerFee();
 
         $ownerFeeDeducted = 0;
-        if ($feeType && $feeValue > 0) {
+        // Workbook arrangement's normal shift-share already accounts for the
+        // weekly burden; the Vortex fee belongs to independent streams only.
+        if (!($share['columns']['shared_weekly_burden'] ?? false) && $feeType && $feeValue > 0) {
             $ownerFeeDeducted = $feeType === 'percentage'
                 ? round($calculatedPayout * ($feeValue / 100), 2)
                 : $feeValue;
@@ -739,9 +741,17 @@ class PayoutService
         }
         $productCost = round((float) ($recordedCost ?? 0), 2);
         $burdenValue = (float) ($streamer->burden_rate_value ?? 0);
-        $burden = $burdenValue > 0
+        $weeklyBurden = app(SharedWeeklyBurden::class)->amountFor($show, $streamer, $countsTowardShare);
+        if ($weeklyBurden !== null) {
+            $earnings = ProfitShareFormula::earningsForShow($show);
+            if ($earnings === null || $logEntry?->product_cost === null) {
+                throw new \RuntimeException('Shared weekly burden requires imported earnings and a recorded show product cost.');
+            }
+            $netSales = round($earnings, 2);
+        }
+        $burden = $weeklyBurden ?? ($burdenValue > 0
             ? round($streamer->burden_rate_type === 'percentage' ? $netSales * $burdenValue / 100 : $burdenValue, 2)
-            : 0.0;
+            : 0.0);
 
         $left = round($netSales - $productCost - $burden - $hourly - $shipping, 2);
         $share = $countsTowardShare ? max(0.0, round($left * $pct / 100, 2)) : 0.0;
@@ -755,7 +765,8 @@ class PayoutService
             . " − {$money($hourly)} hourly − {$money($shipping)} shipments) = {$money($left)} × {$pct}% = {$money($share)}"
             . (! $countsTowardShare ? ' (non-primary on a collab show — the share goes to the primary)' : '')
             . ($countsTowardShare && $left < 0 ? ' (show did not cover its costs, so no share)' : '')
-            . ($recordedCost !== null ? '' : '. PROVISIONAL: product cost missing; $0.00 placeholder is not confirmed cost');
+            . ($recordedCost !== null ? '' : '. PROVISIONAL: product cost missing; $0.00 placeholder is not confirmed cost')
+            . ($weeklyBurden !== null && $show->completed_earnings === null ? '. PROVISIONAL: Whatnot completed earnings are not yet recorded' : '');
 
         return [
             'earnings' => round($hourly + $shipping + $share, 2), // the whole show; paid as a wage line + a share line
@@ -767,6 +778,7 @@ class PayoutService
                 'hours_worked' => $hours,
                 'shipments_count' => $pwe + $packages,
                 'burden_amount' => $burden,
+                'shared_weekly_burden' => $weeklyBurden !== null,
                 'net_revenue_basis' => $left,
                 'hourly_pay' => $hourly,
                 'shipment_pay' => $shipping,
@@ -1235,6 +1247,8 @@ class PayoutService
                 }
             }
 
+            // A shared weekly charge cannot be altered behind the draft preview.
+            app(SharedWeeklyBurden::class)->validate($locked);
             $preserved = $this->preservedPostingDraft($locked);
 
             // Refresh linked marketplace amounts under the same run lock before closing.

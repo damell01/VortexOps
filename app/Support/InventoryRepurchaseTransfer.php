@@ -6,6 +6,9 @@ use App\Models\Setting;
 use App\Models\Show;
 use App\Models\Payout;
 use App\Models\WeeklyPayoutBatch;
+use App\Services\VcxBusinessLedgerCorrections;
+use App\Services\LedgerChargeReport;
+use Illuminate\Support\Facades\DB;
 
 final class InventoryRepurchaseTransfer
 {
@@ -24,13 +27,22 @@ final class InventoryRepurchaseTransfer
         $runLines = $run->payouts()->whereIn('streamer_id',$ids)->get();
         if ($runLines->isEmpty()) return null;
         $showIds = $runLines->pluck('show_id')->filter()->unique()->values();
-        if ($showIds->isEmpty()) return null;
+        // Marketplace lines are not streamed shows. Never silently fold an
+        // order into this show-only account allocation: it has its own ledger
+        // earnings and confirmed-cost workflow, and may already belong to a show.
+        $marketplaceIds = $runLines->pluck('marketplace_order_id')->filter()->unique();
+        if ($showIds->isEmpty() && $marketplaceIds->isEmpty()) return null;
         $shows = Show::whereIn('id',$showIds)->with(['streamers','streamerLogEntry','latestDeductionRequest.lines'])->get();
         $lines = Payout::whereIn('show_id',$showIds)->with('batch')
-            ->whereNotIn('payout_type',[...PayRunSchedules::TIP_TYPES,'other_payment','run_adjustment'])->get()->groupBy('show_id');
+            ->whereNotIn('payout_type',[...PayRunSchedules::TIP_TYPES,'other_payment','run_adjustment','weekly_burden_allowance'])->get()->groupBy('show_id');
         $problems = [];
         $problemShows = [];
-        $net = $cost = $wages = $share = $other = 0.0;
+        $net = $cost = $wages = $share = $other = $burden = $ledger = 0.0;
+        $marketplaceCount = $marketplaceIds->count();
+        if ($marketplaceCount) {
+            $problems[] = 'Standalone Marketplace orders require separate business-account reconciliation before transfer.';
+            $problemShows[] = ['id' => null, 'title' => 'Marketplace sales', 'message' => end($problems)];
+        }
         $included = 0;
         $knownNet = $knownCost = $knownPay = $estimatedNet = 0;
         foreach ($shows as $show) {
@@ -73,6 +85,30 @@ final class InventoryRepurchaseTransfer
             $showCost = $closedZeroConflicts || ($hasNonzeroSnapshot && $costConflict)
                 ? null : ($hasNonzeroSnapshot ? (float) $savedCost : $approvedCost);
             $issues = [];
+            // The source worksheet's independent sale path pays the independent
+            // streamer, rather than placing stock and profit in the shared account.
+            if ($snapshot?->payout_type === 'sales_split') {
+                $problems[] = $show->title.' — independent sales split requires separate ownership reconciliation.';
+                $problemShows[] = ['id' => $show->id, 'title' => $show->title, 'message' => end($problems)];
+                continue;
+            }
+            // Weekly allowance is a separate personal payroll line (no show ID).
+            // The recorded primary show burden is subtracted exactly once here.
+            // Older manually embedded add-backs make the base compensation
+            // ambiguous; do not estimate a transfer from those rows.
+            if ($pay->contains(fn($p)=>preg_match('/\[(?:TY_)?BURDEN_ADDBACK:/', (string)$p->calculation_notes))) {
+                $issues[] = 'legacy embedded burden allowance requires reconciliation';
+            }
+            if ($snapshot?->payout_type === 'shift_share' && $snapshot->burden_amount === null) {
+                $issues[] = 'shift-share burden not recorded';
+            } elseif ($snapshot?->burden_amount !== null) {
+                $burden += (float)$snapshot->burden_amount;
+            }
+            $corrections = self::businessCorrectionsForShow($show->id);
+            $ledger += $corrections['amount'];
+            if ($corrections['marketplace_conflicts'] > 0) {
+                $issues[] = 'matched Marketplace correction requires reconciliation before shared-account transfer';
+            }
             if ($earnings === null) {
                 $issues[] = 'Whatnot net earnings not recorded';
             } else {
@@ -127,8 +163,10 @@ final class InventoryRepurchaseTransfer
             $problemShows[] = ['id' => null, 'title' => "Show #{$missingId}", 'message' => 'Show record unavailable.'];
         }
         $pay = round($wages+$share+$other,2);
-        // Customer's stated formula: net sales less product and all show compensation.
-        $revenue = round($net-$cost-$pay,2);
+        // The sheet uses net earnings minus cost, burden, wages and share.
+        // Business-carried signed ledger adjustments are distinct from
+        // personal deductions already restored to gross compensation.
+        $revenue = round($net-$cost-$pay-$burden-$ledger,2);
         $compensationProvisional = $run->status==='draft' || $lines->flatten(1)->contains(
             fn($p)=>!$p->batch || !in_array($p->batch->status,['finalized','submitted_to_adp','paid'],true)
         );
@@ -138,10 +176,29 @@ final class InventoryRepurchaseTransfer
             'known_net'=>$knownNet,'known_cost'=>$knownCost,'known_pay'=>$knownPay,'estimated_net'=>$estimatedNet,
             'net'=>$knownNet ? round($net,2) : null,'product_cost'=>$knownCost ? round($cost,2) : null,'wages'=>round($wages,2),
             'share'=>round($share,2),'other'=>round($other,2),'pay'=>$pay,
+            'burden'=>round($burden,2),'ledger'=>round($ledger,2),'marketplace_review_count'=>$marketplaceCount,
             'business_revenue'=>$problems ? null : $revenue,
             'transfer'=>$problems ? null : round($cost+$revenue,2),
             'provisional'=>$estimatedNet > 0 || $compensationProvisional,
             'compensation_provisional'=>$compensationProvisional,
+        ];
+    }
+
+    /** Signed approved show corrections borne by the business, not personal payroll.
+     * Marketplace earnings already incorporate ledger activity and are excluded.
+     */
+    private static function businessCorrectionsForShow(int $showId): array
+    {
+        $query = DB::table('ledger_attributions as a')
+            ->join('whatnot_ledger_entries as le', 'le.id', '=', 'a.whatnot_ledger_entry_id')
+            ->where('a.status', 'approved')
+            ->whereIn('a.category', LedgerChargeReport::CATEGORIES)
+            ->where('a.show_id', $showId);
+        $conflicts = VcxBusinessLedgerCorrections::marketplaceConflicts(clone $query)->distinct()->count('le.id');
+        $rows = VcxBusinessLedgerCorrections::excludePersonalAndMarketplace($query)->get(['le.id','le.amount']);
+        return [
+            'amount' => round(-(float)$rows->unique('id')->sum('amount'), 2),
+            'marketplace_conflicts' => $conflicts,
         ];
     }
 }

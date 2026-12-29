@@ -81,6 +81,9 @@ for (const width of [390, 1280, 1920]) {
   const workspace=page.locator('[data-vx-page=fulfillment-worker]');
   await expect(workspace).toBeVisible();
   await expect(workspace.getByRole('heading',{name:'My Packing Workspace'})).toBeVisible();
+  await expect(workspace.getByRole('link',{name:'My packing report'})).toBeVisible();
+  await expect(workspace.getByRole('button',{name:'Find a package',exact:true})).toHaveCount(0);
+  await expect(workspace.locator('#vxf-findpkg-input')).toHaveCount(0);
   await expect(workspace.getByRole('link',{name:'Resume packing'})).toBeVisible();
   await expect(workspace.getByRole('table',{name:'My assigned shows'})).toContainText('Assigned packing fixture');
   await expect(workspace.getByRole('table',{name:'Upcoming assignments'})).toContainText('Upcoming packing fixture');
@@ -195,6 +198,12 @@ for (const width of [390, 1440]) {
   await login(page,fs.readFileSync('storage/mockup-owner.txt','utf8').trim());
   await page.goto('/admin/fulfillment');
   const workspace=page.locator('.pk-work');
+  const findPackage=workspace.getByRole('button',{name:'Find a package',exact:true});
+  await expect(findPackage).toBeVisible();
+  await findPackage.click();
+  await expect(workspace.locator('#vxf-findpkg-input')).toBeVisible();
+  await findPackage.click();
+  await expect(workspace.locator('#vxf-findpkg-input')).toBeHidden();
   const review=workspace.getByRole('button',{name:/Review sign-offs/});
   await expect(review).toBeVisible();
   await review.click();

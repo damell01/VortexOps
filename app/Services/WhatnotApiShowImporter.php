@@ -171,8 +171,13 @@ final class WhatnotApiShowImporter
     /** @return Show|null|false false = the ID belongs to another channel's show */
     private function match(int $channelId, string $id, string $title, ?string $date): Show|null|false
     {
-        $byId = Show::query()->where(fn ($q) => $q->whereRaw('LOWER(whatnot_show_id) = ?', [$id])->orWhere('detail_url', 'like', '%'.$id.'%'))
-            ->orderBy('id')->get();
+        $byId = Show::query()->whereRaw('LOWER(whatnot_show_id) = ?', [$id])->orderBy('id')->get();
+        if ($byId->isEmpty()) {
+            $byId = Show::query()
+                ->where(fn ($empty) => $empty->whereNull('whatnot_show_id')->orWhere('whatnot_show_id', ''))
+                ->whereNull('raw_import_payload->_manual_whatnot_review')
+                ->where('detail_url', 'like', '%'.$id.'%')->orderBy('id')->get();
+        }
         if ($byId->isNotEmpty()) {
             $own = $byId->first(fn (Show $s) => $s->whatnot_channel_id === null || (int) $s->whatnot_channel_id === $channelId);
             return $own ?? false;
@@ -184,6 +189,7 @@ final class WhatnotApiShowImporter
             ->where(fn ($q) => $q->where('whatnot_channel_id', $channelId)->orWhereNull('whatnot_channel_id'))
             ->where('title', $title)->whereDate('show_date', $date)
             ->where(fn ($q) => $q->whereNull('whatnot_show_id')->orWhere('whatnot_show_id', ''))
+            ->whereNull('raw_import_payload->_manual_whatnot_review')
             ->limit(2)->get();
 
         return $candidates->count() === 1 ? $candidates->first() : null;

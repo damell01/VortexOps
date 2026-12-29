@@ -19,6 +19,7 @@
 <x-filament-panels::page>
 <div class="vxfh" data-vx-page="file-hub"
      x-data="fileHubUploader()"
+     x-init="if (matchMedia('(max-width: 680px)').matches && !new URLSearchParams(location.search).has('view') && $wire.view === 'list') $wire.setView('grid')"
      data-folder="{{ $currentFolder?->id }}"
      data-can-upload="{{ $canUploadHere ? '1' : '0' }}"
      data-ask-access="{{ $canUploadHere && $canChooseAccess ? '1' : '0' }}"
@@ -46,6 +47,8 @@
             @endif
         </div>
     </header>
+
+    <div class="vxfh-phone-search">@include('filament.pages.partials.file-hub-search')</div>
 
     {{-- ── Sidebar ───────────────────────────────────────────── --}}
     <aside class="vxfh-side" aria-label="File Hub">
@@ -106,12 +109,9 @@
         @endif
 
         <div class="vxfh-toolbar" data-native-select>
-            <label class="vxfh-search">
-                {!! $icon('heroicon-o-magnifying-glass') !!}
-                <input type="search" wire:model.live.debounce.300ms="q" placeholder="{{ $currentFolder && $section === 'all' ? 'Search in '.$currentFolder->name : 'Search files and folders' }}" aria-label="Search files">
-            </label>
+            @include('filament.pages.partials.file-hub-search')
             <select wire:model.live="type" class="vxfh-select" aria-label="File type">
-                <option value="">All file types</option>
+                <option value="">All types</option>
                 @foreach ($typeOptions as $key => $label)<option value="{{ $key }}">{{ $label }}</option>@endforeach
             </select>
             @if ($section !== 'recent')
@@ -180,7 +180,7 @@
                                 <div wire:key="g{{ $key }}" x-on:contextmenu.prevent="$dispatch('vxfh-menu', '{{ $key }}')" @class(['vxfh-folder', 'is-selected' => $isSel, 'is-archived' => $f->archived_at]) style="--fc: var(--vxfh-{{ $f->color ?: 'violet' }})">
                                     <button type="button" class="vxfh-hit" wire:click="openFolder({{ $f->id }})" aria-label="Open {{ $f->name }}"></button>
                                     <label class="vxfh-check" title="Select"><input type="checkbox" @checked($isSel) wire:click="toggleSelect('{{ $key }}')" aria-label="Select {{ $f->name }}"></label>
-                                    <span class="vxfh-folder-icon">{!! $icon('heroicon-s-folder') !!}@if ($fa->manage && ! $f->inherits_permissions && $f->parent_id !== null)<span class="vxfh-folder-lock" title="Has its own access settings">{!! $icon('heroicon-s-lock-closed') !!}</span>@endif</span>
+                                    <span class="vxfh-folder-icon">{!! $icon('heroicon-o-folder') !!}@if ($fa->manage && ! $f->inherits_permissions && $f->parent_id !== null)<span class="vxfh-folder-lock" title="Has its own access settings">{!! $icon('heroicon-s-lock-closed') !!}</span>@endif</span>
                                     <div class="vxfh-folder-text">
                                         <b>{{ $f->name }}</b>
                                         <small>{{ $f->doc_count }} {{ \Illuminate\Support\Str::plural('file', $f->doc_count) }}@if ($f->child_count) · {{ $f->child_count }} {{ \Illuminate\Support\Str::plural('folder', $f->child_count) }}@endif</small>
@@ -230,6 +230,18 @@
             @endif
         </div>
 
+        @if ($recentFiles->isNotEmpty())
+            <section class="vxfh-recent-preview" aria-label="Recent files">
+                <header><h2>Recent files</h2><button type="button" wire:click="openSection('recent')">View all</button></header>
+                @foreach ($recentFiles as $recent)
+                    <button type="button" class="vxfh-recent-row" wire:click="openDocument({{ $recent->id }})">
+                        <span class="vxfh-kind--{{ FileTypes::kind($recent->extension) }}">{!! $icon(FileTypes::icon($recent->extension)) !!}</span>
+                        <span><b>{{ $recent->name }}</b><small>{{ $recent->updated_at?->format('M j, Y') }}</small></span>
+                        {!! $icon('heroicon-o-chevron-right') !!}
+                    </button>
+                @endforeach
+            </section>
+        @endif
         @if ($browseLastPage > 1)
             <nav class="flex flex-wrap items-center justify-between gap-3 px-4 pb-4" aria-label="File pages">
                 <span class="text-sm text-gray-500 dark:text-gray-400">Showing {{ $browseOffset + 1 }}–{{ $browseOffset + $folders->count() + $documents->count() }} of {{ $browseTotal }} items</span>

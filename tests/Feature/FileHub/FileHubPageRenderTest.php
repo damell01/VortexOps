@@ -23,6 +23,21 @@ class FileHubPageRenderTest extends TestCase
         $this->enableAdminModules([...\App\Support\AdminModules::enabledSlugs(), 'files']);
     }
 
+    public function test_phone_grid_shows_recent_documents_and_upload_access_choices(): void
+    {
+        $folder = $this->folder('Fulfillment');
+        $guide = $this->file($folder, 'Packing guide.pdf', "%PDF-1.4\n%%EOF\n");
+        FileHubAccess::flush();
+        $page = Livewire::actingAs($this->owner)->test(FileHub::class)
+            ->call('setView', 'grid')->assertDontSee('Recent files')
+            ->call('openDocument', $guide->id)->call('closeDocument')
+            ->assertSee('Recent files')->assertSee('Packing guide.pdf');
+
+        $page->call('startUpload', 2)->call('setPickMode', 'custom')
+            ->assertSee('Destination')->assertSee('Roles')->assertSee('People')
+            ->call('closeModal')->assertDispatched('file-hub-upload-cancel');
+    }
+
     public function test_sections_views_tabs_and_dialogs_render(): void
     {
         $company = $this->folder('Company');

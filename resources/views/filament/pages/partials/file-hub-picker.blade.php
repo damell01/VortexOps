@@ -17,6 +17,7 @@
     $modes = array_filter([
         'inherit' => $atTop ? null : ['Same as '.($modalData['inheritName'] ?? 'its folder'), 'Follows that folder, now and when it changes.'],
         'admins' => ['Only admins', 'Admins can see and manage it. Nobody else.'],
+        'everyone' => ['Everyone', 'View only for all current roles, including future members.'],
         'custom' => ['Choose roles and people', 'Pick who can see it and what they can do.'],
     ]);
 @endphp
@@ -30,6 +31,8 @@
 
     @if ($pickMode === 'inherit' && ! $atTop)
         <p class="vxfh-pick-summary">{{ $modalData['inheritSummary'] ?: 'Only admins.' }}</p>
+    @elseif ($pickMode === 'everyone')
+        <p class="vxfh-pick-summary">This replaces custom permissions. The owner and super admins keep full access.</p>
     @elseif ($pickMode === 'custom')
         @php
             $roleInfo = $roles->mapWithKeys(fn ($role) => [$role->id => [
@@ -47,6 +50,7 @@
                 chosen: $wire.entangle('pickUsers'),
                 roles: $wire.entangle('pickRoles'),
                 active: '',
+                pane: 'roles',
                 roleSearch: '',
                 search: '',
                 selectedOnly: false,
@@ -92,7 +96,24 @@
                 pickedRoles() { return Object.entries(this.roles || {}).filter(([id, l]) => l && this.roleInfo[id]).map(([id, l]) => ({ id, name: this.roleInfo[id].label, level: this.levels[l] || l })) },
                 open(id) { this.active = id ? String(id) : ''; this.search = ''; this.selectedOnly = false; },
              }">
-            <div class="vxfh-share-grid">
+            <div class="vxfh-mobile-grants" data-native-select>
+                <div class="vxfh-switch-pane">
+                    <button type="button" :aria-pressed="pane === 'roles'" x-on:click="pane = 'roles'">Roles</button>
+                    <button type="button" :aria-pressed="pane === 'people'" x-on:click="pane = 'people'; open('')">People</button>
+                </div>
+                <div x-show="pane === 'roles'">
+                    @foreach ($roleInfo as $roleId => $info)
+                        <label>{{ $info['label'] }}
+                            <select :value="roleLevel({{ $roleId }})" x-on:change="setRole({{ $roleId }}, $event.target.value)">
+                                <option value="">No access</option>
+                                @foreach ($levels as $level => $levelLabel)<option value="{{ $level }}">{{ $levelLabel }}</option>@endforeach
+                            </select>
+                        </label>
+                    @endforeach
+                    <p x-text="pickedRoles().length === 1 ? '1 role has access' : pickedRoles().length + ' roles have access'"></p>
+                </div>
+            </div>
+            <div class="vxfh-share-grid" :class="{ 'vxfh-show-people': pane === 'people' }">
                 {{-- Roles: pick one to see everyone in it. --}}
                 <section class="vxfh-share-roles" aria-labelledby="vxfh-role-heading">
                     <h3 id="vxfh-role-heading">Roles</h3>

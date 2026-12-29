@@ -89,7 +89,7 @@ for (const width of [390, 1280, 1920]) {
   await expect(workspace.getByText('Other worker private fixture')).toHaveCount(0);
   await expect(workspace.locator('.pk-slider')).toHaveCount(0);
   await expect(workspace.locator('table.vx-mobile-report-table')).toHaveCount(0);
-  await expect(page.locator('.fi-topbar-database-notifications-btn')).toBeHidden();
+  await expect(page.locator('.fi-topbar-database-notifications-btn')).toBeVisible();
   if(width===390){
    const action=pool.getByRole('listitem').filter({hasText:'Pool packing fixture'}).getByRole('button',{name:'Claim show'});
    const box=await action.boundingBox();

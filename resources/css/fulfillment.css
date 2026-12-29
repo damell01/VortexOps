@@ -1648,8 +1648,7 @@ body:has(.vxsd-printbar) .vx-to-top{display:none!important}
  .pk-worker .pk-worker-filters>.pk-actions {flex:1 1 100%;width:100%;}
 }
 
-/* Match the worker home mockup without changing global notification delivery. */
-body:has(.pk-worker) .fi-topbar-database-notifications-btn,
+/* Keep the global notification inbox available on the worker workspace. */
 body:has(.pk-worker) .vx-page-back-row {display:none!important;}
 .pk-worker h1 {font-size:clamp(24px,2.4vw,36px);}
 .pk-worker .pk-panel table {font-size:14px;}

@@ -42,7 +42,9 @@ class SharedWeeklyBurdenTest extends TestCase
         $channelA = WhatnotChannel::create(['name' => 'Weekly Breaks', 'status' => 'active']);
         $channelB = WhatnotChannel::create(['name' => 'Weekly Cards', 'status' => 'active']);
         Setting::set('payroll_week_start_day', '3');
-        Setting::set('default_owner_fee_value', '0');
+        Setting::set('default_owner_fee_type', 'percentage');
+        Setting::set('default_owner_fee_value', '3.5');
+        Setting::set('default_owner_fee_deduct_from_payout', '1');
 
         $members = [];
         foreach (['Arrangement A', 'Arrangement B', 'Unrelated'] as $name) {
@@ -65,7 +67,7 @@ class SharedWeeklyBurdenTest extends TestCase
         $make = function (Streamer $member, WhatnotChannel $channel, string $date) use ($owner): Show {
             $show = Show::create([
                 'whatnot_channel_id' => $channel->id, 'title' => 'Weekly show '.$date.' '.$member->name,
-                'show_date' => $date, 'gross_revenue' => 14323, 'whatnot_net' => 12503.38,
+                'show_date' => $date, 'gross_revenue' => 14323, 'whatnot_net' => 12000,
                 'completed_earnings' => 12503.38, 'tips' => 0, 'status' => 'reconciled',
                 'created_by' => $owner->id,
             ]);
@@ -91,6 +93,8 @@ class SharedWeeklyBurdenTest extends TestCase
         $this->assertEqualsWithDelta(3741.88, (float) $share($first)->net_revenue_basis, .001);
         $this->assertEqualsWithDelta(1122.56, (float) $share($first)->calculated_payout, .001);
         $this->assertEqualsWithDelta(250, (float) $share($first)->burden_amount, .001);
+        $this->assertEqualsWithDelta(0, (float) $share($first)->owner_fee_deducted, .001);
+        $this->assertGreaterThan(0, (float) $share($regular)->owner_fee_deducted);
         $this->assertEqualsWithDelta(0, (float) $share($second)->burden_amount, .001);
         $this->assertEqualsWithDelta(50, (float) $share($regular)->burden_amount, .001);
         $this->assertCount(1, $allowance($batch)->get());

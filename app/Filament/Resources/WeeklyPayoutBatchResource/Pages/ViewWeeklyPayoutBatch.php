@@ -629,7 +629,7 @@ class ViewWeeklyPayoutBatch extends ViewRecord
                     $reason
                 );
 
-                $payout->update([
+                $payout->saveManualDraftEdit([
                     'calculated_payout' => $after,
                     'automatic_calculation' => ['source' => 'manual'],
                     'calculation_notes' => trim(($payout->calculation_notes ? $payout->calculation_notes . "\n\n" : '') . $auditLine),

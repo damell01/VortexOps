@@ -143,6 +143,20 @@ class Payout extends Model
         return null;
     }
 
+    public function saveManualDraftEdit(array $data): self
+    {
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($data) {
+            $run = $this->weekly_payout_batch_id ? WeeklyPayoutBatch::query()->lockForUpdate()->find($this->weekly_payout_batch_id) : null;
+            $line = self::query()->lockForUpdate()->findOrFail($this->id);
+            abort_unless($line->status === 'draft' && (!$line->weekly_payout_batch_id || ($run && $run->status === 'draft' && $line->weekly_payout_batch_id == $run->id)), 403);
+            $line->fill($data);
+            $line->markManualCalculation();
+            $line->save();
+            if ($run) $run->recalculateTotal();
+            return $line;
+        }, 3);
+    }
+
     public function removeFromDraft(): bool
     {
         return \Illuminate\Support\Facades\DB::transaction(function () {

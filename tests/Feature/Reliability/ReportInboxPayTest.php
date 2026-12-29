@@ -429,4 +429,24 @@ class ReportInboxPayTest extends TestCase
         $this->assertNotEmpty($run->fresh()->auto_refresh_review);
     }
 
+
+    public function test_real_formula_created_line_refreshes_for_approved_report_cost_change_and_idempotent_retry(): void
+    {
+        $entry = $this->pendingWhatnotReport();
+        $this->importAnalytics($entry,['sales'=>'1200.00','estimated_earnings'=>'1000.00']);
+        $run = \App\Models\WeeklyPayoutBatch::create(['week_start'=>now()->subDays(6),'week_end'=>now(),'status'=>'draft']);
+        $generated = app(PayoutService::class)->calculateForShow($entry->fresh()->show->load(['streamers','streamerLogEntry','channel']))[0];
+        $this->assertTrue($generated->isAutomaticPayrollAmount('show_formula'));
+        $generated->update(['weekly_payout_batch_id'=>$run->id]);
+        $this->assertEquals(80,(float)$generated->fresh()->calculated_payout);
+        $entry->fresh()->update(['product_cost'=>300]);
+        app(\App\Services\WhatnotDraftPayrollRefresh::class)->refreshOpenDrafts();
+        $this->assertEquals(70,(float)$generated->fresh()->calculated_payout);
+        $this->assertEquals(70,(float)$run->fresh()->total_payout);
+        $fingerprint = $generated->fresh()->automatic_calculation;
+        app(\App\Services\WhatnotDraftPayrollRefresh::class)->refreshOpenDrafts();
+        $this->assertSame($fingerprint,$generated->fresh()->automatic_calculation);
+        $this->assertCount(1,$run->fresh()->payouts);
+    }
+
 }

@@ -115,7 +115,7 @@ class PayoutsRelationManager extends RelationManager
             ])
             ->actions([
                 EditAction::make()->visible(fn () => $batch->status === 'draft')
-                    ->mutateFormDataUsing(fn (array $data): array => array_merge($data, ['automatic_calculation' => ['source' => 'manual']]))
+                    ->using(fn (Payout $record, array $data): Payout => $record->saveManualDraftEdit($data))
                     ->after(fn () => $batch->recalculateTotal()),
                 DeleteAction::make()->visible(fn () => $batch->status === 'draft')
                     ->using(fn (Payout $record): bool => $record->removeFromDraft())->after(fn () => $batch->recalculateTotal()),

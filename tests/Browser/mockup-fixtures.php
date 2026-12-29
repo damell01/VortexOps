@@ -56,7 +56,7 @@ $upcoming->fulfillmentUsers()->attach($worker->id);
 
 $overviewDate = today()->day === today()->daysInMonth ? today()->subDay() : today()->addDay();
 foreach (range(1, 18) as $i) {
-    \App\Models\Show::create(['title'=>'Overview row '.sprintf('%02d', $i), 'show_date'=>today(), 'status'=>'draft', 'is_operational'=>true, 'created_by'=>$owner->id, 'whatnot_channel_id'=>$channel->id]);
+    \App\Models\Show::create(['title'=>'Overview row '.sprintf('%02d', $i), 'show_date'=>today(), 'status'=>'draft', 'created_by'=>$owner->id, 'whatnot_channel_id'=>$channel->id])->forceFill(['is_operational'=>false])->saveQuietly();
 }
-\App\Models\Show::create(['title'=>'Overview selected other day', 'show_date'=>$overviewDate, 'status'=>'draft', 'is_operational'=>true, 'created_by'=>$owner->id, 'whatnot_channel_id'=>$channel->id]);
+\App\Models\Show::create(['title'=>'Overview selected other day', 'show_date'=>$overviewDate, 'status'=>'draft', 'created_by'=>$owner->id, 'whatnot_channel_id'=>$channel->id])->forceFill(['is_operational'=>false])->saveQuietly();
 file_put_contents(__DIR__.'/../../storage/mockup-overview-date.txt', $overviewDate->toDateString());

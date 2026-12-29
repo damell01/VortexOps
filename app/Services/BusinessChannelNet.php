@@ -107,7 +107,7 @@ final class BusinessChannelNet
     /** Approved charge attributions on the business's (non-cancelled) shows in the period. */
     private function chargebackQuery(int $businessId, string $from, string $until): \Illuminate\Database\Query\Builder
     {
-        return DB::table('ledger_attributions as a')
+        $query = DB::table('ledger_attributions as a')
             ->join('whatnot_ledger_entries as le', 'le.id', '=', 'a.whatnot_ledger_entry_id')
             ->join('shows', 'shows.id', '=', 'a.show_id')
             ->leftJoin('whatnot_channels', 'whatnot_channels.id', '=', 'shows.whatnot_channel_id')
@@ -121,6 +121,10 @@ final class BusinessChannelNet
                 ->whereColumn('show_streamer.show_id', 'shows.id')
                 ->where('show_streamer.is_primary', true)
                 ->where('streamers.business_id', $businessId));
+
+        return $businessId === self::vcxId()
+            ? VcxBusinessLedgerCorrections::excludePersonalAndMarketplace($query)
+            : $query;
     }
 
     /** The two stream channels payroll checks together. */

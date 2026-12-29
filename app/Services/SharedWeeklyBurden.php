@@ -29,13 +29,16 @@ final class SharedWeeklyBurden
      * chooses a forward effective date. One enabled recipient, shared group
      * membership, and a single payroll business are required.
      */
-    private function policy(): ?array
+    private function policy(?int $businessId = null, ?int $memberId = null): ?array
     {
-        $members = InventoryRepurchaseTransfer::ids();
+        $rawMembers = json_decode((string) Setting::query()->where('key', InventoryRepurchaseTransfer::IDS)->value('value'), true);
+        $members = is_array($rawMembers) ? array_values(array_unique(array_filter(array_map('intval', $rawMembers)))) : [];
+        if ($memberId !== null && !in_array($memberId, $members, true)) return null;
+        if ($businessId !== null && !Streamer::whereIn('id', $members)->where('business_id', $businessId)->exists()) return null;
         if (!$members) return null;
         $active = [];
         foreach ($members as $id) {
-            $config = json_decode((string) Setting::get('payroll_addback_streamer_'.$id), true) ?: [];
+            $config = json_decode((string) Setting::query()->where('key', 'payroll_addback_streamer_'.$id)->value('value'), true) ?: [];
             if (($config['enabled'] ?? false) && !empty($config['weekly_effective_from'])) {
                 $active[$id] = $config;
             }
@@ -76,10 +79,10 @@ final class SharedWeeklyBurden
      */
     public function prepare(WeeklyPayoutBatch $run): void
     {
-        $policy = $this->policy();
+        $policy = $this->policy($run->business_id);
         if (!$this->activeForRun($run, $policy)) return;
         $this->lockArrangement();
-        $policy = $this->policy();
+        $policy = $this->policy($run->business_id);
         if (!$this->activeForRun($run, $policy)) {
             throw new RuntimeException('Shared burden configuration changed; recalculate the pay run.');
         }
@@ -197,7 +200,7 @@ final class SharedWeeklyBurden
     /** Null = ordinary burden policy, zero = active group but no charge on this show. */
     public function amountFor(Show $show, Streamer $streamer, bool $countsTowardShare): ?float
     {
-        $policy = $this->policy();
+        $policy = $this->policy(null, (int) $streamer->id);
         if (!$policy || !in_array((int) $streamer->id, $policy['members'], true)
             || !$show->payrollDate() || $show->payrollDate() < $policy['effective']) return null;
         if (!$countsTowardShare) return 0.0;
@@ -209,7 +212,7 @@ final class SharedWeeklyBurden
     /** At finalization, never create/change a burden behind the preview. */
     public function validate(WeeklyPayoutBatch $run): void
     {
-        $policy = $this->policy();
+        $policy = $this->policy($run->business_id);
         $claim = DB::table('shared_weekly_burdens')->where('weekly_payout_batch_id', $run->id)->first();
         if (!$this->activeForRun($run, $policy)) {
             if ($claim || $run->payouts()->where('payout_type', self::ALLOWANCE)->exists()) {
@@ -218,6 +221,8 @@ final class SharedWeeklyBurden
             return;
         }
         $this->lockArrangement();
+        $policy = $this->policy($run->business_id);
+        if (!$this->activeForRun($run, $policy)) throw new RuntimeException('Shared burden configuration changed; recalculate the draft.');
         $this->assertSupportedRun($run, $policy);
         $expected = $this->expected($run, $policy);
         if (($expected === null) !== ($claim === null)

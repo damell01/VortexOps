@@ -741,7 +741,11 @@ class PayoutService
         $burdenValue = (float) ($streamer->burden_rate_value ?? 0);
         $weeklyBurden = app(SharedWeeklyBurden::class)->amountFor($show, $streamer, $countsTowardShare);
         if ($weeklyBurden !== null) {
-            $netSales = round(ProfitShareFormula::earningsForShow($show) ?? $netSales, 2);
+            $earnings = ProfitShareFormula::earningsForShow($show);
+            if ($earnings === null || $logEntry?->product_cost === null) {
+                throw new \RuntimeException('Shared weekly burden requires imported earnings and a recorded show product cost.');
+            }
+            $netSales = round($earnings, 2);
         }
         $burden = $weeklyBurden ?? ($burdenValue > 0
             ? round($streamer->burden_rate_type === 'percentage' ? $netSales * $burdenValue / 100 : $burdenValue, 2)
@@ -759,7 +763,8 @@ class PayoutService
             . " − {$money($hourly)} hourly − {$money($shipping)} shipments) = {$money($left)} × {$pct}% = {$money($share)}"
             . (! $countsTowardShare ? ' (non-primary on a collab show — the share goes to the primary)' : '')
             . ($countsTowardShare && $left < 0 ? ' (show did not cover its costs, so no share)' : '')
-            . ($recordedCost !== null ? '' : '. PROVISIONAL: product cost missing; $0.00 placeholder is not confirmed cost');
+            . ($recordedCost !== null ? '' : '. PROVISIONAL: product cost missing; $0.00 placeholder is not confirmed cost')
+            . ($weeklyBurden !== null && $show->completed_earnings === null ? '. PROVISIONAL: Whatnot completed earnings are not yet recorded' : '');
 
         return [
             'earnings' => round($hourly + $shipping + $share, 2), // the whole show; paid as a wage line + a share line

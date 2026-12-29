@@ -86,6 +86,13 @@ for (const width of [390, 1280, 1920]) {
   await expect(pool).toContainText('Pool packing fixture');
   await expect(workspace.getByText('Other worker private fixture')).toHaveCount(0);
   await expect(workspace.locator('.pk-slider')).toHaveCount(0);
+  await expect(workspace.locator('table.vx-mobile-report-table')).toHaveCount(0);
+  await expect(page.locator('.fi-topbar-database-notifications-btn')).toBeHidden();
+  if(width===390){
+   const action=pool.getByRole('row').filter({hasText:'Pool packing fixture'}).getByRole('button',{name:'Claim show'});
+   const box=await action.boundingBox();
+   expect(box!.x+box!.width).toBeLessThanOrEqual(width+1);
+  }
   await expect(workspace.getByRole('columnheader',{name:'Alerts'})).toHaveCount(0);
   await expect(workspace.getByRole('button',{name:'All dates',exact:true})).toHaveAttribute('aria-pressed','true');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);
@@ -97,8 +104,10 @@ for (const width of [390, 1280, 1920]) {
    await expect(assigned).toBeVisible();
    await expect(assigned.getByRole('button',{name:'Start packing'})).toBeVisible();
    await expect(pool.getByText('Pool packing fixture')).toHaveCount(0);
-   page.once('dialog',dialog=>dialog.accept());
    await assigned.getByRole('button',{name:'Back to pool'}).click();
+   const confirm=page.getByRole('dialog',{name:'Confirm action'});
+   await expect(confirm).toBeVisible();
+   await confirm.getByRole('button',{name:'Confirm',exact:true}).click();
    await expect(pool.getByText('Pool packing fixture')).toBeVisible();
   }
  });

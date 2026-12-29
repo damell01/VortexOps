@@ -40,7 +40,7 @@
                 $percent = $expected > 0 && $packed !== null ? min(100, max(0, (int) round(100 * $packed / $expected))) : null;
             @endphp
             <div class="pk-active" wire:key="worker-active-{{ $run->id }}">
-                <div class="pk-active-name"><strong>{{ $run->show->title }}</strong><span>{{ $run->show->channel?->name ?? '—' }}</span></div>
+                <div class="pk-active-name"><strong>{{ $run->show->title }}</strong>@if($run->show->is_slow_pack)<span class="pk-status pk-paused">Long job</span>@endif<span>{{ $run->show->channel?->name ?? '—' }}</span></div>
                 <div class="pk-active-progress">
                     @if($percent !== null)
                         <span><strong>{{ $packed }} / {{ $expected }}</strong> packages</span>
@@ -73,16 +73,16 @@
             <p class="pk-empty">No assigned shows ready to pack.</p>
         @else
             <div class="pk-table-wrap" role="region" aria-label="My assigned shows" tabindex="0">
-                <table aria-label="My assigned shows"><thead><tr><th scope="col">Show / streamer</th><th scope="col">Channel</th><th scope="col">Date</th><th scope="col">Packages</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+                <table data-vx-keep-table aria-label="My assigned shows"><thead><tr><th scope="col">Show / streamer</th><th scope="col">Channel</th><th scope="col">Date</th><th scope="col">Packages</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
                     <tbody>
                         @foreach($assigned as $run)
                             <tr wire:key="worker-assigned-{{ $run->id }}">
-                                <td><strong>{{ $run->show->title }}</strong><small>{{ $run->show->streamers->pluck('name')->join(', ') }}</small></td>
-                                <td>{{ $run->show->channel?->name ?? '—' }}</td>
-                                <td>{{ $run->show->show_date?->format('D, M j, Y') }}</td>
-                                <td>{{ $run->expected_packages ?? 'Pending' }}</td>
-                                <td><span class="pk-status pk-ready">Ready to pack</span></td>
-                                <td><div class="pk-actions"><button type="button" class="pk-btn pk-primary" wire:click="startPoolRun({{ $run->id }})" wire:loading.attr="disabled"><x-heroicon-o-play/> Start packing</button>
+                                <td data-label="Show / streamer"><strong>{{ $run->show->title }}</strong><small>{{ $run->show->streamers->pluck('name')->join(', ') }}</small>@if($run->show->is_slow_pack)<small>Long job</small>@endif</td>
+                                <td data-label="Channel">{{ $run->show->channel?->name ?? '—' }}</td>
+                                <td data-label="Date">{{ $run->show->show_date?->format('D, M j, Y') }}</td>
+                                <td data-label="Packages">{{ $run->expected_packages ?? 'Pending' }}</td>
+                                <td data-label="Status"><span class="pk-status pk-ready">Ready to pack</span></td>
+                                <td data-label="Action"><div class="pk-actions"><button type="button" class="pk-btn pk-primary" wire:click="startPoolRun({{ $run->id }})" wire:loading.attr="disabled"><x-heroicon-o-play/> Start packing</button>
                                     <button type="button" class="pk-text-btn" wire:click="releasePoolRun({{ $run->id }})" wire:confirm="Return this show to the pool? Recorded time is kept." wire:loading.attr="disabled">Back to pool</button></div></td>
                             </tr>
                         @endforeach
@@ -98,17 +98,17 @@
             <p class="pk-empty">No upcoming assignments.</p>
         @else
             <div class="pk-table-wrap" role="region" aria-label="Upcoming assignments" tabindex="0">
-                <table aria-label="Upcoming assignments"><thead><tr><th scope="col">Show / streamer</th><th scope="col">Channel</th><th scope="col">Scheduled show date</th><th scope="col">Streamer time</th><th scope="col">Packages</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+                <table data-vx-keep-table aria-label="Upcoming assignments"><thead><tr><th scope="col">Show / streamer</th><th scope="col">Channel</th><th scope="col">Scheduled show date</th><th scope="col">Streamer time</th><th scope="col">Packages</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
                     <tbody>
                         @foreach($waiting as $show)
                             <tr wire:key="worker-upcoming-{{ $show->id }}">
-                                <td><strong>{{ $show->title }}</strong><small>{{ $show->streamers->pluck('name')->join(', ') }}</small></td>
-                                <td>{{ $show->channel?->name ?? '—' }}</td>
-                                <td>{{ $show->show_date?->format('D, M j, Y') }}</td>
-                                <td>{{ $show->start_time?->format('g:i A') ?? 'TBD' }}@if($show->end_time) – {{ $show->end_time->format('g:i A') }}@endif</td>
-                                <td>{{ $show->shipments_count > 0 ? $show->shipments_count : 'Pending' }}</td>
-                                <td><span class="pk-status {{ $show->scheduleStateAt($now) === 'live' ? 'pk-live' : 'pk-upcoming' }}">{{ $show->scheduleStateAt($now) === 'live' ? 'Live now' : 'Waiting for show to end' }}</span></td>
-                                <td><button type="button" class="pk-text-btn" wire:click="claimScheduledShow({{ $show->id }}, true)" wire:confirm="Release this assignment?" wire:loading.attr="disabled">Back to pool</button></td>
+                                <td data-label="Show / streamer"><strong>{{ $show->title }}</strong><small>{{ $show->streamers->pluck('name')->join(', ') }}</small>@if($show->is_slow_pack)<small>Long job</small>@endif</td>
+                                <td data-label="Channel">{{ $show->channel?->name ?? '—' }}</td>
+                                <td data-label="Scheduled date">{{ $show->show_date?->format('D, M j, Y') }}</td>
+                                <td data-label="Streamer time">{{ $show->start_time?->format('g:i A') ?? 'TBD' }}@if($show->end_time) – {{ $show->end_time->format('g:i A') }}@endif</td>
+                                <td data-label="Packages">{{ $show->shipments_count > 0 ? $show->shipments_count : 'Pending' }}</td>
+                                <td data-label="Status"><span class="pk-status {{ $show->scheduleStateAt($now) === 'live' ? 'pk-live' : 'pk-upcoming' }}">{{ $show->scheduleStateAt($now) === 'live' ? 'Live now' : 'Waiting for show to end' }}</span></td>
+                                <td data-label="Action"><button type="button" class="pk-text-btn" wire:click="claimScheduledShow({{ $show->id }}, true)" wire:confirm="Release this assignment?" wire:loading.attr="disabled">Back to pool</button></td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -141,7 +141,7 @@
             <p class="pk-empty">No open shows for this selection.</p>
         @else
             <div class="pk-table-wrap" role="region" aria-label="Open packing pool" tabindex="0">
-                <table aria-label="Open packing pool"><thead><tr><th scope="col">Show</th><th scope="col">Streamer</th><th scope="col">Channel</th><th scope="col">Date</th><th scope="col">Packages</th><th scope="col">Action</th></tr></thead>
+                <table data-vx-keep-table aria-label="Open packing pool"><thead><tr><th scope="col">Show</th><th scope="col">Streamer</th><th scope="col">Channel</th><th scope="col">Date</th><th scope="col">Packages</th><th scope="col">Action</th></tr></thead>
                     <tbody>
                         @foreach($pool as $item)
                             @php
@@ -150,12 +150,12 @@
                                 $packages = $run ? $run->expected_packages : ($show->shipments_count > 0 ? $show->shipments_count : null);
                             @endphp
                             <tr wire:key="worker-pool-{{ $show->id }}">
-                                <td><strong>{{ $show->title }}</strong>@unless($run)<small>{{ $show->scheduleStateAt($now) === 'live' ? 'Live now' : 'Upcoming · claim early' }}</small>@endunless</td>
-                                <td>{{ $show->streamers->pluck('name')->join(', ') ?: '—' }}</td>
-                                <td>{{ $show->channel?->name ?? '—' }}</td>
-                                <td>{{ $show->show_date?->format('D, M j, Y') }}</td>
-                                <td>{{ $packages ?? 'Pending' }}</td>
-                                <td><button type="button" class="pk-btn pk-primary" wire:click="{{ $run ? 'claimPoolRun' : 'claimScheduledShow' }}({{ $item->id }})" wire:loading.attr="disabled">Claim show</button></td>
+                                <td data-label="Show"><strong>{{ $show->title }}</strong>@if($show->is_slow_pack)<small>Long job</small>@endif@unless($run)<small>{{ $show->scheduleStateAt($now) === 'live' ? 'Live now' : 'Upcoming · claim early' }}</small>@endunless</td>
+                                <td data-label="Streamer">{{ $show->streamers->pluck('name')->join(', ') ?: '—' }}</td>
+                                <td data-label="Channel">{{ $show->channel?->name ?? '—' }}</td>
+                                <td data-label="Date">{{ $show->show_date?->format('D, M j, Y') }}</td>
+                                <td data-label="Packages">{{ $packages ?? 'Pending' }}</td>
+                                <td data-label="Action"><button type="button" class="pk-btn pk-primary" wire:click="{{ $run ? 'claimPoolRun' : 'claimScheduledShow' }}({{ $item->id }})" wire:loading.attr="disabled">Claim show</button></td>
                             </tr>
                         @endforeach
                     </tbody>

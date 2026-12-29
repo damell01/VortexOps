@@ -75,6 +75,12 @@ class VcxPayRunReconciliationTest extends TestCase
         $rows = array_map('str_getcsv', explode("\n", trim($csv)));
         array_shift($rows);
         $this->assertEquals(206, array_sum(array_column($rows, 5)));
+        $export = new \App\Exports\PayoutsExport($run->payouts()->with(['show','streamer'])->get());
+        $excelRows = $export->collection()->map(fn ($line) => $export->map($line))->all();
+        $this->assertEquals(206, array_sum(array_column($excelRows, 7)));
+        $this->assertEquals(25, array_sum(array_column($excelRows, 5)));
+        $this->assertEquals(9, array_sum(array_column($excelRows, 6)));
+        $this->assertEquals(190, array_sum(array_column($excelRows, 4)));
         $this->assertStringContainsString('Breaks + Cards payout total', view('filament.resources.weekly-payout-batch-resource.pages.partials.vcx-pay-reconciliation',compact('run'))->render());
     }
 }

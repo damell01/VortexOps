@@ -136,7 +136,7 @@ final class SharedWeeklyBurden
             'arrangement_key' => self::ARRANGEMENT, 'period_start' => $expected['period_start'],
             'period_end' => $expected['period_end'], 'payday' => $expected['payday'],
             'show_id' => $expected['show_id'], 'streamer_id' => $expected['streamer_id'],
-            'recipient_id' => $policy['recipient'], 'amount_cents' => $expected['amount_cents'],
+            'recipient_id' => $policy['recipient'], 'member_ids' => json_encode($policy['members']), 'amount_cents' => $expected['amount_cents'],
             'monthly_cap_cents' => $policy['cap'], 'monthly_max_weeks' => $policy['max'],
             'weekly_payout_batch_id' => $run->id, 'allowance_payout_id' => $allowance?->id,
             'updated_at' => now(),
@@ -231,34 +231,53 @@ final class SharedWeeklyBurden
     /** Null = ordinary burden policy, zero = active group but no charge on this show. */
     public function amountFor(Show $show, Streamer $streamer, bool $countsTowardShare): ?float
     {
-        $policy = $this->policy(null, (int) $streamer->id);
-        if (!$policy || !in_array((int) $streamer->id, $policy['members'], true)
-            || !$show->payrollDate() || $show->payrollDate() < $policy['effective']) return null;
-        if (!$countsTowardShare) return 0.0;
-        if ($show->streamers->contains(fn ($s) => !in_array((int) $s->id, $policy['members'], true))) {
-            throw new RuntimeException('Shared burden show has mixed arrangement ownership; review its compensation before finalizing.');
-        }
+        if (!$show->payrollDate()) return null;
         $claim = DB::table('shared_weekly_burdens')->where('arrangement_key', self::ARRANGEMENT)
             ->where('period_start', '<=', $show->payrollDate())->where('period_end', '>=', $show->payrollDate())->first();
-        if (!$claim) throw new RuntimeException('Prepare the shared arrangement’s weekly wages or combined pay run before recalculating this profit share.');
-        return (int) $claim->show_id === (int) $show->id && (int) $claim->streamer_id === (int) $streamer->id
-            ? ((int) $claim->amount_cents) / 100 : 0.0;
+        $recordedMembers = $claim ? (json_decode($claim->member_ids, true) ?: []) : [];
+        if ($claim && in_array((int) $streamer->id, $recordedMembers, true)) {
+            // Closed weekly wages remain authoritative even if the current
+            // profile configuration was later edited or disabled.
+            if (!$countsTowardShare) return 0.0;
+            if ($show->streamers->contains(fn ($s) => !in_array((int) $s->id, $recordedMembers, true))) {
+                throw new RuntimeException('Shared burden show has mixed arrangement ownership; review its compensation before finalizing.');
+            }
+            return (int) $claim->show_id === (int) $show->id && (int) $claim->streamer_id === (int) $streamer->id
+                ? ((int) $claim->amount_cents) / 100 : 0.0;
+        }
+        $policy = $this->policy(null, (int) $streamer->id);
+        if (!$policy || $show->payrollDate() < $policy['effective']) return null;
+        if (!$countsTowardShare) return 0.0;
+        throw new RuntimeException('Prepare the shared arrangement’s weekly wages or combined pay run before recalculating this profit share.');
     }
 
     /** At finalization, never create/change a burden behind the preview. */
     public function validate(WeeklyPayoutBatch $run): void
     {
         $policy = $this->policy($run->business_id);
+        if ($run->kind === 'share') {
+            $claims = DB::table('shared_weekly_burdens as b')->join('weekly_payout_batches as r','r.id','=','b.weekly_payout_batch_id')
+                ->where('b.period_start','<=',$run->week_end->toDateString())
+                ->where('b.period_end','>=',$run->week_start->toDateString())
+                ->when($run->business_id !== null, fn ($q) => $q->where('r.business_id',$run->business_id))
+                ->get(['b.member_ids','b.period_start']);
+            if ($claims->isNotEmpty() || $this->activeForRun($run, $policy)) {
+                $members = collect($policy['members'] ?? []);
+                foreach ($claims as $recorded) $members = $members->merge(json_decode($recorded->member_ids,true) ?: []);
+                $policy = [
+                    'members' => $members->unique()->values()->all(),
+                    'effective' => collect([$policy['effective'] ?? null, ...$claims->pluck('period_start')->all()])->filter()->min(),
+                ];
+                $this->lockArrangement();
+                $this->validateShareRun($run, $policy);
+            }
+            return;
+        }
         $claim = DB::table('shared_weekly_burdens')->where('weekly_payout_batch_id', $run->id)->first();
         if (!$this->activeForRun($run, $policy)) {
             if ($claim || $run->payouts()->where('payout_type', self::ALLOWANCE)->exists()) {
                 throw new RuntimeException('Shared burden policy changed. Reconcile this draft before finalizing.');
             }
-            return;
-        }
-        if ($run->kind === 'share') {
-            $this->lockArrangement();
-            $this->validateShareRun($run, $policy);
             return;
         }
         if (!in_array($run->kind, [null, 'wages'], true) || $run->week_start->toDateString() < $policy['effective']) return;

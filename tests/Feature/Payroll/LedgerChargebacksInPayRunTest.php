@@ -213,6 +213,31 @@ class LedgerChargebacksInPayRunTest extends TestCase
         $this->assertMatchesRegularExpression('/data-vx-pair-payout>\\$50\\.00</', $closedPage->html());
     }
 
+    public function test_vcx_pure_personal_ledger_credit_matches_current_finalizer_without_inventing_a_payout(): void
+    {
+        $member = $this->member('VCX credit-only fixture', $this->vcx);
+        $member->forceFill(['ledger_charge_policy' => 'deduct'])->save();
+        $run = $this->runWithPay($member, 50);
+        $run->payouts()->firstOrFail()->forceFill(['whatnot_channel_id' => $this->channel->id, 'tips_included' => 5])->save();
+        $credit = $this->ledger(10, $member, 'correction');
+        $run->recalculateTotal();
+        $this->charges->sync($run);
+
+        // The existing payroll plan offsets deductions with credits, but
+        // clamps net withholding at zero rather than increasing pay.
+        $service = app(\App\Services\VcxPayRunReconciliation::class);
+        $draft = $service->forRun($run);
+        $this->assertEquals(50, $draft['projection']['groups']['Breaks + Cards']['recorded']);
+        $this->assertEquals(0, $draft['projection']['groups']['Breaks + Cards']['ledger']);
+        $this->assertEquals(5, $draft['projection']['groups']['Breaks + Cards']['tips']);
+
+        app(PayoutService::class)->finalizeBatch($run, true);
+        $closed = $service->forRun($run->fresh());
+        $this->assertEquals($draft['projection']['groups']['Breaks + Cards'], $closed['groups']['Breaks + Cards']);
+        $this->assertDatabaseHas('pay_run_ledger_charges',['whatnot_ledger_entry_id'=>$credit,'status'=>'deducted','deducted_amount'=>-10]);
+        $this->assertEquals(50, $run->fresh()->total_payout);
+    }
+
     public function test_vcx_chargebacks_come_off_the_channel_not_the_streamer(): void
     {
         $nat = $this->member('Natbat', $this->vcx);

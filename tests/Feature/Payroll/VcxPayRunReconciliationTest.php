@@ -82,6 +82,23 @@ class VcxPayRunReconciliationTest extends TestCase
         $this->assertEquals(9, array_sum(array_column($excelRows, 6)));
         $this->assertEquals(190, array_sum(array_column($excelRows, 4)));
         $this->assertStringContainsString('Breaks + Cards payout total', view('filament.resources.weekly-payout-batch-resource.pages.partials.vcx-pay-reconciliation',compact('run'))->render());
+
+        // Model a historical correction draft whose posting baseline is preserved.
+        // The real preview detects this audit event and returns already-net lines.
+        activity('pay_run')->performedOn($run)->withProperties([
+            'pay_run_id' => $run->id,
+            'lines' => $run->payouts()->get()->toArray(),
+        ])->log('Pay run correction draft opened with preserved postings');
+        $run->update(['status' => 'draft']);
+        $reopened = $service->forRun($run);
+        $this->assertEquals($closed['groups']['Breaks + Cards'], $reopened['projection']['groups']['Breaks + Cards']);
+        $this->assertEquals(206, $reopened['projection']['total']);
+        $this->assertEquals(206, $run->fresh()->total_payout);
+
+        $contradictory = app(\App\Services\PayoutService::class)->previewFinalization($run);
+        $contradictory['rows'][0]['net'] -= 1;
+        $this->assertNull($service->forRun($run, $contradictory)['projection']);
+
     }
 
     public function test_monthly_tip_run_counts_only_its_own_pair_tips_and_hides_zero_breakdown(): void

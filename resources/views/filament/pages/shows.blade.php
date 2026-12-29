@@ -356,8 +356,10 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
 .vx-overview-controls{flex:none;min-width:0;background:var(--vx-bg)}
 .vx-overview-content{flex:1;min-height:0;min-width:0;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin;border:1px solid var(--vx-line);border-radius:0 0 14px 14px;background:var(--vx-bg)}
 .vx-overview-content:focus-visible{outline:2px solid var(--vx-p);outline-offset:2px}
-.vx-overview .vx-kstrip{margin-bottom:8px}
-.vx-overview .vx-kcell{padding:8px 14px}
+.vx-overview .vx-kstrip{margin-bottom:8px;display:grid;gap:10px;border:0;background:transparent;box-shadow:none}
+.vx-overview .vx-kcell{padding:10px 14px;border:1px solid var(--vx-line);border-radius:12px;background:linear-gradient(145deg,var(--vx-bg),var(--vx-soft));box-shadow:0 2px 7px rgba(15,23,42,.035)}
+.vx-overview .vx-kcell:first-child{border-left:1px solid var(--vx-line)}
+.vx-overview .vx-kcell .v{color:var(--vx-text);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .vx-overview .vx-kcell .v{font-size:1.2rem}
 .vx-overview .vx-bar{padding:8px 12px;gap:7px}
 .vx-overview .vx-legend{padding:6px 12px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
@@ -375,13 +377,13 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
 .vx-overview .vx-date-carousel{display:flex;align-items:stretch;gap:5px;overflow-x:auto;scrollbar-width:thin;flex:1;min-width:0;padding:3px;scroll-padding:4px}
 .vx-overview .vx-date-chip{flex:0 0 52px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid var(--vx-line);border-radius:9px;min-height:48px;color:var(--vx-muted);font-size:.7rem;line-height:1.2}
 .vx-overview .vx-date-chip b{font-size:.88rem;color:var(--vx-text)}
-.vx-overview .vx-date-chip.on{background:var(--vx-p);color:#fff;border-color:var(--vx-p)}
+.vx-overview .vx-date-chip.on{background:var(--vx-p);color:#fff;border-color:var(--vx-p);box-shadow:0 2px 7px color-mix(in srgb,var(--vx-p) 25%,transparent)}
 .vx-overview .vx-date-chip.on b{color:#fff}
 .vx-overview .vx-date-chip.today:not(.on){border-color:var(--vx-p)}
 .vx-overview .vx-date-chip .count{font-size:.65rem}
 .vx-overview .vx-cards-wrap{overflow:visible;max-height:none;padding:8px 12px 16px}
 .vx-overview .vx-cards-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.vx-overview .vx-scard{border-radius:12px}
+.vx-overview .vx-scard{border-radius:12px;box-shadow:0 2px 10px rgba(15,23,42,.04)}
 .vx-overview .vx-scard-cover{aspect-ratio:16/8}
 .vx-overview .vx-scard-body{padding:9px;gap:5px}
 .vx-overview .vx-scard-title{font-size:.82rem;min-height:auto}
@@ -395,6 +397,8 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
 .vx-overview .vx-show-table{border-collapse:collapse;width:100%;font-size:.77rem;text-align:left}
 .vx-overview .vx-show-table th{background:var(--vx-soft);color:var(--vx-muted);font-size:.68rem;font-weight:750;white-space:nowrap;text-transform:uppercase}
 .vx-overview .vx-show-table td,.vx-overview .vx-show-table th{padding:9px 10px;border-bottom:1px solid var(--vx-line2)}
+.vx-overview .vx-show-table tbody tr:nth-child(even){background:color-mix(in srgb,var(--vx-soft) 55%,var(--vx-bg))}
+.vx-overview .vx-show-table tbody tr:hover{background:var(--vx-p-soft)}
 .vx-overview .vx-show-table .number{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:650}
 .vx-overview .vx-show-table .show-title{display:flex;align-items:center;gap:9px;min-width:175px}
 .vx-overview .vx-show-thumb{width:50px;height:40px;object-fit:cover;border-radius:6px;background:var(--vx-soft);flex:none;display:grid;place-items:center;font-weight:800}
@@ -422,6 +426,7 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
  .vx-overview .vx-seg button{font-size:.7rem;padding:0 8px}
  .vx-overview .vx-title{font-size:1rem}
  .vx-overview .vx-date-nav{padding:5px 7px;gap:4px}
+ .vx-overview .vx-date-scroll{display:none}
  .vx-overview .vx-date-picker{width:112px;padding:4px;font-size:.7rem}
  .vx-overview .vx-date-chip{flex-basis:43px;min-height:41px}
  .vx-overview .vx-legend{padding:4px 7px}
@@ -453,14 +458,14 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
 
 {{-- ── KPIs: one slim strip on desktop, a swipeable row on phones ─── --}}
 @php $netPct = $stats['gross'] > 0 ? (int) round($stats['net'] / $stats['gross'] * 100) : null; $unassignedCount = $isAdmin ? $this->unassignedShows->count() : 0; @endphp
-<section class="vx-kstrip" aria-label="{{ $this->anchorDate()->format('F') }} monthly totals">
-    <div class="vx-kcell"><span class="l">Total shows</span><span class="v">{{ number_format($stats['total']) }}</span><span class="s">{{ $stats['label'] }}</span></div>
-    <div class="vx-kcell"><span class="l">Reports done</span><span class="v">{{ number_format($stats['completed']) }} <small>of {{ number_format($stats['total']) }}</small></span>
-        <span class="vx-kbar" role="img" aria-label="{{ $stats['completedPct'] }}% of reports done"><i style="width:{{ max($stats['completedPct'], $stats['completed'] ? 2 : 0) }}%"></i></span></div>
+<section class="vx-kstrip" data-vx-no-carousel aria-label="{{ $this->anchorDate()->format('F') }} monthly totals">
     @if($this->showsMoney())
     <div class="vx-kcell"><span class="l">Whatnot gross</span><span class="v">${{ number_format($stats['gross'], 0) }}</span><span class="s">{{ $stats['label'] }}</span></div>
     <div class="vx-kcell"><span class="l">Est. Whatnot net</span><span class="v">${{ number_format($stats['net'], 0) }}</span><span class="s">{{ $netPct !== null ? $netPct.'% of gross after fees' : $stats['label'] }}</span></div>
     @endif
+    <div class="vx-kcell"><span class="l">Total shows</span><span class="v">{{ number_format($stats['total']) }}</span><span class="s">{{ $stats['label'] }}</span></div>
+    <div class="vx-kcell"><span class="l">Reports done</span><span class="v">{{ number_format($stats['completed']) }} <small>of {{ number_format($stats['total']) }}</small></span>
+        <span class="vx-kbar" role="img" aria-label="{{ $stats['completedPct'] }}% of reports done"><i style="width:{{ max($stats['completedPct'], $stats['completed'] ? 2 : 0) }}%"></i></span></div>
 </section>
 @if($unassignedCount)
     {{-- Phones: the Unassigned header button is tucked away, so the count sits here too. --}}
@@ -496,9 +501,10 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
     </div>
     @if($filtersOpen) @include('filament.pages.partials.shows-filters', ['overview' => true]) @endif
     @include('filament.pages.partials.shows-channel-toggles')
-    <div class="vx-date-nav">
+    <div class="vx-date-nav" x-data>
         <input class="vx-date-picker" wire:key="date-picker-{{ $anchor }}" type="date" value="{{ $this->anchorDate()->toDateString() }}" aria-label="Jump to show date" wire:change="goToDate($event.target.value)">
-        <div class="vx-date-carousel" role="group" aria-label="Dates in {{ $this->anchorDate()->format('F Y') }}" wire:key="dates-{{ $this->anchorDate()->format('Y-m-d') }}" x-data x-init="$nextTick(() => { const selected = $el.querySelector('[aria-pressed=true]'); if (selected) $el.scrollLeft = $el.scrollLeft + selected.getBoundingClientRect().left - $el.getBoundingClientRect().left - ($el.clientWidth - selected.offsetWidth) / 2; })">
+        <button type="button" class="vx-btn ic vx-date-scroll" aria-label="Scroll dates left" @click="$refs.dates.scrollBy({left: -$refs.dates.clientWidth * .8, behavior: 'smooth'})"><x-filament::icon icon="heroicon-m-chevron-left" class="h-4 w-4" /></button>
+        <div class="vx-date-carousel" x-ref="dates" role="group" aria-label="Dates in {{ $this->anchorDate()->format('F Y') }}" wire:key="dates-{{ $this->anchorDate()->format('Y-m-d') }}" x-init="$nextTick(() => { const selected = $el.querySelector('[aria-pressed=true]'); if (selected) $el.scrollLeft = $el.scrollLeft + selected.getBoundingClientRect().left - $el.getBoundingClientRect().left - ($el.clientWidth - selected.offsetWidth) / 2; })">
             @foreach($this->dateCarousel() as $item)
                 @php $iso = $item['date']->toDateString(); $active = $iso === $this->anchorDate()->toDateString(); @endphp
                 <button type="button" @class(['vx-date-chip', 'on' => $active, 'today' => $iso === $todayIso]) aria-label="{{ $item['date']->format('l, F j, Y') }}, {{ $item['count'] }} {{ Str::plural('show', $item['count']) }}" aria-pressed="{{ $active ? 'true' : 'false' }}" wire:click="goToDate('{{ $iso }}')">
@@ -506,6 +512,7 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
                 </button>
             @endforeach
         </div>
+        <button type="button" class="vx-btn ic vx-date-scroll" aria-label="Scroll dates right" @click="$refs.dates.scrollBy({left: $refs.dates.clientWidth * .8, behavior: 'smooth'})"><x-filament::icon icon="heroicon-m-chevron-right" class="h-4 w-4" /></button>
     </div>
 </div>
 </div>
@@ -720,11 +727,11 @@ button.vx-chan.off .vx-mascot{filter:grayscale(1) opacity(.5)}
         <div class="vx-daily-header"><h2>{{ $a->format('l, M j') }}@if($anchor === $todayIso) · Today @endif</h2><span>{{ $shows->count() }} {{ Str::plural('show', $shows->count()) }}</span></div>
         @if($shows->isNotEmpty())
         <div class="vx-show-table-scroll">
-            <table class="vx-show-table" aria-label="Shows on {{ $a->format('F j, Y') }}">
-                <thead><tr><th scope="col">Show / streamer</th><th scope="col">Channel</th><th scope="col">Start</th><th scope="col">Status</th>@if($this->showsMoney())<th scope="col" class="number">Sales</th><th scope="col" class="number">Net</th>@endif<th scope="col" class="number">Units</th><th scope="col">Report</th><th scope="col">Action</th></tr></thead>
-                <tbody>
+            <table class="vx-show-table" role="table" aria-label="Shows on {{ $a->format('F j, Y') }}">
+                <thead role="rowgroup"><tr role="row"><th scope="col">Show / streamer</th><th scope="col">Channel</th><th scope="col">Start</th><th scope="col">Status</th>@if($this->showsMoney())<th scope="col" class="number">Sales</th><th scope="col" class="number">Net</th>@endif<th scope="col" class="number">Units</th><th scope="col">Report</th><th scope="col">Action</th></tr></thead>
+                <tbody role="rowgroup">
                     @foreach($shows as $p)
-                    <tr wire:key="list-show-{{ $p['id'] }}">
+                    <tr role="row" wire:key="list-show-{{ $p['id'] }}">
                         <td class="show-name"><div class="show-title">@if($p['cover'])<img src="{{ $p['cover'] }}" class="vx-show-thumb" alt="" loading="lazy">@else<span class="vx-show-thumb" aria-hidden="true">{{ mb_strtoupper(mb_substr($p['title'], 0, 1)) }}</span>@endif<div><strong>{{ $p['title'] }}</strong><span class="sub">{{ $p['streamers'] ?? 'Unassigned' }}</span></div></div></td>
                         <td data-label="Channel"><span class="vx-chan" style="--c:{{ $p['color'] }}">{{ $p['channel'] ?? 'No channel' }}</span></td>
                         <td data-label="Start">{{ $p['time'] }}</td>

@@ -27,8 +27,24 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // A crash nobody sees is a crash nobody fixes: tell the owner (once an hour per error).
-        $exceptions->reportable(function (\Throwable $e): void {
+        $exceptions->reportable(function (\Throwable $e): ?bool {
+            if ($e instanceof \Livewire\Exceptions\PublicPropertyNotFoundException
+                && app()->bound('request')
+                && \App\Support\StaleLoginPaginationUpdate::matches($e, request())) {
+                \App\Support\StaleLoginPaginationUpdate::report();
+
+                return false;
+            }
             \App\Support\ErrorAlert::report($e);
+
+            return null;
+        });
+        $exceptions->renderable(function (\Livewire\Exceptions\PublicPropertyNotFoundException $e, \Illuminate\Http\Request $request) {
+            if (! \App\Support\StaleLoginPaginationUpdate::matches($e, $request)) return null;
+
+            return response()->json([
+                'message' => 'This sign-in page is out of date. Refresh the page and try again.',
+            ], 409, ['X-Vortex-Reload-Login' => '1', 'Cache-Control' => 'no-store']);
         });
         $exceptions->renderable(function (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e, \Illuminate\Http\Request $request) {
             if ($e->getStatusCode() === 403 && $request->is('livewire*')) {

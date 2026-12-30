@@ -76,6 +76,30 @@
         } catch (_) { window.location.assign(destination); }
     }
     function install() {
+        if (window.Livewire?.interceptRequest && !window.vxLoginRecoveryInstalled) {
+            window.vxLoginRecoveryInstalled = true;
+            window.Livewire.interceptRequest(({ onError }) => {
+                onError(({ response, preventDefault }) => {
+                    if (!root() || response?.status !== 409 || response.headers?.get('X-Vortex-Reload-Login') !== '1') return;
+
+                    // The server rejected this exact stale update. Do not
+                    // replay credentials, alter the payload, or retry calls.
+                    preventDefault();
+                    reset();
+                    announce('This sign-in page is out of date. Refresh the page and try again.');
+                    try {
+                        const key = 'vx-stale-login-reloaded-at';
+                        const now = Date.now();
+                        if (now - Number(sessionStorage.getItem(key) || 0) > 15000) {
+                            sessionStorage.setItem(key, String(now));
+                            window.location.reload();
+                        }
+                    } catch (_) {
+                        // If storage is inaccessible, avoid an automatic loop.
+                    }
+                });
+            });
+        }
         if (!window.Livewire || window.vxLoginCaptureHookInstalled) return;
         window.vxLoginCaptureHookInstalled = true;
         window.Livewire.hook('request', ({ payload, succeed, fail }) => {

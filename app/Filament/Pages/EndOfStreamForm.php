@@ -267,9 +267,9 @@ class EndOfStreamForm extends Page implements HasForms
         return $this->reportStreamerMemo[$key] = $this->resolveReportStreamerId();
     }
 
-    private function resolveReportStreamerId(): ?int
+    private function resolveReportStreamerId(bool $skipExistingLookup = false): ?int
     {
-        $entry = $this->show ? StreamerLogEntry::where('show_id', $this->show->id)->first() : null;
+        $entry = $this->show && ! $skipExistingLookup ? StreamerLogEntry::where('show_id', $this->show->id)->first() : null;
         if ($entry?->streamer_id) return (int) $entry->streamer_id;
         $authStreamer = Streamer::where('user_id', auth()->id())->value('id');
         if ($authStreamer) return (int) $authStreamer;
@@ -356,12 +356,22 @@ class EndOfStreamForm extends Page implements HasForms
         if (! $this->show) return null;
         $this->authorizeShow();
         if (array_key_exists($this->show->id, $this->logEntryMemo)) return $this->logEntryMemo[$this->show->id];
-        $streamerId = $this->reportStreamerId();
-        if (! $streamerId) return null;
-
-        $entry = StreamerLogEntry::firstOrCreate(['show_id' => $this->show->id], ['streamer_id' => $streamerId, 'status' => 'pending']);
-        // A row created just now lacks the database's column defaults; read it back once so they're there.
-        if ($entry->wasRecentlyCreated) $entry->refresh();
+        // Read the existing report and its pay-lock flag once. Existing
+        // reports also provide the exact streamer, avoiding a second lookup.
+        $query = StreamerLogEntry::query()->withExists('lockedShowPayouts as report_pay_locked');
+        $entry = (clone $query)->where('show_id', $this->show->id)->first();
+        if (! $entry) {
+            $streamerId = $this->resolveReportStreamerId(skipExistingLookup: true);
+            if (! $streamerId) return null;
+            $entry = $query->firstOrCreate(['show_id' => $this->show->id], ['streamer_id' => $streamerId, 'status' => 'pending']);
+            // A row created just now lacks the database's column defaults; read it back once so they're there.
+            if ($entry->wasRecentlyCreated) $entry->refresh();
+        }
+        $resolvedStreamerId = $entry->streamer_id
+            ? (int) $entry->streamer_id
+            : $this->resolveReportStreamerId(skipExistingLookup: true);
+        $this->reportStreamerMemo[$this->show->id] = $resolvedStreamerId;
+        if (! $resolvedStreamerId) return null;
 
         return $this->logEntryMemo[$this->show->id] = $entry;
     }
@@ -399,8 +409,14 @@ class EndOfStreamForm extends Page implements HasForms
                 || NavVisibility::isReadOnlyForUser(\App\Filament\Resources\StreamerLogResource::class, auth()->user())))) {
             return 'Your role has read-only access to this report.';
         }
-        if ($fresh || ! array_key_exists($entry->id, $this->payLockMemo)) {
+        if ($fresh) {
             $this->payLockMemo[$entry->id] = $entry->hasLockedShowPay();
+        } elseif (! array_key_exists($entry->id, $this->payLockMemo)) {
+            // A just-created or refreshed model may not have the selected
+            // relation flag. Fall back to the same lock query in that case.
+            $this->payLockMemo[$entry->id] = array_key_exists('report_pay_locked', $entry->getAttributes())
+                ? (bool) $entry->getAttribute('report_pay_locked')
+                : $entry->hasLockedShowPay();
         }
         if ($this->payLockMemo[$entry->id]) {
             return 'Items cannot be changed because pay for this show is already finalized or submitted.';

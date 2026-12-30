@@ -371,7 +371,7 @@ class EndOfStreamForm extends Page implements HasForms
     private function authorizeShow(): void
     {
         $user = auth()->user();
-        abort_unless($user, 403);
+        abort_unless($user && static::canAccess(), 403);
         if ($user->isAdmin() || $user->isOwner()) return;
         $key = $user->id.':'.$this->show?->id;
         if ($this->authorizedShowKey === $key) return;
@@ -380,10 +380,74 @@ class EndOfStreamForm extends Page implements HasForms
         $this->authorizedShowKey = $key;
     }
 
+    private function isReportStaff(): bool
+    {
+        $user = auth()->user();
+        return (bool) ($user && ! $user->isStreamerAssistant()
+            && ($user->isOwner() || $user->hasAnyRole(['admin', 'super_admin', User::SHOW_SUPERVISOR_ROLE])));
+    }
+
+    private function itemEditBlockedReason(StreamerLogEntry $entry): ?string
+    {
+        if (! static::canAccess() || NavVisibility::isReadOnlyForUser(static::class, auth()->user())
+            || ($this->isReportStaff() && (NavVisibility::isHiddenForUser(\App\Filament\Resources\StreamerLogResource::class, auth()->user())
+                || NavVisibility::isReadOnlyForUser(\App\Filament\Resources\StreamerLogResource::class, auth()->user())))) {
+            return 'Your role has read-only access to this report.';
+        }
+        if ($entry->hasLockedShowPay()) {
+            return 'Items cannot be changed because pay for this show is already finalized or submitted.';
+        }
+        if (! $entry->canStreamerEdit() || ($entry->isSubmitted() && $entry->status !== 'changes_requested')) {
+            return 'This report is filed or locked. Reopen it for editing before changing items.';
+        }
+        return null;
+    }
+
+    public function reportEditBlockedReason(): ?string
+    {
+        $entry = $this->logEntry();
+        return $entry ? $this->itemEditBlockedReason($entry) : null;
+    }
+
+    private function canReopenEntry(StreamerLogEntry $entry): bool
+    {
+        $user = auth()->user();
+        return $this->isReportStaff() && static::canAccess()
+            && ! NavVisibility::isHiddenForUser(\App\Filament\Resources\StreamerLogResource::class, $user)
+            && ! NavVisibility::isReadOnlyForUser(static::class, $user)
+            && ! NavVisibility::isReadOnlyForUser(\App\Filament\Resources\StreamerLogResource::class, $user)
+            && ! $entry->hasLockedShowPay()
+            && ($entry->isSubmitted() || $entry->status === 'admin_approved' || $entry->approval_status === 'approved')
+            && (! $entry->canStreamerEdit() || $entry->status !== 'changes_requested');
+    }
+
+    public function canReopenItemReport(): bool
+    {
+        $entry = $this->logEntry();
+        return $entry !== null && $this->canReopenEntry($entry);
+    }
+
+    /** Explicit staff action; merely opening a filed report leaves it unchanged. */
+    public function reopenItemReport(): void
+    {
+        $entry = $this->logEntry();
+        abort_unless($entry && $this->canReopenEntry($entry), 403);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($entry) {
+            $fresh = StreamerLogEntry::whereKey($entry->id)->lockForUpdate()->firstOrFail();
+            abort_unless($this->canReopenEntry($fresh), 403);
+            // Existing revision workflow keeps the original stock posted until
+            // a real item edit, then the existing repair/resubmit path handles it.
+            $fresh->reopenForEditing();
+        });
+        $this->logEntryMemo[$this->show->id] = $entry->fresh();
+        $this->step = 1;
+        Notification::make()->title('Report reopened for editing')->success()->send();
+    }
+
     private function editableEntry(): ?StreamerLogEntry
     {
         $entry = $this->logEntry();
-        if ($entry) abort_unless($entry->canStreamerEdit() && (!$entry->isSubmitted() || $entry->status === 'changes_requested'), 403, 'This report is locked. Request a revision before editing.');
+        if ($entry) { $entry->refresh(); abort_if($reason = $this->itemEditBlockedReason($entry), 403, $reason ?? 'This report is locked.'); }
         if ($entry && $entry->items()->where('deducted_quantity', '>', 0)->exists()) {
             // Revisions may remove or reduce a previously posted line. Return
             // the original posting before changing it; resubmission posts the
@@ -560,7 +624,7 @@ class EndOfStreamForm extends Page implements HasForms
         $fill = array_filter([
             'number_of_shipments' => $entry->number_of_shipments === null && $this->shipments !== '' ? (int) $this->shipments : null,
         ], fn ($value) => $value !== null);
-        if ($fill !== [] && $entry->canStreamerEdit() && (!$entry->isSubmitted() || $entry->status === 'changes_requested')) StreamerLogEntry::whereKey($entry->id)->update($fill);
+        if ($fill !== [] && $this->itemEditBlockedReason($entry) === null) StreamerLogEntry::whereKey($entry->id)->update($fill);
         $split = $this->show && in_array($entry->streamer?->payout_type, \App\Models\Streamer::SHIPMENT_SPLIT_TYPES, true)
             ? app(\App\Services\PayoutService::class)->confirmedShipmentSplit($this->show, $entry)
             : null;
@@ -701,9 +765,10 @@ class EndOfStreamForm extends Page implements HasForms
 
     public static function canAccess(): bool
     {
-        if (\App\Support\RoleAccess::grants(static::class)) return true;
         $user = auth()->user();
-        return AdminModules::isEnabled('streams') && (($user?->isStreamer() ?? false) || ($user?->isAdmin() ?? false) || ($user?->isOwner() ?? false));
+        if (! AdminModules::isEnabled('streams') || NavVisibility::isHiddenForUser(static::class, $user)) return false;
+        if (\App\Support\RoleAccess::grants(static::class)) return true;
+        return (($user?->isStreamer() ?? false) || ($user?->isAdmin() ?? false) || ($user?->isOwner() ?? false));
     }
 
     public static function getSlug(?Panel $panel = null): string { return 'end-of-stream'; }

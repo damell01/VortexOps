@@ -4,6 +4,7 @@
     $whatnot = $this->whatnotReference;
     $reportBlocked = $this->reportBlockedReason();
     $reportEntry = $this->logEntry();
+    $reportEditBlocked = $this->reportEditBlockedReason();
     $reportSubmitted = $reportEntry?->isSubmitted() && $reportEntry?->status !== 'changes_requested';
     $dispositions = \App\Models\StreamerLogItem::DISPOSITIONS;
     $isAdminViewer = auth()->user()?->isAdmin() || auth()->user()?->isOwner();
@@ -175,7 +176,19 @@
                     </div>
                 </div>
             @else
-
+                @if($reportEditBlocked)
+                    <div class="vxw-alert vxw-alert--warn" role="status">
+                        <x-filament::icon icon="heroicon-o-lock-closed" />
+                        <div>
+                            <div class="font-semibold">Report is read-only</div>
+                            <p class="mt-1">{{ $reportEditBlocked }}</p>
+                            @if($this->canReopenItemReport())
+                                <button type="button" class="vxw-btn vxw-btn--primary mt-3" wire:click="reopenItemReport" wire:confirm="Reopen this filed report for editing? Stock stays posted until you make a change. Review and resubmit the revised report when finished." wire:loading.attr="disabled" wire:target="reopenItemReport">Reopen for Editing</button>
+                            @endif
+                        </div>
+                    </div>
+                @endif
+                <fieldset class="m-0 min-w-0 w-full border-0 p-0" @disabled($reportEditBlocked !== null)>
                 <div class="vxw-split">
                     <main class="grid gap-4">
                         {{-- One page, no steps: time & shipments first (the part that matters), items optional, then notes and Submit. --}}
@@ -521,10 +534,11 @@
                         <button type="button" class="vxw-btn vxw-btn--primary" @if(\App\Support\EndOfStreamChecklist::requiredFor(auth()->user())) wire:click="openSubmissionChecklist" @else wire:click="submit" wire:confirm="Submit this show report?" @endif wire:loading.attr="disabled" wire:target="submit">Submit report</button>
                     @endif
                 </div>
+                </fieldset>
             @endif
         </div>
 
-        @if($this->showInventoryPicker && ! $reportBlocked)
+        @if($this->showInventoryPicker && ! $reportBlocked && ! $reportEditBlocked)
             @php
                 $total = $this->inventoryTotal;
                 $staged = $this->stagedSummary;

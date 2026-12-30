@@ -71,7 +71,8 @@ class ReportItemEditingAccessTest extends TestCase
             'approval_status' => $approved ? 'approved' : 'pending_approval',
             'submitted_at' => $approved ? now()->subHours(4) : now(),
             'locked_at' => $approved ? now()->subHours(2) : null,
-            'notes' => 'Original report note', 'hours_streamed' => 2, 'product_cost' => 10]);
+            'notes' => 'Original report note', 'hours_streamed' => 2, 'product_cost' => 10,
+            'profit_share_amount' => 12.34]);
         $line = StreamerLogItem::create(['streamer_log_entry_id' => $entry->id, 'item_name' => 'Fixture manual item',
             'quantity' => 2, 'unit_cost' => 5, 'disposition' => 'sold']);
         return [$show, $entry, $line, $streamerUser->fresh()];
@@ -90,6 +91,7 @@ class ReportItemEditingAccessTest extends TestCase
         Livewire::test(EditStreamerLogEntry::class, ['record' => $entry->getRouteKey()])
             ->fillForm(['notes' => 'Staff reviewed note'])->call('save')->assertHasNoFormErrors();
         $this->assertSame('Staff reviewed note', $entry->fresh()->notes);
+        $this->assertEquals(12.34, (float) $entry->fresh()->profit_share_amount);
 
         $url = EndOfStreamForm::getUrl(['showId' => $show->id], panel: 'admin');
         $this->get($url)->assertOk()->assertSee('Reopen for Editing');

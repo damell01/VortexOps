@@ -371,12 +371,14 @@ class EndOfStreamForm extends Page implements HasForms
     private function authorizeShow(): void
     {
         $user = auth()->user();
-        abort_unless($user && static::canAccess(), 403);
-        if ($user->isAdmin() || $user->isOwner()) return;
+        abort_unless($user, 403);
         $key = $user->id.':'.$this->show?->id;
         if ($this->authorizedShowKey === $key) return;
-        $streamerId = $user->streamer?->id;
-        abort_unless($streamerId && $this->show?->streamers()->where('streamers.id', $streamerId)->exists(), 403);
+        abort_unless(static::canAccess(), 403);
+        if (! $user->isAdmin() && ! $user->isOwner()) {
+            $streamerId = $user->streamer?->id;
+            abort_unless($streamerId && $this->show?->streamers()->where('streamers.id', $streamerId)->exists(), 403);
+        }
         $this->authorizedShowKey = $key;
     }
 
@@ -387,14 +389,20 @@ class EndOfStreamForm extends Page implements HasForms
             && ($user->isOwner() || $user->hasAnyRole(['admin', 'super_admin', User::SHOW_SUPERVISOR_ROLE])));
     }
 
-    private function itemEditBlockedReason(StreamerLogEntry $entry): ?string
+    // Request-local render cache only; mutation checks always re-read pay state.
+    private array $payLockMemo = [];
+
+    private function itemEditBlockedReason(StreamerLogEntry $entry, bool $fresh = false): ?string
     {
         if (! static::canAccess() || NavVisibility::isReadOnlyForUser(static::class, auth()->user())
             || ($this->isReportStaff() && (NavVisibility::isHiddenForUser(\App\Filament\Resources\StreamerLogResource::class, auth()->user())
                 || NavVisibility::isReadOnlyForUser(\App\Filament\Resources\StreamerLogResource::class, auth()->user())))) {
             return 'Your role has read-only access to this report.';
         }
-        if ($entry->hasLockedShowPay()) {
+        if ($fresh || ! array_key_exists($entry->id, $this->payLockMemo)) {
+            $this->payLockMemo[$entry->id] = $entry->hasLockedShowPay();
+        }
+        if ($this->payLockMemo[$entry->id]) {
             return 'Items cannot be changed because pay for this show is already finalized or submitted.';
         }
         if (! $entry->canStreamerEdit() || ($entry->isSubmitted() && $entry->status !== 'changes_requested')) {
@@ -447,7 +455,7 @@ class EndOfStreamForm extends Page implements HasForms
     private function editableEntry(): ?StreamerLogEntry
     {
         $entry = $this->logEntry();
-        if ($entry) { $entry->refresh(); abort_if($reason = $this->itemEditBlockedReason($entry), 403, $reason ?? 'This report is locked.'); }
+        if ($entry) { $entry->refresh(); abort_if($reason = $this->itemEditBlockedReason($entry, fresh: true), 403, $reason ?? 'This report is locked.'); }
         if ($entry && $entry->items()->where('deducted_quantity', '>', 0)->exists()) {
             // Revisions may remove or reduce a previously posted line. Return
             // the original posting before changing it; resubmission posts the
@@ -624,7 +632,7 @@ class EndOfStreamForm extends Page implements HasForms
         $fill = array_filter([
             'number_of_shipments' => $entry->number_of_shipments === null && $this->shipments !== '' ? (int) $this->shipments : null,
         ], fn ($value) => $value !== null);
-        if ($fill !== [] && $this->itemEditBlockedReason($entry) === null) StreamerLogEntry::whereKey($entry->id)->update($fill);
+        if ($fill !== [] && $this->itemEditBlockedReason($entry, fresh: true) === null) StreamerLogEntry::whereKey($entry->id)->update($fill);
         $split = $this->show && in_array($entry->streamer?->payout_type, \App\Models\Streamer::SHIPMENT_SPLIT_TYPES, true)
             ? app(\App\Services\PayoutService::class)->confirmedShipmentSplit($this->show, $entry)
             : null;

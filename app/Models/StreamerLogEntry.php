@@ -572,12 +572,16 @@ class StreamerLogEntry extends Model
     }
 
     /** Whether show compensation can no longer be changed as draft pay. */
+    public function lockedShowPayouts(): HasMany
+    {
+        return $this->hasMany(Payout::class, 'show_id', 'show_id')
+            ->where(fn ($q) => $q->where('status', '!=', 'draft')
+                ->orWhereHas('batch', fn ($b) => $b->where('status', '!=', 'draft')));
+    }
+
     public function hasLockedShowPay(): bool
     {
-        return Payout::where('show_id', $this->show_id)
-            ->where(fn ($q) => $q->where('status', '!=', 'draft')
-                ->orWhereHas('batch', fn ($b) => $b->where('status', '!=', 'draft')))
-            ->exists();
+        return $this->lockedShowPayouts()->exists();
     }
 
     /**

@@ -7,4 +7,4 @@ try {
     if (entry && Date.now() - entry.at < 30000) document.documentElement.classList.add('vx-workspace-pending');
 } catch (_) {}
 </script>
-<script src="{{ asset('js/vortex-login.js') }}?v=5" defer></script>
+<script src="{{ asset('js/vortex-login.js') }}?v=6" defer></script>

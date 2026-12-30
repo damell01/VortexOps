@@ -345,9 +345,10 @@ class EditStreamerLogEntry extends EditRecord
             $record->gross_revenue = $record->show->gross_revenue;
         }
 
-        // Recalculate profit share once we have cost data.
-        if ($record->product_cost !== null) {
-            $record->profit_share_amount = $record->profitShareAmount();
+        // Preserve the recorded amount when upstream earnings are not yet known.
+        // A calculated zero is still a real result and must be saved.
+        if ($record->product_cost !== null && ($calculated = $record->profitShareAmount()) !== null) {
+            $record->profit_share_amount = $calculated;
         }
         $record->save();
 

@@ -269,6 +269,12 @@ class NavVisibility
         // Marketplace Sales is an admin financial tool. Saved allow-lists can predate it;
         // the page still enforces finance-admin access and an explicit Hide takes precedence.
         if (in_array($role, ['admin', 'super_admin'], true) && $navigationClass === \App\Filament\Pages\MarketplaceReconciliation::class) return true;
+        // Operational report editing is a core Admin and Streamer Supervisor task.
+        // Older allow-lists may omit the item editor; an explicit Hide above still wins.
+        if (in_array($role, ['admin', 'super_admin', 'streamer_supervisor'], true) && in_array($navigationClass, [
+            \App\Filament\Resources\StreamerLogResource::class,
+            \App\Filament\Pages\EndOfStreamForm::class,
+        ], true)) return true;
         if (! self::hasExplicitVisibility($role) && isset(self::ROLE_DEFAULTS[$role])) {
             return in_array($class, self::ROLE_DEFAULTS[$role], true)
                 || in_array($navigationClass, self::ROLE_DEFAULTS[$role], true);

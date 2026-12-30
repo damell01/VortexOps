@@ -571,6 +571,15 @@ class StreamerLogEntry extends Model
         return $this->postInventoryMovements();
     }
 
+    /** Whether show compensation can no longer be changed as draft pay. */
+    public function hasLockedShowPay(): bool
+    {
+        return Payout::where('show_id', $this->show_id)
+            ->where(fn ($q) => $q->where('status', '!=', 'draft')
+                ->orWhereHas('batch', fn ($b) => $b->where('status', '!=', 'draft')))
+            ->exists();
+    }
+
     /**
      * Throw the report away so the show reads as never started — for reports
      * opened by mistake or while testing.
@@ -585,11 +594,7 @@ class StreamerLogEntry extends Model
     public function resetToNotStarted(): void
     {
         \Illuminate\Support\Facades\DB::transaction(function () {
-            $locked = Payout::where('show_id', $this->show_id)
-                ->where(fn ($q) => $q->where('status', '!=', 'draft')
-                    ->orWhereHas('batch', fn ($b) => $b->where('status', '!=', 'draft')))
-                ->exists();
-            if ($locked) {
+            if ($this->hasLockedShowPay()) {
                 throw new \RuntimeException('Pay for this show is already on a submitted or paid pay run, so the report has to stay.');
             }
 

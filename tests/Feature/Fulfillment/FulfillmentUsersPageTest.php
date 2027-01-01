@@ -56,12 +56,23 @@ class FulfillmentUsersPageTest extends TestCase
         $owner->assignRole('fulfillment');
         $others[] = $owner;
 
+        $worker->update(['name' => 'Visible Packing Worker']);
+        $inactive->update(['name' => 'Visible Inactive Worker']);
+        $others[1]->update(['name' => 'Hidden Admin Account']);
+        $others[2]->update(['name' => 'Hidden Streamer Account']);
+
         $this->assertContains('Users', array_column(FulfillmentNav::links(), 0));
         $this->get(FulfillmentUsers::getUrl())->assertOk();
         $page = Livewire::test(FulfillmentUsers::class)
             ->assertCanSeeTableRecords([$worker, $inactive])
             ->assertCanNotSeeTableRecords($others)
-            ->callTableAction('reset_password', $worker, data: [
+            ->callTableAction('downloadCsv')->assertFileDownloaded();
+        $csv = base64_decode($page->effects['download']['content']);
+        $this->assertStringContainsString('Visible Packing Worker', $csv);
+        $this->assertStringContainsString('Visible Inactive Worker', $csv);
+        $this->assertStringNotContainsString('Hidden Admin Account', $csv);
+        $this->assertStringNotContainsString('Hidden Streamer Account', $csv);
+        $page->callTableAction('reset_password', $worker, data: [
                 'password' => 'Temporary-Test-Password!123', 'password_confirmation' => 'Temporary-Test-Password!123',
             ])->assertHasNoTableActionErrors();
         $this->assertTrue(Hash::check('Temporary-Test-Password!123', $worker->fresh()->password));

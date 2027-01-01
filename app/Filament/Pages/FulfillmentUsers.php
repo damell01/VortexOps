@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\DownloadsTableCsv;
 use App\Models\User;
 use App\Services\FulfillmentWorkerAccounts;
 use App\Support\FulfillmentAccess;
@@ -15,11 +16,14 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Managers manage packing-worker accounts, never general roles or payroll settings. */
 class FulfillmentUsers extends Page implements HasTable
 {
-    use InteractsWithTable;
+    use InteractsWithTable, DownloadsTableCsv {
+        downloadTableCsv as private downloadScopedTableCsv;
+    }
 
     protected static ?string $title = 'Fulfillment Users';
     protected static ?string $slug = 'fulfillment-users';
@@ -47,6 +51,13 @@ class FulfillmentUsers extends Page implements HasTable
                 ->label('Show Schedule')->icon('heroicon-o-calendar-days')->color('gray')
                 ->url(fn () => FulfillmentHome::getUrl(['packing' => 'upcoming'])),
         ];
+    }
+
+    public function downloadTableCsv(): StreamedResponse
+    {
+        abort_unless(static::canAccess(), 403);
+
+        return $this->downloadScopedTableCsv();
     }
 
     public function table(Table $table): Table

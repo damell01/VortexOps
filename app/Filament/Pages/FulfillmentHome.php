@@ -242,16 +242,40 @@ class FulfillmentHome extends Page
     public array $poolIssues = [];
     public array $scheduledAssignees = [];
 
-    public int $scheduleWeekOffset = 0;
-    public string $scheduleView = 'agenda';
+    /** Blank follows today's business date. Explicit selections are shareable via the URL. */
+    #[\Livewire\Attributes\Url(as: 'scheduleDate', except: '')]
+    public string $scheduleDate = '';
+    #[\Livewire\Attributes\Url(as: 'scheduleView', except: 'day')]
+    public string $scheduleView = 'day';
     public string $scheduleCoverage = 'all';
     public string $scheduleChannel = 'all';
+
+    private function validScheduleDate(string $date): bool
+    {
+        return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $parts)
+            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
+    }
+
+    #[Computed]
+    public function scheduleAnchor(): \Carbon\CarbonInterface
+    {
+        return $this->validScheduleDate($this->scheduleDate)
+            ? \Carbon\Carbon::createFromFormat('!Y-m-d', $this->scheduleDate, BusinessTime::zone())
+            : BusinessTime::local()->startOfDay();
+    }
 
     #[Computed]
     public function scheduleStart(): \Carbon\CarbonInterface
     {
-        return BusinessTime::local()->startOfWeek(\Carbon\CarbonInterface::MONDAY)
-            ->addWeeks(max(-52, min(52, $this->scheduleWeekOffset)));
+        $anchor = $this->scheduleAnchor->copy();
+
+        return $this->scheduleView === 'day' ? $anchor : $anchor->startOfWeek(\Carbon\CarbonInterface::MONDAY);
+    }
+
+    #[Computed]
+    public function scheduleEnd(): \Carbon\CarbonInterface
+    {
+        return $this->scheduleStart->copy()->addDays($this->scheduleView === 'day' ? 0 : 6);
     }
 
     /** Workers only see My Shows and Ready to Pack; the show calendar and the rest are the managers'. */
@@ -263,27 +287,41 @@ class FulfillmentHome extends Page
         abort_unless(static::canAccess() && $this->isManager(), 403);
     }
 
+    public function goToScheduleDate(string $date): void
+    {
+        $this->authorizeSchedule();
+        if ($date !== '' && ! $this->validScheduleDate($date)) {
+            return;
+        }
+        $this->scheduleDate = $date;
+        $this->scheduleChannel = 'all';
+        unset($this->scheduleAnchor, $this->scheduleStart, $this->scheduleEnd, $this->scheduleShows, $this->scheduleChannels);
+    }
+
+    public function moveScheduleDay(int $direction): void
+    {
+        $this->authorizeSchedule();
+        $this->goToScheduleDate($this->scheduleAnchor->copy()->addDays($direction <=> 0)->toDateString());
+    }
+
     public function moveScheduleWeek(int $direction): void
     {
         $this->authorizeSchedule();
-        $this->scheduleWeekOffset = max(-52, min(52, $this->scheduleWeekOffset + ($direction <=> 0)));
-        $this->scheduleChannel = 'all';
-        unset($this->scheduleStart, $this->scheduleShows, $this->scheduleChannels);
+        $this->goToScheduleDate($this->scheduleAnchor->copy()->addWeeks($direction <=> 0)->toDateString());
     }
 
     public function resetScheduleWeek(): void
     {
-        $this->authorizeSchedule();
-        $this->scheduleWeekOffset = 0;
-        $this->scheduleChannel = 'all';
-        unset($this->scheduleStart, $this->scheduleShows, $this->scheduleChannels);
+        $this->goToScheduleDate('');
     }
 
     public function setScheduleView(string $view): void
     {
         $this->authorizeSchedule();
-        abort_unless(in_array($view, ['week', 'agenda'], true), 422);
+        abort_unless(in_array($view, ['day', 'week', 'agenda'], true), 422);
         $this->scheduleView = $view;
+        $this->scheduleChannel = 'all';
+        unset($this->scheduleStart, $this->scheduleEnd, $this->scheduleShows, $this->scheduleChannels);
     }
 
     public function setScheduleCoverage(string $coverage): void
@@ -301,7 +339,7 @@ class FulfillmentHome extends Page
         return Show::query()->inChannelContext()->where('is_operational', true)
             ->where('status', '!=', 'cancelled')->whereNotNull('whatnot_channel_id')
             ->whereDate('show_date', '>=', $start->toDateString())
-            ->whereDate('show_date', '<=', $start->copy()->addDays(6)->toDateString())
+            ->whereDate('show_date', '<=', $this->scheduleEnd->toDateString())
             ->when(!$this->isManager(), fn ($q) => $q->whereHas('fulfillmentUsers', fn ($p) => $p->where('users.id', auth()->id())))
             ->select('whatnot_channel_id')->distinct()->with('channel:id,name')->get()
             ->filter(fn ($show) => $show->channel)->pluck('channel.name', 'whatnot_channel_id')->sort()->all();
@@ -316,7 +354,7 @@ class FulfillmentHome extends Page
         return Show::query()->inChannelContext()->where('is_operational', true)
             ->where('status', '!=', 'cancelled')
             ->whereDate('show_date', '>=', $start->toDateString())
-            ->whereDate('show_date', '<=', $start->copy()->addDays(6)->toDateString())
+            ->whereDate('show_date', '<=', $this->scheduleEnd->toDateString())
             ->when(!$manager, fn ($q) => $q->whereHas('fulfillmentUsers', fn ($p) => $p->where('users.id', auth()->id())))
             ->when(ctype_digit($this->scheduleChannel), fn ($q) => $q->where('whatnot_channel_id', (int) $this->scheduleChannel))
             ->when($manager && $this->scheduleCoverage === 'assigned', fn ($q) => $q->whereHas('fulfillmentUsers'))
@@ -681,6 +719,13 @@ class FulfillmentHome extends Page
     {
         $view = (string) request()->query('view', 'queue');
         $this->section = in_array($view, ['queue', 'stations', 'today'], true) ? $view : 'queue';
+
+        if (! in_array($this->scheduleView, ['day', 'week', 'agenda'], true)) {
+            $this->scheduleView = 'day';
+        }
+        if ($this->scheduleDate !== '' && ! $this->validScheduleDate($this->scheduleDate)) {
+            $this->scheduleDate = '';
+        }
 
         // An old link (?packing=upcoming, the Team Schedule redirect) opens a
         // worker's own shows: the calendar and the other tabs are for managers.

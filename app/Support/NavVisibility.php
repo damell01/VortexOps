@@ -47,6 +47,7 @@ class NavVisibility
         \App\Filament\Pages\FulfillmentActivity::class,
         \App\Filament\Pages\FulfillmentSchedule::class,
         \App\Filament\Pages\FulfillmentReports::class,
+        \App\Filament\Pages\FulfillmentUsers::class,
         \App\Filament\Pages\FulfillmentOperations::class,
         \App\Filament\Pages\ShipmentOverview::class,
     ];

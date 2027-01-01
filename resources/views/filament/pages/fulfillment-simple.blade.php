@@ -30,6 +30,9 @@
                     <x-heroicon-o-check-badge/> Review sign-offs <span class="pk-signoff-count">{{ $signoffs->count() }}</span>
                 </button>
                 <a class="pk-btn" href="{{ $this::getUrl(['packing'=>'upcoming']) }}"><x-heroicon-o-calendar-days/> Show schedule</a>
+                @if(\App\Filament\Pages\FulfillmentUsers::canAccess())
+                    <a class="pk-btn" href="{{ \App\Filament\Pages\FulfillmentUsers::getUrl() }}"><x-heroicon-o-users/> Users</a>
+                @endif
                 <a class="pk-btn" href="{{ \App\Filament\Pages\FulfillmentReports::getUrl() }}">Reports</a>
             @else
                 <a class="pk-btn" href="{{ \App\Filament\Pages\FulfillmentMyReport::getUrl() }}"><x-heroicon-o-chart-bar/> My packing report</a>

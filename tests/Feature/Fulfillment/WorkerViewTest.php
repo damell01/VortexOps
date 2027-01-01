@@ -60,7 +60,7 @@ class WorkerViewTest extends TestCase
     /** A show released for packing with one order (and one package) per buyer. */
     private function released(?array $packers = null, string $title = 'Mojo Break Football Frenzy', array $buyers = ['zoe_cards', 'alpha_rips']): FulfillmentRun
     {
-        $show = Show::create(['title' => $title, 'show_date' => today()->subDay()->toDateString(), 'status' => 'reconciled', 'is_operational' => true]);
+        $show = Show::create(['title' => $title, 'show_date' => \App\Support\BusinessTime::local()->subDay()->toDateString(), 'status' => 'reconciled', 'is_operational' => true]);
         $streamer = Streamer::create(['name' => 'Taylor', 'status' => 'active']);
         $show->streamers()->attach($streamer->id, ['is_primary' => true]);
         $log = StreamerLogEntry::create(['show_id' => $show->id, 'streamer_id' => $streamer->id,
@@ -84,7 +84,7 @@ class WorkerViewTest extends TestCase
     private function pooledOn(string $title, int $daysAgo): FulfillmentRun
     {
         $run = $this->released([], $title);
-        $run->show->forceFill(['show_date' => today()->subDays($daysAgo)->toDateString()])->save();
+        $run->show->forceFill(['show_date' => \App\Support\BusinessTime::local()->subDays($daysAgo)->toDateString()])->save();
 
         return $run;
     }
@@ -297,7 +297,7 @@ class WorkerViewTest extends TestCase
             ->assertSet('poolTab', 'mine')->assertSee('Saturday Night Mega Break')->assertSee('Waiting for show to end')
             ->assertDontSee('Weekly show schedule')->assertDontSee('Drop worker here');
 
-        foreach ([['moveScheduleWeek', [1]], ['resetScheduleWeek', []], ['setScheduleView', ['agenda']],
+        foreach ([['moveScheduleWeek', [1]], ['moveScheduleDay', [1]], ['goToScheduleDate', ['2026-12-23']], ['resetScheduleWeek', []], ['setScheduleView', ['agenda']],
             ['setScheduleCoverage', ['all']], ['assignCalendarShow', [$later->id, $this->packer->id]],
             ['saveScheduledAssignment', [$later->id]], ['assignScheduledShow', [$later->id, $this->helper->id]]] as [$method, $args]) {
             Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->call($method, ...$args)->assertForbidden();
@@ -313,7 +313,8 @@ class WorkerViewTest extends TestCase
 
         // The manager still has the calendar.
         Livewire::withQueryParams(['packing' => 'upcoming'])->actingAs($this->manager)->test(FulfillmentHome::class)
-            ->assertSet('poolTab', 'upcoming')->assertSee('Saturday Night Mega Break')->assertSee('Weekly show schedule');
+            ->assertSet('poolTab', 'upcoming')->assertSee('Daily show schedule')->assertDontSee('Saturday Night Mega Break')
+            ->call('setScheduleView', 'agenda')->assertSee('Saturday Night Mega Break')->assertSee('Weekly show schedule');
     }
 
     public function test_the_worker_menu_lists_only_their_work_and_their_report(): void

@@ -851,7 +851,7 @@ class FulfillmentCenterWorkflowTest extends TestCase
         $this->travelTo(\Carbon\Carbon::parse('2026-12-21 10:00:00', \App\Support\BusinessTime::zone()));
         $show = Show::create(['title' => 'Upcoming imported show', 'show_date' => \App\Support\BusinessTime::local()->addDays(3)->toDateString(),
             'start_time' => '18:00:00', 'end_time' => '21:00:00', 'status' => 'draft', 'is_operational' => true]);
-        Livewire::actingAs($this->manager)->test(FulfillmentHome::class)->call('selectPoolTab', 'upcoming')
+        Livewire::actingAs($this->manager)->test(FulfillmentHome::class)->call('selectPoolTab', 'upcoming')->call('goToScheduleDate', $show->show_date->toDateString())
             ->assertSee('Upcoming imported show')->assertSee('Drop worker here')->assertSee('Fulfillment team')->call('assignCalendarShow', $show->id, $this->packer->id)->assertHasNoErrors();
         $this->assertSame([$this->packer->id], $show->fulfillmentUsers()->pluck('users.id')->all());
         $this->assertFalse($show->fulfillmentRuns()->exists());
@@ -862,6 +862,32 @@ class FulfillmentCenterWorkflowTest extends TestCase
             ->assertDontSee('Upcoming imported show')->call('assignCalendarShow', $show->id, $this->helper->id)->assertForbidden();
     }
 
+    public function test_show_schedule_defaults_to_current_business_day_and_preserves_selected_dates(): void
+    {
+        config(['app.display_timezone' => 'America/Chicago']);
+        // Already Thursday in UTC, still Wednesday in the team's business timezone.
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-24 02:30:00', 'UTC'));
+        foreach (['2026-12-22' => 'Tuesday assignment', '2026-12-23' => 'Wednesday assignment', '2026-12-24' => 'Thursday assignment'] as $date => $title) {
+            Show::create(['title' => $title, 'show_date' => $date,
+                'start_time' => '18:00:00', 'end_time' => '20:00:00', 'status' => 'draft', 'is_operational' => true]);
+        }
+        $page = Livewire::withQueryParams(['packing' => 'upcoming'])->actingAs($this->manager)->test(FulfillmentHome::class)
+            ->assertSet('scheduleView', 'day')->assertSee('Daily show schedule')->assertSee('Wednesday, Dec 23, 2026')
+            ->assertSee('Wednesday assignment')->assertDontSee('Tuesday assignment')->assertDontSee('Thursday assignment')
+            ->call('moveScheduleDay', -1)->assertSee('Tuesday assignment')->assertDontSee('Wednesday assignment')
+            ->call('goToScheduleDate', '2026-12-24')->assertSee('Thursday assignment')->assertDontSee('Tuesday assignment')
+            ->call('setScheduleView', 'week')->assertSee('Tuesday assignment')->assertSee('Wednesday assignment')->assertSee('Thursday assignment')
+            ->call('setScheduleView', 'day')->assertSee('Thursday assignment')->assertDontSee('Tuesday assignment')
+            ->call('resetScheduleWeek')->assertSet('scheduleDate', '')->assertSee('Wednesday assignment')->assertDontSee('Thursday assignment');
+        $this->assertSame('2026-12-23', $page->instance()->scheduleStart->toDateString());
+        Livewire::withQueryParams(['packing' => 'upcoming', 'scheduleDate' => '2026-12-22'])->actingAs($this->manager)->test(FulfillmentHome::class)
+            ->assertSee('Tuesday assignment')->assertDontSee('Wednesday assignment');
+        Livewire::withQueryParams(['packing' => 'upcoming', 'scheduleDate' => '2026-02-30', 'scheduleView' => 'bad'])->actingAs($this->manager)->test(FulfillmentHome::class)
+            ->assertSet('scheduleView', 'day')->assertSee('Wednesday assignment')->assertDontSee('Tuesday assignment');
+        $this->actingAs($this->manager)->get(FulfillmentHome::getUrl(['packing' => 'upcoming']))
+            ->assertOk()->assertSee('Wednesday assignment')->assertDontSee('Tuesday assignment');
+    }
+
     public function test_show_schedule_week_navigation_and_calendar_reassignment(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-12-21 10:00:00', \App\Support\BusinessTime::zone()));
@@ -870,7 +896,7 @@ class FulfillmentCenterWorkflowTest extends TestCase
         $show = $make('This week cards', '2026-12-23');
         $next = $make('Next week cards', '2026-12-29');
         $page = Livewire::actingAs($this->manager)->test(FulfillmentHome::class)
-            ->call('selectPoolTab', 'upcoming')->assertSee('This week cards')->assertDontSee('Next week cards')
+            ->call('selectPoolTab', 'upcoming')->call('setScheduleView', 'week')->assertSee('This week cards')->assertDontSee('Next week cards')
             ->call('moveScheduleWeek', 1)->assertSee('Next week cards')->assertDontSee('This week cards')
             ->call('resetScheduleWeek')->assertSee('This week cards')
             ->call('setScheduleView', 'agenda')->assertSet('scheduleView', 'agenda')
@@ -892,7 +918,7 @@ class FulfillmentCenterWorkflowTest extends TestCase
         $show->fulfillmentUsers()->sync([]);
         $run = app(FulfillmentQueue::class)->ensureRun($show);
         Livewire::actingAs($this->manager)->test(FulfillmentHome::class)
-            ->call('selectPoolTab', 'upcoming')->assertSee('Ready · Needs worker')
+            ->call('selectPoolTab', 'upcoming')->call('goToScheduleDate', '2026-12-22')->assertSee('Ready · Needs worker')
             ->call('assignCalendarShow', $show->id, $this->helper->id)->assertHasNoErrors();
         $this->assertSame([$this->helper->id], $show->fulfillmentUsers()->pluck('users.id')->all());
         $this->assertNull($run->fresh()->started_at);

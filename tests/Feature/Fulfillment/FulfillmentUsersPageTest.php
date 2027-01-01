@@ -141,6 +141,71 @@ class FulfillmentUsersPageTest extends TestCase
         }
     }
 
+    public function test_create_worker_from_directory_for_managers_and_reject_duplicate_emails(): void
+    {
+        foreach ([$this->manager, $this->user('admin')] as $index => $actor) {
+            $this->actingAs($actor)->get(FulfillmentUsers::getUrl())->assertOk()->assertSee('Create user');
+            $payload = [
+                'name' => 'New Packing Worker '.$index, 'email' => 'packing'.$index.'@example.test',
+                'password' => 'Test-Temporary-Password-123!', 'password_confirmation' => 'Test-Temporary-Password-123!',
+            ];
+            $page = Livewire::test(FulfillmentUsers::class)
+                ->assertActionVisible('create_worker')
+                ->callAction('create_worker', data: $payload)
+                ->assertHasNoActionErrors();
+            $worker = User::where('email', $payload['email'])->firstOrFail();
+            $this->assertSame(['fulfillment'], $worker->getRoleNames()->all());
+            $this->assertCount(0, $worker->permissions);
+            $this->assertTrue($worker->must_change_password);
+            $this->assertTrue(Hash::check($payload['password'], $worker->password));
+            $this->assertSame('fulfillment', $worker->streamer->member_type);
+            $this->assertSame('active', $worker->streamer->status);
+            $page->assertCanSeeTableRecords([$worker])
+                ->callAction('create_worker', data: array_replace($payload, ['email' => strtoupper($payload['email'])]))
+                ->assertHasActionErrors(['email']);
+            $this->assertSame(1, User::where('email', $payload['email'])->count());
+        }
+    }
+
+    public function test_directory_create_cannot_grant_roles_or_bypass_read_only_or_worker_access(): void
+    {
+        $service = app(FulfillmentWorkerAccounts::class);
+        $data = ['name' => 'Packing Fixture', 'email' => 'new-worker@example.test',
+            'password' => 'Test-Temporary-Password-123!', 'password_confirmation' => 'Test-Temporary-Password-123!'];
+        foreach ([['roles' => ['admin']], ['permissions' => ['*']], ['send_invite' => true], ['id' => $this->manager->id]] as $extra) {
+            try {
+                $service->createFromDirectory($this->manager, $data + $extra);
+                $this->fail('Accepted an out-of-scope onboarding payload.');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('email', $e->errors());
+            }
+        }
+        try {
+            $service->createFromDirectory($this->manager, array_replace($data, ['email' => strtoupper($this->manager->email)]));
+            $this->fail('Allowed existing account escalation.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('email', $e->errors());
+        }
+        $worker = $this->user('fulfillment');
+        $this->actingAs($worker)->get(FulfillmentUsers::getUrl())->assertForbidden();
+        try {
+            $service->createFromDirectory($worker, $data);
+            $this->fail('Ordinary worker created a user.');
+        } catch (HttpException $e) {
+            $this->assertSame(403, $e->getStatusCode());
+        }
+        $this->actingAs($this->manager);
+        NavVisibility::setReadonlyForRole('fulfillment_admin', [FulfillmentUsers::class]);
+        Livewire::test(FulfillmentUsers::class)->assertActionHidden('create_worker');
+        try {
+            $service->createFromDirectory($this->manager, $data);
+            $this->fail('Read-only manager created a user.');
+        } catch (HttpException $e) {
+            $this->assertSame(403, $e->getStatusCode());
+        }
+        $this->assertDatabaseMissing('users', ['email' => $data['email']]);
+    }
+
     public function test_reserved_shows_and_timekeeping_history_cannot_be_lost(): void
     {
         $worker = $this->user('fulfillment');

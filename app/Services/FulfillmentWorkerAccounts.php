@@ -132,6 +132,23 @@ final class FulfillmentWorkerAccounts
         }
     }
 
+    /** Directory onboarding requires a temporary password and never sends an invite. */
+    public function createFromDirectory(User $actor, array $data): User
+    {
+        abort_unless(FulfillmentAccess::canManageWorkerAccounts($actor), 403);
+        if (array_diff(array_keys($data), ['name', 'email', 'password', 'password_confirmation']) !== []) {
+            throw ValidationException::withMessages(['email' => 'Only fulfillment worker account details may be supplied.']);
+        }
+
+        $validated = Validator::make($data, [
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255'],
+            'password' => ['required', 'string', 'min:8', 'max:255', 'confirmed'],
+        ])->validate();
+
+        return $this->create($actor, $validated + ['send_invite' => false]);
+    }
+
     /**
      * Create a narrowly scoped worker account. No callers may select roles,
      * payroll businesses, rates, show assignments or other account privileges.

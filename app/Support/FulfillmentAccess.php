@@ -22,6 +22,21 @@ final class FulfillmentAccess
             && !NavVisibility::isReadOnlyForUser(\App\Filament\Pages\FulfillmentHome::class, $user));
     }
 
+    /** This is a narrow worker directory, not general admin-account management. */
+    public static function canViewWorkerAccounts(?User $user): bool
+    {
+        return (bool) ($user && self::moduleEnabled()
+            && ($user->isOwner() || (!$user->isStreamerAssistant() && $user->hasAnyRole(['admin', 'super_admin', 'fulfillment_admin'])))
+            && !NavVisibility::isHiddenForUser(\App\Filament\Pages\FulfillmentUsers::class, $user));
+    }
+
+    public static function canManageWorkerAccounts(?User $user): bool
+    {
+        return self::canViewWorkerAccounts($user)
+            && !NavVisibility::isReadOnlyForUser(\App\Filament\Pages\FulfillmentUsers::class, $user)
+            && !NavVisibility::isReadOnlyForUser(\App\Filament\Pages\FulfillmentHome::class, $user);
+    }
+
     /** Anyone who works in fulfillment, managers included. */
     public static function isMember(?User $user): bool
     {

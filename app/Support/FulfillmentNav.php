@@ -23,6 +23,7 @@ final class FulfillmentNav
         return array_values(array_filter([
             ['Ready to Pack', \App\Filament\Pages\FulfillmentHome::getUrl(panel: 'admin'), 'Fulfillment', 'heroicon-o-home'],
             ['Reports', \App\Filament\Pages\FulfillmentReports::getUrl(panel: 'admin'), 'Fulfillment', 'heroicon-o-chart-bar'],
+            \App\Filament\Pages\FulfillmentUsers::canAccess() ? ['Users', \App\Filament\Pages\FulfillmentUsers::getUrl(panel: 'admin'), 'Fulfillment', 'heroicon-o-users'] : null,
             FulfillmentAccess::isMember($user) ? ['Show Schedule', \App\Filament\Pages\FulfillmentHome::getUrl(['packing' => 'upcoming'], panel: 'admin'), 'Fulfillment', 'heroicon-o-calendar-days'] : null,
             \App\Filament\Pages\ShipmentOverview::canAccess() ? ['Shipment Tracking', \App\Filament\Pages\ShipmentOverview::getUrl(panel: 'admin'), 'Management', 'heroicon-o-truck'] : null,
         ]));

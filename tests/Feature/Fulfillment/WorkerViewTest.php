@@ -60,7 +60,7 @@ class WorkerViewTest extends TestCase
     /** A show released for packing with one order (and one package) per buyer. */
     private function released(?array $packers = null, string $title = 'Mojo Break Football Frenzy', array $buyers = ['zoe_cards', 'alpha_rips']): FulfillmentRun
     {
-        $show = Show::create(['title' => $title, 'show_date' => today()->subDay()->toDateString(), 'status' => 'reconciled', 'is_operational' => true]);
+        $show = Show::create(['title' => $title, 'show_date' => \App\Support\BusinessTime::local()->subDay()->toDateString(), 'status' => 'reconciled', 'is_operational' => true]);
         $streamer = Streamer::create(['name' => 'Taylor', 'status' => 'active']);
         $show->streamers()->attach($streamer->id, ['is_primary' => true]);
         $log = StreamerLogEntry::create(['show_id' => $show->id, 'streamer_id' => $streamer->id,
@@ -84,7 +84,7 @@ class WorkerViewTest extends TestCase
     private function pooledOn(string $title, int $daysAgo): FulfillmentRun
     {
         $run = $this->released([], $title);
-        $run->show->forceFill(['show_date' => today()->subDays($daysAgo)->toDateString()])->save();
+        $run->show->forceFill(['show_date' => \App\Support\BusinessTime::local()->subDays($daysAgo)->toDateString()])->save();
 
         return $run;
     }

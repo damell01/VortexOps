@@ -1,8 +1,9 @@
 @php
-    $week = $this->scheduleStart;
+    $start = $this->scheduleStart;
     $now = \App\Support\BusinessTime::local();
     $shows = $this->scheduleShows;
-    $days = collect(range(0, 6))->map(fn ($offset) => $week->copy()->addDays($offset));
+    $daily = $scheduleView === 'day';
+    $days = collect(range(0, $daily ? 0 : 6))->map(fn ($offset) => $start->copy()->addDays($offset));
     $byDay = $shows->groupBy(fn ($show) => $show->show_date->toDateString());
     $runs = $shows->mapWithKeys(fn ($show) => [$show->id => $show->fulfillmentRuns->where('status', '!=', 'cancelled')->sortByDesc('id')->first()]);
     $assignable = $shows->filter(fn ($show) => $runs->get($show->id)?->status === 'ready'
@@ -87,18 +88,20 @@
 .vx-schedule__roster{position:sticky;top:115px;max-height:calc(100dvh - 130px);overflow:auto}
 }
 </style>
-<section class="vx-schedule {{ $manager ? 'vx-schedule--manager' : '' }}" aria-label="Weekly show schedule"
+<section class="vx-schedule {{ $manager ? 'vx-schedule--manager' : '' }}" aria-label="{{ $daily ? 'Daily show schedule' : 'Weekly show schedule' }}"
     x-data="{ dragging: null, workerSearch: '' }" x-on:dragend.window="dragging = null">
     <div class="vxf-card vx-schedule__bar">
         <div class="vx-schedule__controls">
-            <button type="button" class="vxf-btn vxf-btn--sm" wire:click="moveScheduleWeek(-1)" wire:loading.attr="disabled" aria-label="Previous week" @disabled($scheduleWeekOffset <= -52)><x-heroicon-o-chevron-left /></button>
+            <button type="button" class="vxf-btn vxf-btn--sm" wire:click="{{ $daily ? 'moveScheduleDay(-1)' : 'moveScheduleWeek(-1)' }}" wire:loading.attr="disabled" aria-label="{{ $daily ? 'Previous day' : 'Previous week' }}"><x-heroicon-o-chevron-left /></button>
             <button type="button" class="vxf-btn vxf-btn--sm" wire:click="resetScheduleWeek" wire:loading.attr="disabled">Today</button>
-            <button type="button" class="vxf-btn vxf-btn--sm" wire:click="moveScheduleWeek(1)" wire:loading.attr="disabled" aria-label="Next week" @disabled($scheduleWeekOffset >= 52)><x-heroicon-o-chevron-right /></button>
-            <span class="vx-schedule__range" aria-live="polite">{{ $week->format('M j') }} – {{ $days->last()->format('M j, Y') }}</span>
+            <button type="button" class="vxf-btn vxf-btn--sm" wire:click="{{ $daily ? 'moveScheduleDay(1)' : 'moveScheduleWeek(1)' }}" wire:loading.attr="disabled" aria-label="{{ $daily ? 'Next day' : 'Next week' }}"><x-heroicon-o-chevron-right /></button>
+            <label class="sr-only" for="vx-schedule-date">Choose schedule date</label>
+            <input id="vx-schedule-date" type="date" class="vxf-select" style="width:auto" wire:key="schedule-date-{{ $this->scheduleAnchor->toDateString() }}" value="{{ $this->scheduleAnchor->toDateString() }}" wire:change="goToScheduleDate($event.target.value)">
+            <span class="vx-schedule__range" aria-live="polite">{{ $daily ? $start->format('l, M j, Y') : $start->format('M j').' – '.$days->last()->format('M j, Y') }}</span>
         </div>
         <div class="vx-schedule__controls">
             <div class="vxf-tabs" role="group" aria-label="Calendar layout">
-                @foreach(['week' => 'Week', 'agenda' => 'Agenda'] as $view => $label)
+                @foreach(['day' => 'Day', 'week' => 'Week', 'agenda' => 'Agenda'] as $view => $label)
                     <button type="button" class="vxf-tab" aria-pressed="{{ $scheduleView === $view ? 'true' : 'false' }}" aria-selected="{{ $scheduleView === $view ? 'true' : 'false' }}" wire:click="setScheduleView('{{ $view }}')">{{ $label }}</button>
                 @endforeach
             </div>
@@ -126,7 +129,7 @@
     </div>
     <div class="vx-schedule__layout">
         <div class="vx-schedule__calendar" tabindex="0" role="region" aria-label="Calendar days">
-            <div @class(['vx-schedule__grid', 'is-agenda' => $scheduleView === 'agenda'])>
+            <div @class(['vx-schedule__grid', 'is-agenda' => $scheduleView !== 'week'])>
                 @foreach($days as $day)
                     @php $dayShows = $byDay->get($day->toDateString(), collect()); @endphp
                     <section class="vx-schedule__day" wire:key="schedule-day-{{ $day->toDateString() }}" aria-label="{{ $day->format('l, F j') }}">

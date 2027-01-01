@@ -297,7 +297,7 @@ class WorkerViewTest extends TestCase
             ->assertSet('poolTab', 'mine')->assertSee('Saturday Night Mega Break')->assertSee('Waiting for show to end')
             ->assertDontSee('Weekly show schedule')->assertDontSee('Drop worker here');
 
-        foreach ([['moveScheduleWeek', [1]], ['resetScheduleWeek', []], ['setScheduleView', ['agenda']],
+        foreach ([['moveScheduleWeek', [1]], ['moveScheduleDay', [1]], ['goToScheduleDate', ['2026-12-23']], ['resetScheduleWeek', []], ['setScheduleView', ['agenda']],
             ['setScheduleCoverage', ['all']], ['assignCalendarShow', [$later->id, $this->packer->id]],
             ['saveScheduledAssignment', [$later->id]], ['assignScheduledShow', [$later->id, $this->helper->id]]] as [$method, $args]) {
             Livewire::actingAs($this->packer)->test(FulfillmentHome::class)->call($method, ...$args)->assertForbidden();
@@ -313,7 +313,8 @@ class WorkerViewTest extends TestCase
 
         // The manager still has the calendar.
         Livewire::withQueryParams(['packing' => 'upcoming'])->actingAs($this->manager)->test(FulfillmentHome::class)
-            ->assertSet('poolTab', 'upcoming')->assertSee('Saturday Night Mega Break')->assertSee('Weekly show schedule');
+            ->assertSet('poolTab', 'upcoming')->assertSee('Daily show schedule')->assertDontSee('Saturday Night Mega Break')
+            ->call('setScheduleView', 'agenda')->assertSee('Saturday Night Mega Break')->assertSee('Weekly show schedule');
     }
 
     public function test_the_worker_menu_lists_only_their_work_and_their_report(): void

@@ -44,6 +44,23 @@ class FulfillmentUsers extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('create_worker')
+                ->label('Create user')->icon('heroicon-o-user-plus')
+                ->visible(fn () => FulfillmentAccess::canManageWorkerAccounts(auth()->user()))
+                ->modalHeading('Create fulfillment user')
+                ->modalDescription('Creates a packing-worker account only. Share the temporary password securely; the worker must change it at first sign-in. No email is sent.')
+                ->modalSubmitActionLabel('Create user')
+                ->schema([
+                    TextInput::make('name')->label('Full name')->required()->maxLength(255),
+                    TextInput::make('email')->email()->required()->maxLength(255),
+                    TextInput::make('password')->label('Temporary password')->password()->required()->minLength(8)->maxLength(255)->revealable(),
+                    TextInput::make('password_confirmation')->label('Confirm temporary password')->password()->required()->maxLength(255),
+                ])
+                ->action(function (array $data): void {
+                    app(FulfillmentWorkerAccounts::class)->createFromDirectory(auth()->user(), $data);
+                    Notification::make()->title('Fulfillment user created')->body('They must change their temporary password at first sign-in.')->success()->send();
+                    $this->resetTable();
+                }),
             Action::make('back')
                 ->label('Fulfillment Home')->icon('heroicon-o-arrow-left')->color('gray')
                 ->url(fn () => FulfillmentHome::getUrl()),

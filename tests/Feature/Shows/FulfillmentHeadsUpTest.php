@@ -45,7 +45,7 @@ class FulfillmentHeadsUpTest extends TestCase
         return Show::create(array_merge([
             'whatnot_channel_id' => $this->channel->id,
             'title'              => 'Break Night',
-            'show_date'          => today()->toDateString(),
+            'show_date'          => \App\Support\BusinessTime::local()->toDateString(),
             'status'             => 'draft',
             'created_by'         => $this->admin->id,
         ], $attributes));

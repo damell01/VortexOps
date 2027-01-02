@@ -35,6 +35,11 @@ return Application::configure(basePath: dirname(__DIR__))
 
                 return false;
             }
+            if (\App\Support\MalformedLivewireUpdate::matches($e, app()->bound('request') ? request() : null)) {
+                \App\Support\MalformedLivewireUpdate::report();
+
+                return false;
+            }
             \App\Support\ErrorAlert::report($e);
 
             return null;
@@ -45,6 +50,15 @@ return Application::configure(basePath: dirname(__DIR__))
             return response()->json([
                 'message' => 'This sign-in page is out of date. Refresh the page and try again.',
             ], 409, ['X-Vortex-Reload-Login' => '1', 'Cache-Control' => 'no-store']);
+        });
+        // Bad data sent for a Livewire property (e.g. numbers for the pop-up
+        // notifications list) gets Livewire's own "page expired" answer, not a 500.
+        $exceptions->renderable(function (\TypeError $e, \Illuminate\Http\Request $request) {
+            if (! \App\Support\MalformedLivewireUpdate::matches($e, $request)) return null;
+
+            return response()->json([
+                'message' => 'This page is out of date. Refresh the page and try again.',
+            ], 419, ['Cache-Control' => 'no-store']);
         });
         $exceptions->renderable(function (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e, \Illuminate\Http\Request $request) {
             if ($e->getStatusCode() === 403 && $request->is('livewire*')) {

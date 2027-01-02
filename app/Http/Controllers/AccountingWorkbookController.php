@@ -10,12 +10,13 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use App\Services\AccountingAllocations;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class AccountingWorkbookController extends Controller
 {
-    private const TABS = ['profit'=>'Totals and Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses','refunds'=>'Refunds and Shipping','fulfillment'=>'Fulfillment','streamer'=>'Streamer detail'];
+    private const TABS = ['profit'=>'Totals and Profit','sales'=>'Sales','payroll'=>'Payroll','loans'=>'Loans','expenses'=>'Expenses','refunds'=>'Refunds and Shipping','fulfillment'=>'Fulfillment','streamer'=>'Streamer detail','allocations'=>'Promotions & Donations'];
 
     /** The workbook's own ratio columns on Totals / Profit, computed in project(). */
     public const PROFIT_RATIOS = [
@@ -52,6 +53,10 @@ class AccountingWorkbookController extends Controller
         $headers = ['Cache-Control'=>'private, no-store'];
         $profit = null;
         $load = function ($key) use ($request, $filters, &$profit) {
+            if ($key === 'allocations') {
+                return ['columns'=>['date'=>'Date','category'=>'Category','item'=>'Item','location'=>'Location','quantity'=>'Units','unit_cost'=>'Unit cost','amount'=>'Cost','comment'=>'Allocation details'],
+                    'rows'=>AccountingAllocations::rows((int)$filters['business'],$filters['from'],$filters['until'])];
+            }
             if ($key === 'streamer') return $this->streamerLines($filters);
             if ($key === 'refunds') return self::refunds((int)$filters['business'],$filters);
             if ($key === 'loans') {
@@ -68,6 +73,9 @@ class AccountingWorkbookController extends Controller
             $result = self::project($key==='fulfillment'?'payroll':$key,$data['columns'],$data['rows'],$data['businessProfit']);
             if ($key === 'expenses') {
                 $result['items'] = $this->expenseItems((int)$filters['business'],$result['rows']);
+            }
+            if (in_array($key, ['expenses','sales'], true)) {
+                $result = self::withAllocations($result, $key, $filters);
             }
             return $result;
         };
@@ -92,9 +100,9 @@ class AccountingWorkbookController extends Controller
             foreach (array_keys($data['columns']) as $i=>$field) {
                 $col = Coordinate::stringFromColumnIndex($i+1);
                 $tab->getColumnDimension($col)->setWidth(max(18,strlen($data['columns'][$field])+3));
-                $text = in_array($field,explode(' ','streamer channel source type title status label month date created_date current_status from until run line loan_id member_type work_title work_date order_id transaction_type category'),true);
+                $text = in_array($field,explode(' ','streamer channel source type title status label month date created_date current_status from until run line loan_id member_type work_title work_date order_id transaction_type category item location comment'),true);
                 $format = match($field) {
-                    'margin'=>'0.00"%"','hours','recorded_hours'=>'0.00','lines','missing','shows','shipments','recorded_shipments','pwe_count','label_count'=>'0',default=>'"$"#,##0.00;[Red]("$"#,##0.00)',
+                    'margin'=>'0.00"%"','unit_cost'=>'"$"#,##0.0000','hours','recorded_hours','quantity'=>'0.00','lines','missing','shows','shipments','recorded_shipments','pwe_count','label_count'=>'0',default=>'"$"#,##0.00;[Red]("$"#,##0.00)',
                 };
                 if (!$text && count($data['rows'])) $tab->getStyle($col.'3:'.$col.(count($data['rows'])+2))->getNumberFormat()->setFormatCode($format);
                 foreach ($data['rows'] as $j=>$row) {
@@ -109,6 +117,22 @@ class AccountingWorkbookController extends Controller
     }
 
     /** Only project workbook fields. Payout snapshots and audit metadata stay server-side. */
+    public static function withAllocations(array $result, string $sheet, array $filters): array
+    {
+        $rows = AccountingAllocations::rows((int)$filters['business'], $filters['from'], $filters['until']);
+        $result['allocations'] = AccountingAllocations::totals($rows);
+        if ($sheet === 'expenses') {
+            foreach ($rows as $row) {
+                $result['items'][substr($row['date'], 0, 7)][] = [
+                    'category'=>array_search($row['category'], \App\Services\InventoryService::ALLOCATIONS, true),
+                    'description'=>implode(' · ', array_filter([$row['date'], $row['category'], $row['quantity'].' × '.$row['item'], $row['location'], $row['comment'], $row['amount'] === null ? 'Missing cost' : null])),
+                    'amount'=>$row['amount'],
+                ];
+            }
+        }
+        return $result;
+    }
+
     private function streamerLines(array $filters): array
     {
         $columns = [
@@ -205,7 +229,7 @@ class AccountingWorkbookController extends Controller
     {
         if ($key==='expenses') {
             $columns = ['month'=>'Month','business_revenue'=>'Business revenue','burden'=>'Burden collected','covered_salaries'=>'Salaries included',
-                'other_salaries'=>'Other salaries','covered_expenses'=>'Expenses included','other_expenses'=>'Other expenses',
+                'other_salaries'=>'Other salaries','covered_expenses'=>'Expenses included','other_expenses'=>'Other expenses','inventory_promotion'=>'Promotions','inventory_donation'=>'Donations',
                 'burden_balance'=>'Burden balance','profit'=>'Profit / Loss','recorded_compensation'=>'Recorded compensation','status'=>'Status'];
             $rows = $monthly->filter(fn($r)=>strlen($r->month)===7);
         }

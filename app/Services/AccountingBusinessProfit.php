@@ -14,12 +14,15 @@ final class AccountingBusinessProfit
         'covered_expenses'=>['label'=>'Expenses included','rule'=>'Expenses Included entered for the month (itemized or as a total), plus active recurring entries in that category. Shown for full months only.'],
         'other_expenses'=>['label'=>'Other expenses','rule'=>'Other Expenses entered for the month (itemized or as a total), plus active recurring entries in that category. Shown for full months only.'],
         'burden_balance'=>['label'=>'Burden balance','rule'=>'Burden collected − Salaries included − Expenses included. Needs a full month, recorded expenses and finalized, classified payroll.','terms'=>[[1,'burden'],[-1,'covered_salaries'],[-1,'covered_expenses']]],
-        'profit'=>['label'=>'Profit / Loss','rule'=>'Business revenue + Burden balance − Other salaries − Other expenses, once every input for the month is complete.','terms'=>[[1,'business_revenue'],[1,'burden_balance'],[-1,'other_salaries'],[-1,'other_expenses']]],
+        'inventory_promotion'=>['label'=>'Promotions','rule'=>'Units removed for promotions × recorded unit cost, rounded per removal.'],
+        'inventory_donation'=>['label'=>'Donations','rule'=>'Units donated × recorded unit cost, rounded per removal.'],
+        'profit'=>['label'=>'Profit / Loss','rule'=>'Business revenue + Burden balance − Other salaries − Other expenses − Promotions − Donations, once every input for the month is complete.','terms'=>[[1,'business_revenue'],[1,'burden_balance'],[-1,'other_salaries'],[-1,'other_expenses'],[-1,'inventory_promotion'],[-1,'inventory_donation']]],
         'recorded_compensation'=>['label'=>'Recorded compensation','rule'=>'All finalized payroll for the business with a pay period ending in the month: calculated payout + loan deduction + ledger deduction. For reference; not deducted again.'],
     ];
 
     public function monthly(int $businessId,string $from,string $until,Collection $rows): Collection
     {
+        $allocations = AccountingAllocations::rows($businessId, $from, $until)->groupBy(fn ($r) => substr($r['date'], 0, 7));
         $expenses = DB::table('accounting_monthly_expenses')->where('business_id',$businessId)->whereBetween('month',[substr($from,0,7).'-01',substr($until,0,7).'-01'])->get()->keyBy(fn($r)=>substr($r->month,0,7));
         $recurring = DB::table('accounting_recurring_expenses')->where('business_id',$businessId)
             ->where('starts_on','<=',substr($until,0,7).'-01')
@@ -36,6 +39,7 @@ final class AccountingBusinessProfit
         $end = Carbon::parse($until);
         while ($cursor->lte($end)) {
             $month = $cursor->format('Y-m');
+            $costs = AccountingAllocations::totals($allocations->get($month, collect()));
             $subtotal = $rows->firstWhere('month',$month.' subtotal');
             $expense = $expenses->get($month);
             if ($expense) {
@@ -71,19 +75,19 @@ final class AccountingBusinessProfit
                 }
             }
             $unclassified = $pay->contains(fn ($p)=>!in_array($p->payout_type,['profit_share','hybrid','shift_share','sales_split','custom_formula','show_tips'],true) && !array_key_exists($p->payout_type,$selection));
-            $ready = $ready && $selectedComplete && !$pending && !$unclassified && $payComplete;
+            $ready = $ready && !in_array(null, $costs, true) && $selectedComplete && !$pending && !$unclassified && $payComplete;
             $balance = $fullMonth && $expense && $selectedComplete && $subtotal?->burden !== null && !$pending && !$unclassified && $payComplete ? round($subtotal->burden - $covered - $expense->covered_expenses,2) : null;
-            $result->push((object)['month'=>$month,'business_revenue'=>$subtotal?->business,'burden'=>$subtotal?->burden,
+            $result->push((object)[...$costs,'month'=>$month,'business_revenue'=>$subtotal?->business,'burden'=>$subtotal?->burden,
                 'covered_salaries'=>$fullMonth && $selectedComplete ? $covered : null,'covered_expenses'=>$fullMonth ? $expense?->covered_expenses : null,
                 'other_salaries'=>$fullMonth && $selectedComplete ? $other : null,'other_expenses'=>$fullMonth ? $expense?->other_expenses : null,
-                'burden_balance'=>$balance,'profit'=>$ready ? round($subtotal->business+$balance-$other-$expense->other_expenses,2) : null,
+                'burden_balance'=>$balance,'profit'=>$ready ? round($subtotal->business+$balance-$other-$expense->other_expenses-array_sum($costs),2) : null,
                 'recorded_compensation'=>$recordedCompensation,'status'=>!$fullMonth ? 'Partial month' : (!$expense ? 'Expenses missing' : ($pending ? 'Payroll pending' : ($unclassified ? 'Payroll classification missing' : (!$ready ? 'Financial inputs incomplete' : 'Recorded inputs complete'))))]);
             $cursor->addMonth();
         }
         foreach ($result->groupBy(fn ($r) => substr($r->month,0,4)) as $year => $months) {
             $complete = $months->every(fn ($r) => $r->profit !== null);
             $total = ['month'=>$year.' selected-period total'];
-            foreach (['business_revenue','burden','covered_salaries','covered_expenses','other_salaries','other_expenses','burden_balance','profit','recorded_compensation'] as $key) {
+            foreach (['business_revenue','burden','covered_salaries','covered_expenses','other_salaries','other_expenses','inventory_promotion','inventory_donation','burden_balance','profit','recorded_compensation'] as $key) {
                 // Each column has its own completeness requirement; missing expenses must not hide known revenue.
                 $total[$key] = $months->every(fn ($m) => $m->$key !== null) ? round($months->sum($key),2) : null;
             }

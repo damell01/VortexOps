@@ -415,10 +415,20 @@ class InventoryService
             ->pluck('id')->map(fn ($id) => (int) $id)->all();
     }
 
+    public static function allocationBusinesses(InventoryLocation $location): array
+    {
+        $ids = $location->streamer_id && $location->business_id
+            ? [$location->business_id] : $location->sharedBusinessIds();
+
+        return \App\Models\Business::query()->when($ids, fn ($q) => $q->whereKey($ids))
+            ->orderBy('name')->pluck('name', 'id')->all();
+    }
+
     public function allocateStock(Product $item, InventoryLocation $location, array $data): InventoryMovement
     {
         abort_unless(in_array((int) $location->id, self::allocationLocationIds(), true), 403);
         $input = validator($data, [
+            'business_id' => ['required', 'integer', \Illuminate\Validation\Rule::in(array_keys(self::allocationBusinesses($location)))],
             'category' => ['required', \Illuminate\Validation\Rule::in(array_keys(self::ALLOCATIONS))],
             'quantity' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999999.99'],
             'comment' => ['nullable', 'string', 'max:500'],
@@ -439,6 +449,7 @@ class InventoryService
                 $item, $location, $remaining,
                 self::ALLOCATIONS[$category].($comment === '' ? '' : ' — '.$comment),
                 referenceType: $category,
+                referenceId: (int) $input['business_id'],
             );
             // Older stock may have a saved cost but no complete lot history.
             if ($movement->reference_unit_cost === null && $cost !== null) {

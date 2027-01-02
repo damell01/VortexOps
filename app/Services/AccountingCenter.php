@@ -118,7 +118,7 @@ final class AccountingCenter
     {
         if ($years->isEmpty()) return null;
         $out = [];
-        foreach (['business_revenue', 'burden', 'covered_salaries', 'covered_expenses', 'other_salaries', 'other_expenses', 'burden_balance', 'profit', 'recorded_compensation'] as $key) {
+        foreach (['business_revenue', 'burden', 'covered_salaries', 'covered_expenses', 'other_salaries', 'other_expenses','inventory_promotion','inventory_donation','burden_balance', 'profit', 'recorded_compensation'] as $key) {
             $out[$key] = $years->contains(fn ($row) => $row->$key === null) ? null : round($years->sum($key), 2);
         }
         $out['complete'] = $years->every(fn ($row) => $row->status === 'Recorded inputs complete');

@@ -30,7 +30,7 @@ const columnOrder = {
     sales:['title','date','streamer','channel','shows','gross','fees','net','settled','sales_revenue','tips','hours','sales_hour','status','source','refunds','corrections'],
     payroll:['streamer','from','until','sales_pay','tips_pay','profit_share_pay','other_pay','compensation','loan','ledger','net','status','channel','type','line','member_type','work_date','work_title','recorded_hours','recorded_shipments','pwe_count','label_count','run','tips'],
     loans:['streamer','loan_id','created_date','current_status','original_amount','current_balance','period_manual_payments','period_payroll_payments','period_other_payments','period_total_payments','label','lifetime_recorded_payments','unreconciled_balance_difference'],
-    expenses:['month','business_revenue','burden','covered_salaries','other_salaries','covered_expenses','other_expenses','burden_balance','profit','recorded_compensation','status'],
+    expenses:['month','business_revenue','burden','covered_salaries','other_salaries','covered_expenses','other_expenses','inventory_promotion','inventory_donation','burden_balance','profit','recorded_compensation','status'],
     refunds:['date','order_id','channel','streamer','category','transaction_type','amount'],
     fulfillment:['streamer','work_date','work_title','from','until','status','type','recorded_hours','recorded_shipments','pwe_count','label_count','compensation','loan','ledger','net','line','channel','member_type','run','sales_pay','tips_pay','profit_share_pay','other_pay','tips']
 };
@@ -292,6 +292,10 @@ function mount(root) {
                 refunds:'Approved refund and shipping ledger entries by transaction date and recorded business. Signed amounts are shown for review, not deducted again.',
                 fulfillment:'Finalized fulfillment payroll transactions. PWE, label and hour counts are recorded per payout line, not summed across lines.'
             }[tab]+'  — means unavailable. Select a dotted figure to see how it was calculated.';
+            if(data.allocations && !detail){
+                const cost=value=>value==null?'Missing cost':cash.format(value);
+                $('[data-note]').textContent += ' Business inventory for this period · Promotions '+cost(data.allocations.inventory_promotion)+' · Donations '+cost(data.allocations.inventory_donation)+' · Included automatically in expenses. Excluded from sales.';
+            }
             filters();
             root.querySelectorAll('[inert]').forEach(el=>el.inert=false);
             grid.hidden=false;
@@ -587,7 +591,7 @@ function mount(root) {
                 f.pick.forEach(term=>factRow(list,'',labelOf(term),format(term,r[term])));
                 factRow(list,'→',labelOf(k),format(k,r[k]),true);
             }
-            const category=tab==='expenses'&&['covered_salaries','other_salaries','covered_expenses','other_expenses'].includes(k);
+            const category=tab==='expenses'&&['covered_salaries','other_salaries','covered_expenses','other_expenses','inventory_promotion','inventory_donation'].includes(k);
             if(category){
                 const items=(data.items?.[r.month]||[]).filter(item=>item.category===k);
                 if(items.length){

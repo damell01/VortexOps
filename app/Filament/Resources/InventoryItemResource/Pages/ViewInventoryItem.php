@@ -381,10 +381,13 @@ class ViewInventoryItem extends Page
                 ->modalSubmitActionLabel('Remove from inventory')
                 ->form([
                     Select::make('category')->options(InventoryService::ALLOCATIONS)->required(),
-                    Select::make('location_id')->label('From location')->required()
+                    Select::make('location_id')->label('From location')->required()->live()
                         ->options(fn () => $this->record->stock->where('quantity', '>', 0)
                             ->whereIn('inventory_location_id', InventoryService::allocationLocationIds())
                             ->mapWithKeys(fn ($stock) => [$stock->inventory_location_id => $stock->location?->name.' · '.$stock->quantity.' available'])),
+                    Select::make('business_id')->label('Charge to business')->required()
+                        ->options(fn ($get) => ($location = InventoryLocation::find($get('location_id')))
+                            ? InventoryService::allocationBusinesses($location) : []),
                     TextInput::make('quantity')->numeric()->minValue(0.01)->step(0.01)->default(1)->required()
                         ->helperText(fn () => ($cost = $this->record->costBasis()) === null
                             ? 'Cost unknown. This entry may be excluded from dollar totals.'

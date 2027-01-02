@@ -5,7 +5,7 @@
     $incompletePeriods = $periods->count() - $completePeriods;
     $sumKnown = fn($group,$key)=>$group->isNotEmpty() && $group->every(fn($r)=>$r->$key!==null) ? $group->sum($key) : null;
     $money = fn($v)=>$v===null?'—':('$'.number_format($v,2));
-    $expenseKeys = ['covered_salaries'=>'Salaries Included','covered_expenses'=>'Expenses Included','other_salaries'=>'Other Salaries','other_expenses'=>'Other Expenses'];
+    $expenseKeys = ['covered_salaries'=>'Salaries Included','covered_expenses'=>'Expenses Included','other_salaries'=>'Other Salaries','other_expenses'=>'Other Expenses','inventory_promotion'=>'Promotions','inventory_donation'=>'Donations'];
     $expenseTotals = collect($expenseKeys)->map(fn($label,$key)=>$sumKnown($periods,$key));
     $expenseTotal = $expenseTotals->contains(fn($value)=>$value===null) ? null : $expenseTotals->sum();
     $streamers = $rows->filter(fn($r)=>preg_match('/^\d{4}-\d{2}$/',$r->month))->groupBy('streamer')->map(fn($g)=>['gross'=>$sumKnown($g,'gross'),'net'=>$sumKnown($g,'basis'),'business'=>$sumKnown($g,'business')])->sortByDesc('business');

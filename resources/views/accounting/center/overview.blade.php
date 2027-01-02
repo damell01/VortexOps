@@ -41,6 +41,8 @@
                 <div><span><span class="op">+</span>Burden Rate Balance</span><strong>{{ $money($profit['burden_balance'] ?? null) }}</strong></div>
                 <div><span><span class="op">−</span>Other Salaries</span><strong>{{ $money($profit['other_salaries'] ?? null) }}</strong></div>
                 <div><span><span class="op">−</span>Other Expenses</span><strong>{{ $money($profit['other_expenses'] ?? null) }}</strong></div>
+                <div><span>− Promotions</span><strong>{{ $money($profit['inventory_promotion'] ?? null) }}</strong></div>
+                <div><span>− Donations</span><strong>{{ $money($profit['inventory_donation'] ?? null) }}</strong></div>
                 <div class="result"><span><span class="op">=</span>Profit / Loss</span><strong @class(['neg' => $profitValue !== null && $profitValue < 0])>{{ $money($profitValue) }}</strong></div>
             </div>
             <p class="note">Burden Rate Balance is the burden collected less Salaries Included and Expenses Included. Profit is shown for complete months with recorded expenses and finalized payroll.@if($profit && !$profit['complete']) Some months in this period are incomplete.@endif</p>
@@ -52,12 +54,12 @@
                 <p class="empty">No months in this period.</p>
             @else
                 <div class="ctable"><table>
-                    <thead><tr><th class="text" scope="col">Month</th><th scope="col">Gross Rev</th><th scope="col">Bus Rev</th><th scope="col">Burden Rate</th><th scope="col">Salaries Included</th><th scope="col">Other Salaries</th><th scope="col">Expenses Included</th><th scope="col">Other Expenses</th><th scope="col">Burden Rate Balance</th><th scope="col">Profit / Loss</th><th class="text" scope="col">Status</th></tr></thead>
+                    <thead><tr><th class="text" scope="col">Month</th><th scope="col">Gross Rev</th><th scope="col">Bus Rev</th><th scope="col">Burden Rate</th><th scope="col">Salaries Included</th><th scope="col">Other Salaries</th><th scope="col">Expenses Included</th><th scope="col">Other Expenses</th><th scope="col">Promotions</th><th scope="col">Donations</th><th scope="col">Burden Rate Balance</th><th scope="col">Profit / Loss</th><th class="text" scope="col">Status</th></tr></thead>
                     <tbody>
                     @foreach($overview['months'] as $month)
                         <tr>
                             <th class="text" scope="row">{{ \Illuminate\Support\Carbon::parse($month->month.'-01')->format('M Y') }}</th>
-                            @foreach(['gross', 'business_revenue', 'burden', 'covered_salaries', 'other_salaries', 'covered_expenses', 'other_expenses', 'burden_balance', 'profit'] as $key)
+                            @foreach(['gross', 'business_revenue', 'burden', 'covered_salaries', 'other_salaries', 'covered_expenses', 'other_expenses', 'inventory_promotion','inventory_donation', 'burden_balance', 'profit'] as $key)
                                 <td @class(['neg' => ($month->$key ?? 0) < 0])>{{ $money($month->$key ?? null) }}</td>
                             @endforeach
                             <td class="text"><span @class(['pill', 'ok' => $month->status === 'Recorded inputs complete'])>{{ $month->status === 'Recorded inputs complete' ? 'Complete' : $month->status }}</span></td>
@@ -66,7 +68,7 @@
                     </tbody>
                     @if($profit)
                         <tfoot><tr><th class="text" scope="row">Total</th><td>{{ $money($total['gross'] ?? null) }}</td>
-                            @foreach(['business_revenue', 'burden', 'covered_salaries', 'other_salaries', 'covered_expenses', 'other_expenses', 'burden_balance', 'profit'] as $key)<td>{{ $money($profit[$key]) }}</td>@endforeach
+                            @foreach(['business_revenue', 'burden', 'covered_salaries', 'other_salaries', 'covered_expenses', 'other_expenses', 'inventory_promotion','inventory_donation', 'burden_balance', 'profit'] as $key)<td>{{ $money($profit[$key]) }}</td>@endforeach
                             <td class="text"></td></tr></tfoot>
                     @endif
                 </table></div>

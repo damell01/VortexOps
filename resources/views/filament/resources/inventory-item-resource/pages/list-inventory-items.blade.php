@@ -237,6 +237,9 @@ body:has(.vx-inventory-list) .fi-header{margin-bottom:0!important;padding-bottom
   {{-- The page header already names the page; this row is just the shortcuts. --}}
   <div>
    <div class="vx-inv-shortcuts">
+    @if(\App\Services\InventoryService::canAllocate())
+    <a href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('allocations') }}" class="rounded-xl border border-violet-200 bg-white px-4 py-3 text-sm font-bold text-violet-700 dark:bg-gray-900 dark:text-violet-300"><x-heroicon-o-gift class="h-4 w-4"/> Promotions &amp; Donations</a>
+    @endif
     @if(\App\Filament\Pages\InventoryScanner::canAccess())
     <a href="{{ \App\Filament\Pages\InventoryScanner::getUrl() }}" class="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-bold text-primary-600 shadow-sm dark:border-gray-700 dark:bg-gray-900"><x-heroicon-o-qr-code class="mb-1 h-5 w-5"/>Quick Scan</a>
     @endif

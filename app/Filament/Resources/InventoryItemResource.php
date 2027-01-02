@@ -1546,6 +1546,7 @@ class InventoryItemResource extends Resource
     {
         return [
             'index' => Pages\ListInventoryItems::route('/'),
+            'allocations' => Pages\InventoryAllocations::route('/promotions-donations'),
             'quick-add' => Pages\QuickAddInventoryItem::route('/quick-add'),
             'spreadsheet' => Pages\InventorySpreadsheet::route('/spreadsheet'),
             'create' => Pages\CreateInventoryItem::route('/create'),

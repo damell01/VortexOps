@@ -85,6 +85,9 @@ body:has(.vx-item-shell) .fi-header .fi-ac{display:none!important}
      <div class="ivx-hero-actions">
       @if($canEdit)<a href="{{\App\Filament\Resources\InventoryItemResource::getUrl('edit',['record'=>$record])}}" class="ivx-hbtn"><x-heroicon-o-pencil-square class="h-4 w-4"/> Edit</a>@endif
       @if($canEdit)<button type="button" wire:click="mountAction('add_stock')" class="ivx-hbtn primary"><x-heroicon-o-plus-circle class="h-4 w-4"/> Add Stock</button>@endif
+      @if(\App\Services\InventoryService::canAllocate() && $totalQty > 0)
+       <button type="button" wire:click="mountAction('allocateStock')" class="ivx-hbtn"><x-heroicon-o-gift class="h-4 w-4"/> Promotions &amp; Donations</button>
+      @endif
       @if($this->canAdjustAverageCost())<button type="button" wire:click="mountAction('adjust_average_cost')" wire:loading.attr="disabled" class="ivx-hbtn"><x-heroicon-o-calculator class="h-4 w-4"/> Adjust Average Cost</button>@endif
       @if($canDelete)<button type="button" wire:click="mountAction('deleteItem')" class="ivx-hbtn icon" title="Delete item" aria-label="Delete item"><x-heroicon-o-trash class="h-4 w-4"/></button>@endif
      </div>

@@ -390,6 +390,56 @@ class InventoryService
         }));
     }
 
+    public const ALLOCATIONS = [
+        'inventory_promotion' => 'Promotion',
+        'inventory_donation' => 'Donation',
+    ];
+
+    public static function canAllocate(): bool
+    {
+        $user = Auth::user();
+
+        return $user && ($user->isOwner() || $user->hasAnyRole(['admin', 'super_admin']))
+            && \App\Support\AdminModules::isEnabled('inventory')
+            && \App\Support\StockGate::canChangeAny($user);
+    }
+
+    public function allocateStock(Product $item, InventoryLocation $location, array $data): InventoryMovement
+    {
+        abort_unless(self::canAllocate(), 403);
+        \App\Support\StockGate::authorize($location);
+        abort_unless($location->status === 'active', 403);
+        $input = validator($data, [
+            'category' => ['required', \Illuminate\Validation\Rule::in(array_keys(self::ALLOCATIONS))],
+            'quantity' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999999.99'],
+            'comment' => ['nullable', 'string', 'max:500'],
+        ])->validate();
+
+        return DB::transaction(function () use ($item, $location, $input) {
+            $stock = $this->lockedStock($item, $location);
+            $remaining = round((float) $stock->quantity - (float) $input['quantity'], 2);
+            if ($remaining < 0) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'quantity' => 'Only '.$stock->quantity.' available at this location.',
+                ]);
+            }
+            $category = $input['category'];
+            $comment = trim($input['comment'] ?? '');
+            $cost = $item->fresh()->costBasis();
+            $movement = $this->adjustStock(
+                $item, $location, $remaining,
+                self::ALLOCATIONS[$category].($comment === '' ? '' : ' — '.$comment),
+                referenceType: $category,
+            );
+            // Older stock may have a saved cost but no complete lot history.
+            if ($movement->reference_unit_cost === null && $cost !== null) {
+                $movement->update(['reference_unit_cost' => $cost]);
+            }
+
+            return $movement;
+        });
+    }
+
     public function markDamaged(
         Product $item,
         InventoryLocation $from,

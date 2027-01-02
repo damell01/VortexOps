@@ -373,6 +373,41 @@ class ViewInventoryItem extends Page
         return [
             Action::make('edit')->label('Edit')->icon('heroicon-o-pencil')->url(InventoryItemResource::getUrl('edit', ['record' => $this->record]))->color('gray')->visible(fn () => InventoryItemResource::canEdit($this->record)),
             $this->adjustAverageCostAction(),
+            Action::make('allocateStock')
+                ->label('Promotions & Donations')
+                ->visible(fn () => InventoryService::canAllocate())
+                ->modalWidth('md')
+                ->modalDescription(fn () => $this->record->name.' · Removes units from stock and records their cost for this year.')
+                ->modalSubmitActionLabel('Remove from inventory')
+                ->form([
+                    Select::make('category')->options(InventoryService::ALLOCATIONS)->required(),
+                    Select::make('location_id')->label('From location')->required()
+                        ->options(fn () => $this->record->stock->where('quantity', '>', 0)
+                            ->whereIn('inventory_location_id', \App\Support\StockGate::changeableIds(auth()->user()))
+                            ->mapWithKeys(fn ($stock) => [$stock->inventory_location_id => $stock->location?->name.' · '.$stock->quantity.' available'])),
+                    TextInput::make('quantity')->numeric()->minValue(0.01)->step(0.01)->default(1)->required()
+                        ->helperText(fn () => ($cost = $this->record->costBasis()) === null
+                            ? 'Cost unknown. This entry may be excluded from dollar totals.'
+                            : 'Estimated cost per unit $'.number_format($cost, 2)),
+                    Textarea::make('comment')->label('Allocation details')->rows(2)->maxLength(500)
+                        ->placeholder('Event, campaign or recipient'),
+                ])
+                ->action(function (array $data, Action $action): void {
+                    abort_unless(InventoryItemResource::canAccess() && InventoryService::canAllocate(), 403);
+                    $location = InventoryLocation::findOrFail($data['location_id']);
+                    try {
+                        $movement = app(InventoryService::class)->allocateStock($this->record, $location, $data);
+                    } catch (\Illuminate\Validation\ValidationException $e) {
+                        Notification::make()->danger()->title($e->getMessage())->send();
+                        $action->halt();
+                        return;
+                    }
+                    $this->record->refresh();
+                    $this->loadRelations();
+                    $value = $movement->reference_unit_cost === null ? 'Cost unknown' : '$'.number_format($movement->quantity * $movement->reference_unit_cost, 2);
+                    Notification::make()->success()->title(InventoryService::ALLOCATIONS[$data['category']].' recorded')
+                        ->body($movement->quantity.' removed from '.$location->name.' · '.$value)->send();
+                }),
             Action::make('add_stock')
                 ->label('Add Stock')->icon('heroicon-o-plus-circle')->color('primary')
                 ->visible(fn () => InventoryItemResource::canManageStock())

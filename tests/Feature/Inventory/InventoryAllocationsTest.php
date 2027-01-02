@@ -68,6 +68,21 @@ class InventoryAllocationsTest extends TestCase
             ->assertSee('Unpriced box')->assertDontSee('Ordinary count');
     }
 
+    public function test_button_explains_empty_stock_and_accepts_fractional_stock(): void
+    {
+        $service = app(InventoryService::class);
+        $service->adjustStockBy($this->item, $this->location, -12, 'Empty shelf');
+        Livewire::test(ViewInventoryItem::class, ['record' => $this->item])
+            ->assertSee('Promotions &amp; Donations', false)
+            ->assertSee('No stock available at locations you can use.');
+        $service->addStock($this->item, $this->location, 0.5, unitCost: 25);
+        Livewire::test(ViewInventoryItem::class, ['record' => $this->item])
+            ->assertSee('Record a giveaway or donation from this item.')
+            ->callAction('allocateStock', ['location_id'=>$this->location->id, 'business_id'=>$this->business->id,
+                'category'=>'inventory_promotion', 'quantity'=>0.5])->assertHasNoActionErrors()
+            ->assertSee('No stock available at locations you can use.');
+    }
+
     public function test_overdraw_is_rejected_without_changing_stock(): void
     {
         try {

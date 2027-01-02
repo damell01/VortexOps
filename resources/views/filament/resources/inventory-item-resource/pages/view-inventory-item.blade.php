@@ -85,15 +85,12 @@ body:has(.vx-item-shell) .fi-header .fi-ac{display:none!important}
      <div class="ivx-hero-actions">
       @if($canEdit)<a href="{{\App\Filament\Resources\InventoryItemResource::getUrl('edit',['record'=>$record])}}" class="ivx-hbtn"><x-heroicon-o-pencil-square class="h-4 w-4"/> Edit</a>@endif
       @if($canEdit)<button type="button" wire:click="mountAction('add_stock')" class="ivx-hbtn primary"><x-heroicon-o-plus-circle class="h-4 w-4"/> Add Stock</button>@endif
-      @if(\App\Services\InventoryService::canAllocate() && $totalQty > 0)
-       <button type="button" wire:click="mountAction('allocateStock')" class="ivx-hbtn"><x-heroicon-o-gift class="h-4 w-4"/> Promotions &amp; Donations</button>
-      @endif
       @if($this->canAdjustAverageCost())<button type="button" wire:click="mountAction('adjust_average_cost')" wire:loading.attr="disabled" class="ivx-hbtn"><x-heroicon-o-calculator class="h-4 w-4"/> Adjust Average Cost</button>@endif
       @if($canDelete)<button type="button" wire:click="mountAction('deleteItem')" class="ivx-hbtn icon" title="Delete item" aria-label="Delete item"><x-heroicon-o-trash class="h-4 w-4"/></button>@endif
      </div>
     </div>
     <div class="ivx-stats ivx-hero-stats">
-     <div class="ivx-stat"><span class="ivx-stat-ic green" aria-hidden="true"><x-heroicon-o-cube class="h-5 w-5"/></span><div><b @class(['neg' => $totalQty <= 0])>{{number_format($totalQty)}}</b><span>In Stock</span></div></div>
+     <div class="ivx-stat"><span class="ivx-stat-ic green" aria-hidden="true"><x-heroicon-o-cube class="h-5 w-5"/></span><div><b @class(['neg' => $totalQty <= 0])>{{number_format($totalQty, $totalQty == floor($totalQty) ? 0 : 2)}}</b><span>In Stock</span></div></div>
      <div class="ivx-stat"><span class="ivx-stat-ic violet" aria-hidden="true"><x-heroicon-o-banknotes class="h-5 w-5"/></span><div><b>{{ $totalQty <= 0 ? '—' : ($record->average_cost === null ? 'Unknown' : '$' . number_format((float) $record->average_cost, 2)) }}</b><span>Avg Cost</span></div></div>
      <div class="ivx-stat"><span class="ivx-stat-ic blue" aria-hidden="true"><x-heroicon-o-tag class="h-5 w-5"/></span><div><b>{{$target?'$'.number_format($target,2):'—'}}</b><span>Sale Target</span></div></div>
      <div class="ivx-stat"><span class="ivx-stat-ic amber" aria-hidden="true"><x-heroicon-o-chart-bar class="h-5 w-5"/></span><div><b>${{number_format(max(0,$totalQty)*$cost,2)}}</b><span>Inventory Value</span></div></div>
@@ -101,6 +98,19 @@ body:has(.vx-item-shell) .fi-header .fi-ac{display:none!important}
    </div>
   </div>
  </div>
+ @if(\App\Services\InventoryService::canAllocate())
+  @php $availableForAllocation = $this->allocatableStock()->isNotEmpty(); @endphp
+  <div class="flex flex-wrap items-center gap-3">
+   <button type="button" wire:click="mountAction('allocateStock')" class="ivx-hbtn primary disabled:opacity-60"
+           @disabled(!$availableForAllocation) aria-describedby="allocation-help">
+    <x-heroicon-o-gift class="h-4 w-4"/> Promotions &amp; Donations
+   </button>
+   <span id="allocation-help" class="text-sm">
+    {{ $availableForAllocation ? 'Record a giveaway or donation from this item.' : 'No stock available at locations you can use.' }}
+   </span>
+   <a class="text-sm font-semibold underline" href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('allocations') }}">View yearly history</a>
+  </div>
+ @endif
  <nav class="ivx-itabs" aria-label="Item sections">@foreach($tabs as $key=>$label)<button type="button" wire:click="setTab('{{$key}}')" @class(['on' => $tab===$key])>{{$label}}</button>@endforeach</nav>
  @if($tab==='overview')
  @if($target > 0)
@@ -126,7 +136,7 @@ body:has(.vx-item-shell) .fi-header .fi-ac{display:none!important}
   <div class="vx-card ivx-details">
    <h3 class="font-bold">Inventory Summary</h3>
    <dl>
-    <div><dt>Total Stock</dt><dd>{{number_format($totalQty)}}</dd></div>
+    <div><dt>Total Stock</dt><dd>{{number_format($totalQty, $totalQty == floor($totalQty) ? 0 : 2)}}</dd></div>
     <div><dt>Active Lots</dt><dd>{{collect($lots)->where('status','active')->count()}}</dd></div>
     <div><dt>Units Received (all time)</dt><dd>{{number_format((float)$record->total_units_received)}}</dd></div>
     <div><dt>Average Cost (weighted, on hand)</dt><dd>{{ $totalQty <= 0 ? '—' : ($record->average_cost === null ? 'Unknown' : '$' . number_format((float) $record->average_cost, 2)) }}</dd></div>

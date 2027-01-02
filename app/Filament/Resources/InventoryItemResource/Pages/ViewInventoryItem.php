@@ -72,12 +72,18 @@ class ViewInventoryItem extends Page
         return $this->record->name;
     }
 
+    public function allocatableStock(): \Illuminate\Support\Collection
+    {
+        return $this->record->stock->where('quantity', '>', 0)
+            ->whereIn('inventory_location_id', InventoryService::allocationLocationIds());
+    }
+
     public function getStockByLocationProperty(): array
     {
         return $this->record->stock->map(fn ($s) => [
             'location' => $s->location?->name ?? 'Unknown',
             'type' => $s->location?->type ?? '',
-            'qty' => (int) $s->quantity,
+            'qty' => (float) $s->quantity,
         ])->sortBy('location')->values()->toArray();
     }
 
@@ -382,8 +388,7 @@ class ViewInventoryItem extends Page
                 ->form([
                     Select::make('category')->options(InventoryService::ALLOCATIONS)->required(),
                     Select::make('location_id')->label('From location')->required()->live()
-                        ->options(fn () => $this->record->stock->where('quantity', '>', 0)
-                            ->whereIn('inventory_location_id', InventoryService::allocationLocationIds())
+                        ->options(fn () => $this->allocatableStock()
                             ->mapWithKeys(fn ($stock) => [$stock->inventory_location_id => $stock->location?->name.' · '.$stock->quantity.' available'])),
                     Select::make('business_id')->label('Charge to business')->required()
                         ->options(fn ($get) => ($location = InventoryLocation::find($get('location_id')))

@@ -74,6 +74,37 @@ class InventoryAllocationsTest extends TestCase
         $this->assertDatabaseMissing('inventory_movements', ['reference_type'=>'inventory_donation']);
     }
 
+    public static function allocationRoles(): array
+    {
+        return [
+            'admin' => [['admin']],
+            'super admin' => [['super_admin']],
+            'fulfillment admin' => [['fulfillment_admin']],
+            'streamer admin' => [['streamer', User::SHOW_SUPERVISOR_ROLE]],
+            'supervisor' => [[User::SHOW_SUPERVISOR_ROLE]],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('allocationRoles')]
+    public function test_operational_admins_can_allocate_and_review_stock(array $roles): void
+    {
+        $user = User::factory()->create();
+        foreach ($roles as $role) $user->assignRole(Role::findOrCreate($role, 'web'));
+        $this->actingAs($user);
+        if ($user->isFulfillmentAdmin()) {
+            $this->assertFalse(\App\Support\StockGate::canChange($user, $this->location));
+            Livewire::test(\App\Filament\Resources\InventoryItemResource\Pages\ListInventoryItems::class)
+                ->assertSee('View item &amp; allocate', false);
+        }
+        Livewire::test(ViewInventoryItem::class, ['record' => $this->item])
+            ->assertSee('Promotions &amp; Donations', false)
+            ->callAction('allocateStock', ['location_id' => $this->location->id, 'quantity' => 1,
+                'category' => 'inventory_donation', 'comment' => 'School fundraiser'])
+            ->assertHasNoActionErrors();
+        Livewire::test(InventoryAllocations::class)->assertSee('School fundraiser');
+        $this->assertEquals(11, $this->item->stock()->sole()->quantity);
+    }
+
     public function test_non_admin_cannot_access_the_report_or_remove_stock(): void
     {
         $this->actingAs(User::factory()->create());

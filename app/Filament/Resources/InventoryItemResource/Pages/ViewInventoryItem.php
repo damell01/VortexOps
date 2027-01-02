@@ -383,7 +383,7 @@ class ViewInventoryItem extends Page
                     Select::make('category')->options(InventoryService::ALLOCATIONS)->required(),
                     Select::make('location_id')->label('From location')->required()
                         ->options(fn () => $this->record->stock->where('quantity', '>', 0)
-                            ->whereIn('inventory_location_id', \App\Support\StockGate::changeableIds(auth()->user()))
+                            ->whereIn('inventory_location_id', InventoryService::allocationLocationIds())
                             ->mapWithKeys(fn ($stock) => [$stock->inventory_location_id => $stock->location?->name.' · '.$stock->quantity.' available'])),
                     TextInput::make('quantity')->numeric()->minValue(0.01)->step(0.01)->default(1)->required()
                         ->helperText(fn () => ($cost = $this->record->costBasis()) === null

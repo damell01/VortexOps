@@ -167,6 +167,9 @@ body:has(.vx-inventory-list) .fi-header{margin-bottom:0!important;padding-bottom
                 <h1 class="text-xl font-bold text-gray-950 dark:text-white">All Inventory</h1>
                 <p class="text-sm text-gray-500">Product pictures, names and costs</p>
             </div>
+            @if(\App\Services\InventoryService::canAllocate())
+                <a class="text-sm font-semibold text-primary-600" href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('allocations') }}">Promotions &amp; Donations</a>
+            @endif
             <span class="text-sm text-gray-500">{{ number_format($directoryTotal) }} products</span>
         </div>
         <div class="flex flex-wrap gap-2">
@@ -187,6 +190,9 @@ body:has(.vx-inventory-list) .fi-header{margin-bottom:0!important;padding-bottom
                         </div>
                         <div class="vx-product-body">
                             <div class="vx-product-title">{{ $item->name }}</div>
+                            @if(\App\Services\InventoryService::canAllocate())
+                                <a class="text-sm font-semibold text-primary-600" href="{{ \App\Filament\Resources\InventoryItemResource::getUrl('view', ['record' => $item]) }}">View item &amp; allocate</a>
+                            @endif
                             <div class="vx-product-meta" title="{{ $item->totalQuantity() <= 0 ? 'Saved reference cost' : 'Current weighted average cost' }}">{{ $item->totalQuantity() <= 0 ? 'Saved cost' : 'Avg cost' }}: <strong>{{ $item->totalQuantity() <= 0 ? ($item->costBasis() === null ? '—' : '$' . number_format($item->costBasis(), 2)) : ($item->average_cost === null ? 'Unknown' : '$' . number_format((float) $item->average_cost, 2)) }}</strong></div>
                         </div>
                     </article>

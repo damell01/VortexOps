@@ -399,16 +399,25 @@ class InventoryService
     {
         $user = Auth::user();
 
-        return $user && ($user->isOwner() || $user->hasAnyRole(['admin', 'super_admin']))
-            && \App\Support\AdminModules::isEnabled('inventory')
-            && \App\Support\StockGate::canChangeAny($user);
+        return $user?->isAdmin() && \App\Support\AdminModules::isEnabled('inventory');
+    }
+
+    /** Fulfillment admins can allocate visible stock without general stock-edit rights. */
+    public static function allocationLocationIds(): array
+    {
+        if (! self::canAllocate()) return [];
+        $user = Auth::user();
+        if (! \App\Support\StockGate::isFulfillmentOnly($user)) {
+            return \App\Support\StockGate::changeableIds($user);
+        }
+
+        return InventoryLocation::query()->visibleTo($user)->where('status', 'active')
+            ->pluck('id')->map(fn ($id) => (int) $id)->all();
     }
 
     public function allocateStock(Product $item, InventoryLocation $location, array $data): InventoryMovement
     {
-        abort_unless(self::canAllocate(), 403);
-        \App\Support\StockGate::authorize($location);
-        abort_unless($location->status === 'active', 403);
+        abort_unless(in_array((int) $location->id, self::allocationLocationIds(), true), 403);
         $input = validator($data, [
             'category' => ['required', \Illuminate\Validation\Rule::in(array_keys(self::ALLOCATIONS))],
             'quantity' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999999.99'],
